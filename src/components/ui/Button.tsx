@@ -13,10 +13,12 @@ const variants: Record<Variant, string> = {
 type Props = {
   variant?: Variant;
   href?: string;
+  /** Type du bouton (ignoré avec `href`) ; `button` par défaut. */
+  type?: "button" | "submit";
   children?: ReactNode;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type">;
 
-export function Button({ variant = "secondary", href, className = "", children, ...props }: Props) {
+export function Button({ variant = "secondary", href, type = "button", className = "", children, ...props }: Props) {
   const classes = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-base transition-colors disabled:opacity-50 ${variants[variant]} ${className}`;
   if (href) {
     // Les props compatibles (aria-*, id, data-*, onClick…) sont transmises au lien.
@@ -33,7 +35,7 @@ export function Button({ variant = "secondary", href, className = "", children, 
     );
   }
   return (
-    <button type="button" className={classes} {...props}>
+    <button type={type} className={classes} {...props}>
       {children}
     </button>
   );

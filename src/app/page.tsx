@@ -1,4 +1,5 @@
 import type { Domain } from "@/engine/game/missionTypes";
+import { SignOutButton } from "@/components/auth/SignOutButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
@@ -9,7 +10,10 @@ const DOMAIN_LABEL: Record<Domain, string> = { bases: "Bases", web: "Web", resea
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-[720px] px-4 py-10 sm:py-16">
-      <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
+        <SignOutButton />
+      </header>
       <p className="mt-3 text-base text-brume">
         Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires
         fictifs.
