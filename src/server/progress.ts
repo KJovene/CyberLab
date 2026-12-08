@@ -2,12 +2,17 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { isUnlocked, missionXp, rankFor, runBaseXp } from "@/engine/game/scoring";
-import { MissionRun } from "@/engine/game/missionRun";
+import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import type { RunAction } from "@/engine/game/runActions";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
 import { missionProgress, missionRuns } from "./db/schema";
+
+export { ReplayBudgetError };
+
+/** Durée maximale du rejeu serveur d'une sauvegarde. */
+export const REPLAY_BUDGET_MS = 3000;
 
 export const MAX_ACTIONS = 2000;
 export const MAX_COMMAND_LENGTH = 500;
@@ -93,11 +98,17 @@ export async function saveRun(
   actions: RunAction[],
   now: Date,
   list: readonly MissionDefinition[] = registry,
+  budgetMs: number = REPLAY_BUDGET_MS,
 ): Promise<SavedRunState> {
   const def = list.find((m) => m.id === missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
-  const run = MissionRun.restore(def, actions, { clock: REPLAY_CLOCK });
+  const deadline = Date.now() + budgetMs;
+  const run = MissionRun.restore(def, actions, {
+    clock: REPLAY_CLOCK,
+    keepTranscript: false,
+    shouldStop: () => Date.now() > deadline,
+  });
   const { done, total, captured } = run.progress();
   const hintsUsed = run.hintsUsed();
   const paths = run.pathsAchieved();

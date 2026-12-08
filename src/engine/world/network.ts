@@ -54,6 +54,35 @@ export function parsePortSpec(spec: string): number[] | null {
   return [...set].sort((x, y) => x - y);
 }
 
+/** Même syntaxe que `parsePortSpec`, mais en intervalles fusionnés (coût indépendant de la taille de la plage). */
+export function parsePortRanges(spec: string): { ranges: [number, number][]; count: number } | null {
+  if (spec === "") return null;
+  const raw: [number, number][] = [];
+  for (const part of spec.split(",")) {
+    const m = /^(\d*)(-?)(\d*)$/.exec(part);
+    if (!m || part === "") return null;
+    const [, a, dash, b] = m;
+    if (dash === "") {
+      const n = Number(a);
+      if (a === "" || n < 1 || n > 65535) return null;
+      raw.push([n, n]);
+    } else {
+      const lo = a === "" ? 1 : Number(a);
+      const hi = b === "" ? 65535 : Number(b);
+      if (lo < 1 || hi > 65535 || lo > hi) return null;
+      raw.push([lo, hi]);
+    }
+  }
+  raw.sort((x, y) => x[0] - y[0]);
+  const ranges: [number, number][] = [];
+  for (const [lo, hi] of raw) {
+    const last = ranges[ranges.length - 1];
+    if (last && lo <= last[1] + 1) last[1] = Math.max(last[1], hi);
+    else ranges.push([lo, hi]);
+  }
+  return { ranges, count: ranges.reduce((n, [lo, hi]) => n + hi - lo + 1, 0) };
+}
+
 const COMMON_SERVICES: Record<number, string> = {
   21: "ftp",
   22: "ssh",

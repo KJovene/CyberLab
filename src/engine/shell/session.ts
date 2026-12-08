@@ -12,6 +12,14 @@ export interface ExecOutput {
   clear: boolean;
 }
 
+/** Sortie maximale d'une commande (caractères) : borne la mémoire et le temps d'une partie. */
+export const MAX_OUTPUT = 1024 * 1024;
+const TRUNCATED = "\n(CyberLab) sortie tronquée à 1 Mio\n";
+
+function cap(text: string): string {
+  return text.length > MAX_OUTPUT ? text.slice(0, MAX_OUTPUT) + TRUNCATED : text;
+}
+
 const EMPTY: ExecOutput = { stdout: "", stderr: "", exitCode: 0, clear: false };
 
 export class ShellSession {
@@ -77,6 +85,7 @@ export class ShellSession {
       }
       if (result.stderr) stderrs.push(result.stderr);
       if (result.clear) clear = true;
+      result = { ...result, stdout: cap(result.stdout) };
       stdin = result.stdout;
     }
 
@@ -90,8 +99,12 @@ export class ShellSession {
         host.vfs.write(abs, stdout, append);
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;
-        const reason = e.code === "EISDIR" ? "Is a directory" : "No such file or directory";
-        stderrs.push(`bash: ${path}: ${reason}`);
+        if (e.code === "ENOSPC") {
+          const last = parsed.pipeline[parsed.pipeline.length - 1][0];
+          stderrs.push(`${last === "echo" ? "bash: echo" : last}: write error: No space left on device`);
+        } else {
+          stderrs.push(`bash: ${path}: ${e.code === "EISDIR" ? "Is a directory" : "No such file or directory"}`);
+        }
         exitCode = 1;
       }
       stdout = "";

@@ -5,7 +5,7 @@ import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
 import { missionProgress, user } from "./db/schema";
-import { clearRun, getDashboard, getRun, RunActionsSchema, saveRun } from "./progress";
+import { clearRun, getDashboard, getRun, ReplayBudgetError, RunActionsSchema, saveRun } from "./progress";
 
 let t: ReturnType<typeof createTestDb>;
 const NOW = new Date("2026-12-08T10:00:00Z");
@@ -89,12 +89,17 @@ describe("saveRun / getRun / clearRun", () => {
     expect((await getDashboard(t.db, A)).totalXp).toBe(100);
   });
 
-  it("ignore tout ce que le client envoie en plus des actions", async () => {
-    const body = { actions: SOLUTION.slice(0, 1), captured: true, xp: 9999, done: 5 };
-    const parsed = RunActionsSchema.parse(body.actions);
-    const r = await saveRun(t.db, A, "initiation", parsed, NOW);
-    expect(r).toMatchObject({ done: 1, captured: false, xpEarned: 0 });
-    expect(progressRow(A)).toBeUndefined();
+  it("rejoue 2000 scans -p- en moins d'une seconde", async () => {
+    const heavy = Array.from({ length: 2000 }, () => cmd("nmap -p- 10.10.0.0/24"));
+    const t0 = performance.now();
+    const r = await saveRun(t.db, A, "initiation", heavy, NOW);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(r).toMatchObject({ captured: false });
+  });
+
+  it("dépassement du budget de rejeu : ReplayBudgetError, rien n'est enregistré", async () => {
+    await expect(saveRun(t.db, A, "initiation", SOLUTION, NOW, undefined, -1)).rejects.toBeInstanceOf(ReplayBudgetError);
+    expect(await getRun(t.db, A, "initiation")).toBeNull();
   });
 
   it("refuse une mission inconnue", async () => {

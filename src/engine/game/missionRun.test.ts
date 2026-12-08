@@ -3,7 +3,7 @@ import { makeTestWorld } from "../testing/fixtures";
 import { createDefaultRegistry } from "../commands/registry";
 import { EventLog } from "../events/eventLog";
 import { ShellSession } from "../shell/session";
-import { MissionRun } from "./missionRun";
+import { MissionRun, ReplayBudgetError } from "./missionRun";
 import type { MissionDefinition } from "./missionTypes";
 
 const def: MissionDefinition = {
@@ -165,5 +165,19 @@ describe("MissionRun", () => {
     run.execute("nmap 10.10.0.10");
     run.execute("submit CYBERLAB{test}");
     expect(run.progress()).toEqual({ done: 2, total: 2, captured: true });
+  });
+});
+
+describe("restore : budget", () => {
+  it("shouldStop interrompt le rejeu avec ReplayBudgetError", () => {
+    const actions = [{ type: "cmd" as const, line: "ls" }, { type: "cmd" as const, line: "ls" }];
+    let n = 0;
+    expect(() => MissionRun.restore(def, actions, { shouldStop: () => n++ >= 1 })).toThrow(ReplayBudgetError);
+  });
+
+  it("keepTranscript:false ne conserve pas les sorties", () => {
+    const run = MissionRun.restore(def, [{ type: "cmd", line: "ls" }], { keepTranscript: false });
+    expect(run.transcript()).toHaveLength(0);
+    expect(run.actions()).toHaveLength(1);
   });
 });

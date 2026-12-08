@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/server/db/client";
+import { ReplayBudgetError } from "@/engine/game/missionRun";
 import { user } from "@/server/db/schema";
 
 let t: ReturnType<typeof createTestDb>;
 let current: { id: string; username: string; email: string } | null;
 
 vi.mock("@/server/session", () => ({ getCurrentUser: async () => current }));
+let saveHook: (() => Promise<never>) | null = null;
+vi.mock("@/server/progress", async (orig) => {
+  const mod = await orig<typeof import("@/server/progress")>();
+  return { ...mod, saveRun: (...a: Parameters<typeof mod.saveRun>) => (saveHook ? saveHook() : mod.saveRun(...a)) };
+});
 vi.mock("@/server/db/client", async (orig) => ({
   ...(await orig<typeof import("@/server/db/client")>()),
   getDb: () => t.db,
@@ -30,6 +36,7 @@ const put = (body: unknown, id?: string, raw = false) =>
   );
 
 beforeEach(() => {
+  saveHook = null;
   t = createTestDb();
   t.db.insert(user).values({ id: "u1", name: "u1", email: "u1@x.fr", username: "u1" }).run();
   current = { id: "u1", username: "u1", email: "u1@x.fr" };
@@ -91,5 +98,40 @@ describe("/api/missions/[id]/run", () => {
     expect(r.status).toBe(204);
     expect((await DELETE(new Request(url(), { method: "DELETE" }), ctx())).status).toBe(204);
     expect(await (await GET(new Request(url()), ctx())).json()).toBeNull();
+  });
+
+  it("ne fait confiance qu'aux actions : captured/xp du client sont ignorés", async () => {
+    const r = await put({ actions: SOLUTION.slice(0, 1), captured: true, xp: 9999, done: 5 });
+    expect(await r.json()).toMatchObject({ done: 1, captured: false, xpEarned: 0 });
+    expect(t.client.prepare("select captured, done from mission_runs").get()).toEqual({ captured: 0, done: 1 });
+    expect(t.client.prepare("select count(*) n from mission_progress").get()).toEqual({ n: 0 });
+  });
+
+  it("422 si le rejeu dépasse le budget", async () => {
+    saveHook = async () => {
+      throw new ReplayBudgetError();
+    };
+    const r = await put({ actions: [] });
+    expect(r.status).toBe(422);
+    expect(await r.json()).toEqual({ error: "Cette partie est trop lourde à vérifier." });
+  });
+
+  it("500 JSON français sur erreur interne", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    saveHook = async () => {
+      throw new Error("boom");
+    };
+    const r = await put({ actions: [] });
+    expect(r.status).toBe(500);
+    expect(await r.json()).toEqual({ error: "Erreur interne, réessaie dans un instant." });
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
+  it("429 si une sauvegarde est déjà en cours pour l'utilisateur", async () => {
+    const [a, b] = await Promise.all([put({ actions: SOLUTION }), put({ actions: SOLUTION })]);
+    expect([a.status, b.status].sort()).toEqual([200, 429]);
+    expect(await (a.status === 429 ? a : b).json()).toEqual({ error: "Une sauvegarde est déjà en cours." });
+    expect((await put({ actions: SOLUTION })).status).toBe(200);
   });
 });

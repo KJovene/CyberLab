@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { getMission } from "@/missions";
 import { getDb } from "@/server/db/client";
-import { clearRun, getRun, isMissionUnlocked, MAX_ACTIONS, RunActionsSchema, saveRun } from "@/server/progress";
+import { clearRun, getRun, isMissionUnlocked, MAX_ACTIONS, ReplayBudgetError, RunActionsSchema, saveRun } from "@/server/progress";
 import { getCurrentUser, type CurrentUser } from "@/server/session";
 
 /** Plafond du corps (2 000 commandes de 500 caractères + enveloppe JSON, avec marge). */
 const MAX_BODY_BYTES = 1_500_000;
+
+/** Une sauvegarde à la fois par utilisateur (le rejeu est synchrone et coûteux). */
+const inFlight = new Set<string>();
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -38,26 +41,38 @@ export async function PUT(request: Request, ctx: Ctx) {
     return fail("Cette mission n'est pas encore débloquée.", 403);
   }
 
-  const tooBig = () => fail("Requête trop volumineuse.", 413);
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return tooBig();
-  const text = await request.text();
-  if (Buffer.byteLength(text) > MAX_BODY_BYTES) return tooBig();
-
-  let body: unknown;
+  if (inFlight.has(auth.user.id)) return fail("Une sauvegarde est déjà en cours.", 429);
+  inFlight.add(auth.user.id);
   try {
-    body = JSON.parse(text);
-  } catch {
-    return fail("Corps de requête invalide (JSON attendu).", 400);
-  }
-  const raw = typeof body === "object" && body !== null ? (body as { actions?: unknown }).actions : undefined;
-  if (!Array.isArray(raw)) return fail("Le champ « actions » doit être une liste.", 400);
-  if (raw.length > MAX_ACTIONS) return fail(`Trop d'actions (${MAX_ACTIONS} au maximum).`, 413);
-  const parsed = RunActionsSchema.safeParse(raw);
-  if (!parsed.success) return fail("Actions invalides (commande de 500 caractères au maximum).", 400);
+    const tooBig = () => fail("Requête trop volumineuse.", 413);
+    const declared = Number(request.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return tooBig();
+    const text = await request.text();
+    if (Buffer.byteLength(text) > MAX_BODY_BYTES) return tooBig();
 
-  // Seules les actions comptent : le serveur rejoue tout avec le moteur.
-  return NextResponse.json(await saveRun(db, auth.user.id, auth.def.id, parsed.data, new Date()));
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return fail("Corps de requête invalide (JSON attendu).", 400);
+    }
+    const raw = typeof body === "object" && body !== null ? (body as { actions?: unknown }).actions : undefined;
+    if (!Array.isArray(raw)) return fail("Le champ « actions » doit être une liste.", 400);
+    if (raw.length > MAX_ACTIONS) return fail(`Trop d'actions (${MAX_ACTIONS} au maximum).`, 413);
+    const parsed = RunActionsSchema.safeParse(raw);
+    if (!parsed.success) return fail("Actions invalides (commande de 500 caractères au maximum).", 400);
+
+    // Seules les actions comptent : le serveur rejoue tout avec le moteur.
+    try {
+      return NextResponse.json(await saveRun(db, auth.user.id, auth.def.id, parsed.data, new Date()));
+    } catch (e) {
+      if (e instanceof ReplayBudgetError) return fail("Cette partie est trop lourde à vérifier.", 422);
+      console.error("Échec de la sauvegarde d'une partie", e);
+      return fail("Erreur interne, réessaie dans un instant.", 500);
+    }
+  } finally {
+    inFlight.delete(auth.user.id);
+  }
 }
 
 export async function DELETE(_request: Request, ctx: Ctx) {

@@ -5,6 +5,14 @@ import { ShellSession, type ExecOutput } from "../shell/session";
 import type { MissionDefinition, MissionPhase } from "./missionTypes";
 import type { RunAction, TranscriptEntry } from "./runActions";
 
+/** Rejeu interrompu : le budget de temps est dépassé. */
+export class ReplayBudgetError extends Error {
+  constructor() {
+    super("Budget de rejeu dépassé.");
+    this.name = "ReplayBudgetError";
+  }
+}
+
 export class MissionRun implements GameHooks {
   readonly session: ShellSession;
   readonly events: EventLog;
@@ -12,11 +20,13 @@ export class MissionRun implements GameHooks {
   private readonly log: RunAction[] = [];
   private readonly entries: TranscriptEntry[] = [];
   private depth = 0;
+  private readonly keepTranscript: boolean;
 
   constructor(
     private readonly def: MissionDefinition,
-    opts: { clock?: () => Date } = {},
+    opts: { clock?: () => Date; keepTranscript?: boolean } = {},
   ) {
+    this.keepTranscript = opts.keepTranscript ?? true;
     const clock = opts.clock ?? (() => new Date());
     this.events = new EventLog();
     this.session = new ShellSession({
@@ -63,7 +73,7 @@ export class MissionRun implements GameHooks {
     }
     if (outer && line.trim() !== "") {
       this.log.push({ type: "cmd", line });
-      this.entries.push({ prompt, line, output });
+      if (this.keepTranscript) this.entries.push({ prompt, line, output });
     }
     return output;
   }
@@ -82,9 +92,14 @@ export class MissionRun implements GameHooks {
   }
 
   /** Rejoue un journal d'actions sur une partie neuve ; les actions inconnues sont ignorées. */
-  static restore(def: MissionDefinition, actions: readonly RunAction[], opts: { clock?: () => Date } = {}): MissionRun {
+  static restore(
+    def: MissionDefinition,
+    actions: readonly RunAction[],
+    opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
+  ): MissionRun {
     const run = new MissionRun(def, opts);
     for (const a of actions) {
+      if (opts.shouldStop?.()) throw new ReplayBudgetError();
       if (a?.type === "cmd" && typeof a.line === "string") run.execute(a.line);
       else if (a?.type === "hint") run.requestHint();
     }

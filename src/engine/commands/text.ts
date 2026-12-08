@@ -1,3 +1,4 @@
+import { RE2JS } from "re2js";
 import { VfsError } from "../world/vfs";
 import { unsupportedOption } from "./fs";
 import type { Command, CommandContext, CommandResult } from "./types";
@@ -140,10 +141,13 @@ const tail: Command = {
   run: headTail("tail"),
 };
 
+const MAX_PATTERN_LENGTH = 256;
+
 function makeMatcher(pattern: string, ignoreCase: boolean): (line: string) => boolean {
   try {
-    const re = new RegExp(pattern, ignoreCase ? "i" : "");
-    return (line) => re.test(line);
+    // Moteur à temps linéaire (RE2) : aucun motif ne peut figer le simulateur (ReDoS).
+    const re = RE2JS.compile(pattern, ignoreCase ? RE2JS.CASE_INSENSITIVE : 0);
+    return (line) => re.matcher(line).find();
   } catch {
     const needle = ignoreCase ? pattern.toLowerCase() : pattern;
     return (line) => (ignoreCase ? line.toLowerCase() : line).includes(needle);
@@ -190,6 +194,9 @@ const grep: Command = {
     const pattern = positional[0];
     if (pattern === undefined) {
       return { stdout: "", stderr: "Usage: grep [OPTION]... PATTERNS [FILE]...", exitCode: 2 };
+    }
+    if (pattern.length > MAX_PATTERN_LENGTH) {
+      return { stdout: "", stderr: `grep: motif trop long (${MAX_PATTERN_LENGTH} caractères au maximum dans CyberLab)`, exitCode: 2 };
     }
     const files = positional.slice(1);
     const matches = makeMatcher(pattern, ignoreCase);

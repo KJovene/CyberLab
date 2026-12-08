@@ -89,3 +89,49 @@ describe("help / man", () => {
     for (const n of s.registry.names()) expect(s.registry.get(n)!.manual.length).toBeGreaterThan(40);
   });
 });
+
+describe("garde-fous (DoS)", () => {
+  it("grep : un motif catastrophique se termine vite avec le bon résultat", () => {
+    const s = makeSession();
+    const t = performance.now();
+    const r = s.execute(`echo ${"a".repeat(60)}! | grep "(a+)+b"`);
+    expect(performance.now() - t).toBeLessThan(200);
+    expect(r.exitCode).toBe(1);
+    expect(s.execute(`echo ${"a".repeat(60)}b | grep "(a+)+b"`).exitCode).toBe(0);
+  });
+
+  it("grep : motif trop long refusé", () => {
+    expect(run(`grep ${"a".repeat(257)} mission.txt`)).toMatchObject({ exitCode: 2 });
+  });
+
+  it("l'amplification par >> s'arrête au plafond, sans exception", () => {
+    const s = makeSession();
+    s.execute(`echo ${"x".repeat(400)} > a`);
+    const cat = `cat ${Array(40).fill("a").join(" ")} >> a`;
+    let err = "";
+    for (let i = 0; i < 6 && !err; i++) err = s.execute(cat).stderr;
+    expect(err).toBe("cat: write error: No space left on device");
+    expect(s.execute("cat a").stdout.length).toBeLessThanOrEqual(1024 * 1024 + 100);
+    expect(s.execute(`echo ${"y".repeat(400)} >> a`).stderr).toBe("");
+    const big = makeSession();
+    big.execute(`echo ${"x".repeat(400)} > a`);
+    const r = big.execute(`echo ${"z".repeat(300)} > b`);
+    expect(r.exitCode).toBe(0);
+  });
+
+  it("message d'écriture d'echo", () => {
+    const s = makeSession();
+    s.execute(`echo ${"x".repeat(400)} > a`);
+    for (let i = 0; i < 4; i++) s.execute(`cat ${Array(40).fill("a").join(" ")} >> a`);
+    expect(s.execute("echo hello >> a").stderr).toMatch(/^(bash: echo: write error: No space left on device)?$/);
+  });
+
+  it("sortie d'une commande tronquée à 1 Mio", () => {
+    const s = makeSession();
+    s.execute(`echo ${"x".repeat(400)} > a`);
+    s.execute(`cat ${Array(40).fill("a").join(" ")} > b`);
+    s.execute(`cat ${Array(40).fill("b").join(" ")} > c`);
+    const r = s.execute(`cat ${Array(20).fill("b").join(" ")} | cat`);
+    expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 60);
+  });
+});
