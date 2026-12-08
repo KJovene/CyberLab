@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { makeTestWorld } from "../testing/fixtures";
+import { createDefaultRegistry } from "../commands/registry";
+import { EventLog } from "../events/eventLog";
+import { ShellSession } from "../shell/session";
+import { MissionRun } from "./missionRun";
+import type { MissionDefinition } from "./missionTypes";
+
+const def: MissionDefinition = {
+  id: "fake",
+  order: 1,
+  title: "Mission factice",
+  domain: "bases",
+  difficulty: 1,
+  xp: 10,
+  summary: "s",
+  briefing: "b",
+  objectives: [
+    {
+      id: "scan",
+      label: "scanner",
+      guide: "Utilise nmap.",
+      isDone: (ev) => ev.some((e) => e.type === "port_discovered" && e.port === 80),
+      hints: ["h1", "h2", "h3"],
+    },
+    {
+      id: "flag",
+      label: "flag",
+      isDone: (ev) => ev.some((e) => e.type === "flag_submitted" && e.correct),
+      hints: ["f1", "f2", "f3"],
+    },
+  ],
+  flag: "CYBERLAB{test}",
+  paths: [{ id: "p1", label: "p1", category: "c", achieved: (ev) => ev.some((e) => e.type === "flag_submitted" && e.correct) }],
+  debrief: "d",
+  createWorld: (clock) => makeTestWorld(clock),
+};
+
+describe("MissionRun", () => {
+  it("démarre en phase attack avec le premier objectif courant", () => {
+    const run = new MissionRun(def);
+    expect(run.phase()).toBe("attack");
+    const o = run.objectives();
+    expect(o[0]).toMatchObject({ current: true, done: false, guide: "Utilise nmap." });
+    expect(o[1]).toMatchObject({ current: false, done: false });
+    expect(o.some((x) => x.done)).toBe(false);
+  });
+
+  it("avance l'objectif courant après un scan", () => {
+    const run = new MissionRun(def);
+    run.execute("nmap 10.10.0.10");
+    const o = run.objectives();
+    expect(o[0].done).toBe(true);
+    expect(o[1].current).toBe(true);
+  });
+
+  it("refuse un mauvais flag", () => {
+    const run = new MissionRun(def);
+    const r = run.execute("submit CYBERLAB{faux}");
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr).toContain("[-] Flag incorrect.");
+    expect(run.phase()).toBe("attack");
+  });
+
+  it("accepte le flag avec des espaces autour", () => {
+    const run = new MissionRun(def);
+    const r = run.execute('submit "  CYBERLAB{test}  "');
+    expect(r.stdout).toBe("[+] Flag valide ! Mission accomplie.");
+    expect(run.phase()).toBe("captured");
+    expect(run.pathsAchieved()).toEqual(["p1"]);
+  });
+
+  it("ignore un retour à la ligne autour du flag", () => {
+    const run = new MissionRun(def);
+    expect(run.submitFlag("CYBERLAB{test}\n")).toBe(true);
+    expect(run.phase()).toBe("captured");
+  });
+
+  it("submit sans argument affiche l'usage", () => {
+    const run = new MissionRun(def);
+    const r = run.execute("submit");
+    expect(r.stderr).toBe("usage: submit <flag>");
+    expect(r.exitCode).toBe(1);
+  });
+
+  it("donne des indices de niveau 1, 2, 3, 3", () => {
+    const run = new MissionRun(def);
+    const levels = [1, 2, 3, 4].map(() => run.requestHint()?.level);
+    expect(levels).toEqual([1, 2, 3, 3]);
+    expect(run.hintsUsed()).toBe(4);
+  });
+
+  it("la commande hint formate l'indice, puis signale la fin", () => {
+    const run = new MissionRun(def);
+    expect(run.execute("hint").stdout).toBe("[Indice 1/3 – scanner] h1");
+    run.execute("nmap 10.10.0.10");
+    run.execute("submit CYBERLAB{test}");
+    expect(run.execute("hint").stdout).toBe("Tous les objectifs sont remplis, plus d'indice nécessaire.");
+  });
+
+  it("subscribe notifie à chaque événement et se désabonne", () => {
+    const run = new MissionRun(def);
+    let n = 0;
+    const off = run.subscribe(() => n++);
+    run.execute("ls");
+    expect(n).toBeGreaterThan(0);
+    const before = n;
+    off();
+    run.execute("ls");
+    expect(n).toBe(before);
+  });
+
+  it("deux parties ont des mondes indépendants", () => {
+    const a = new MissionRun(def);
+    const b = new MissionRun(def);
+    a.execute("echo x > /home/recrue/nouveau.txt");
+    expect(a.session.world.attacker.vfs.stat("/home/recrue/nouveau.txt")).toBe("file");
+    expect(b.session.world.attacker.vfs.stat("/home/recrue/nouveau.txt")).toBeNull();
+  });
+
+  it("submit et hint hors mission", () => {
+    const s = new ShellSession({ world: makeTestWorld(), events: new EventLog(), registry: createDefaultRegistry() });
+    expect(s.execute("submit x")).toMatchObject({ stderr: "submit: disponible uniquement pendant une mission", exitCode: 1 });
+    expect(s.execute("hint")).toMatchObject({ stderr: "hint: disponible uniquement pendant une mission", exitCode: 1 });
+  });
+});
