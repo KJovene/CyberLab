@@ -1,4 +1,5 @@
 import "server-only";
+import { isIP } from "node:net";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -21,7 +22,9 @@ import * as schema from "./db/schema";
 const DEV_ONLY_SECRET = "cyberlab-dev-only-secret--never-use-in-production";
 const MIN_SECRET_LENGTH = 32;
 
-type Env = Partial<Record<"NODE_ENV" | "BETTER_AUTH_SECRET" | "AUTH_RATE_LIMIT", string>>;
+type Env = Partial<
+  Record<"NODE_ENV" | "BETTER_AUTH_SECRET" | "AUTH_RATE_LIMIT" | "AUTH_IP_HEADERS" | "AUTH_TRUSTED_PROXIES", string>
+>;
 
 const warned = globalThis as unknown as { __cyberlabDevSecretWarned?: boolean };
 
@@ -53,7 +56,55 @@ export function isRateLimitEnabled(env: Env = process.env): boolean {
   return env.NODE_ENV === "production" || env.AUTH_RATE_LIMIT !== "off";
 }
 
-type AuthOptions = { secret?: string; baseURL?: string; rateLimit?: boolean };
+const list = (value: string | undefined) =>
+  (value ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+function isIpOrCidr(value: string): boolean {
+  const [ip, prefix, ...rest] = value.split("/");
+  const version = isIP(ip);
+  if (!version || rest.length > 0) return false;
+  if (prefix === undefined) return true;
+  return /^\d+$/.test(prefix) && Number(prefix) <= (version === 4 ? 32 : 128);
+}
+
+export type IpAddressOptions = { ipAddressHeaders?: string[]; trustedProxies?: string[] };
+
+/**
+ * Adresse IP des clients pour la limitation des tentatives (`advanced.ipAddress`).
+ * - `AUTH_IP_HEADERS` : en-têtes à lire, dans l'ordre ; uniquement des en-têtes que le proxy
+ *   frontal REMPLACE (ex. `x-real-ip` posé par Traefik/Coolify, `cf-connecting-ip`).
+ * - `AUTH_TRUSTED_PROXIES` : IP/CIDR des proxys qui AJOUTENT à `X-Forwarded-For` ;
+ *   la chaîne est lue de droite à gauche jusqu'à la première adresse non fiable.
+ * Sans configuration : `x-forwarded-for` à valeur unique (défaut Better Auth) — contournable
+ * si le serveur est exposé directement (voir `.env.example`).
+ */
+export function ipAddressOptions(env: Env = process.env): IpAddressOptions {
+  const headers = list(env.AUTH_IP_HEADERS).map((h) => h.toLowerCase());
+  const proxies = list(env.AUTH_TRUSTED_PROXIES);
+  const invalid = proxies.filter((p) => !isIpOrCidr(p));
+  if (invalid.length > 0) {
+    throw new Error(`AUTH_TRUSTED_PROXIES contient des valeurs invalides (IP ou CIDR attendus) : ${invalid.join(", ")}`);
+  }
+  return {
+    ...(headers.length > 0 ? { ipAddressHeaders: headers } : {}),
+    ...(proxies.length > 0 ? { trustedProxies: proxies } : {}),
+  };
+}
+
+type AuthOptions = { secret?: string; baseURL?: string; rateLimit?: boolean; ipAddress?: IpAddressOptions };
+
+/** Seule la casse peut différer entre le pseudo affiché et le pseudo. */
+function displayUsernameMatches(displayUsername: unknown, username: unknown): boolean {
+  return (
+    typeof displayUsername === "string" &&
+    typeof username === "string" &&
+    isValidUsername(displayUsername) &&
+    displayUsername.toLowerCase() === username.toLowerCase()
+  );
+}
 
 export function createAuth(db: Db, options: AuthOptions = {}) {
   return betterAuth({
@@ -72,14 +123,27 @@ export function createAuth(db: Db, options: AuthOptions = {}) {
         minUsernameLength: USERNAME_MIN_LENGTH,
         maxUsernameLength: USERNAME_MAX_LENGTH,
         usernameValidator: isValidUsername,
+        displayUsernameValidator: isValidUsername,
       }),
     ],
+    // Inutilisés en V1 ; `/update-user` permettrait de changer pseudo affiché, nom ou image.
+    disabledPaths: ["/update-user", "/is-username-available", "/sign-in/username"],
     hooks: {
-      // Le plugin rend le pseudo facultatif : CyberLab l'exige à l'inscription.
       before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === "/sign-up/email" && typeof ctx.body?.username !== "string") {
+        if (ctx.path !== "/sign-up/email") return;
+        const body = ctx.body as Record<string, unknown> | undefined;
+        // Le plugin rend le pseudo facultatif : CyberLab l'exige.
+        if (!body || typeof body.username !== "string") {
           throw new APIError("BAD_REQUEST", { code: "USERNAME_REQUIRED", message: "Username is required" });
         }
+        // Le pseudo affiché ne peut différer du pseudo que par la casse (pas d'usurpation).
+        if (body.displayUsername !== undefined && !displayUsernameMatches(body.displayUsername, body.username)) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_DISPLAY_USERNAME", message: "Display username is invalid" });
+        }
+        // Champs libres de Better Auth : `name` reprend le pseudo affiché, pas d'image.
+        body.displayUsername ??= body.username;
+        body.name = body.displayUsername;
+        delete body.image;
       }),
     },
     rateLimit: {
@@ -92,6 +156,7 @@ export function createAuth(db: Db, options: AuthOptions = {}) {
       cookiePrefix: AUTH_COOKIE_PREFIX,
       useSecureCookies: process.env.NODE_ENV === "production",
       defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
+      ipAddress: options.ipAddress ?? ipAddressOptions(),
     },
     telemetry: { enabled: false },
   });

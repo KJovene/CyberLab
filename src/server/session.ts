@@ -17,7 +17,11 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) return null;
   const { id, email, username, displayUsername } = session.user;
-  return { id, email, username: displayUsername ?? username ?? session.user.name };
+  // Pseudo affiché : validé à l'inscription, identique au pseudo à la casse près.
+  const shown = displayUsername ?? username;
+  // Invariant : colonne `username` NOT NULL, pseudo exigé à l'inscription.
+  if (!shown) throw new Error("Compte sans pseudo.");
+  return { id, email, username: shown };
 }
 
 /** Utilisateur connecté, sinon redirection vers `/connexion?retour=<chemin courant>`. */

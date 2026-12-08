@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "./db/client";
-import { createAuth, getAuthSecret, isRateLimitEnabled } from "./auth";
+import { createAuth, getAuthSecret, ipAddressOptions, isRateLimitEnabled } from "./auth";
 
 const SECRET = "test-secret-0123456789-abcdefghijklmnop";
 const BASE = "http://localhost:3000";
@@ -94,6 +94,54 @@ describe("inscription", () => {
   });
 });
 
+describe("pseudo affiché", () => {
+  it("refuse un pseudo affiché différent du pseudo", async () => {
+    const err = await errorOf(
+      auth.api.signUpEmail({
+        body: { name: "neo", username: "neo", displayUsername: "Trinity", email: "neo@example.com", password: PASSWORD },
+      }),
+    );
+    expect(err?.body?.code).toBe("INVALID_DISPLAY_USERNAME");
+    expect(testDb.client.prepare("select count(*) n from user").get()).toEqual({ n: 0 });
+  });
+
+  it("refuse un pseudo affiché hors des règles même s'il correspond", async () => {
+    const err = await errorOf(
+      auth.api.signUpEmail({
+        body: { name: "x", username: "neo", displayUsername: "<b>neo</b>", email: "neo@example.com", password: PASSWORD },
+      }),
+    );
+    expect(err).not.toBeNull();
+    expect(testDb.client.prepare("select count(*) n from user").get()).toEqual({ n: 0 });
+  });
+
+  it("accepte une casse différente et impose name = pseudo, sans image", async () => {
+    await auth.api.signUpEmail({
+      body: {
+        name: "Admin officiel",
+        username: "neo",
+        displayUsername: "NEO",
+        image: "https://evil.example/x.png",
+        email: "neo@example.com",
+        password: PASSWORD,
+      },
+    });
+    const row = testDb.client.prepare("select name, image, username, display_username from user").get();
+    expect(row).toEqual({ name: "NEO", image: null, username: "neo", display_username: "NEO" });
+  });
+
+  it.each(["/update-user", "/is-username-available", "/sign-in/username"])("désactive %s", async (path) => {
+    const res = await auth.handler(
+      new Request(`${BASE}/api/auth${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: BASE },
+        body: JSON.stringify({ username: "neo", displayUsername: "Trinity", password: PASSWORD }),
+      }),
+    );
+    expect(res.status).toBe(404);
+  });
+});
+
 describe("connexion", () => {
   beforeEach(async () => {
     await signUp({ username: "Neo", email: "neo@example.com", password: PASSWORD });
@@ -148,6 +196,46 @@ describe("isRateLimitEnabled", () => {
     expect(isRateLimitEnabled({ NODE_ENV: "development" })).toBe(true);
     expect(isRateLimitEnabled({ NODE_ENV: "development", AUTH_RATE_LIMIT: "off" })).toBe(false);
     expect(isRateLimitEnabled({ NODE_ENV: "production", AUTH_RATE_LIMIT: "off" })).toBe(true);
+  });
+});
+
+describe("ipAddressOptions", () => {
+  it("garde le comportement par défaut sans configuration", () => {
+    expect(ipAddressOptions({})).toEqual({});
+  });
+
+  it("lit les en-têtes et les proxys de confiance (listes séparées par des virgules)", () => {
+    expect(
+      ipAddressOptions({ AUTH_IP_HEADERS: " X-Real-IP , cf-connecting-ip ,", AUTH_TRUSTED_PROXIES: "10.0.1.2, 172.18.0.0/16" }),
+    ).toEqual({ ipAddressHeaders: ["x-real-ip", "cf-connecting-ip"], trustedProxies: ["10.0.1.2", "172.18.0.0/16"] });
+  });
+
+  it("refuse un proxy de confiance invalide", () => {
+    expect(() => ipAddressOptions({ AUTH_TRUSTED_PROXIES: "10.0.0.0/99" })).toThrow(/AUTH_TRUSTED_PROXIES/);
+    expect(() => ipAddressOptions({ AUTH_TRUSTED_PROXIES: "pas-une-ip" })).toThrow(/AUTH_TRUSTED_PROXIES/);
+  });
+
+  it("limite les tentatives par adresse lue dans l'en-tête configuré", async () => {
+    const limited = createAuth(testDb.db, {
+      secret: SECRET,
+      baseURL: BASE,
+      rateLimit: true,
+      ipAddress: ipAddressOptions({ AUTH_IP_HEADERS: "x-real-ip" }),
+    });
+    const attempt = (realIp: string, forwarded: string) =>
+      limited.handler(
+        new Request(`${BASE}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: BASE, "x-real-ip": realIp, "x-forwarded-for": forwarded },
+          body: JSON.stringify({ email: "neo@example.com", password: "mauvais-mot-de-passe" }),
+        }),
+      );
+    // Un X-Forwarded-For différent à chaque requête ne contourne plus la limite.
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) statuses.push((await attempt("198.51.100.20", `203.0.113.${i + 50}`)).status);
+    expect(statuses).toEqual([401, 401, 401, 429]);
+    // Une autre adresse réelle a son propre compteur.
+    expect((await attempt("198.51.100.21", "203.0.113.99")).status).toBe(401);
   });
 });
 
