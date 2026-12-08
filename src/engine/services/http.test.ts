@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTestWorld } from "../testing/fixtures";
-import { createHttpService, parseUrl } from "./http";
+import { createHttpService, deriveServerHeader, parseUrl } from "./http";
 import type { HttpRequest, ServiceContext } from "../world/types";
 
 function setup() {
@@ -40,7 +40,36 @@ describe("service HTTP", () => {
     );
     expect(r.status).toBe(404);
     expect(r.body).toContain("<title>404 Not Found</title>");
+    expect(r.body).toContain("<p>The requested URL /absent was not found on this server.</p>");
     expect(r.body).toContain("<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>");
+  });
+  it("404 nginx pour la cible de test", () => {
+    const r = setup().get("/absent");
+    expect(r.status).toBe(404);
+    expect(r.body).toBe(
+      "<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx/1.18.0</center>\r\n</body>\r\n</html>\r\n",
+    );
+  });
+  it("405 sur un fichier existant avec une méthode non GET/HEAD", () => {
+    const { get } = setup();
+    const n = get("/index.html", "POST");
+    expect(n.status).toBe(405);
+    expect(n.body).toContain("<title>405 Not Allowed</title>");
+    const world = makeTestWorld();
+    const svc = createHttpService({ version: "Apache httpd 2.4.52 ((Ubuntu))" });
+    const a = svc.handleHttp!(
+      { method: "POST", path: "/index.html", query: {}, headers: {}, body: "", form: {} },
+      { host: world.hosts[1], world, emit: () => {} },
+    );
+    expect(a.status).toBe(405);
+    expect(a.headers.Allow).toBe("GET,POST,OPTIONS,HEAD");
+    expect(a.body).toContain("<h1>Method Not Allowed</h1>");
+    expect(a.body).toContain("<p>The requested method POST is not allowed for this URL.</p>");
+  });
+  it("Server dérivé de la version nmap", () => {
+    expect(deriveServerHeader("Apache httpd 2.4.52 ((Ubuntu))")).toBe("Apache/2.4.52 (Ubuntu)");
+    expect(deriveServerHeader("nginx 1.18.0 (Ubuntu)")).toBe("nginx/1.18.0 (Ubuntu)");
+    expect(deriveServerHeader("nginx 1.18.0")).toBe("nginx/1.18.0");
   });
   it("Content-Type selon l'extension, longueur en octets UTF-8, traversée refusée", () => {
     const { host, get } = setup();

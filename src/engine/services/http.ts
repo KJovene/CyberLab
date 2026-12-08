@@ -96,16 +96,46 @@ function contentTypeFor(path: string): string {
   return "application/octet-stream";
 }
 
-export function notFoundPage(serverHeader: string, host: string, port: number): string {
+type Family = "apache" | "nginx";
+
+function familyOf(serverHeader: string): Family {
+  return /^nginx/i.test(serverHeader) ? "nginx" : "apache";
+}
+
+/** Valeur de `Server` à partir de la version façon nmap : « Apache httpd 2.4.52 ((Ubuntu)) » → « Apache/2.4.52 (Ubuntu) ». */
+export function deriveServerHeader(version: string): string {
+  const apache = /^Apache httpd (\S+)(?: \((.+)\))?$/.exec(version);
+  if (apache) {
+    const extra = apache[2] === undefined ? "" : ` ${apache[2].startsWith("(") ? apache[2] : `(${apache[2]})`}`;
+    return `Apache/${apache[1]}${extra}`;
+  }
+  const nginx = /^nginx (\S+)(.*)$/.exec(version);
+  if (nginx) return `nginx/${nginx[1]}${nginx[2]}`;
+  return version.replace(" ", "/");
+}
+
+/** Pages d'erreur 404/405, une par famille de serveur (choisie d'après l'en-tête `Server`). */
+export function errorPage(
+  status: 404 | 405,
+  e: { serverHeader: string; host: string; port: number; path: string; method: string },
+): string {
+  if (familyOf(e.serverHeader) === "nginx") {
+    const title = status === 404 ? "404 Not Found" : "405 Not Allowed";
+    return `<html>\r\n<head><title>${title}</title></head>\r\n<body>\r\n<center><h1>${title}</h1></center>\r\n<hr><center>${e.serverHeader}</center>\r\n</body>\r\n</html>\r\n`;
+  }
+  const [title, h1, msg] =
+    status === 404
+      ? ["404 Not Found", "Not Found", `The requested URL ${e.path} was not found on this server.`]
+      : ["405 Method Not Allowed", "Method Not Allowed", `The requested method ${e.method} is not allowed for this URL.`];
   return [
     '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">',
     "<html><head>",
-    "<title>404 Not Found</title>",
+    `<title>${title}</title>`,
     "</head><body>",
-    "<h1>Not Found</h1>",
-    "<p>The requested URL was not found on this server.</p>",
+    `<h1>${h1}</h1>`,
+    `<p>${msg}</p>`,
     "<hr>",
-    `<address>${serverHeader} Server at ${host} Port ${port}</address>`,
+    `<address>${e.serverHeader} Server at ${e.host} Port ${e.port}</address>`,
     "</body></html>",
     "",
   ].join("\n");
@@ -115,7 +145,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
   const port = opts.port ?? 80;
   const webRoot = (opts.webRoot ?? "/var/www/html").replace(/\/+$/, "");
   const routes = opts.routes ?? [];
-  const serverHeader = opts.serverHeader ?? opts.version.replace(" ", "/");
+  const serverHeader = opts.serverHeader ?? deriveServerHeader(opts.version);
 
   function respond(req: HttpRequest, ctx: ServiceContext): HttpResponse {
     const isHead = req.method === "HEAD";
@@ -126,15 +156,22 @@ export function createHttpService(opts: HttpServiceOptions): Service {
 
     const hostHeader = header(req.headers, "Host") ?? ctx.host.ip;
     const hostName = hostHeader.replace(/:\d+$/, "");
-    if (req.method !== "GET" && !isHead) {
-      return { status: 404, headers: { "Content-Type": "text/html; charset=UTF-8" }, body: notFoundPage(serverHeader, hostName, port) };
-    }
+    const err = (status: 404 | 405): HttpResponse => ({
+      status,
+      headers: {
+        "Content-Type": "text/html; charset=UTF-8",
+        ...(status === 405 && familyOf(serverHeader) === "apache" ? { Allow: "GET,POST,OPTIONS,HEAD" } : {}),
+      },
+      body: errorPage(status, { serverHeader, host: hostName, port, path: req.path, method: req.method }),
+    });
+    const readOnly = req.method === "GET" || isHead;
     const segments = req.path.split("/").filter(Boolean);
     if (!segments.includes("..")) {
       let abs = webRoot + "/" + segments.join("/");
       const vfs = ctx.host.vfs;
       if (vfs.stat(abs) === "dir") {
         if (!req.path.endsWith("/")) {
+          if (!readOnly) return err(405);
           return {
             status: 301,
             headers: { Location: `http://${hostHeader}${req.path}/`, "Content-Type": "text/html; charset=UTF-8" },
@@ -144,6 +181,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
         abs = abs.replace(/\/+$/, "") + "/index.html";
       }
       if (vfs.stat(abs) === "file") {
+        if (!readOnly) return err(405);
         try {
           return { status: 200, headers: { "Content-Type": contentTypeFor(abs) }, body: vfs.read(abs) };
         } catch (e) {
@@ -151,7 +189,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
         }
       }
     }
-    return { status: 404, headers: { "Content-Type": "text/html; charset=UTF-8" }, body: notFoundPage(serverHeader, hostName, port) };
+    return err(404);
   }
 
   return {
