@@ -3,10 +3,15 @@ import type { GameHooks } from "../commands/types";
 import { EventLog } from "../events/eventLog";
 import { ShellSession, type ExecOutput } from "../shell/session";
 import type { MissionDefinition, MissionPhase } from "./missionTypes";
+import type { RunAction, TranscriptEntry } from "./runActions";
 
 export class MissionRun implements GameHooks {
   readonly session: ShellSession;
   readonly events: EventLog;
+
+  private readonly log: RunAction[] = [];
+  private readonly entries: TranscriptEntry[] = [];
+  private depth = 0;
 
   constructor(
     private readonly def: MissionDefinition,
@@ -47,7 +52,43 @@ export class MissionRun implements GameHooks {
   }
 
   execute(line: string): ExecOutput {
-    return this.session.execute(line);
+    const prompt = this.session.prompt();
+    const outer = this.depth === 0;
+    this.depth++;
+    let output: ExecOutput;
+    try {
+      output = this.session.execute(line);
+    } finally {
+      this.depth--;
+    }
+    if (outer && line.trim() !== "") {
+      this.log.push({ type: "cmd", line });
+      this.entries.push({ prompt, line, output });
+    }
+    return output;
+  }
+
+  actions(): readonly RunAction[] {
+    return this.log;
+  }
+
+  transcript(): readonly TranscriptEntry[] {
+    return this.entries;
+  }
+
+  progress(): { done: number; total: number; captured: boolean } {
+    const o = this.objectives();
+    return { done: o.filter((x) => x.done).length, total: o.length, captured: this.phase() === "captured" };
+  }
+
+  /** Rejoue un journal d'actions sur une partie neuve ; les actions inconnues sont ignorées. */
+  static restore(def: MissionDefinition, actions: readonly RunAction[], opts: { clock?: () => Date } = {}): MissionRun {
+    const run = new MissionRun(def, opts);
+    for (const a of actions) {
+      if (a?.type === "cmd" && typeof a.line === "string") run.execute(a.line);
+      else if (a?.type === "hint") run.requestHint();
+    }
+    return run;
   }
 
   submitFlag(flag: string): boolean {
@@ -57,6 +98,12 @@ export class MissionRun implements GameHooks {
   }
 
   requestHint(): { objectiveLabel: string; level: number; text: string } | null {
+    const result = this.giveHint();
+    if (result && this.depth === 0) this.log.push({ type: "hint" });
+    return result;
+  }
+
+  private giveHint(): { objectiveLabel: string; level: number; text: string } | null {
     const current = this.objectives().find((o) => o.current);
     if (!current) return null;
     const def = this.def.objectives.find((o) => o.id === current.id);

@@ -26,6 +26,8 @@ export interface MissionDefinition {
   domain: Domain;
   difficulty: 1 | 2 | 3;
   xp: number;
+  /** Ids des missions à réussir avant celle-ci. */
+  requires?: string[];
   summary: string;
   briefing: string;
   /** Adresses autorisées pour l'engagement, affichées dans le bandeau de périmètre. */

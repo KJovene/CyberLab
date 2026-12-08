@@ -81,4 +81,19 @@ describe("mission initiation", () => {
     run.requestHint();
     expect(run.requestHint()?.text).toBe("Tape exactement : cat mission.txt");
   });
+
+  it("progress() suit la solution et restore la rejoue", () => {
+    const run = new MissionRun(def, { clock });
+    expect(run.progress()).toEqual({ done: 0, total: 5, captured: false });
+    for (const l of [
+      "cat mission.txt",
+      "nmap 10.10.0.10",
+      "curl http://10.10.0.10/",
+      'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
+      "submit CYBERLAB{premier_contact_reussi}",
+    ])
+      run.execute(l);
+    expect(run.progress()).toEqual({ done: 5, total: 5, captured: true });
+    expect(MissionRun.restore(def, run.actions(), { clock }).progress()).toEqual({ done: 5, total: 5, captured: true });
+  });
 });

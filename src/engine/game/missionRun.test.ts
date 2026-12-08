@@ -124,4 +124,46 @@ describe("MissionRun", () => {
     expect(s.execute("submit x")).toMatchObject({ stderr: "submit: disponible uniquement pendant une mission", exitCode: 1 });
     expect(s.execute("hint")).toMatchObject({ stderr: "hint: disponible uniquement pendant une mission", exitCode: 1 });
   });
+
+  it("journal d'actions et transcript", () => {
+    const run = new MissionRun(def);
+    run.execute("nmap 10.10.0.10");
+    run.requestHint();
+    run.execute("");
+    expect(run.actions()).toEqual([{ type: "cmd", line: "nmap 10.10.0.10" }, { type: "hint" }]);
+    expect(run.transcript()).toHaveLength(1);
+    expect(run.transcript()[0].prompt).toBe("recrue@kali:~$ ");
+  });
+
+  it("la commande hint n'est journalisée qu'une fois", () => {
+    const run = new MissionRun(def);
+    run.execute("hint");
+    expect(run.actions()).toEqual([{ type: "cmd", line: "hint" }]);
+    expect(MissionRun.restore(def, run.actions()).hintsUsed()).toBe(1);
+  });
+
+  it("restore reproduit la partie", () => {
+    const run = new MissionRun(def);
+    run.execute("echo x > /home/recrue/a.txt");
+    run.execute("nmap 10.10.0.10");
+    run.requestHint();
+    run.execute("submit CYBERLAB{test}");
+    const r = MissionRun.restore(def, run.actions());
+    expect(r.objectives()).toEqual(run.objectives());
+    expect(r.phase()).toBe(run.phase());
+    expect(r.hintsUsed()).toBe(run.hintsUsed());
+    expect(r.pathsAchieved()).toEqual(run.pathsAchieved());
+    expect(r.actions()).toEqual(run.actions());
+    expect(r.transcript()).toHaveLength(run.transcript().length);
+    expect(r.session.world.attacker.vfs.stat("/home/recrue/a.txt")).toBe("file");
+    expect(() => MissionRun.restore(def, [{ type: "x" } as never])).not.toThrow();
+  });
+
+  it("progress", () => {
+    const run = new MissionRun(def);
+    expect(run.progress()).toEqual({ done: 0, total: 2, captured: false });
+    run.execute("nmap 10.10.0.10");
+    run.execute("submit CYBERLAB{test}");
+    expect(run.progress()).toEqual({ done: 2, total: 2, captured: true });
+  });
 });
