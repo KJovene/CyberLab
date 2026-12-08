@@ -156,8 +156,10 @@ export function createHttpService(opts: HttpServiceOptions): Service {
 
     const hostHeader = header(req.headers, "Host") ?? ctx.host.ip;
     const hostName = hostHeader.replace(/:\d+$/, "");
+    const nginx = familyOf(serverHeader) === "nginx";
     const err = (status: 404 | 405): HttpResponse => ({
       status,
+      ...(status === 405 && nginx ? { reason: "Not Allowed" } : {}),
       headers: {
         "Content-Type": "text/html; charset=UTF-8",
         ...(status === 405 && familyOf(serverHeader) === "apache" ? { Allow: "GET,POST,OPTIONS,HEAD" } : {}),
@@ -171,7 +173,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
       const vfs = ctx.host.vfs;
       if (vfs.stat(abs) === "dir") {
         if (!req.path.endsWith("/")) {
-          if (!readOnly) return err(405);
+          if (!readOnly && nginx) return err(405);
           return {
             status: 301,
             headers: { Location: `http://${hostHeader}${req.path}/`, "Content-Type": "text/html; charset=UTF-8" },
@@ -181,7 +183,8 @@ export function createHttpService(opts: HttpServiceOptions): Service {
         abs = abs.replace(/\/+$/, "") + "/index.html";
       }
       if (vfs.stat(abs) === "file") {
-        if (!readOnly) return err(405);
+        // Apache sert les fichiers statiques quelle que soit la méthode ; nginx répond 405.
+        if (!readOnly && nginx) return err(405);
         try {
           return { status: 200, headers: { "Content-Type": contentTypeFor(abs) }, body: vfs.read(abs) };
         } catch (e) {
@@ -210,7 +213,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
         "Content-Type": header(res.headers, "Content-Type") ?? "text/html; charset=UTF-8",
         ...rest,
       };
-      return { status: res.status, headers, body: req.method === "HEAD" ? "" : res.body };
+      return { status: res.status, ...(res.reason ? { reason: res.reason } : {}), headers, body: req.method === "HEAD" ? "" : res.body };
     },
   };
 }

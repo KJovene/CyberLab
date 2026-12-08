@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { vi } from "vitest";
 import { makeSession } from "../testing/fixtures";
 
 describe("ShellSession", () => {
@@ -55,5 +56,36 @@ describe("ShellSession", () => {
     s.execute("cat ~/mission.txt");
     expect(s.events.some((e) => e.type === "file_read" && e.host === "10.10.0.2" && e.path === "/home/recrue/mission.txt")).toBe(true);
     expect(s.events.some((e) => e.type === "command_run" && e.name === "cat")).toBe(true);
+  });
+
+  it("une commande qui lève une exception ne casse pas la session", () => {
+    const s = makeSession();
+    s.registry.register({
+      name: "boom",
+      summary: "",
+      manual: "",
+      run() {
+        throw new RangeError("trop gros");
+      },
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = s.execute("boom | cat");
+    expect(spy).toHaveBeenCalledOnce();
+    spy.mockRestore();
+    expect(r.stderr).toBe("boom: erreur interne du simulateur (CyberLab)");
+    expect(r.exitCode).toBe(0); // code du dernier maillon (cat)
+    expect(s.execute("boom").exitCode).toBe(1);
+    expect(s.execute("pwd").stdout).toBe("/home/recrue\n");
+  });
+
+  it("opérateurs non simulés : message sur stderr, code 2", () => {
+    const s = makeSession();
+    for (const line of ["cd /tmp && ls", "ls; pwd", "echo $HOME", "cat < mission.txt", "echo hi 2>/dev/null"]) {
+      expect(s.execute(line)).toMatchObject({ stdout: "", exitCode: 2 });
+      expect(s.execute(line).stderr).toContain("(CyberLab)");
+    }
+    expect(s.cwd).toBe("/home/recrue");
+    expect(s.execute('echo "a;b"').stdout).toBe("a;b\n");
+    expect(s.execute("echo '$HOME'").stdout).toBe("$HOME\n");
   });
 });

@@ -60,15 +60,20 @@ export class ShellSession {
           exitCode: 127,
         };
       } else {
-        result = cmd.run({
-          argv,
-          stdin,
-          session: this,
-          world: this.world,
-          host,
-          events: this.events,
-          game: this.game,
-        });
+        try {
+          result = cmd.run({
+            argv,
+            stdin,
+            session: this,
+            world: this.world,
+            host,
+            events: this.events,
+            game: this.game,
+          });
+        } catch (e) {
+          console.error(e);
+          result = { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
+        }
       }
       if (result.stderr) stderrs.push(result.stderr);
       if (result.clear) clear = true;

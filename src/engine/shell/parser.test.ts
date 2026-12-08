@@ -67,12 +67,39 @@ describe("parseLine", () => {
   it("erreurs de pipe", () => {
     expect(parseLine("ls |")).toEqual({ ok: false, error: PIPE_ERR });
     expect(parseLine("| ls")).toEqual({ ok: false, error: PIPE_ERR });
-    expect(parseLine("ls || x")).toEqual({ ok: false, error: PIPE_ERR });
     expect(parseLine("a | | b")).toEqual({ ok: false, error: PIPE_ERR });
     expect(parseLine("echo a > f | b")).toEqual({ ok: false, error: PIPE_ERR });
   });
   it("redirection sans cible", () => {
     expect(parseLine("echo >")).toEqual({ ok: false, error: NL_ERR });
     expect(parseLine("echo >>")).toEqual({ ok: false, error: NL_ERR });
+  });
+  it("refuse les opérateurs non simulés avec un message explicite", () => {
+    const op = (o: string) => ({
+      ok: false,
+      error: `(CyberLab) l'opérateur « ${o} » n'est pas simulé : tape les commandes une par une.`,
+    });
+    expect(parseLine("cd /tmp && ls")).toEqual(op("&&"));
+    expect(parseLine("ls; pwd")).toEqual(op(";"));
+    expect(parseLine("sleep 1 &")).toEqual(op("&"));
+    expect(parseLine("ls || x")).toEqual(op("||"));
+    expect(parseLine("cat < mission.txt")).toEqual(op("<"));
+    expect(parseLine("echo `id`")).toEqual(op("`"));
+    expect(parseLine("echo hi 2>/dev/null")).toEqual(op("2>"));
+    expect(parseLine("echo $HOME")).toEqual({
+      ok: false,
+      error: "(CyberLab) les variables et substitutions « $ » ne sont pas simulées.",
+    });
+  });
+  it("garde ces caractères littéraux entre guillemets ou échappés", () => {
+    expect(parseLine('echo "a;b" "x && y" \'$HOME\' "<z>" "`"')).toEqual({
+      ok: true,
+      pipeline: [["echo", "a;b", "x && y", "$HOME", "<z>", "`"]],
+    });
+    expect(parseLine("echo a\\;b")).toEqual({ ok: true, pipeline: [["echo", "a;b"]] });
+  });
+  it("un chiffre ordinaire avant > reste un argument", () => {
+    expect(parseLine("echo a2>f")).toMatchObject({ ok: true, pipeline: [["echo", "a2"]], redirect: { path: "f" } });
+    expect(parseLine("echo 2 > f")).toMatchObject({ ok: true, pipeline: [["echo", "2"]] });
   });
 });

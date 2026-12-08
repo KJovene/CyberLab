@@ -10,7 +10,18 @@ describe("ls", () => {
     expect(out).toContain("drwxr-xr-x");
     expect(out).toContain("-rw-r--r--");
     expect(out).toContain("drwxr-xr-x 2 recrue recrue 4096 Dec  8 13:32 notes");
-    expect(out.split("\n")[0]).toMatch(/ \.$/);
+    expect(out.split("\n")[0]).toMatch(/^total \d+$/);
+    expect(out.split("\n")[1]).toMatch(/ \.$/);
+  });
+  it("-l : ligne total et tailles en octets UTF-8", () => {
+    const s = makeSession();
+    s.execute("cat mission.txt > accent.txt");
+    s.execute("echo é > e.txt");
+    const out = s.execute("ls -l").stdout.split("\n");
+    expect(out[0]).toBe("total 16");
+    expect(out.find((l) => l.endsWith(" e.txt"))).toContain(" recrue    3 Dec  8 13:32 e.txt");
+    expect(s.execute("ls -l mission.txt").stdout.startsWith("total")).toBe(false);
+    expect(s.execute("ls").stdout.startsWith("total")).toBe(false);
   });
   it("chemin inexistant", () => {
     expect(makeSession().execute("ls /nope")).toMatchObject({
@@ -31,6 +42,11 @@ describe("cd / pwd", () => {
     const s = makeSession();
     expect(s.execute("cd nope")).toMatchObject({ stderr: "bash: cd: nope: No such file or directory", exitCode: 1 });
     expect(s.execute("cd mission.txt").stderr).toBe("bash: cd: mission.txt: Not a directory");
+  });
+  it("cd avec plusieurs arguments", () => {
+    const s = makeSession();
+    expect(s.execute("cd a b")).toMatchObject({ stderr: "bash: cd: too many arguments", exitCode: 1 });
+    expect(s.cwd).toBe("/home/recrue");
   });
   it("sans argument et ..", () => {
     const s = makeSession();

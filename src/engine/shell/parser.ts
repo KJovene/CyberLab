@@ -12,6 +12,10 @@ const DQ_ESCAPABLE = new Set(['"', "\\", "$", "`"]);
 const fail = (error: string): ParsedLine => ({ ok: false, error });
 const unexpected = (tok: string) => fail(`bash: syntax error near unexpected token \`${tok}'`);
 
+const unsimulated = (op: string) => ({
+  error: `(CyberLab) l'opérateur « ${op} » n'est pas simulé : tape les commandes une par une.`,
+});
+
 function tokenize(line: string): Token[] | { error: string } {
   const tokens: Token[] = [];
   let word = "";
@@ -47,10 +51,17 @@ function tokenize(line: string): Token[] | { error: string } {
       }
     } else if (c === " " || c === "\t" || c === "\n") {
       flush();
+    } else if (c === "$") {
+      return { error: "(CyberLab) les variables et substitutions « $ » ne sont pas simulées." };
+    } else if (c === ";" || c === "`" || c === "<" || c === "&") {
+      const op = c === "&" && line[i + 1] === "&" ? "&&" : c;
+      return unsimulated(op);
     } else if (c === "|") {
+      if (line[i + 1] === "|") return unsimulated("||");
       flush();
       tokens.push({ kind: "pipe" });
     } else if (c === ">") {
+      if (inWord && /^\d+$/.test(word) && /\d/.test(line[i - 1] ?? "")) return unsimulated(`${word}>`);
       flush();
       const append = line[i + 1] === ">";
       if (append) i++;

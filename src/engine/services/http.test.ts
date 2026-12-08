@@ -50,21 +50,23 @@ describe("service HTTP", () => {
       "<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx/1.18.0</center>\r\n</body>\r\n</html>\r\n",
     );
   });
-  it("405 sur un fichier existant avec une méthode non GET/HEAD", () => {
+  it("nginx : 405 sur un fichier existant avec une méthode non GET/HEAD", () => {
     const { get } = setup();
     const n = get("/index.html", "POST");
     expect(n.status).toBe(405);
+    expect(n.reason).toBe("Not Allowed");
     expect(n.body).toContain("<title>405 Not Allowed</title>");
+  });
+  it("Apache : POST sur un fichier statique est servi (200), comme le gestionnaire par défaut", () => {
     const world = makeTestWorld();
     const svc = createHttpService({ version: "Apache httpd 2.4.52 ((Ubuntu))" });
     const a = svc.handleHttp!(
       { method: "POST", path: "/index.html", query: {}, headers: {}, body: "", form: {} },
       { host: world.hosts[1], world, emit: () => {} },
     );
-    expect(a.status).toBe(405);
-    expect(a.headers.Allow).toBe("GET,POST,OPTIONS,HEAD");
-    expect(a.body).toContain("<h1>Method Not Allowed</h1>");
-    expect(a.body).toContain("<p>The requested method POST is not allowed for this URL.</p>");
+    expect(a.status).toBe(200);
+    expect(a.reason).toBeUndefined();
+    expect(a.body).toBe("<h1>Test</h1>");
   });
   it("Server dérivé de la version nmap", () => {
     expect(deriveServerHeader("Apache httpd 2.4.52 ((Ubuntu))")).toBe("Apache/2.4.52 (Ubuntu)");

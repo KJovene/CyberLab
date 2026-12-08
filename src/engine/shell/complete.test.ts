@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSession } from "../testing/fixtures";
-import { complete } from "./complete";
+import { applyCompletion, complete } from "./complete";
 
 function session() {
   const s = makeSession();
@@ -28,4 +28,16 @@ describe("complete", () => {
     expect(complete(s, "curl 10.").replacement).toBe("curl 10.10.0.10");
   });
   it("aucun résultat", () => expect(complete(session(), "cat zz")).toEqual({ replacement: "cat zz", suggestions: [] }));
+});
+
+describe("applyCompletion (puces) = règle de Tab", () => {
+  it("pas d'espace après un hôte ou un dossier, espace après commande et fichier", () => {
+    const s = session();
+    s.events.emit({ type: "host_discovered", host: "10.10.0.10" });
+    expect(applyCompletion(s, "curl 10.10.0.", "10.10.0.10")).toBe("curl 10.10.0.10");
+    expect(applyCompletion(s, "ls no", "notes/")).toBe("ls notes/");
+    expect(applyCompletion(s, "cat mi", "mission.txt")).toBe("cat mission.txt ");
+    expect(applyCompletion(s, "nm", "nmap")).toBe("nmap ");
+    expect(complete(s, "curl 10.10.0.1").replacement).toBe("curl 10.10.0.10");
+  });
 });

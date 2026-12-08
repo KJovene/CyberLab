@@ -34,6 +34,14 @@ describe("mission initiation", () => {
     expect(run.pathsAchieved()).toEqual(["commentaire-html"]);
   });
 
+  it("valide « visiter » aussi avec /index.html", () => {
+    const run = new MissionRun(def, { clock });
+    run.execute("nmap 10.10.0.10");
+    expect(done(run)).not.toContain("visiter");
+    expect(run.execute("curl http://10.10.0.10/index.html").exitCode).toBe(0);
+    expect(done(run)).toContain("visiter");
+  });
+
   it("refuse un mauvais mot de passe", () => {
     const run = new MissionRun(def, { clock });
     const r = run.execute('curl -i -d "user=webadmin&pass=faux" http://10.10.0.10/login');

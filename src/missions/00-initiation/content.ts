@@ -197,4 +197,4 @@ LES BONNES PRATIQUES
 - Supprimer les comptes de test en production, et ne pas réutiliser le même mot de passe ailleurs.
 
 LA SUITE
-Le déroulé de ta mission est :  lire l'ordre, scanner, lire le code source, se connecter. C'est le coeur d'un test d'intrusion : reconnaissance, analyse, exploitation. Plus tard, une phase de correction te permettra de réparer toi-même cette faille. Et retiens la règle d'or : on ne teste que ce qu'on est autorisé à tester.`;
+Le déroulé de ta mission est :  lire l'ordre, scanner, lire le code source, se connecter. C'est le cœur d'un test d'intrusion : reconnaissance, analyse, exploitation. Plus tard, une phase de correction te permettra de réparer toi-même cette faille. Et retiens la règle d'or : on ne teste que ce qu'on est autorisé à tester.`;

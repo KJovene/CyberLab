@@ -58,10 +58,17 @@ const ls: Command = {
 
     const vfs = host.vfs;
     const date = formatDate(world.clock());
+    const encoder = new TextEncoder();
+    // Blocs de 1 Kio comme `ls -l` (allocation par blocs de 4 Kio, 4 par dossier) ; déterministe.
+    let blocks = 0;
     const line = (abs: string, name: string): string => {
       if (!long) return name;
-      if (vfs.stat(abs) === "dir") return `drwxr-xr-x 2 ${session.user} ${session.user} 4096 ${date} ${name}`;
-      const size = vfs.read(abs).length;
+      if (vfs.stat(abs) === "dir") {
+        blocks += 4;
+        return `drwxr-xr-x 2 ${session.user} ${session.user} 4096 ${date} ${name}`;
+      }
+      const size = encoder.encode(vfs.read(abs)).length;
+      blocks += Math.ceil(size / 4096) * 4;
       return `-rw-r--r-- 1 ${session.user} ${session.user} ${String(size).padStart(4, " ")} ${date} ${name}`;
     };
 
@@ -80,6 +87,7 @@ const ls: Command = {
       } else {
         const names = vfs.list(abs);
         const lines: string[] = [];
+        blocks = 0;
         if (all) {
           lines.push(line(abs, "."));
           lines.push(line(abs === "/" ? "/" : vfs.resolve(abs, "..", session.home), ".."));
@@ -88,7 +96,7 @@ const ls: Command = {
           if (!all && n.startsWith(".")) continue;
           lines.push(line(abs === "/" ? `/${n}` : `${abs}/${n}`, n));
         }
-        const body = lines.map((l) => l + "\n").join("");
+        const body = (long ? [`total ${blocks}`, ...lines] : lines).map((l) => l + "\n").join("");
         sections.push(paths.length > 1 ? `${p}:\n${body}` : body);
       }
     }
@@ -114,6 +122,7 @@ const cd: Command = {
       "Tape « pwd » pour savoir où tu es.",
     ].join("\n"),
   run({ argv, session, host }) {
+    if (argv.length > 2) return { stdout: "", stderr: "bash: cd: too many arguments", exitCode: 1 };
     const target = argv[1] ?? "~";
     const abs = host.vfs.resolve(session.cwd, target, session.home);
     const kind = host.vfs.stat(abs);

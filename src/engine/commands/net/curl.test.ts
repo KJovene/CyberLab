@@ -66,9 +66,9 @@ describe("curl", () => {
     expect(s.events.all().filter((e) => e.type === "http_request" && e.path === "/new")).toHaveLength(1);
     expect(s.execute("curl -L http://10.10.0.10/loop")).toMatchObject({ exitCode: 47 });
   });
-  it("méthode non permise sur un fichier statique : 405", () => {
+  it("nginx : méthode non permise sur un fichier statique : 405 Not Allowed", () => {
     const r = makeSession().execute("curl -i -d x http://10.10.0.10/index.html");
-    expect(r.stdout.startsWith("HTTP/1.1 405 Method Not Allowed\r\n")).toBe(true);
+    expect(r.stdout.startsWith("HTTP/1.1 405 Not Allowed\r\n")).toBe(true);
     expect(r.stdout).toContain("405 Not Allowed");
   });
   it("erreurs réseau", () => {

@@ -74,7 +74,7 @@ function setHeader(h: Record<string, string>, name: string, value: string): void
 }
 
 function formatHead(res: HttpResponse): string {
-  let s = `HTTP/1.1 ${res.status} ${reasonPhrase(res.status)}\r\n`;
+  let s = `HTTP/1.1 ${res.status} ${res.reason ?? reasonPhrase(res.status)}\r\n`;
   for (const [k, v] of Object.entries(res.headers)) s += `${k}: ${v}\r\n`;
   return s + "\r\n";
 }

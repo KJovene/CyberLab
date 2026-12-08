@@ -2,6 +2,8 @@ import { isIpv4, jitterMs, latencyMs, resolveHost } from "../../world/network";
 import { unsupportedOption } from "../fs";
 import type { Command } from "../types";
 
+const MAX_COUNT = 100;
+
 const ping: Command = {
   name: "ping",
   summary: "Teste si une machine répond sur le réseau.",
@@ -39,6 +41,9 @@ const ping: Command = {
         if (!/^\d+$/.test(val) || Number(val) < 1) {
           return { stdout: "", stderr: `ping: invalid argument: '${val}'`, exitCode: 2 };
         }
+        if (Number(val) > MAX_COUNT) {
+          return { stdout: "", stderr: `ping: (CyberLab) -c limité à ${MAX_COUNT} paquets dans le simulateur.`, exitCode: 2 };
+        }
         count = Number(val);
       } else if (a.startsWith("-") && a.length > 1) {
         return unsupportedOption("ping", a);
@@ -71,8 +76,8 @@ const ping: Command = {
       const from = byName ? `${target} (${ip})` : ip;
       out += `64 bytes from ${from}: icmp_seq=${seq} ttl=64 time=${t.toFixed(3)} ms\n`;
     }
-    const min = Math.min(...times);
-    const max = Math.max(...times);
+    const min = times.reduce((a, b) => Math.min(a, b), Infinity);
+    const max = times.reduce((a, b) => Math.max(a, b), -Infinity);
     const avg = times.reduce((a, b) => a + b, 0) / times.length;
     const mdev = Math.sqrt(times.reduce((a, b) => a + (b - avg) ** 2, 0) / times.length);
     out += `\n--- ${target} ping statistics ---\n`;

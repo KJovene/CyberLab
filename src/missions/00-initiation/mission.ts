@@ -42,7 +42,7 @@ export const initiation: MissionDefinition = {
       id: "visiter",
       label: OBJECTIVE_LABELS.visiter,
       guide: GUIDES.visiter,
-      isDone: (ev) => ev.some((e) => e.type === "http_request" && e.host === TARGET_IP && e.path === "/" && e.status === 200),
+      isDone: (ev) => ev.some((e) => e.type === "http_request" && e.host === TARGET_IP && (e.path === "/" || e.path === "/index.html") && e.status === 200),
       hints: HINTS.visiter,
     },
     {

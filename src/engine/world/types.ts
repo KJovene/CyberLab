@@ -12,6 +12,8 @@ export interface HttpRequest {
 
 export interface HttpResponse {
   status: number;
+  /** Raison affichée sur la ligne de statut, si elle diffère de la norme (nginx : « Not Allowed »). */
+  reason?: string;
   headers: Record<string, string>;
   body: string;
 }

@@ -62,4 +62,16 @@ describe("ping", () => {
   it("est déterministe", () => {
     expect(makeSession().execute("ping -c 3 10.10.0.10").stdout).toBe(makeSession().execute("ping -c 3 10.10.0.10").stdout);
   });
+  it("-c au-delà de 100 est refusé (pas de RangeError ni de gel)", () => {
+    const s = makeSession();
+    expect(s.execute("ping -c 200000 10.10.0.10 | tail -n 1")).toMatchObject({
+      stdout: "",
+      stderr: "ping: (CyberLab) -c limité à 100 paquets dans le simulateur.",
+    });
+    expect(s.execute("ping -c 101 10.10.0.10")).toMatchObject({
+      stderr: "ping: (CyberLab) -c limité à 100 paquets dans le simulateur.",
+      exitCode: 2,
+    });
+    expect(s.execute("ping -c 100 10.10.0.10").stdout).toContain("100 packets transmitted, 100 received");
+  });
 });

@@ -44,6 +44,22 @@ function pathCandidates(session: ShellSession, word: string): string[] {
   return out;
 }
 
+/**
+ * Règle unique du suffixe ajouté après une complétion (Tab et puces de suggestion) :
+ * rien après un dossier (« / ») ou un hôte (on continue souvent par un port ou un chemin), sinon une espace.
+ */
+export function completionSuffix(session: ShellSession, line: string, candidate: string): string {
+  const isCommand = !line.includes(" ");
+  if (isCommand) return " ";
+  if (candidate.endsWith("/")) return "";
+  return knownHosts(session).includes(candidate) ? "" : " ";
+}
+
+/** Remplace le dernier mot de `line` par `candidate` (+ suffixe) : ce que fait un clic sur une puce. */
+export function applyCompletion(session: ShellSession, line: string, candidate: string): string {
+  return line.slice(0, line.lastIndexOf(" ") + 1) + candidate + completionSuffix(session, line, candidate);
+}
+
 export function complete(session: ShellSession, line: string): Completion {
   const lastSpace = line.lastIndexOf(" ");
   const before = line.slice(0, lastSpace + 1);
@@ -51,24 +67,19 @@ export function complete(session: ShellSession, line: string): Completion {
   const isCommand = lastSpace === -1;
 
   let candidates: string[];
-  let hostMatches = new Set<string>();
   if (isCommand) {
     candidates = session.registry.names().filter((n) => n.startsWith(word));
   } else {
     candidates = pathCandidates(session, word);
     if (word !== "") {
-      const hosts = knownHosts(session).filter((h) => h.startsWith(word));
-      hostMatches = new Set(hosts);
-      candidates = candidates.concat(hosts);
+      candidates = candidates.concat(knownHosts(session).filter((h) => h.startsWith(word)));
     }
   }
   candidates = [...new Set(candidates)].sort();
 
   if (candidates.length === 0) return { replacement: line, suggestions: [] };
   if (candidates.length === 1) {
-    const c = candidates[0];
-    const noSpace = c.endsWith("/") || hostMatches.has(c);
-    return { replacement: before + c + (noSpace ? "" : " "), suggestions: [] };
+    return { replacement: applyCompletion(session, line, candidates[0]), suggestions: [] };
   }
   return { replacement: before + commonPrefix(candidates), suggestions: candidates };
 }
