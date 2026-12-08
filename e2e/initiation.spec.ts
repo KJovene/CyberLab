@@ -10,7 +10,7 @@ const SOLUTION = [
 
 async function openMission(page: Page) {
   await page.goto("/");
-  await page.getByRole("link", { name: /Premier contact/ }).click();
+  await page.getByRole("listitem").filter({ hasText: "Premier contact" }).getByRole("link", { name: "Commencer" }).click();
   await expect(page).toHaveURL(/\/missions\/initiation$/);
   await expect(page.locator("[data-hydrated=true]")).toBeVisible();
 }
