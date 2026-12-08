@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { applyCompletion, complete } from "@/engine/shell/complete";
 import type { MissionRun } from "@/engine/game/missionRun";
 
-export type TerminalLine = { kind: "prompt" | "stdout" | "stderr"; text: string };
+export const MAX_TERMINAL_LINES = 2000;
+
+export type TerminalLine =
+  | { kind: "prompt"; prompt: string; text: string }
+  | { kind: "stdout" | "stderr"; text: string };
+
+const cap = (lines: TerminalLine[]) => (lines.length > MAX_TERMINAL_LINES ? lines.slice(-MAX_TERMINAL_LINES) : lines);
 
 function toLines(kind: "stdout" | "stderr", out: string): TerminalLine[] {
   if (out === "") return [];
@@ -45,9 +51,9 @@ export function useTerminal(run: MissionRun) {
     histIdx.current = null;
     setSuggestions([]);
     setInputState("");
-    const promptLine: TerminalLine = { kind: "prompt", text: shownPrompt + line };
+    const promptLine: TerminalLine = { kind: "prompt", prompt: shownPrompt, text: line };
     if (line.trim() === "") {
-      setLines((l) => [...l, promptLine]);
+      setLines((l) => cap([...l, promptLine]));
       return;
     }
     let out: ReturnType<typeof run.execute>;
@@ -60,7 +66,7 @@ export function useTerminal(run: MissionRun) {
     setLines((l) =>
       out.clear
         ? []
-        : [...l, promptLine, ...toLines("stdout", out.stdout), ...toLines("stderr", out.stderr)],
+        : cap([...l, promptLine, ...toLines("stdout", out.stdout), ...toLines("stderr", out.stderr)]),
     );
     setPrompt(run.session.prompt());
   }, [input, run]);
@@ -110,7 +116,7 @@ export function useTerminal(run: MissionRun) {
   const cancel = useCallback(() => {
     setSuggestions([]);
     histIdx.current = null;
-    setLines((l) => [...l, { kind: "prompt", text: `${run.session.prompt()}${input}^C` }]);
+    setLines((l) => cap([...l, { kind: "prompt", prompt: run.session.prompt(), text: `${input}^C` }]));
     setInputState("");
   }, [input, run]);
 

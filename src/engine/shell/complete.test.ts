@@ -27,6 +27,11 @@ describe("complete", () => {
     s.events.emit({ type: "host_discovered", host: "10.10.0.10" });
     expect(complete(s, "curl 10.").replacement).toBe("curl 10.10.0.10");
   });
+  it("complète un nom de commande après un pipe", () => {
+    expect(complete(session(), "cat mission.txt | gr").replacement).toBe("cat mission.txt | grep ");
+    expect(complete(session(), "cat mission.txt |gr").replacement).toBe("cat mission.txt |grep ");
+  });
+  it("ignore les espaces en début de ligne", () => expect(complete(session(), "  nm").replacement).toBe("  nmap "));
   it("aucun résultat", () => expect(complete(session(), "cat zz")).toEqual({ replacement: "cat zz", suggestions: [] }));
 });
 

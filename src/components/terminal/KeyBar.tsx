@@ -12,11 +12,12 @@ interface Props {
 }
 
 const btn =
-  "min-h-11 min-w-11 flex-auto whitespace-nowrap rounded border border-zinc-700 bg-zinc-800 px-2 font-mono text-base text-zinc-100 active:bg-zinc-600 select-none touch-manipulation";
+  "min-h-11 min-w-11 flex-auto whitespace-nowrap rounded border border-trait bg-encre px-2 font-mono text-base text-papier active:bg-trait/40 select-none touch-manipulation";
 
 export function KeyBar({ inputRef, onInsert, onTab, onUp, onDown, onCtrlC }: Props) {
   const press = (action: () => void) => ({
     onPointerDown: (e: React.PointerEvent) => {
+      if (!e.isPrimary || e.button !== 0) return; // ignore doigts/boutons secondaires
       e.preventDefault(); // garde le focus (et le clavier) sur le champ
       action();
       inputRef.current?.focus();
@@ -40,7 +41,7 @@ export function KeyBar({ inputRef, onInsert, onTab, onUp, onDown, onCtrlC }: Pro
   ];
 
   return (
-    <div role="toolbar" aria-label="Touches du terminal" className="flex flex-wrap gap-1 border-t border-zinc-800 bg-zinc-900 p-1 md:hidden">
+    <div role="toolbar" aria-label="Touches du terminal" className="flex flex-wrap gap-1 border-t border-trait/40 bg-ardoise p-1 hidden coarse:flex">
       {keys.map((k) => (
         <button key={k.label} type="button" aria-label={k.aria} className={btn} {...press(k.action)}>
           {k.label}

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
 import { Terminal } from "./Terminal";
+import { MAX_TERMINAL_LINES } from "./useTerminal";
 
 function setup() {
   const def = getMission("initiation")!;
@@ -140,5 +141,44 @@ describe("Terminal", () => {
     expect(screen.getByRole("log")).toHaveTextContent("erreur interne du simulateur (CyberLab)");
     expect(input).toHaveValue("");
     spy.mockRestore();
+  });
+
+  it("ne garde que les 2 000 dernières lignes", async () => {
+    const { user, input, run } = setup();
+    vi.spyOn(run, "execute").mockImplementation(() => ({
+      stdout: Array.from({ length: 2100 }, (_, i) => `ligne ${i + 1}`).join("\n") + "\n",
+      stderr: "",
+      exitCode: 0,
+      clear: false,
+    }));
+    await user.type(input, "ls{Enter}");
+    const log = screen.getByRole("log");
+    expect(log.children.length).toBeLessThanOrEqual(MAX_TERMINAL_LINES);
+    expect(log).toHaveTextContent("ligne 2100");
+    expect(log).not.toHaveTextContent("ligne 1 ");
+  });
+
+  it("la KeyBar est affichée sur écran tactile et ignore les pointeurs secondaires", () => {
+    const { input } = setup();
+    expect(screen.getByRole("toolbar")).toHaveClass("coarse:flex");
+    const pipe = screen.getByRole("button", { name: "Barre verticale (pipe)" });
+    fireEvent.pointerDown(pipe, { isPrimary: false, button: 0, pointerId: 2 });
+    expect(input).toHaveValue("");
+    fireEvent.pointerDown(pipe, { isPrimary: true, button: 0, pointerId: 1 });
+    expect(input).toHaveValue("|");
+  });
+
+  it("regroupe les suggestions dans un groupe étiqueté", async () => {
+    const { user, input } = setup();
+    await user.type(input, "c{Tab}");
+    expect(screen.getByRole("group", { name: "Suggestions" })).toBeInTheDocument();
+  });
+
+  it("l'invite est un élément distinct, en Sodium", async () => {
+    const { user, input } = setup();
+    await user.type(input, "whoami{Enter}");
+    const p = screen.getByRole("log").querySelector(".text-sodium");
+    expect(p).not.toBeNull();
+    expect(p).not.toHaveTextContent("whoami");
   });
 });
