@@ -15,6 +15,8 @@ export interface CommandContext {
   host: Host;
   events: EventLog;
   game?: GameHooks;
+  /** Rejeu serveur : vrai quand le budget de temps est dépassé (absent en jeu normal). */
+  shouldStop?: () => boolean;
 }
 
 export interface CommandResult {

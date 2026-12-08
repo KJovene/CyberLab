@@ -5,13 +5,8 @@ import { ShellSession, type ExecOutput } from "../shell/session";
 import type { MissionDefinition, MissionPhase } from "./missionTypes";
 import type { RunAction, TranscriptEntry } from "./runActions";
 
-/** Rejeu interrompu : le budget de temps est dépassé. */
-export class ReplayBudgetError extends Error {
-  constructor() {
-    super("Budget de rejeu dépassé.");
-    this.name = "ReplayBudgetError";
-  }
-}
+export { ReplayBudgetError } from "../shell/budget";
+import { ReplayBudgetError } from "../shell/budget";
 
 export class MissionRun implements GameHooks {
   readonly session: ShellSession;
@@ -24,7 +19,7 @@ export class MissionRun implements GameHooks {
 
   constructor(
     private readonly def: MissionDefinition,
-    opts: { clock?: () => Date; keepTranscript?: boolean } = {},
+    opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
   ) {
     this.keepTranscript = opts.keepTranscript ?? true;
     const clock = opts.clock ?? (() => new Date());
@@ -34,6 +29,7 @@ export class MissionRun implements GameHooks {
       events: this.events,
       registry: createDefaultRegistry(),
       game: this,
+      shouldStop: opts.shouldStop,
     });
   }
 

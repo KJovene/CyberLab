@@ -134,4 +134,12 @@ describe("/api/missions/[id]/run", () => {
     expect(await (a.status === 429 ? a : b).json()).toEqual({ error: "Une sauvegarde est déjà en cours." });
     expect((await put({ actions: SOLUTION })).status).toBe(200);
   });
+
+  it("400 JSON si la lecture du corps échoue (client interrompu)", async () => {
+    const req = new Request(url(), { method: "PUT", body: "{}" });
+    vi.spyOn(req, "text").mockRejectedValue(new Error("aborted"));
+    const r = await PUT(req, ctx());
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: expect.any(String) });
+  });
 });

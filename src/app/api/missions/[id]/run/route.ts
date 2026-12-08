@@ -47,7 +47,8 @@ export async function PUT(request: Request, ctx: Ctx) {
     const tooBig = () => fail("Requête trop volumineuse.", 413);
     const declared = Number(request.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return tooBig();
-    const text = await request.text();
+    const text = await request.text().catch(() => null);
+    if (text === null) return fail("Requête interrompue ou illisible.", 400);
     if (Buffer.byteLength(text) > MAX_BODY_BYTES) return tooBig();
 
     let body: unknown;

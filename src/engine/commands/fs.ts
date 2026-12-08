@@ -1,4 +1,5 @@
 import { VfsError } from "../world/vfs";
+import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, tooManyArgs } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 export function unsupportedOption(tool: string, opt: string): CommandResult {
@@ -54,6 +55,7 @@ const ls: Command = {
         paths.push(arg);
       }
     }
+    if (paths.length > MAX_FILE_ARGS) return tooManyArgs("ls");
     if (paths.length === 0) paths.push(".");
 
     const vfs = host.vfs;
@@ -156,10 +158,16 @@ function cat(ctx: CommandContext): CommandResult {
     if (a.startsWith("-") && a.length > 1) return unsupportedOption("cat", a);
   }
   if (args.length === 0) return { stdout: stdin, exitCode: 0 };
+  if (args.length > MAX_FILE_ARGS) return tooManyArgs("cat");
   let stdout = "";
   let stderr = "";
   let exitCode = 0;
   for (const a of args) {
+    checkBudget(ctx);
+    if (stdout.length >= MAX_INPUT) {
+      stderr += INPUT_LIMIT_NOTICE + "\n";
+      break;
+    }
     const abs = host.vfs.resolve(session.cwd, a, session.home);
     try {
       stdout += host.vfs.read(abs);

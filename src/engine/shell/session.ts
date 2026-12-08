@@ -3,6 +3,8 @@ import type { CommandResult, GameHooks } from "../commands/types";
 import type { EventLog } from "../events/eventLog";
 import type { World } from "../world/types";
 import { VfsError } from "../world/vfs";
+import { MAX_OUTPUT } from "../commands/limits";
+import { ReplayBudgetError } from "./budget";
 import { parseLine } from "./parser";
 
 export interface ExecOutput {
@@ -12,8 +14,6 @@ export interface ExecOutput {
   clear: boolean;
 }
 
-/** Sortie maximale d'une commande (caractères) : borne la mémoire et le temps d'une partie. */
-export const MAX_OUTPUT = 1024 * 1024;
 const TRUNCATED = "\n(CyberLab) sortie tronquée à 1 Mio\n";
 
 function cap(text: string): string {
@@ -27,12 +27,14 @@ export class ShellSession {
   readonly events: EventLog;
   readonly registry: CommandRegistry;
   private game?: GameHooks;
+  private readonly shouldStop?: () => boolean;
   cwd = "/home/recrue";
   readonly home = "/home/recrue";
   readonly user = "recrue";
   history: string[] = [];
 
-  constructor(opts: { world: World; events: EventLog; registry: CommandRegistry; game?: GameHooks }) {
+  constructor(opts: { world: World; events: EventLog; registry: CommandRegistry; game?: GameHooks; shouldStop?: () => boolean }) {
+    this.shouldStop = opts.shouldStop;
     this.world = opts.world;
     this.events = opts.events;
     this.registry = opts.registry;
@@ -77,8 +79,10 @@ export class ShellSession {
             host,
             events: this.events,
             game: this.game,
+            shouldStop: this.shouldStop,
           });
         } catch (e) {
+          if (e instanceof ReplayBudgetError) throw e;
           console.error(e);
           result = { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
         }
@@ -87,6 +91,7 @@ export class ShellSession {
       if (result.clear) clear = true;
       result = { ...result, stdout: cap(result.stdout) };
       stdin = result.stdout;
+      if (this.shouldStop?.()) throw new ReplayBudgetError();
     }
 
     let stdout = result.stdout;

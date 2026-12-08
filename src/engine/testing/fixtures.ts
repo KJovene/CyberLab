@@ -45,6 +45,6 @@ export function makeTestWorld(clock: () => Date = () => new Date("2026-12-08T13:
   return { hosts: [attacker, target], attacker, clock };
 }
 
-export function makeSession(world: World = makeTestWorld()): ShellSession {
-  return new ShellSession({ world, events: new EventLog(), registry: createDefaultRegistry() });
+export function makeSession(world: World = makeTestWorld(), opts: { shouldStop?: () => boolean } = {}): ShellSession {
+  return new ShellSession({ world, events: new EventLog(), registry: createDefaultRegistry(), shouldStop: opts.shouldStop });
 }

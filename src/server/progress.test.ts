@@ -102,6 +102,19 @@ describe("saveRun / getRun / clearRun", () => {
     expect(await getRun(t.db, A, "initiation")).toBeNull();
   });
 
+  it("une seule action coûteuse est interrompue par le budget (dans la commande)", async () => {
+    const many = (f: string, n: number) => Array(n).fill(f).join(" ");
+    const actions = [
+      cmd(`echo ${"x".repeat(480)} > b`),
+      cmd(`cat ${many("b", 60)} > c`),
+      cmd(`cat ${many("c", 8)} > d`),
+      cmd(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`),
+    ];
+    const t0 = performance.now();
+    await expect(saveRun(t.db, A, "initiation", actions, NOW, undefined, 100)).rejects.toBeInstanceOf(ReplayBudgetError);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
   it("refuse une mission inconnue", async () => {
     await expect(saveRun(t.db, A, "inconnue", [], NOW)).rejects.toThrow();
   });
