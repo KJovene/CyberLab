@@ -1,0 +1,24 @@
+import { fsCommands } from "./fs";
+import type { Command } from "./types";
+
+export class CommandRegistry {
+  private commands = new Map<string, Command>();
+
+  register(c: Command): void {
+    this.commands.set(c.name, c);
+  }
+
+  get(name: string): Command | undefined {
+    return this.commands.get(name);
+  }
+
+  names(): string[] {
+    return [...this.commands.keys()].sort();
+  }
+}
+
+export function createDefaultRegistry(): CommandRegistry {
+  const registry = new CommandRegistry();
+  for (const c of fsCommands) registry.register(c);
+  return registry;
+}
