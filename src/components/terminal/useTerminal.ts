@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { applyCompletion, complete } from "@/engine/shell/complete";
+import type { MissionRun } from "@/engine/game/missionRun";
+
+export type TerminalLine = { kind: "prompt" | "stdout" | "stderr"; text: string };
+
+function toLines(kind: "stdout" | "stderr", out: string): TerminalLine[] {
+  if (out === "") return [];
+  const body = out.endsWith("\n") ? out.slice(0, -1) : out;
+  return body.split("\n").map((text) => ({ kind, text }));
+}
+
+export function useTerminal(run: MissionRun) {
+  const [lines, setLines] = useState<TerminalLine[]>([]);
+  const [input, setInputState] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [prompt, setPrompt] = useState(() => run.session.prompt());
+  // Index dans run.session.history (null = pas de navigation) + brouillon en cours de saisie.
+  const histIdx = useRef<number | null>(null);
+  const draft = useRef("");
+
+  // Nouvelle MissionRun (Rejouer) : on réinitialise l'état pendant le rendu.
+  const [prevRun, setPrevRun] = useState(run);
+  if (prevRun !== run) {
+    setPrevRun(run);
+    setLines([]);
+    setInputState("");
+    setSuggestions([]);
+    setPrompt(run.session.prompt());
+  }
+  useEffect(() => {
+    histIdx.current = null;
+    draft.current = "";
+  }, [run]);
+
+  const setInput = useCallback((value: string) => {
+    histIdx.current = null;
+    setSuggestions([]);
+    setInputState(value);
+  }, []);
+
+  const submit = useCallback(() => {
+    const line = input;
+    const shownPrompt = run.session.prompt();
+    histIdx.current = null;
+    setSuggestions([]);
+    setInputState("");
+    const promptLine: TerminalLine = { kind: "prompt", text: shownPrompt + line };
+    if (line.trim() === "") {
+      setLines((l) => [...l, promptLine]);
+      return;
+    }
+    let out: ReturnType<typeof run.execute>;
+    try {
+      out = run.execute(line);
+    } catch (e) {
+      console.error(e);
+      out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
+    }
+    setLines((l) =>
+      out.clear
+        ? []
+        : [...l, promptLine, ...toLines("stdout", out.stdout), ...toLines("stderr", out.stderr)],
+    );
+    setPrompt(run.session.prompt());
+  }, [input, run]);
+
+  const historyUp = useCallback(() => {
+    const h = run.session.history;
+    if (h.length === 0) return;
+    setSuggestions([]);
+    if (histIdx.current === null) {
+      draft.current = input;
+      histIdx.current = h.length - 1;
+    } else if (histIdx.current > 0) {
+      histIdx.current -= 1;
+    }
+    setInputState(h[histIdx.current]);
+  }, [input, run]);
+
+  const historyDown = useCallback(() => {
+    const h = run.session.history;
+    if (histIdx.current === null) return;
+    setSuggestions([]);
+    if (histIdx.current < h.length - 1) {
+      histIdx.current += 1;
+      setInputState(h[histIdx.current]);
+    } else {
+      histIdx.current = null;
+      setInputState(draft.current);
+    }
+  }, [run]);
+
+  const completeInput = useCallback(() => {
+    const c = complete(run.session, input);
+    histIdx.current = null;
+    setInputState(c.replacement);
+    setSuggestions(c.suggestions);
+  }, [input, run]);
+
+  const applySuggestion = useCallback(
+    (s: string) => {
+      setSuggestions([]);
+      histIdx.current = null;
+      setInputState(applyCompletion(run.session, input, s));
+    },
+    [input, run],
+  );
+
+  const cancel = useCallback(() => {
+    setSuggestions([]);
+    histIdx.current = null;
+    setLines((l) => [...l, { kind: "prompt", text: `${run.session.prompt()}${input}^C` }]);
+    setInputState("");
+  }, [input, run]);
+
+  const clearScreen = useCallback(() => {
+    setLines([]);
+    setSuggestions([]);
+  }, []);
+
+  return {
+    lines,
+    input,
+    setInput,
+    prompt,
+    suggestions,
+    submit,
+    historyUp,
+    historyDown,
+    completeInput,
+    applySuggestion,
+    cancel,
+    clearScreen,
+  };
+}
+
+export type TerminalApi = ReturnType<typeof useTerminal>;

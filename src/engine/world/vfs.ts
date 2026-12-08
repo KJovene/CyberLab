@@ -1,0 +1,111 @@
+export type VNode =
+  | { kind: "file"; content: string }
+  | { kind: "dir"; children: Map<string, VNode> };
+
+export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST";
+
+export class VfsError extends Error {
+  code: VfsErrorCode;
+  constructor(code: VfsErrorCode, path: string) {
+    super(`${code}: ${path}`);
+    this.name = "VfsError";
+    this.code = code;
+  }
+}
+
+function newDir(): VNode {
+  return { kind: "dir", children: new Map() };
+}
+
+function parts(abs: string): string[] {
+  return abs.split("/").filter(Boolean);
+}
+
+export class Vfs {
+  private root: VNode = newDir();
+
+  static fromRecord(files: Record<string, string>, dirs: string[] = []): Vfs {
+    const vfs = new Vfs();
+    vfs.mkdirp("/tmp");
+    for (const d of dirs) vfs.mkdirp(d);
+    for (const [path, content] of Object.entries(files)) {
+      const segs = parts(path);
+      vfs.mkdirp("/" + segs.slice(0, -1).join("/"));
+      vfs.write("/" + segs.join("/"), content);
+    }
+    return vfs;
+  }
+
+  resolve(cwd: string, path: string, home: string): string {
+    let p = path;
+    if (p === "~") p = home;
+    else if (p.startsWith("~/")) p = home + p.slice(1);
+    const full = p.startsWith("/") ? p : `${cwd}/${p}`;
+    const out: string[] = [];
+    for (const seg of full.split("/")) {
+      if (seg === "" || seg === ".") continue;
+      if (seg === "..") out.pop();
+      else out.push(seg);
+    }
+    return "/" + out.join("/");
+  }
+
+  private lookup(abs: string): VNode | null {
+    let node: VNode = this.root;
+    for (const seg of parts(abs)) {
+      if (node.kind !== "dir") return null;
+      const next = node.children.get(seg);
+      if (!next) return null;
+      node = next;
+    }
+    return node;
+  }
+
+  stat(abs: string): "file" | "dir" | null {
+    return this.lookup(abs)?.kind ?? null;
+  }
+
+  read(abs: string): string {
+    const node = this.lookup(abs);
+    if (!node) throw new VfsError("ENOENT", abs);
+    if (node.kind === "dir") throw new VfsError("EISDIR", abs);
+    return node.content;
+  }
+
+  list(abs: string): string[] {
+    const node = this.lookup(abs);
+    if (!node) throw new VfsError("ENOENT", abs);
+    if (node.kind === "file") throw new VfsError("ENOTDIR", abs);
+    return [...node.children.keys()].sort();
+  }
+
+  write(abs: string, content: string, append = false): void {
+    const segs = parts(abs);
+    const name = segs[segs.length - 1];
+    if (name === undefined) throw new VfsError("EISDIR", abs);
+    const parentPath = "/" + segs.slice(0, -1).join("/");
+    const parent = this.lookup(parentPath);
+    if (!parent) throw new VfsError("ENOENT", parentPath);
+    if (parent.kind === "file") throw new VfsError("ENOTDIR", parentPath);
+    const existing = parent.children.get(name);
+    if (existing?.kind === "dir") throw new VfsError("EISDIR", abs);
+    const prev = append && existing?.kind === "file" ? existing.content : "";
+    parent.children.set(name, { kind: "file", content: prev + content });
+  }
+
+  mkdirp(abs: string): void {
+    let node: VNode = this.root;
+    let walked = "";
+    for (const seg of parts(abs)) {
+      walked += "/" + seg;
+      if (node.kind !== "dir") throw new VfsError("ENOTDIR", walked);
+      let next = node.children.get(seg);
+      if (!next) {
+        next = newDir();
+        node.children.set(seg, next);
+      }
+      node = next;
+    }
+    if (node.kind !== "dir") throw new VfsError("EEXIST", abs);
+  }
+}

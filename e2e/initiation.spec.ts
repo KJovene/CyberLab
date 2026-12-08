@@ -1,0 +1,73 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const SOLUTION = [
+  "cat mission.txt",
+  "nmap 10.10.0.10",
+  "curl http://10.10.0.10/",
+  'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
+  "submit CYBERLAB{premier_contact_reussi}",
+];
+
+async function openMission(page: Page) {
+  await page.goto("/");
+  await page.getByRole("link", { name: /Premier contact/ }).click();
+  await expect(page).toHaveURL(/\/missions\/initiation$/);
+  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+}
+
+// Sur mobile (< 1024 px), un seul panneau est visible : on bascule d'onglet.
+async function goTab(page: Page, name: "Mission" | "Terminal" | "Objectifs") {
+  const tab = page.getByRole("tab", { name });
+  if (await tab.isVisible()) await tab.click();
+}
+
+async function run(page: Page, command: string) {
+  const input = page.getByLabel("Commande");
+  await input.fill(command);
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+}
+
+test("mission d'initiation de bout en bout", async ({ page }) => {
+  await openMission(page);
+  await goTab(page, "Terminal");
+
+  for (const cmd of SOLUTION.slice(0, 3)) await run(page, cmd);
+  await expect(page.getByRole("log")).toContainText("Pixel2024!");
+  for (const cmd of SOLUTION.slice(3)) await run(page, cmd);
+
+  await goTab(page, "Mission");
+  await expect(page.getByRole("heading", { name: "Mission accomplie" })).toBeVisible();
+  await goTab(page, "Objectifs");
+  await expect(page.locator('li[data-done="true"]')).toHaveCount(5);
+
+  await goTab(page, "Mission");
+  await page.getByRole("button", { name: "Rejouer" }).click();
+  await goTab(page, "Terminal");
+  await expect(page.getByRole("log")).not.toContainText("Pixel2024!");
+  await expect(page.getByRole("log").locator("div")).toHaveCount(0);
+  await goTab(page, "Objectifs");
+  await expect(page.locator('li[data-done="true"]')).toHaveCount(0);
+});
+
+test("indice et guide de l'objectif courant", async ({ page }) => {
+  await openMission(page);
+  await expect(page.getByRole("region", { name: "Guide" })).toContainText("ordre de mission");
+  await goTab(page, "Objectifs");
+  await page.getByRole("button", { name: "Demander un indice" }).click();
+  await expect(page.getByRole("status", { name: "Dernier indice" })).toContainText("fichier texte");
+});
+
+test("barre de touches mobile : flèche haut rappelle la commande", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "KeyBar visible uniquement sur mobile");
+  await openMission(page);
+  await goTab(page, "Terminal");
+  await run(page, "cat mission.txt");
+  await page.getByRole("button", { name: "Historique précédent" }).click();
+  await expect(page.getByLabel("Commande")).toHaveValue("cat mission.txt");
+});
+
+test("mission inexistante : 404", async ({ page }) => {
+  const res = await page.goto("/missions/inexistante");
+  expect(res?.status()).toBe(404);
+});

@@ -1,0 +1,30 @@
+import { fsCommands } from "./fs";
+import { gameCommands } from "./game";
+import { helpCommands } from "./help";
+import { curlCommands } from "./net/curl";
+import { nmapCommands } from "./net/nmap";
+import { pingCommands } from "./net/ping";
+import { textCommands } from "./text";
+import type { Command } from "./types";
+
+export class CommandRegistry {
+  private commands = new Map<string, Command>();
+
+  register(c: Command): void {
+    this.commands.set(c.name, c);
+  }
+
+  get(name: string): Command | undefined {
+    return this.commands.get(name);
+  }
+
+  names(): string[] {
+    return [...this.commands.keys()].sort();
+  }
+}
+
+export function createDefaultRegistry(): CommandRegistry {
+  const registry = new CommandRegistry();
+  for (const c of [...fsCommands, ...textCommands, ...helpCommands, ...pingCommands, ...nmapCommands, ...curlCommands, ...gameCommands]) registry.register(c);
+  return registry;
+}
