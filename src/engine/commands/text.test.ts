@@ -16,6 +16,12 @@ function run(line: string) {
 describe("echo", () => {
   it("affiche", () => expect(run("echo a b").stdout).toBe("a b\n"));
   it("-n", () => expect(run("echo -n a").stdout).toBe("a"));
+  it("-e non simulée", () =>
+    expect(run("echo -e x")).toMatchObject({
+      stderr: "echo: option '-e' non simulée dans CyberLab. Tape « man echo » pour les options disponibles.",
+      exitCode: 2,
+    }));
+  it("-ne non simulée", () => expect(run("echo -ne x")).toMatchObject({ exitCode: 2 }));
 });
 
 describe("grep", () => {

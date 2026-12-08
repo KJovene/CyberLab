@@ -23,7 +23,8 @@ const echo: Command = {
   run({ argv }) {
     let args = argv.slice(1);
     let newline = true;
-    if (args[0] === "-n") {
+    while (args.length > 0 && /^-[neE]+$/.test(args[0])) {
+      if (args[0] !== "-n" && /^-n+$/.test(args[0]) === false) return unsupportedOption("echo", args[0]);
       newline = false;
       args = args.slice(1);
     }
