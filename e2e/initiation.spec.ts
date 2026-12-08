@@ -59,8 +59,12 @@ test("mission d'initiation de bout en bout", async ({ page }) => {
   await expect(page.locator('li[data-done="true"]')).toHaveCount(0);
 });
 
-test("indice et guide de l'objectif courant", async ({ page }) => {
+test("indice et guide de l'objectif courant", async ({ page }, info) => {
   await openMission(page);
+  if (info.project.name === "desktop") {
+    // 1280×720 : le bouton d'indice reste visible sans défiler.
+    await expect(page.getByRole("button", { name: "Demander un indice" })).toBeInViewport();
+  }
   await expect(page.getByRole("region", { name: "Guide" })).toContainText("ordre de mission");
   await goTab(page, "Objectifs");
   await page.getByRole("button", { name: "Demander un indice" }).click();
@@ -74,6 +78,18 @@ test("barre de touches mobile : flèche haut rappelle la commande", async ({ pag
   await run(page, "cat mission.txt");
   await page.getByRole("button", { name: "Historique précédent" }).click();
   await expect(page.getByLabel("Commande")).toHaveValue("cat mission.txt");
+});
+
+test("mobile : le journal reste collé en bas quand les suggestions apparaissent", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "scénario tactile");
+  await openMission(page);
+  await goTab(page, "Terminal");
+  await run(page, "cat mission.txt");
+  const input = page.getByLabel("Commande");
+  await input.fill("c");
+  await input.press("Tab");
+  await expect(page.getByRole("group", { name: "Suggestions" })).toBeVisible();
+  await expect(page.getByRole("log").locator("div").last()).toBeInViewport();
 });
 
 test("mission inexistante : 404", async ({ page }) => {

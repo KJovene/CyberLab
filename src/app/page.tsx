@@ -18,9 +18,8 @@ export default function Home() {
       <ol className="grid gap-3">
         {missions.map((m) => (
           <li key={m.id}>
-            <Panel as="div">
+            <Panel as="div" title={m.title} headingLevel={3} headingId={`mission-${m.id}-titre`}>
               <p className="text-sm text-brume">Mission {m.order}</p>
-              <h3 className="mt-1 text-lg font-bold text-papier">{m.title}</h3>
               <div className="mt-2 flex items-center gap-3">
                 <Badge>{DOMAIN_LABEL[m.domain]}</Badge>
                 <span className="text-sm text-sodium" role="img" aria-label={`Difficulté ${m.difficulty} sur 3`}>
@@ -29,7 +28,12 @@ export default function Home() {
                 </span>
               </div>
               <p className="mt-3 text-base text-brume">{m.summary}</p>
-              <Button variant="primary" href={`/missions/${m.id}`} className="mt-4">
+              <Button
+                variant="primary"
+                href={`/missions/${m.id}`}
+                aria-describedby={`mission-${m.id}-titre`}
+                className="mt-4"
+              >
                 Commencer
               </Button>
             </Panel>

@@ -55,7 +55,7 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
       className="flex h-[100dvh] flex-col bg-encre pt-[env(safe-area-inset-top)]"
     >
       <MissionHeader title={def.title} scope={def.scope} />
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className={`relative min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${tab === "terminal" ? "flex" : "hidden"}`}>
           {captured && (
             <p className="mb-2 rounded-control border border-signal bg-ardoise px-3 py-2 text-base text-signal lg:hidden">
@@ -78,11 +78,6 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
             <div className={show("objectifs")}>
               <ObjectivesPanel objectives={objectives} />
             </div>
-            {guide && (
-              <div className={show("mission")}>
-                <GuidePanel guide={guide} />
-              </div>
-            )}
             <div className={show("objectifs")}>
               <HintPanel
                 hint={hint}
@@ -93,12 +88,17 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
                 }}
               />
             </div>
+            {guide && (
+              <div className={show("mission")}>
+                <GuidePanel guide={guide} />
+              </div>
+            )}
             <div className={show("mission")}>
               <BriefingPanel def={def} open={briefingOpen} onToggle={() => setBriefingOpen((o) => !o)} />
             </div>
           </div>
         </aside>
-      </div>
+      </main>
       <MobileTabs tab={tab} onChange={setTab} />
     </div>
   );

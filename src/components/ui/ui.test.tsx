@@ -26,6 +26,31 @@ describe("Panel", () => {
   });
 });
 
+describe("Panel (API)", () => {
+  it("nomme la section par son titre via aria-labelledby et gère headingLevel", () => {
+    render(
+      <Panel title="Carte" headingLevel={3} id="p" data-x="1" aria-describedby="d">
+        x
+      </Panel>,
+    );
+    const region = screen.getByRole("region", { name: "Carte" });
+    const h = screen.getByRole("heading", { level: 3, name: "Carte" });
+    expect(region.getAttribute("aria-labelledby")).toBe(h.id);
+    expect(region.getAttribute("aria-label")).toBeNull();
+    expect(region.id).toBe("p");
+    expect(region.getAttribute("data-x")).toBe("1");
+    expect(region.getAttribute("aria-describedby")).toBe("d");
+  });
+  it("un div titré devient un groupe nommé", () => {
+    render(
+      <Panel as="div" title="Mission">
+        x
+      </Panel>,
+    );
+    expect(screen.getByRole("group", { name: "Mission" })).toBeTruthy();
+  });
+});
+
 describe("Button (lien)", () => {
   it("transmet aria-*, id, data-* et onClick au lien", () => {
     let clicked = false;

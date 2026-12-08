@@ -9,7 +9,7 @@ test("accueil : pas de défilement horizontal", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
   await expectNoHorizontalScroll(page, "l'accueil");
-  await page.screenshot({ path: `test-results/visuel-accueil-${info.project.name}.png`, fullPage: true });
+  await page.screenshot({ path: `test-results/visuel-accueil-${info.project.name}.png`, fullPage: true, animations: "disabled" });
 });
 
 test("mission : pas de défilement de page, capture", async ({ page }, info) => {
@@ -31,5 +31,8 @@ test("mission : pas de défilement de page, capture", async ({ page }, info) => 
   if (info.project.name === "tablet") {
     await expect(page.getByRole("button", { name: "Historique précédent" })).toBeVisible();
   }
-  await page.screenshot({ path: `test-results/visuel-mission-${info.project.name}.png` });
+  if (info.project.name === "desktop") {
+    await expect(page.getByRole("button", { name: "Historique précédent" })).toBeHidden();
+  }
+  await page.screenshot({ path: `test-results/visuel-mission-${info.project.name}.png`, animations: "disabled" });
 });

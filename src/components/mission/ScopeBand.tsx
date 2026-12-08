@@ -12,7 +12,7 @@ export function ScopeBand({ scope }: { scope: string[] }) {
             "repeating-linear-gradient(45deg, var(--color-sodium) 0 4px, transparent 4px 8px)",
         }}
       />
-      <span className="px-3 py-1.5 font-bold">{`Périmètre autorisé : ${scope.join(", ")}`}</span>
+      <span className="min-w-0 break-words px-3 py-1.5 font-bold">{`Périmètre autorisé\u00A0: ${scope.join(", ")}`}</span>
     </p>
   );
 }

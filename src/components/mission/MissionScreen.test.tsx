@@ -38,6 +38,16 @@ describe("MissionScreen", () => {
     expect(screen.queryByRole("status", { name: "Dernier indice" })).not.toBeInTheDocument();
   });
 
+  it("a un repère main et place l'indice juste après les objectifs, avant le guide", () => {
+    render(<MissionScreen missionId="initiation" />);
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    const objectifs = screen.getByRole("region", { name: "Objectifs" });
+    const indice = screen.getByRole("region", { name: "Indice" });
+    const guide = screen.getByRole("region", { name: "Guide" });
+    expect(objectifs.compareDocumentPosition(indice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(indice.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("affiche le bandeau de périmètre", () => {
     render(<MissionScreen missionId="initiation" />);
     expect(screen.getByRole("note")).toHaveTextContent("Périmètre autorisé : 10.10.0.10");

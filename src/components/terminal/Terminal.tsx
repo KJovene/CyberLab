@@ -11,10 +11,29 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
   const logRef = useRef<HTMLDivElement>(null);
   const caret = useRef<number | null>(null);
 
+  // Suit le bas du journal : à chaque nouvelle ligne, et quand la zone se redimensionne
+  // (ex. les suggestions apparaissent) — seulement si l'utilisateur y était déjà.
+  const atBottom = useRef(true);
+  const onLogScroll = () => {
+    const el = logRef.current;
+    if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
+  };
   useEffect(() => {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      atBottom.current = true;
+    }
   }, [t.lines]);
+  useEffect(() => {
+    const el = logRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Restaure le curseur après une insertion par la KeyBar.
   useLayoutEffect(() => {
@@ -73,10 +92,11 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
         aria-live="polite"
         aria-label="Sortie du terminal"
         onClick={focusInput}
+        onScroll={onLogScroll}
         className="min-h-0 flex-1 overflow-y-auto p-3 text-sm"
       >
-        {t.lines.map((l, i) => (
-          <div key={i} className={`whitespace-pre-wrap break-words ${l.kind === "stderr" ? "text-alerte" : ""}`}>
+        {t.lines.map((l) => (
+          <div key={l.id} className={`whitespace-pre-wrap break-words ${l.kind === "stderr" ? "text-alerte" : ""}`}>
             {l.kind === "prompt" && <span className="text-sodium">{l.prompt}</span>}
             {l.text || (l.kind === "prompt" ? "" : " ")}
           </div>
@@ -100,7 +120,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
           ))}
         </div>
       )}
-      <label className="flex items-center gap-2 border-t border-trait/40 px-3 py-2">
+      <label className="flex items-center gap-2 border-t border-trait/40 px-3 py-2 focus-within:border-sodium focus-within:ring-2 focus-within:ring-inset focus-within:ring-sodium">
         <span className="shrink-0 text-sodium" aria-hidden="true">
           {t.prompt}
         </span>
@@ -115,7 +135,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
           spellCheck={false}
           autoComplete="off"
           enterKeyHint="send"
-          className="min-w-0 flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none"
+          className="min-w-0 flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none focus-visible:outline-none"
         />
       </label>
       <KeyBar

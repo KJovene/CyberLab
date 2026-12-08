@@ -153,9 +153,35 @@ describe("Terminal", () => {
     }));
     await user.type(input, "ls{Enter}");
     const log = screen.getByRole("log");
-    expect(log.children.length).toBeLessThanOrEqual(MAX_TERMINAL_LINES);
-    expect(log).toHaveTextContent("ligne 2100");
-    expect(log).not.toHaveTextContent("ligne 1 ");
+    // 1 ligne de prompt + 2100 lignes de sortie = 2101 ; les 2000 dernières sont conservées.
+    expect(log.children).toHaveLength(MAX_TERMINAL_LINES);
+    expect(log.children[0]).toHaveTextContent("ligne 101");
+    expect(log.children[MAX_TERMINAL_LINES - 1]).toHaveTextContent("ligne 2100");
+  });
+
+  it("garde le journal collé en bas quand sa taille change (suggestions)", async () => {
+    let trigger: () => void = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          trigger = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { user, input } = setup();
+      await user.type(input, "ls{Enter}");
+      const log = screen.getByRole("log");
+      Object.defineProperty(log, "scrollHeight", { configurable: true, value: 500 });
+      log.scrollTop = 0;
+      trigger();
+      expect(log.scrollTop).toBe(500);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("la KeyBar est affichée sur écran tactile et ignore les pointeurs secondaires", () => {

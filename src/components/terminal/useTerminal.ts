@@ -4,16 +4,17 @@ import type { MissionRun } from "@/engine/game/missionRun";
 
 export const MAX_TERMINAL_LINES = 2000;
 
-export type TerminalLine =
+export type TerminalLine = { id: number } & (
   | { kind: "prompt"; prompt: string; text: string }
-  | { kind: "stdout" | "stderr"; text: string };
+  | { kind: "stdout" | "stderr"; text: string }
+);
 
 const cap = (lines: TerminalLine[]) => (lines.length > MAX_TERMINAL_LINES ? lines.slice(-MAX_TERMINAL_LINES) : lines);
 
-function toLines(kind: "stdout" | "stderr", out: string): TerminalLine[] {
+function toLines(kind: "stdout" | "stderr", out: string, nextId: () => number): TerminalLine[] {
   if (out === "") return [];
   const body = out.endsWith("\n") ? out.slice(0, -1) : out;
-  return body.split("\n").map((text) => ({ kind, text }));
+  return body.split("\n").map((text) => ({ id: nextId(), kind, text }));
 }
 
 export function useTerminal(run: MissionRun) {
@@ -24,6 +25,9 @@ export function useTerminal(run: MissionRun) {
   // Index dans run.session.history (null = pas de navigation) + brouillon en cours de saisie.
   const histIdx = useRef<number | null>(null);
   const draft = useRef("");
+  // Identifiant monotone des lignes : clé React stable même quand le journal est tronqué.
+  const lineId = useRef(0);
+  const nextId = useCallback(() => lineId.current++, []);
 
   // Nouvelle MissionRun (Rejouer) : on réinitialise l'état pendant le rendu.
   const [prevRun, setPrevRun] = useState(run);
@@ -51,7 +55,7 @@ export function useTerminal(run: MissionRun) {
     histIdx.current = null;
     setSuggestions([]);
     setInputState("");
-    const promptLine: TerminalLine = { kind: "prompt", prompt: shownPrompt, text: line };
+    const promptLine: TerminalLine = { id: nextId(), kind: "prompt", prompt: shownPrompt, text: line };
     if (line.trim() === "") {
       setLines((l) => cap([...l, promptLine]));
       return;
@@ -66,10 +70,10 @@ export function useTerminal(run: MissionRun) {
     setLines((l) =>
       out.clear
         ? []
-        : cap([...l, promptLine, ...toLines("stdout", out.stdout), ...toLines("stderr", out.stderr)]),
+        : cap([...l, promptLine, ...toLines("stdout", out.stdout, nextId), ...toLines("stderr", out.stderr, nextId)]),
     );
     setPrompt(run.session.prompt());
-  }, [input, run]);
+  }, [input, run, nextId]);
 
   const historyUp = useCallback(() => {
     const h = run.session.history;
@@ -116,9 +120,9 @@ export function useTerminal(run: MissionRun) {
   const cancel = useCallback(() => {
     setSuggestions([]);
     histIdx.current = null;
-    setLines((l) => cap([...l, { kind: "prompt", prompt: run.session.prompt(), text: `${input}^C` }]));
+    setLines((l) => cap([...l, { id: nextId(), kind: "prompt", prompt: run.session.prompt(), text: `${input}^C` }]));
     setInputState("");
-  }, [input, run]);
+  }, [input, run, nextId]);
 
   const clearScreen = useCallback(() => {
     setLines([]);
