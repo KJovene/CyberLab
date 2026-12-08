@@ -12,7 +12,7 @@ interface Props {
 }
 
 const btn =
-  "min-h-11 min-w-11 flex-1 rounded border border-zinc-700 bg-zinc-800 px-2 font-mono text-base text-zinc-100 active:bg-zinc-600 select-none touch-manipulation";
+  "min-h-11 min-w-11 flex-auto whitespace-nowrap rounded border border-zinc-700 bg-zinc-800 px-2 font-mono text-base text-zinc-100 active:bg-zinc-600 select-none touch-manipulation";
 
 export function KeyBar({ inputRef, onInsert, onTab, onUp, onDown, onCtrlC }: Props) {
   const press = (action: () => void) => ({
