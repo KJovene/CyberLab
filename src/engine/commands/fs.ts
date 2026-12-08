@@ -1,7 +1,7 @@
 import { VfsError } from "../world/vfs";
 import type { Command, CommandContext, CommandResult } from "./types";
 
-function unsupportedOption(tool: string, opt: string): CommandResult {
+export function unsupportedOption(tool: string, opt: string): CommandResult {
   return {
     stdout: "",
     stderr: `${tool}: option '${opt}' non simulée dans CyberLab. Tape « man ${tool} » pour les options disponibles.`,
@@ -22,7 +22,21 @@ const ls: Command = {
   name: "ls",
   summary: "Liste le contenu d'un répertoire.",
   manual:
-    "ls [-l] [-a] [chemin...]\n\nListe les fichiers et répertoires.\n  -l  format détaillé (droits, taille, date)\n  -a  inclut les entrées cachées, dont . et ..",
+    [
+      "ls [-l] [-a] [chemin...]",
+      "",
+      "À quoi ça sert : lister les fichiers et dossiers d'un répertoire, pour savoir ce qu'il contient.",
+      "",
+      "Options courantes :",
+      "  -l  format détaillé (droits, propriétaire, taille, date)",
+      "      Exemple : ls -l notes",
+      "  -a  montre aussi les fichiers cachés (ceux qui commencent par un point)",
+      "      Exemple : ls -a",
+      "  -la les deux ensemble",
+      "      Exemple : ls -la /home/recrue",
+      "",
+      "Sans chemin, ls liste le répertoire courant.",
+    ].join("\n"),
   run({ argv, session, host, world }) {
     let long = false;
     let all = false;
@@ -86,7 +100,19 @@ const ls: Command = {
 const cd: Command = {
   name: "cd",
   summary: "Change de répertoire courant.",
-  manual: "cd [chemin]\n\nChange le répertoire courant. Sans argument, retourne dans ton répertoire personnel (~).",
+  manual: [
+      "cd [chemin]",
+      "",
+      "À quoi ça sert : se déplacer dans l'arborescence de fichiers.",
+      "",
+      "Exemples :",
+      "  cd notes   entre dans le dossier « notes »",
+      "  cd ..      remonte d'un dossier",
+      "  cd /etc    va à un chemin absolu",
+      "  cd         sans argument, retourne dans ton dossier personnel (~)",
+      "",
+      "Tape « pwd » pour savoir où tu es.",
+    ].join("\n"),
   run({ argv, session, host }) {
     const target = argv[1] ?? "~";
     const abs = host.vfs.resolve(session.cwd, target, session.home);
@@ -101,7 +127,14 @@ const cd: Command = {
 const pwd: Command = {
   name: "pwd",
   summary: "Affiche le répertoire courant.",
-  manual: "pwd\n\nAffiche le chemin absolu du répertoire courant.",
+  manual: [
+      "pwd",
+      "",
+      "À quoi ça sert : afficher le chemin complet du dossier dans lequel tu te trouves.",
+      "",
+      "Exemple : pwd   affiche /home/recrue si tu es dans ton dossier personnel.",
+      "pwd ne prend aucune option dans CyberLab.",
+    ].join("\n"),
   run({ session }) {
     return { stdout: session.cwd + "\n", exitCode: 0 };
   },
@@ -135,7 +168,19 @@ function cat(ctx: CommandContext): CommandResult {
 const catCommand: Command = {
   name: "cat",
   summary: "Affiche le contenu de fichiers.",
-  manual: "cat [fichier...]\n\nAffiche le contenu des fichiers (concaténés). Sans argument, relit l'entrée standard.",
+  manual: [
+      "cat [fichier...]",
+      "",
+      "À quoi ça sert : afficher le contenu d'un ou plusieurs fichiers texte.",
+      "",
+      "Exemples :",
+      "  cat mission.txt            affiche le fichier",
+      "  cat a.txt b.txt            affiche les deux à la suite",
+      "  cat notes/todo.txt | grep scan   envoie le contenu à une autre commande",
+      "",
+      "Sans argument, cat relit ce qu'on lui envoie par un pipe (|).",
+      "cat ne prend aucune option dans CyberLab.",
+    ].join("\n"),
   run: cat,
 };
 
