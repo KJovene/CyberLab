@@ -1,0 +1,99 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import { MissionRun } from "@/engine/game/missionRun";
+import { getMission } from "@/missions";
+import { Terminal } from "./Terminal";
+
+function setup() {
+  const def = getMission("initiation")!;
+  const run = new MissionRun(def, { clock: () => new Date("2026-12-08T13:32:00Z") });
+  const user = userEvent.setup();
+  render(<Terminal run={run} />);
+  const input = screen.getByLabelText("Commande") as HTMLInputElement;
+  return { user, input, run };
+}
+
+afterEach(cleanup);
+
+describe("Terminal", () => {
+  it("exécute une commande et vide le champ", async () => {
+    const { user, input } = setup();
+    await user.type(input, "whoami{Enter}");
+    expect(screen.getByRole("log")).toHaveTextContent("recrue");
+    expect(input).toHaveValue("");
+  });
+
+  it("navigue dans l'historique", async () => {
+    const { user, input } = setup();
+    await user.type(input, "whoami{Enter}");
+    await user.type(input, "pwd{Enter}");
+    await user.keyboard("{ArrowUp}");
+    expect(input).toHaveValue("pwd");
+    await user.keyboard("{ArrowUp}");
+    expect(input).toHaveValue("whoami");
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveValue("pwd");
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveValue("");
+  });
+
+  it("complète avec Tab", async () => {
+    const { user, input } = setup();
+    await user.type(input, "nm{Tab}");
+    expect(input).toHaveValue("nmap ");
+  });
+
+  it("clear vide l'affichage", async () => {
+    const { user, input } = setup();
+    await user.type(input, "whoami{Enter}");
+    await user.type(input, "clear{Enter}");
+    expect(screen.getByRole("log")).toBeEmptyDOMElement();
+  });
+
+  it("Ctrl+C affiche ^C et abandonne la ligne", async () => {
+    const { user, input } = setup();
+    await user.type(input, "ls");
+    await user.keyboard("{Control>}c{/Control}");
+    expect(screen.getByRole("log")).toHaveTextContent("ls^C");
+    expect(input).toHaveValue("");
+  });
+
+  it("affiche des puces cliquables quand il y a plusieurs suggestions", async () => {
+    const { user, input } = setup();
+    await user.type(input, "c{Tab}");
+    const chip = screen.getByRole("button", { name: "cat" });
+    await user.click(chip);
+    expect(input).toHaveValue("cat ");
+    expect(input).toHaveFocus();
+  });
+
+  it("la KeyBar insère au curseur et garde le focus", async () => {
+    const { input } = setup();
+    const user = userEvent.setup();
+    await user.type(input, "cat a  grep b");
+    input.setSelectionRange(6, 6);
+    await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("button", { name: "Barre verticale (pipe)" }) });
+    expect(input).toHaveValue("cat a | grep b");
+    expect(input).toHaveFocus();
+    expect(input.selectionStart).toBe(7);
+  });
+
+  it("a les attributs mobiles", () => {
+    const { input } = setup();
+    expect(input).toHaveAttribute("autocapitalize", "off");
+    expect(input).toHaveAttribute("spellcheck", "false");
+    expect(input).toHaveAttribute("autocorrect", "off");
+  });
+
+  it("réinitialise l'affichage quand la MissionRun change", async () => {
+    const def = getMission("initiation")!;
+    const mk = () => new MissionRun(def, { clock: () => new Date("2026-12-08T13:32:00Z") });
+    const user = userEvent.setup();
+    const { rerender } = render(<Terminal run={mk()} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    expect(screen.getByRole("log")).toHaveTextContent("recrue");
+    rerender(<Terminal run={mk()} />);
+    expect(screen.getByRole("log")).toBeEmptyDOMElement();
+  });
+});
