@@ -33,6 +33,8 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Le Entrée qui valide une composition IME (clavier mobile) ne doit pas envoyer la commande.
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       t.submit();

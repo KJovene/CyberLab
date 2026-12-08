@@ -5,9 +5,15 @@ export interface ObjectiveView {
   current: boolean;
 }
 
+export interface HintView {
+  level: number;
+  objectiveLabel: string;
+  text: string;
+}
+
 interface Props {
   objectives: ObjectiveView[];
-  hint: string | null;
+  hint: HintView | null;
   canHint: boolean;
   onHint: () => void;
 }
@@ -50,7 +56,10 @@ export function ObjectivesPanel({ objectives, hint, canHint, onHint }: Props) {
         </button>
         {hint && (
           <p role="status" aria-label="Dernier indice" className="mt-3 rounded-lg border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-100">
-            {hint}
+            <span className="block font-medium">
+              Indice {hint.level}/3 – {hint.objectiveLabel}
+            </span>
+            {hint.text}
           </p>
         )}
       </section>

@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
 import { Terminal } from "./Terminal";
@@ -104,5 +104,41 @@ describe("Terminal", () => {
     await user.keyboard("{Control>}c{/Control}");
     expect(screen.getByRole("log")).not.toHaveTextContent("^C");
     expect(input).toHaveValue("ls -la");
+  });
+
+  it("Entrée pendant une composition IME n'envoie pas la commande", () => {
+    const { input } = setup();
+    fireEvent.change(input, { target: { value: "whoami" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(input).toHaveValue("whoami");
+    expect(screen.getByRole("log")).toBeEmptyDOMElement();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("log")).toHaveTextContent("recrue");
+  });
+
+  it("le champ affiche « Envoyer » comme touche Entrée mobile", () => {
+    expect(setup().input).toHaveAttribute("enterkeyhint", "send");
+  });
+
+  it("une puce d'hôte ne laisse pas d'espace final, comme Tab", async () => {
+    const { user, input, run } = setup();
+    run.events.emit({ type: "host_discovered", host: "10.10.0.2" });
+    run.events.emit({ type: "host_discovered", host: "10.10.0.10" });
+    await user.type(input, "curl 10.10.0.{Tab}");
+    await user.click(screen.getByRole("button", { name: "10.10.0.10" }));
+    expect(input).toHaveValue("curl 10.10.0.10");
+  });
+
+  it("une erreur inattendue du moteur s'affiche au lieu de casser le terminal", async () => {
+    const { user, input, run } = setup();
+    vi.spyOn(run, "execute").mockImplementation(() => {
+      throw new Error("boom");
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await user.type(input, "ls{Enter}");
+    expect(screen.getByRole("log")).toHaveTextContent("erreur interne du simulateur (CyberLab)");
+    expect(input).toHaveValue("");
+    spy.mockRestore();
   });
 });

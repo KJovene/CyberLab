@@ -6,7 +6,7 @@ import { getMission } from "@/missions";
 import { Terminal } from "@/components/terminal/Terminal";
 import { MissionPanel } from "./MissionPanel";
 import { MobileTabs, type TabId } from "./MobileTabs";
-import { ObjectivesPanel } from "./ObjectivesPanel";
+import { ObjectivesPanel, type HintView } from "./ObjectivesPanel";
 
 export function MissionScreen({ missionId }: { missionId: string }) {
   // Chaque « Rejouer » change la clé : tout l'état (run, terminal, onglet, indice) est recréé.
@@ -21,7 +21,7 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
   const [run] = useState(() => new MissionRun(def));
   const [, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("mission");
-  const [hint, setHint] = useState<string | null>(null);
+  const [hintState, setHintState] = useState<(HintView & { objectiveId: string }) | null>(null);
   const hydrated = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -33,6 +33,8 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
   const objectives = run.objectives();
   const captured = run.phase() === "captured";
   const current = objectives.find((o) => o.current);
+  // Un indice n'est montré que tant que son objectif est l'objectif courant.
+  const hint = hintState && hintState.objectiveId === current?.id ? hintState : null;
 
   const show = (t: TabId) => (tab === t ? "" : "hidden lg:block");
 
@@ -66,7 +68,10 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
               objectives={objectives}
               hint={hint}
               canHint={!!current}
-              onHint={() => setHint(run.requestHint()?.text ?? null)}
+              onHint={() => {
+                const h = run.requestHint();
+                setHintState(h && current ? { ...h, objectiveId: current.id } : null);
+              }}
             />
           </div>
         </div>

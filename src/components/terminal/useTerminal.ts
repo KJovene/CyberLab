@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { complete } from "@/engine/shell/complete";
+import { applyCompletion, complete } from "@/engine/shell/complete";
 import type { MissionRun } from "@/engine/game/missionRun";
 
 export type TerminalLine = { kind: "prompt" | "stdout" | "stderr"; text: string };
@@ -50,7 +50,13 @@ export function useTerminal(run: MissionRun) {
       setLines((l) => [...l, promptLine]);
       return;
     }
-    const out = run.execute(line);
+    let out: ReturnType<typeof run.execute>;
+    try {
+      out = run.execute(line);
+    } catch (e) {
+      console.error(e);
+      out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
+    }
     setLines((l) =>
       out.clear
         ? []
@@ -94,13 +100,11 @@ export function useTerminal(run: MissionRun) {
 
   const applySuggestion = useCallback(
     (s: string) => {
-      const i = input.lastIndexOf(" ");
-      const isCommand = i === -1;
       setSuggestions([]);
       histIdx.current = null;
-      setInputState(input.slice(0, i + 1) + s + (isCommand || !s.endsWith("/") ? " " : ""));
+      setInputState(applyCompletion(run.session, input, s));
     },
-    [input],
+    [input, run],
   );
 
   const cancel = useCallback(() => {
