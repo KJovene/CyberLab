@@ -119,6 +119,19 @@ describe("nmap", () => {
     expect(r.stdout).toContain("Usage: nmap");
     expect(r.stdout.trimEnd().endsWith("(CyberLab) Tape « man nmap » pour l'aide en français.")).toBe(true);
   });
+  it("mise en page : pas de ligne vide après Starting, rapports séparés par une ligne vide", () => {
+    const lines = makeSession().execute("nmap 10.10.0.0/24").stdout.split("\n");
+    expect(lines[0]).toMatch(/^Starting Nmap/);
+    expect(lines[1]).toBe("Nmap scan report for kali (10.10.0.2)");
+    const done = lines.findIndex((l) => l.startsWith("Nmap done"));
+    expect(lines[done - 1]).toBe("");
+    expect(lines[done - 2]).not.toBe("");
+  });
+  it("mise en page -sn : aucune ligne vide", () => {
+    const o = makeSession().execute("nmap -sn 10.10.0.0/24").stdout;
+    expect(o.trimEnd()).not.toContain("\n\n");
+    expect(o.split("\n")[1]).toBe("Nmap scan report for kali (10.10.0.2)");
+  });
   it("déterministe", () => {
     expect(makeSession().execute("nmap -sV 10.10.0.0/24").stdout).toBe(makeSession().execute("nmap -sV 10.10.0.0/24").stdout);
   });

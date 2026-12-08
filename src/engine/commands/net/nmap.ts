@@ -178,12 +178,12 @@ const nmap: Command = {
         rep += scanPorts(r, opts, events);
         if (opts.sV) anyDetection = true;
       }
-      parts.push(rep);
+      parts.push(opts.sn ? rep : rep + "\n");
     }
     if (downProbed > 0) elapsedMs += 3000;
     else if (rangeSweep) elapsedMs += 1000;
 
-    if (parts.length > 0) out += "\n" + parts.join("\n") + "\n";
+    out += parts.join("");
     if (downProbed > 0 && targets.length === 1 && reports.length === 0) {
       out += "Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn\n";
     }
