@@ -73,7 +73,8 @@ describe("help / man", () => {
     for (const n of s.registry.names()) {
       expect(out).toContain(s.registry.get(n)!.summary);
     }
-    expect(out).toContain("  cat      Affiche le contenu de fichiers.");
+    const width = Math.max(...s.registry.names().map((n) => n.length));
+    expect(out).toContain(`  ${"cat".padEnd(width)}  Affiche le contenu de fichiers.`);
   });
   it("man affiche le manuel", () => {
     const s = makeSession();

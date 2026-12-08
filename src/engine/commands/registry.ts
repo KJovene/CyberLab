@@ -1,5 +1,7 @@
 import { fsCommands } from "./fs";
 import { helpCommands } from "./help";
+import { nmapCommands } from "./net/nmap";
+import { pingCommands } from "./net/ping";
 import { textCommands } from "./text";
 import type { Command } from "./types";
 
@@ -21,6 +23,6 @@ export class CommandRegistry {
 
 export function createDefaultRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
-  for (const c of [...fsCommands, ...textCommands, ...helpCommands]) registry.register(c);
+  for (const c of [...fsCommands, ...textCommands, ...helpCommands, ...pingCommands, ...nmapCommands]) registry.register(c);
   return registry;
 }
