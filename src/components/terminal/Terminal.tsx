@@ -45,7 +45,11 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
     } else if (e.key === "Tab") {
       e.preventDefault();
       t.completeInput();
-    } else if (e.ctrlKey && e.key.toLowerCase() === "c") {
+    } else if (
+      e.ctrlKey &&
+      e.key.toLowerCase() === "c" &&
+      e.currentTarget.selectionStart === e.currentTarget.selectionEnd // sinon : copie native
+    ) {
       e.preventDefault();
       t.cancel();
     } else if (e.ctrlKey && e.key.toLowerCase() === "l") {

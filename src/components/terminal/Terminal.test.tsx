@@ -96,4 +96,13 @@ describe("Terminal", () => {
     rerender(<Terminal run={mk()} />);
     expect(screen.getByRole("log")).toBeEmptyDOMElement();
   });
+
+  it("Ctrl+C avec une sélection laisse la copie native (pas de ^C)", async () => {
+    const { user, input } = setup();
+    await user.type(input, "ls -la");
+    input.setSelectionRange(0, 2);
+    await user.keyboard("{Control>}c{/Control}");
+    expect(screen.getByRole("log")).not.toHaveTextContent("^C");
+    expect(input).toHaveValue("ls -la");
+  });
 });
