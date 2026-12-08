@@ -17,7 +17,7 @@ export default defineConfig({
           name: "engine",
           environment: "node",
           include: ["src/**/*.test.ts"],
-          exclude: ["src/components/**", "src/server/**", "node_modules/**"],
+          exclude: ["src/components/**", "src/server/**", "src/app/api/**", "node_modules/**"],
         },
       },
       {
@@ -25,7 +25,7 @@ export default defineConfig({
         test: {
           name: "server",
           environment: "node",
-          include: ["src/server/**/*.test.ts"],
+          include: ["src/server/**/*.test.ts", "src/app/api/**/*.test.ts"],
         },
       },
       {
