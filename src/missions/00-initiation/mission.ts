@@ -23,6 +23,7 @@ export const initiation: MissionDefinition = {
   xp: 100,
   summary: SUMMARY,
   briefing: BRIEFING,
+  scope: [TARGET_IP],
   objectives: [
     {
       id: "lire-ordre",

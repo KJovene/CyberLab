@@ -28,6 +28,8 @@ export interface MissionDefinition {
   xp: number;
   summary: string;
   briefing: string;
+  /** Adresses autorisées pour l'engagement, affichées dans le bandeau de périmètre. */
+  scope: string[];
   objectives: Objective[];
   flag: string;
   paths: FlagPath[];

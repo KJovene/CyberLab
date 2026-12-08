@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/Button";
+import { Panel } from "@/components/ui/Panel";
+
 export interface ObjectiveView {
   id: string;
   label: string;
@@ -11,58 +14,62 @@ export interface HintView {
   text: string;
 }
 
-interface Props {
-  objectives: ObjectiveView[];
+export function ObjectivesPanel({ objectives }: { objectives: ObjectiveView[] }) {
+  return (
+    <Panel title="Objectifs">
+      <ol className="space-y-2">
+        {objectives.map((o, i) => (
+          <li
+            key={o.id}
+            data-done={o.done}
+            data-current={o.current}
+            className={`flex gap-3 rounded-control px-2 py-1.5 text-base transition-colors ${
+              o.current
+                ? "border border-sodium bg-sodium/15 font-bold text-papier"
+                : o.done
+                  ? "border border-transparent text-signal"
+                  : "border border-transparent text-brume"
+            }`}
+          >
+            <span aria-hidden="true" className="w-5 shrink-0 text-right font-mono">
+              {o.done ? "✓" : i + 1}
+            </span>
+            <span>
+              {o.label}
+              {o.done && <span className="sr-only"> (fait)</span>}
+              {o.current && <span className="sr-only"> (en cours)</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
+interface HintProps {
   hint: HintView | null;
   canHint: boolean;
   onHint: () => void;
 }
 
-export function ObjectivesPanel({ objectives, hint, canHint, onHint }: Props) {
+export function HintPanel({ hint, canHint, onHint }: HintProps) {
   return (
-    <div className="space-y-4">
-      <section aria-label="Objectifs" className="rounded-lg border border-zinc-800 bg-zinc-900 p-4">
-        <h2 className="font-medium">Objectifs</h2>
-        <ol className="mt-3 space-y-2">
-          {objectives.map((o) => (
-            <li
-              key={o.id}
-              data-done={o.done}
-              data-current={o.current}
-              className={`flex gap-2 rounded px-2 py-1 text-sm ${
-                o.current ? "bg-zinc-800 font-medium text-zinc-50" : o.done ? "text-zinc-400" : "text-zinc-500"
-              }`}
-            >
-              <span aria-hidden="true" className={o.done ? "text-emerald-400" : ""}>
-                {o.done ? "✓" : "○"}
-              </span>
-              <span>
-                {o.label}
-                {o.done && <span className="sr-only"> (fait)</span>}
-                {o.current && <span className="sr-only"> (en cours)</span>}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <section aria-label="Indice">
-        <button
-          type="button"
-          onClick={onHint}
-          disabled={!canHint}
-          className="min-h-11 rounded border border-zinc-700 bg-zinc-800 px-4 text-sm font-medium touch-manipulation hover:bg-zinc-700 disabled:opacity-50"
+    <section aria-label="Indice">
+      <Button onClick={onHint} disabled={!canHint}>
+        Demander un indice
+      </Button>
+      {hint && (
+        <p
+          role="status"
+          aria-label="Dernier indice"
+          className="mt-3 rounded-panel border border-sodium bg-sodium/10 p-3 text-base text-papier"
         >
-          Demander un indice
-        </button>
-        {hint && (
-          <p role="status" aria-label="Dernier indice" className="mt-3 rounded-lg border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-100">
-            <span className="block font-medium">
-              Indice {hint.level}/3 – {hint.objectiveLabel}
-            </span>
-            {hint.text}
-          </p>
-        )}
-      </section>
-    </div>
+          <span className="block font-bold">
+            Indice {hint.level}/3 – {hint.objectiveLabel}
+          </span>
+          {hint.text}
+        </p>
+      )}
+    </section>
   );
 }

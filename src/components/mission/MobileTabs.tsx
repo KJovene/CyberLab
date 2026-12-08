@@ -13,7 +13,7 @@ export function MobileTabs({ tab, onChange }: { tab: TabId; onChange: (t: TabId)
     <div
       role="tablist"
       aria-label="Sections de la mission"
-      className="flex shrink-0 border-t border-zinc-800 bg-zinc-900 pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="flex shrink-0 border-t border-trait bg-ardoise pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {TABS.map((t) => (
         <button
@@ -22,8 +22,8 @@ export function MobileTabs({ tab, onChange }: { tab: TabId; onChange: (t: TabId)
           role="tab"
           aria-selected={tab === t.id}
           onClick={() => onChange(t.id)}
-          className={`min-h-12 flex-1 touch-manipulation text-sm font-medium ${
-            tab === t.id ? "bg-zinc-800 text-emerald-400" : "text-zinc-400"
+          className={`min-h-12 flex-1 touch-manipulation border-t-2 text-base transition-colors ${
+            tab === t.id ? "border-sodium font-bold text-papier" : "border-transparent text-brume"
           }`}
         >
           {t.label}

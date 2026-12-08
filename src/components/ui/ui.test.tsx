@@ -25,3 +25,19 @@ describe("Panel", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Objectifs" })).toBeTruthy();
   });
 });
+
+describe("Button (lien)", () => {
+  it("transmet aria-*, id, data-* et onClick au lien", () => {
+    let clicked = false;
+    render(
+      <Button href="/x" aria-label="Retour" id="back" data-x="1" onClick={() => (clicked = true)}>
+        Aller
+      </Button>,
+    );
+    const link = screen.getByRole("link", { name: "Retour" });
+    expect(link.id).toBe("back");
+    expect(link.getAttribute("data-x")).toBe("1");
+    link.click();
+    expect(clicked).toBe(true);
+  });
+});

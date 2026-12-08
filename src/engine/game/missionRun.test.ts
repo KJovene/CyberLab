@@ -15,6 +15,7 @@ const def: MissionDefinition = {
   xp: 10,
   summary: "s",
   briefing: "b",
+  scope: ["10.10.0.10"],
   objectives: [
     {
       id: "scan",

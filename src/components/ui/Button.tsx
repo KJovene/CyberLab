@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -19,8 +19,15 @@ type Props = {
 export function Button({ variant = "secondary", href, className = "", children, ...props }: Props) {
   const classes = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-base transition-colors disabled:opacity-50 ${variants[variant]} ${className}`;
   if (href) {
+    // Les props compatibles (aria-*, id, data-*, onClick…) sont transmises au lien.
+    const { disabled, ...rest } = props;
     return (
-      <Link href={href} className={classes}>
+      <Link
+        href={href}
+        className={classes}
+        aria-disabled={disabled || undefined}
+        {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)}
+      >
         {children}
       </Link>
     );
