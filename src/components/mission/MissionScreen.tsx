@@ -43,7 +43,7 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
       data-hydrated={hydrated}
       className="flex h-[100dvh] flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] lg:flex-row"
     >
-      <div className={`min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${tab === "terminal" ? "flex" : "hidden"}`}>
+      <div className={`relative min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${tab === "terminal" ? "flex" : "hidden"}`}>
         {captured && (
           <p className="mb-2 rounded bg-emerald-950 px-3 py-2 text-sm text-emerald-300 lg:hidden">
             Mission accomplie ! Retrouve le débrief dans l’onglet Mission.
@@ -52,7 +52,9 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
         <Terminal run={run} className="min-h-0 flex-1" />
       </div>
       <aside
-        className={`min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-1/3 lg:flex-none lg:border-l lg:border-zinc-800 ${tab === "terminal" ? "hidden" : ""}`}
+        // `relative` : les éléments en position absolue (ex. textes `sr-only`) restent
+        // contenus dans le panneau qui défile au lieu d'agrandir toute la page.
+        className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-1/3 lg:flex-none lg:border-l lg:border-zinc-800 ${tab === "terminal" ? "hidden" : ""}`}
       >
         <div className="space-y-4">
           <div className={show("mission")}>

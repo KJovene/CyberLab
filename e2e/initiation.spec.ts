@@ -41,6 +41,15 @@ test("mission d'initiation de bout en bout", async ({ page }) => {
   await goTab(page, "Objectifs");
   await expect(page.locator('li[data-done="true"]')).toHaveCount(5);
 
+  // Régression : la page elle-même ne doit jamais défiler (seuls les panneaux défilent).
+  for (const name of ["Mission", "Objectifs", "Terminal"] as const) {
+    await goTab(page, name);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    );
+    expect(overflow, `défilement de page dans l'onglet ${name}`).toBeLessThanOrEqual(1);
+  }
+
   await goTab(page, "Mission");
   await page.getByRole("button", { name: "Rejouer" }).click();
   await goTab(page, "Terminal");
