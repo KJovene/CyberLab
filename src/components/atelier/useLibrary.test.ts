@@ -2,14 +2,14 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pathError, SAVE_DELAY_MS, useLibrary } from "./useLibrary";
 
-type Call = { method: string; url: string; body?: unknown; contentType?: string | null };
+type Call = { method: string; url: string; body?: unknown; contentType?: string | null; keepalive?: boolean };
 
 /** Serveur de fichiers factice (mêmes routes et codes que l'API). */
 function fakeServer(initial: Record<string, string>) {
   const files = new Map(Object.entries(initial));
   const calls: Call[] = [];
   /** Réponse imposée à la prochaine requête d'une méthode donnée. */
-  const failNext: Record<string, { status: number; error: string } | undefined> = {};
+  const failNext: Record<string, { status: number; error: string; persist?: boolean } | undefined> = {};
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const lang = (p: string) => (p.endsWith(".py") ? "python" : "js");
@@ -19,10 +19,10 @@ function fakeServer(initial: Record<string, string>) {
     const method = init.method ?? "GET";
     const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
     const contentType = new Headers(init.headers).get("content-type");
-    calls.push({ method, url, body, contentType });
+    calls.push({ method, url, body, contentType, ...(init.keepalive ? { keepalive: true } : {}) });
     const forced = failNext[method];
     if (forced) {
-      failNext[method] = undefined;
+      if (!forced.persist) failNext[method] = undefined;
       return json({ error: forced.error }, forced.status);
     }
     if (url === "/api/files") {
@@ -237,5 +237,95 @@ describe("useLibrary", () => {
     const { result } = renderHook(() => useLibrary());
     await waitFor(() => expect(result.current.loadError).toBe("Erreur interne."));
     expect(result.current.files).toBeNull();
+  });
+
+  describe("brouillons (fichiers quittés avant d'être enregistrés)", () => {
+    const BONJOUR = "exemples/bonjour.py";
+    const JS = "exemples/requete_http.js";
+    const leave = (event: "beforeunload" | "pagehide") => {
+      const e = new Event(event, { cancelable: true });
+      act(() => {
+        window.dispatchEvent(e);
+      });
+      return e;
+    };
+
+    it("échec puis changement de fichier : brouillon signalé, fermeture toujours protégée", async () => {
+      const { result } = await loaded();
+      server.failNext.PUT = { status: 409, error: "Limite atteinte.", persist: true };
+      // Trop gros pour une requête keepalive : la fermeture doit avertir.
+      act(() => result.current.edit("x".repeat(70_000)));
+      await act(() => result.current.open(JS));
+      expect(result.current.current?.path).toBe(JS);
+      expect(result.current.save.state).toBe("idle");
+      expect(result.current.unsaved).toEqual([BONJOUR]);
+      expect(leave("beforeunload").defaultPrevented).toBe(true);
+    });
+
+    it("fermeture : brouillon et frappes en attente partent en keepalive, sans avertir", async () => {
+      const { result } = await loaded();
+      server.failNext.PUT = { status: 409, error: "Limite atteinte.", persist: true };
+      act(() => result.current.edit("a = 1"));
+      await act(() => result.current.open(JS));
+      server.failNext.PUT = undefined;
+      act(() => result.current.edit("let b = 2;"));
+      expect(leave("beforeunload").defaultPrevented).toBe(false);
+      const sent = server.calls.filter((c) => c.method === "PUT" && c.keepalive);
+      expect(sent.map((c) => [c.url, c.body])).toEqual([
+        [`/api/files/${BONJOUR}`, { content: "a = 1" }],
+        [`/api/files/${JS}`, { content: "let b = 2;" }],
+      ]);
+      await waitFor(() => expect(result.current.unsaved).toEqual([]));
+      expect(server.files.get(BONJOUR)).toBe("a = 1");
+      expect(server.files.get(JS)).toBe("let b = 2;");
+    });
+
+    it("pagehide envoie tout de suite ce qui attendait le délai d'enregistrement", async () => {
+      const { result } = await loaded();
+      act(() => result.current.edit("print(4)"));
+      leave("pagehide");
+      expect(server.calls.at(-1)).toMatchObject({ method: "PUT", keepalive: true, body: { content: "print(4)" } });
+      await waitFor(() => expect(result.current.save.state).toBe("saved"));
+      expect(server.files.get(BONJOUR)).toBe("print(4)");
+    });
+
+    it("brouillon renvoyé après la prochaine requête réussie", async () => {
+      const { result } = await loaded();
+      server.failNext.PUT = { status: 503, error: "Indisponible." };
+      act(() => result.current.edit("a = 2"));
+      await act(() => result.current.open(JS));
+      await waitFor(() => expect(result.current.unsaved).toEqual([]));
+      expect(server.files.get(BONJOUR)).toBe("a = 2");
+    });
+
+    it("revenir au contenu enregistré efface le brouillon", async () => {
+      const { result } = await loaded();
+      const original = server.files.get(BONJOUR)!;
+      server.failNext.PUT = { status: 409, error: "Limite atteinte.", persist: true };
+      act(() => result.current.edit("a = 3"));
+      await act(() => result.current.open(JS));
+      await act(() => result.current.open(BONJOUR));
+      expect(result.current.current?.content).toBe("a = 3");
+      act(() => result.current.edit(original));
+      await act(() => result.current.open(JS));
+      expect(result.current.unsaved).toEqual([]);
+      expect(leave("beforeunload").defaultPrevented).toBe(false);
+      expect(server.files.get(BONJOUR)).toBe(original);
+    });
+
+    it("ouverture impossible : le fichier affiché n'est pas mis en brouillon", async () => {
+      const { result } = await loaded();
+      const original = server.files.get(BONJOUR)!;
+      server.failNext.PUT = { status: 409, error: "Limite atteinte.", persist: true };
+      act(() => result.current.edit("x = 1"));
+      server.failNext.GET = { status: 500, error: "Erreur interne." };
+      await act(() => result.current.open(JS));
+      expect(result.current.current).toMatchObject({ path: BONJOUR, content: "x = 1" });
+      expect(result.current.unsaved).toEqual([BONJOUR]);
+      // Annulation à la main : plus rien de non enregistré, aucun brouillon fantôme.
+      act(() => result.current.edit(original));
+      expect(result.current.unsaved).toEqual([]);
+      expect(leave("beforeunload").defaultPrevented).toBe(false);
+    });
   });
 });

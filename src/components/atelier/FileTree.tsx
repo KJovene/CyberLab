@@ -126,10 +126,22 @@ type Props = {
   onCancelCreate: () => void;
   onRename: (from: string, to: string) => Promise<string | null>;
   onDelete: (path: string) => Promise<string | null>;
+  /** Fichiers dont des modifications n'ont pas pu être enregistrées. */
+  unsaved?: readonly string[];
 };
 
 /** Bibliothèque du joueur : dossiers repliables, fichier ouvert, création, renommage et suppression. */
-export function FileTree({ files, current, onOpen, creating, onCreate, onCancelCreate, onRename, onDelete }: Props) {
+export function FileTree({
+  files,
+  current,
+  onOpen,
+  creating,
+  onCreate,
+  onCancelCreate,
+  onRename,
+  onDelete,
+  unsaved = [],
+}: Props) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -231,11 +243,12 @@ export function FileTree({ files, current, onOpen, creating, onCreate, onCancelC
             );
           }
           const isCurrent = n.path === current;
+          const isUnsaved = unsaved.includes(n.path);
           return (
             <li key={`f:${n.path}`}>
               <button
                 type="button"
-                aria-label={n.path}
+                aria-label={isUnsaved ? `${n.path}, non enregistré` : n.path}
                 aria-current={isCurrent ? "true" : undefined}
                 onClick={() => onOpen(n.path)}
                 style={indent}
@@ -245,6 +258,12 @@ export function FileTree({ files, current, onOpen, creating, onCreate, onCancelC
               >
                 <span aria-hidden="true" className="w-4 shrink-0" />
                 <span className="truncate">{n.name}</span>
+                {isUnsaved ? (
+                  <span className="flex shrink-0 items-center gap-1 text-sm text-alerte">
+                    <span aria-hidden="true" className="size-2 rounded-full bg-alerte" />
+                    non enregistré
+                  </span>
+                ) : null}
                 <span className="ml-auto shrink-0 text-sm text-brume">{n.language === "python" ? "Python" : "JS"}</span>
               </button>
               {isCurrent ? <div style={{ paddingLeft: `${depth + 1.5}rem` }}>{fileActions(n.path)}</div> : null}

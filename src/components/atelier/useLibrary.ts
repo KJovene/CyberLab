@@ -52,17 +52,25 @@ async function request(url: string, init?: RequestInit): Promise<Response | null
   }
 }
 
+/** Enregistre `content` dans `path` (`keepalive` : la requête survit à la fermeture de la page). */
+const put = (path: string, content: string, keepalive = false) =>
+  request(fileUrl(path), { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ content }), keepalive });
+
 const byPath = (a: LibraryFile, b: LibraryFile) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
 type Current = OpenFile & { saved: string };
+
+/** Budget d'une requête `keepalive` (64 Ko pour toutes celles en cours, marge pour l'enveloppe). */
+const KEEPALIVE_BUDGET_BYTES = 60_000;
 
 /**
  * Bibliothèque de scripts du joueur : liste (en premier : elle crée les exemples d'une bibliothèque neuve),
  * ouverture, création, renommage, suppression et enregistrement automatique du fichier ouvert.
  * Toutes les requêtes de modification passent par une file : un enregistrement ne croise jamais un
  * renommage ou une suppression (un `PUT` tardif recréerait le fichier).
- * Un enregistrement qui échoue ne perd jamais le contenu : il reste dans l'éditeur (ou en brouillon
- * si l'on change de fichier) et repart à la frappe suivante.
+ * Un enregistrement qui échoue ne perd jamais le contenu : il reste dans l'éditeur, ou en brouillon si
+ * l'on change de fichier. Les brouillons sont signalés (`unsaved`), renvoyés après la prochaine requête
+ * réussie et au retour du réseau, et la fermeture de la page les envoie (`keepalive`) ou avertit.
  */
 export function useLibrary() {
   const [files, setFiles] = useState<LibraryFile[] | null>(null);
@@ -71,20 +79,41 @@ export function useLibrary() {
   const [save, setSave] = useState<SaveView>({ state: "idle" });
   /** Fichier en cours d'ouverture : le fichier affiché n'est pas encore celui demandé. */
   const [opening, setOpening] = useState<string | null>(null);
+  /** Chemins des brouillons (fichiers non affichés dont le contenu n'a pas pu être enregistré). */
+  const [draftPaths, setDraftPaths] = useState<string[]>([]);
+  /** Le fichier affiché a des modifications pas encore enregistrées. */
+  const [currentDirty, setCurrentDirty] = useState(false);
 
   const currentRef = useRef<Current | null>(null);
+  /** Brouillons : uniquement des fichiers non affichés (le fichier affiché est suivi par `currentRef`). */
   const drafts = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** Tâches de la file pas encore terminées. */
+  const busy = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Contenus déjà confiés à une requête `keepalive` (pas de second envoi au `pagehide`). */
+  const exitSending = useRef(new Map<string, string>());
 
   const show = useCallback((cur: Current | null) => {
     currentRef.current = cur;
     setCurrent(cur ? { path: cur.path, language: cur.language, content: cur.content } : null);
+    setCurrentDirty(cur !== null && cur.content !== cur.saved);
+  }, []);
+
+  const setDraft = useCallback((path: string, content: string | undefined) => {
+    if (content === undefined) drafts.current.delete(path);
+    else drafts.current.set(path, content);
+    setDraftPaths([...drafts.current.keys()].sort());
   }, []);
 
   const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    busy.current++;
     const p = queue.current.then(task, task);
-    queue.current = p.catch(() => {});
+    queue.current = p
+      .catch(() => {})
+      .finally(() => {
+        busy.current--;
+      });
     return p;
   }, []);
 
@@ -93,26 +122,47 @@ export function useLibrary() {
     timer.current = null;
   };
 
+  /** `content` est enregistré pour `path` : brouillon retiré, fichier affiché marqué enregistré. */
+  const markSaved = useCallback(
+    (path: string, content: string) => {
+      if (drafts.current.get(path) === content) setDraft(path, undefined);
+      const now = currentRef.current;
+      if (now?.path === path) {
+        now.saved = content;
+        setCurrentDirty(now.content !== content);
+        setSave(now.content === content ? { state: "saved" } : { state: "dirty" });
+      }
+    },
+    [setDraft],
+  );
+
+  /** Renvoie les brouillons (à appeler depuis la file) ; s'arrête au premier échec, gardé pour plus tard. */
+  const retryDrafts = useCallback(async (): Promise<void> => {
+    for (const [path, content] of [...drafts.current]) {
+      if (drafts.current.get(path) !== content) continue;
+      const res = await put(path, content);
+      if (!res?.ok) return;
+      markSaved(path, content);
+    }
+  }, [markSaved]);
+
   /** Enregistre le fichier ouvert s'il a changé (à appeler depuis la file). */
   const saveCurrent = useCallback(async (): Promise<boolean> => {
     const cur = currentRef.current;
     if (!cur || cur.content === cur.saved) return true;
     const { path, content } = cur;
     setSave({ state: "saving" });
-    const res = await request(fileUrl(path), { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ content }) });
+    const res = await put(path, content);
     if (!res?.ok) {
       const message = res ? await errorOf(res) : OFFLINE;
       if (currentRef.current?.path === path) setSave({ state: "error", message: message + KEPT });
       return false;
     }
-    drafts.current.delete(path);
-    const now = currentRef.current;
-    if (now?.path === path) {
-      now.saved = content;
-      setSave(now.content === content ? { state: "saved" } : { state: "dirty" });
-    }
+    markSaved(path, content);
+    // Le serveur répond de nouveau : les brouillons restés en attente repartent (à la suite dans la file).
+    if (drafts.current.size > 0) void enqueue(retryDrafts);
     return true;
-  }, []);
+  }, [enqueue, markSaved, retryDrafts]);
 
   const flush = useCallback((): Promise<boolean> => {
     clearTimer();
@@ -127,11 +177,11 @@ export function useLibrary() {
     }, SAVE_DELAY_MS);
   }, [enqueue, saveCurrent]);
 
-  /** Garde en brouillon le contenu non enregistré du fichier ouvert (avant d'en ouvrir un autre). */
-  const keepDraft = () => {
+  /** Le fichier affiché va être remplacé : son contenu non enregistré devient un brouillon (ou plus rien). */
+  const keepDraft = useCallback(() => {
     const cur = currentRef.current;
-    if (cur && cur.content !== cur.saved) drafts.current.set(cur.path, cur.content);
-  };
+    if (cur) setDraft(cur.path, cur.content !== cur.saved ? cur.content : undefined);
+  }, [setDraft]);
 
   const open = useCallback(
     (path: string): Promise<void> => {
@@ -140,25 +190,28 @@ export function useLibrary() {
       const task = enqueue(async () => {
         await saveCurrent();
         const res = await request(fileUrl(path));
-        // Frappes pendant la lecture : enregistrées (ou gardées en brouillon) avant de changer de fichier.
+        // Frappes pendant la lecture : enregistrées avant de changer de fichier.
         await saveCurrent();
-        keepDraft();
         if (!res?.ok) {
+          // Le fichier affiché reste affiché (pas de brouillon) : ses modifications restent suivies.
           setSave({ state: "error", message: res ? await errorOf(res) : OFFLINE });
           return;
         }
         const file = (await res.json()) as { path: string; language: ScriptLang; content: string };
+        keepDraft();
         const draft = drafts.current.get(file.path);
+        if (draft !== undefined) setDraft(file.path, undefined);
         show({ path: file.path, language: file.language, content: draft ?? file.content, saved: file.content });
         if (draft !== undefined) {
           setSave({ state: "dirty" });
           schedule();
         } else setSave({ state: "idle" });
+        if (drafts.current.size > 0) void enqueue(retryDrafts);
       });
       // Dernière ouverture demandée terminée (réussie ou non).
       return task.finally(() => setOpening((p) => (p === path ? null : p)));
     },
-    [enqueue, saveCurrent, schedule, show],
+    [enqueue, keepDraft, retryDrafts, saveCurrent, schedule, setDraft, show],
   );
 
   const edit = useCallback(
@@ -204,8 +257,8 @@ export function useLibrary() {
         setFiles((fs) => (fs ?? []).map((f) => (f.path === from ? { path: to, language } : f)).sort(byPath));
         const draft = drafts.current.get(from);
         if (draft !== undefined) {
-          drafts.current.delete(from);
-          drafts.current.set(to, draft);
+          setDraft(from, undefined);
+          setDraft(to, draft);
         }
         const cur = currentRef.current;
         if (cur?.path === from) {
@@ -216,7 +269,7 @@ export function useLibrary() {
         return null;
       });
     },
-    [enqueue, saveCurrent, schedule, show],
+    [enqueue, saveCurrent, schedule, setDraft, show],
   );
 
   const remove = useCallback(
@@ -230,7 +283,7 @@ export function useLibrary() {
           if (cur?.path === path && cur.content !== cur.saved) schedule();
           return res ? errorOf(res) : OFFLINE;
         }
-        drafts.current.delete(path);
+        if (drafts.current.has(path)) setDraft(path, undefined);
         setFiles((fs) => (fs ?? []).filter((f) => f.path !== path));
         if (currentRef.current?.path === path) {
           clearTimer();
@@ -240,7 +293,7 @@ export function useLibrary() {
         return null;
       });
     },
-    [enqueue, schedule, show],
+    [enqueue, schedule, setDraft, show],
   );
 
   /** Liste de la bibliothèque (première requête : elle crée les exemples d'une bibliothèque neuve). */
@@ -280,13 +333,81 @@ export function useLibrary() {
     };
   }, [fetchList, applyList, flush]);
 
-  // Fermeture de l'onglet avec des modifications non enregistrées : avertissement du navigateur.
+  /**
+   * Page fermée ou masquée : envoie tout de suite le fichier affiché et les brouillons non enregistrés
+   * avec `keepalive` (la requête survit à la fermeture). Vrai si tout a pu partir ; faux si une requête
+   * de la file est en cours (l'ordre ne serait plus garanti) ou si le budget `keepalive` est dépassé.
+   */
+  const sendOnExit = useCallback((): boolean => {
+    const pending: [string, string][] = [...drafts.current];
+    const cur = currentRef.current;
+    if (cur && cur.content !== cur.saved) pending.push([cur.path, cur.content]);
+    const todo = pending.filter(([path, content]) => exitSending.current.get(path) !== content);
+    if (todo.length === 0) return true;
+    if (busy.current > 0) return false;
+    clearTimer();
+    let budget = KEEPALIVE_BUDGET_BYTES;
+    let complete = true;
+    const sends: Promise<void>[] = [];
+    for (const [path, content] of todo) {
+      const size = new TextEncoder().encode(JSON.stringify({ content })).length;
+      if (size > budget) {
+        complete = false;
+        continue;
+      }
+      budget -= size;
+      exitSending.current.set(path, content);
+      sends.push(
+        put(path, content, true).then((res) => {
+          if (exitSending.current.get(path) === content) exitSending.current.delete(path);
+          if (res?.ok) markSaved(path, content);
+        }),
+      );
+    }
+    // Dans la file : les requêtes suivantes partent après celles-ci.
+    if (sends.length > 0) void enqueue(() => Promise.all(sends));
+    return complete;
+  }, [enqueue, markSaved]);
+
+  const armed = currentDirty || draftPaths.length > 0;
+
+  // Fermeture de l'onglet avec des modifications non enregistrées : envoi `keepalive`, sinon avertissement.
   useEffect(() => {
-    if (save.state !== "dirty" && save.state !== "saving" && save.state !== "error") return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    if (!armed) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      if (sendOnExit()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [save.state]);
+  }, [armed, sendOnExit]);
+
+  // Mobile : la page peut disparaître sans `beforeunload` ; `pagehide` / onglet masqué envoient aussi.
+  // Retour du réseau : nouvel essai du fichier affiché et des brouillons.
+  useEffect(() => {
+    const onHide = () => {
+      if (!sendOnExit()) {
+        void flush();
+        void enqueue(retryDrafts);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onHide();
+    };
+    const onOnline = () => {
+      void flush();
+      void enqueue(retryDrafts);
+    };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [enqueue, flush, retryDrafts, sendOnExit]);
 
   /** Fichier ouvert tel qu'il est maintenant (sans attendre un rendu) : contenu exécuté par « Exécuter ». */
   const snapshot = useCallback((): OpenFile | null => {
@@ -294,7 +415,26 @@ export function useLibrary() {
     return cur ? { path: cur.path, language: cur.language, content: cur.content } : null;
   }, []);
 
-  return { files, loadError, reload, current, opening, snapshot, save, open, edit, flush, create, rename, remove };
+  /** Fichiers dont des modifications n'ont pas pu être enregistrées (brouillons, ou fichier affiché en échec). */
+  const unsaved =
+    save.state === "error" && currentDirty && current ? [...draftPaths, current.path].sort() : draftPaths;
+
+  return {
+    files,
+    loadError,
+    reload,
+    current,
+    opening,
+    unsaved,
+    snapshot,
+    save,
+    open,
+    edit,
+    flush,
+    create,
+    rename,
+    remove,
+  };
 }
 
 export type Library = ReturnType<typeof useLibrary>;

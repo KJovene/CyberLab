@@ -268,6 +268,7 @@ export function Atelier() {
               onCancelCreate={() => setCreating(false)}
               onRename={lib.rename}
               onDelete={lib.remove}
+              unsaved={lib.unsaved}
             />
           )}
         </aside>

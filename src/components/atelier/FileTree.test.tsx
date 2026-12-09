@@ -101,4 +101,11 @@ describe("FileTree", () => {
     setup({ files: [], current: null });
     expect(screen.getByText(/Aucun fichier/)).toBeInTheDocument();
   });
+
+  it("signale les fichiers non enregistrés (texte visible et nom accessible)", () => {
+    setup({ unsaved: ["main.js"] });
+    const row = screen.getByRole("button", { name: "main.js, non enregistré" });
+    expect(row).toHaveTextContent("non enregistré");
+    expect(screen.getByRole("button", { name: "algos/tri.py" })).not.toHaveTextContent("non enregistré");
+  });
 });
