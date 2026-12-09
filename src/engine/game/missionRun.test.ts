@@ -175,6 +175,50 @@ describe("restore : budget", () => {
     expect(() => MissionRun.restore(def, actions, { shouldStop: () => n++ >= 1 })).toThrow(ReplayBudgetError);
   });
 
+  it(
+    "grep à DFA coûteux sur des lignes pseudo-aléatoires : aucun écart > 1 s entre deux contrôles, arrêt sous 3,5 s",
+    () => {
+      // Générateur déterministe (xorshift32) : blocs alphanumériques de 480 caractères saisis par l'attaquant.
+      let x = 123456789;
+      const rnd = () => {
+        x ^= x << 13;
+        x >>>= 0;
+        x ^= x >>> 17;
+        x ^= x << 5;
+        x >>>= 0;
+        return x;
+      };
+      const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      const lines = ["echo > nl"];
+      const parts: string[] = [];
+      for (let b = 1; b <= 32; b++) {
+        lines.push(`echo -n ${Array.from({ length: 480 }, () => A[rnd() % 62]).join("")} > r${b}`);
+        parts.push(`r${b}`);
+        if (b % 4 === 0) parts.push("nl"); // lignes d'environ 1 920 caractères
+      }
+      lines.push(`cat ${parts.join(" ")} > L`, `cat ${Array(16).fill("L").join(" ")} > G`);
+      const P = "[A-Za-z](\\B*.){49}[^A-Za-z0-9]";
+      lines.push(...Array(3).fill(`grep '${P}' G G G G`));
+      const actions = lines.map((line) => ({ type: "cmd" as const, line }));
+      expect(actions.every((a) => a.line.length <= 500)).toBe(true);
+
+      let last = performance.now();
+      let maxGap = 0;
+      const t0 = performance.now();
+      const deadline = Date.now() + 3000;
+      const shouldStop = () => {
+        const now = performance.now();
+        maxGap = Math.max(maxGap, now - last);
+        last = now;
+        return Date.now() > deadline;
+      };
+      expect(() => MissionRun.restore(def, actions, { keepTranscript: false, shouldStop })).toThrow(ReplayBudgetError);
+      expect(performance.now() - t0).toBeLessThan(3500);
+      expect(maxGap).toBeLessThan(1000);
+    },
+    15_000,
+  );
+
   it("keepTranscript:false ne conserve pas les sorties", () => {
     const run = MissionRun.restore(def, [{ type: "cmd", line: "ls" }], { keepTranscript: false });
     expect(run.transcript()).toHaveLength(0);

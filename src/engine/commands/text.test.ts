@@ -242,7 +242,7 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     expect(costly.ms).toBeLessThan(300);
   });
 
-  it("grep : budget contrôlé selon les caractères parcourus", () => {
+  it("grep : budget contrôlé avant chaque ligne", () => {
     const s0 = heavy();
     let calls = 0;
     let armed = false;

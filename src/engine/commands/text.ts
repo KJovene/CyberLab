@@ -156,11 +156,13 @@ const MAX_PATTERN_LENGTH = 256;
 const MAX_REGEX_SIZE = 256;
 /** Taille maximale du programme RE2 compilé (instructions). */
 const MAX_PROGRAM_SIZE = 300;
-/** Travail maximal par ligne : longueur de la ligne × taille du programme. */
-const MAX_LINE_WORK = 3e7;
+/**
+ * Travail maximal par ligne : longueur de la ligne × taille du programme.
+ * Un test() n'est pas interruptible ; au pire (DFA de re2js qui s'effondre), 1e7 unités
+ * coûtent quelques centaines de millisecondes, ce qui borne l'écart entre deux contrôles du budget.
+ */
+const MAX_LINE_WORK = 1e7;
 const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
-/** Intervalle (en caractères parcourus) entre deux contrôles du budget de temps. */
-const BUDGET_CHARS = 32 * 1024;
 
 type Matcher = { test: (line: string) => boolean; size: number } | { error: string };
 
@@ -232,7 +234,6 @@ const grep: Command = {
     const prefixFile = files.length > 1;
     let stdout = "";
     let found = false;
-    let scanned = 0;
     let costly = false;
     scan: for (const inp of inputs) {
       const ls = splitLines(inp.content);
@@ -242,11 +243,8 @@ const grep: Command = {
           costly = true;
           break scan;
         }
-        scanned += line.length + 1;
-        if (scanned >= BUDGET_CHARS || (i & 255) === 0) {
-          scanned = 0;
-          checkBudget(ctx);
-        }
+        // Avant chaque ligne : une seule ligne peut coûter cher (DFA qui s'effondre), et le contrôle ne coûte qu'un Date.now().
+        checkBudget(ctx);
         if (matcher.test(line) === invert) continue;
         found = true;
         stdout += `${prefixFile ? inp.name + ":" : ""}${numbers ? i + 1 + ":" : ""}${ls[i]}\n`;
