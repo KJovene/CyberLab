@@ -66,7 +66,7 @@ describe("MissionCard", () => {
     render(<MissionCard mission={{ ...base, state: "en-cours", run: { done: 1, total: 5, captured: false } }} />);
     await user.click(screen.getByRole("button", { name: "Recommencer" }));
     await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de recommencer");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible d'effacer la partie");
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -89,6 +89,16 @@ describe("MissionCard", () => {
     await user.click(screen.getByRole("button", { name: "Rejouer" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/missions/initiation"));
     expect(fetchMock).toHaveBeenCalledWith("/api/missions/initiation/run", { method: "DELETE" });
+  });
+
+  it("Rejouer : un seul DELETE malgré un double clic", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch();
+    render(<MissionCard mission={done} completedOn="08/12/2026" />);
+    const btn = screen.getByRole("button", { name: "Rejouer" });
+    await user.dblClick(btn);
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("terminée sans partie conservée : Rejouer seulement", () => {

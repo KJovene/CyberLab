@@ -2,22 +2,27 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ signOut: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ signOut: vi.fn(), assign: vi.fn() }));
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: mocks.signOut } }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
 
 import { SignOutButton } from "./SignOutButton";
 
-beforeEach(() => vi.clearAllMocks());
-afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal("location", { assign: mocks.assign, origin: "http://localhost:3000" });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("SignOutButton", () => {
-  it("ferme la session puis renvoie vers /connexion", async () => {
+  it("ferme la session puis renvoie vers /connexion (navigation complète)", async () => {
     mocks.signOut.mockResolvedValue({ data: { success: true }, error: null });
     render(<SignOutButton />);
     await userEvent.click(screen.getByRole("button", { name: "Se déconnecter" }));
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/connexion"));
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("http://localhost:3000/connexion"));
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
   });
 
@@ -26,7 +31,7 @@ describe("SignOutButton", () => {
     render(<SignOutButton />);
     await userEvent.click(screen.getByRole("button", { name: "Se déconnecter" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Déconnexion impossible. Réessaie.");
-    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.assign).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Se déconnecter" })).toBeEnabled();
   });
 });

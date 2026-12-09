@@ -31,6 +31,10 @@ async function Dashboard() {
         <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
         <SignOutButton />
       </header>
+      <p className="mt-3 text-base text-brume">
+        Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires
+        fictifs.
+      </p>
       <div className="mt-6">
         <PlayerSummary username={user.username} totalXp={dashboard.totalXp} rank={dashboard.rank} />
       </div>

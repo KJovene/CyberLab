@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -24,9 +25,11 @@ async function SavedMission({ id }: { id: string }) {
   const db = getDb();
   if (!isMissionUnlocked(db, user.id, def)) redirect("/");
   const saved = await getRun(db, user.id, id);
-  // Clé = identité de la sauvegarde : avec cacheComponents, la page quittée reste montée (état conservé) ;
-  // une partie effacée ou recommencée depuis l'accueil doit donc recréer l'écran.
-  return <MissionScreen key={saved?.startedAt ?? "neuve"} missionId={id} initialActions={saved?.actions ?? []} />;
+  // Clé = compte + identité de la sauvegarde (ou jeton propre à cette requête pour une partie neuve) :
+  // avec cacheComponents la page quittée reste montée ; sans cela, une instance d'un autre compte, ou d'une
+  // partie effacée, serait réutilisée avec son état.
+  const key = `${user.id}:${saved?.startedAt ?? randomUUID()}`;
+  return <MissionScreen key={key} missionId={id} initialActions={saved?.actions ?? []} />;
 }
 
 export default async function MissionPage({ params }: PageProps<"/missions/[id]">) {

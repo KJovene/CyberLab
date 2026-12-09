@@ -23,6 +23,31 @@ async function run(page: Page, command: string) {
   await expect(input).toHaveValue("");
 }
 
+/** Le bouton est désactivé tant que la page n'est pas hydratée. */
+async function signOut(page: Page) {
+  const button = page.getByRole("button", { name: "Se déconnecter" });
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(page).toHaveURL(/\/connexion/);
+}
+
+async function signUp(page: Page, a: { username: string; email: string; password: string }) {
+  await page.goto("/inscription");
+  const form = page.locator("form").filter({ has: page.getByLabel("Pseudo") });
+  await expect(form.getByRole("button", { name: "Créer mon compte" })).toBeEnabled();
+  await form.getByLabel("Pseudo").fill(a.username);
+  await form.getByLabel("E-mail").fill(a.email);
+  await form.getByLabel("Mot de passe", { exact: true }).fill(a.password);
+  await form.getByLabel("Confirmation du mot de passe").fill(a.password);
+  await form.getByRole("button", { name: "Créer mon compte" }).click();
+  await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
+}
+
+const newAccount = () => {
+  const id = randomUUID().replaceAll("-", "").slice(0, 12);
+  return { username: `e2e_${id}`, email: `e2e-${id}@example.test`, password: `mot-de-passe-${id}` };
+};
+
 const card = (page: Page) => page.getByRole("listitem").filter({ hasText: "Premier contact" });
 
 async function waitForMission(page: Page) {
@@ -87,8 +112,9 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
 
   // Déconnexion puis reconnexion : la partie est toujours là.
   await page.goto("/");
-  await page.getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page).toHaveURL(/\/connexion/);
+  await signOut(page);
+  await page.getByRole("button", { name: "Se connecter" }).waitFor();
+  await expect(page.getByRole("button", { name: "Se connecter" })).toBeEnabled();
   await page.getByLabel("E-mail").fill(account.email);
   await page.getByLabel("Mot de passe").fill(account.password);
   await page.getByRole("button", { name: "Se connecter" }).click();
@@ -125,4 +151,31 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await expect(card(page).getByText("100 XP", { exact: true })).toBeVisible();
 
   expect(errors.filter((e) => /hydrat/i.test(e)), "erreurs d'hydratation").toEqual([]);
+});
+
+test("changement de compte dans le même onglet : aucune partie d'un autre compte", async ({ page }) => {
+  const a = newAccount();
+  const b = newAccount();
+  await signUp(page, a);
+  await card(page).getByRole("link", { name: "Commencer" }).click();
+  await waitForMission(page);
+  await goTab(page, "Terminal");
+  await run(page, SOLUTION[0]);
+  await run(page, SOLUTION[1]);
+  await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
+  await page.getByRole("link", { name: "← Missions" }).click();
+  await expect(card(page).getByText("En cours · 2/5 objectifs")).toBeVisible();
+  await signOut(page);
+
+  await signUp(page, b);
+  await expect(card(page).getByRole("link", { name: "Commencer" })).toBeVisible();
+  await card(page).getByRole("link", { name: "Commencer" }).click();
+  await waitForMission(page);
+  await goTab(page, "Terminal");
+  await expect(page.getByRole("log").locator("div")).toHaveCount(0);
+  await goTab(page, "Objectifs");
+  await expect(page.locator('li[data-done="true"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "← Missions" }).click();
+  await expect(card(page).getByRole("link", { name: "Commencer" })).toBeVisible();
+  await expect(card(page).getByText("En cours")).toHaveCount(0);
 });

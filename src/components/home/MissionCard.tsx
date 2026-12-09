@@ -9,7 +9,7 @@ import { Panel } from "@/components/ui/Panel";
 import type { DashboardMission } from "@/server/progress";
 
 const DOMAIN_LABEL: Record<DashboardMission["domain"], string> = { bases: "Bases", web: "Web", reseau: "Réseau" };
-const FAILED = "Impossible de recommencer — vérifie ta connexion et réessaie.";
+const FAILED = "Impossible d'effacer la partie — vérifie ta connexion et réessaie.";
 
 type Props = {
   mission: DashboardMission;
@@ -23,17 +23,21 @@ type Props = {
 export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
   const router = useRouter();
   const [error, setError] = useState(false);
+  const [pending, setPending] = useState(false);
   const href = `/missions/${m.id}`;
   const titleId = `mission-${m.id}-titre`;
 
   /** Efface la partie côté serveur puis ouvre la mission ; `false` si l'effacement échoue. */
   async function resetAndOpen() {
+    if (pending) return;
     setError(false);
+    setPending(true);
     try {
       const res = await fetch(`/api/missions/${encodeURIComponent(m.id)}/run`, { method: "DELETE" });
       if (!res.ok) throw new Error(String(res.status));
     } catch {
       setError(true);
+      setPending(false);
       return;
     }
     router.push(href);
@@ -89,7 +93,7 @@ export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
                     Revoir
                   </Button>
                 ) : null}
-                <Button variant="primary" onClick={resetAndOpen} aria-describedby={titleId}>
+                <Button variant="primary" onClick={resetAndOpen} disabled={pending} aria-describedby={titleId}>
                   Rejouer
                 </Button>
               </>
