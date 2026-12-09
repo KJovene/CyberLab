@@ -279,7 +279,7 @@ export function Atelier() {
                   : "Choisis un fichier dans la bibliothèque."}
               </p>
             )}
-            {file ? <SymbolBar onInsert={(text) => editor.current?.insert(text)} /> : null}
+            {file ? <SymbolBar language={file.language} onInsert={(text) => editor.current?.insert(text)} /> : null}
           </section>
 
           <section

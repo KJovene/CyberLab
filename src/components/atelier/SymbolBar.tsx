@@ -1,10 +1,17 @@
 "use client";
 
+import type { EditorLanguage } from "./codemirror";
+
 /** Indentation insérée par la touche Tab (4 espaces, comme l'éditeur). */
 export const INDENT = "    ";
 
-const KEYS: { label: string; aria: string; text: string }[] = [
-  { label: "Tab", aria: "Indenter (4 espaces)", text: INDENT },
+type Key = { label: string; aria: string; text: string };
+
+const TAB: Key = { label: "Tab", aria: "Indenter (4 espaces)", text: INDENT };
+
+/** Python et JavaScript. */
+const CODE_KEYS: Key[] = [
+  TAB,
   { label: "(", aria: "Parenthèse ouvrante", text: "(" },
   { label: ")", aria: "Parenthèse fermante", text: ")" },
   { label: "[", aria: "Crochet ouvrant", text: "[" },
@@ -19,21 +26,44 @@ const KEYS: { label: string; aria: string; text: string }[] = [
   { label: "_", aria: "Tiret bas", text: "_" },
 ];
 
+/** Pages HTML : balises, attributs et commentaires (`<!--`). */
+const HTML_KEYS: Key[] = [
+  TAB,
+  { label: "<", aria: "Chevron ouvrant", text: "<" },
+  { label: ">", aria: "Chevron fermant", text: ">" },
+  { label: "/", aria: "Barre oblique", text: "/" },
+  { label: "=", aria: "Égal", text: "=" },
+  { label: '"', aria: "Guillemet", text: '"' },
+  { label: "!", aria: "Point d'exclamation", text: "!" },
+];
+
+/** Fichiers de configuration (ini) et texte : réglages, commentaires, sections. */
+const CONF_KEYS: Key[] = [
+  TAB,
+  { label: "=", aria: "Égal", text: "=" },
+  { label: "#", aria: "Dièse (commentaire)", text: "#" },
+  { label: "[", aria: "Crochet ouvrant", text: "[" },
+  { label: "]", aria: "Crochet fermant", text: "]" },
+];
+
+const KEYS: Record<EditorLanguage, Key[]> = { python: CODE_KEYS, js: CODE_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };
+
 const btn =
   "min-h-11 min-w-11 flex-auto whitespace-nowrap rounded-control border border-trait bg-encre px-2 font-mono text-base text-papier active:bg-trait/40 select-none touch-manipulation";
 
 /**
- * Symboles difficiles d'accès sur un clavier de téléphone (écran tactile seulement, `pointer: coarse`).
+ * Symboles difficiles d'accès sur un clavier de téléphone (écran tactile seulement, `pointer: coarse`),
+ * selon le langage du fichier ouvert (Python par défaut).
  * `pointerdown` + `preventDefault` : le focus — et le clavier virtuel — restent dans l'éditeur.
  */
-export function SymbolBar({ onInsert }: { onInsert: (text: string) => void }) {
+export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: string) => void; language?: EditorLanguage }) {
   return (
     <div
       role="toolbar"
       aria-label="Symboles de code"
       className="hidden shrink-0 flex-wrap gap-1 border-t border-trait/40 bg-ardoise p-1 coarse:flex"
     >
-      {KEYS.map((k) => (
+      {KEYS[language].map((k) => (
         <button
           key={k.label}
           type="button"

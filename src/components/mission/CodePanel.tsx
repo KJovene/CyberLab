@@ -172,7 +172,7 @@ export function CodePanel({ lib, supported, busy, onRun, onStop, blocked = null,
               {lib.opening ? "Ouverture du fichier…" : "Choisis un fichier dans la bibliothèque, ou crée-en un."}
             </p>
           )}
-          {file ? <SymbolBar onInsert={(text) => editor.current?.insert(text)} /> : null}
+          {file ? <SymbolBar language={file.language} onInsert={(text) => editor.current?.insert(text)} /> : null}
         </div>
       </div>
     </section>

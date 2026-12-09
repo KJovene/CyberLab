@@ -51,6 +51,15 @@ describe("FixPanel", () => {
     expect(editorOf(SITE_CONF).value).toBe("# Configuration du site\n");
   });
 
+  it("barre de symboles selon le langage du fichier ouvert", async () => {
+    const user = userEvent.setup();
+    render(<Harness run={captured()} />);
+    const symbols = () => within(screen.getByRole("toolbar", { name: "Symboles de code" })).getAllByRole("button").map((b) => b.textContent);
+    expect(symbols()).toEqual(["Tab", "=", "#", "[", "]"]);
+    await user.click(screen.getByRole("button", { name: /Page d'accueil/ }));
+    expect(symbols()).toEqual(["Tab", "<", ">", "/", "=", '"', "!"]);
+  });
+
   it("change de fichier ; les modifications de chaque fichier sont gardées", async () => {
     const user = userEvent.setup();
     render(<Harness run={captured()} />);

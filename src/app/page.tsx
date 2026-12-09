@@ -42,7 +42,13 @@ async function Dashboard() {
         fictifs.
       </p>
       <div className="mt-6">
-        <PlayerSummary username={user.username} totalXp={dashboard.totalXp} rank={dashboard.rank} />
+        <PlayerSummary
+          username={user.username}
+          totalXp={dashboard.totalXp}
+          rank={dashboard.rank}
+          maxXp={dashboard.maxXp}
+          allDone={dashboard.missions.every((m) => m.state === "terminee")}
+        />
       </div>
       <h2 className="mt-10 mb-3 text-lg font-bold text-papier">Missions</h2>
       <ol className="grid gap-3">

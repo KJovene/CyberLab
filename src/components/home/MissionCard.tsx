@@ -82,6 +82,14 @@ export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
                 <>
                   <Badge tone="success">✓ Terminée{completedOn ? ` le ${completedOn}` : ""}</Badge>
                   <span className="text-papier">{m.xp} XP</span>
+                  <span className="text-brume">
+                    Chemins trouvés : {m.paths.found}/{m.paths.total}
+                  </span>
+                  {m.fix === "validee" ? (
+                    <span className="text-signal">Correction ✓</span>
+                  ) : m.fix === "a-faire" ? (
+                    <span className="text-sodium">Correction à faire</span>
+                  ) : null}
                 </>
               ) : null}
               {inProgress && m.run ? (

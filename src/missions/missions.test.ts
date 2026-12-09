@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkFix, fixOriginals } from "../engine/game/fix";
-import { getMission, missions } from "./index";
+import { getMission, missions, nextMission } from "./index";
 
 describe("registre des missions", () => {
   it.each(missions.map((m) => [m.id, m] as const))("%s a un périmètre non vide", (_id, m) => {
@@ -45,5 +45,15 @@ describe("registre des missions", () => {
       expect(r.validated).toBe(false);
       for (const a of r.attacks) expect(a.passed, a.id).toBe(false);
     }
+  });
+
+  it("nextMission : première mission débloquée et pas encore réussie, une fois la mission courante réussie", () => {
+    expect(nextMission("initiation", [])?.id).toBe("boulangerie");
+    expect(nextMission("boulangerie", ["initiation"])?.id).toBe("serveur-oublie");
+    // Toutes réussies : rien à proposer.
+    expect(nextMission("serveur-oublie", ["initiation", "boulangerie"])).toBeUndefined();
+    // Mission rejouée : la suivante non réussie, même plus loin.
+    expect(nextMission("initiation", ["initiation", "boulangerie"])?.id).toBe("serveur-oublie");
+    expect(nextMission("initiation", ["initiation", "boulangerie", "serveur-oublie"])).toBeUndefined();
   });
 });

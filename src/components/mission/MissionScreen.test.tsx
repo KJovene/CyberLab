@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MissionScreen } from "./MissionScreen";
@@ -86,15 +86,43 @@ describe("MissionScreen", () => {
       'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',
       "submit CYBERLAB{fournil_grand_ouvert}",
     ].map((line) => ({ type: "cmd" as const, line }));
+    const xp = (region: HTMLElement) => within(region).getByText("XP gagnée").nextElementSibling;
     const { unmount } = render(<MissionScreen missionId="boulangerie" initialActions={capture} />);
     const debrief = screen.getByRole("region", { name: "Mission accomplie" });
     expect(debrief).toHaveTextContent("Il reste 1 chemin : Sauvegarde exposée");
+    // Base 150, sans indice ; correction : 75 + 3 renforcements de 15.
+    expect(xp(debrief)).toHaveTextContent("150 XP");
+    expect(within(debrief).getByRole("button", { name: "Corriger la faille (+120 XP possibles)" })).toBeInTheDocument();
     unmount();
-    render(<MissionScreen missionId="boulangerie" initialActions={capture} pathsFound={["sauvegarde-exposee", "inconnu"]} />);
+    const progress = {
+      bestBaseXp: 120,
+      pathsFound: ["sauvegarde-exposee", "inconnu"],
+      fixValidated: true,
+      fixRevealedBeforeValidation: false,
+      hardeningCount: 1,
+    };
+    render(<MissionScreen missionId="boulangerie" initialActions={capture} progress={progress} />);
     const merged = screen.getByRole("region", { name: "Mission accomplie" });
     expect(merged).toHaveTextContent("Tu as trouvé tous les chemins vers le flag.");
     expect(merged).toHaveTextContent("Sauvegarde de configuration exposée");
     expect(merged).toHaveTextContent("LISEZMOI.txt oublié");
+    // Comme le serveur : meilleure partie (150) + second chemin (38) + correction acquise (75 + 15).
+    expect(xp(merged)).toHaveTextContent("278 XP");
+    // Correction déjà validée : il ne reste que deux renforcements à gagner.
+    expect(within(merged).getByRole("button", { name: "Corriger la faille (+30 XP possibles)" })).toBeInTheDocument();
+  });
+
+  it("débrief : « Mission suivante » vers la mission débloquée par cette réussite", () => {
+    const capture = [
+      "curl http://10.10.1.10/gestion/LISEZMOI.txt",
+      'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',
+      "submit CYBERLAB{fournil_grand_ouvert}",
+    ].map((line) => ({ type: "cmd" as const, line }));
+    render(<MissionScreen missionId="boulangerie" initialActions={capture} completedIds={["initiation"]} />);
+    const debrief = screen.getByRole("region", { name: "Mission accomplie" });
+    expect(within(debrief).getByRole("link", { name: "Mission suivante : Le serveur oublié" }).getAttribute("href")).toBe(
+      "/missions/serveur-oublie",
+    );
   });
 
   it("débrief après « Rejouer » : les chemins de la partie capturée précédente restent comptés", async () => {
@@ -115,6 +143,9 @@ describe("MissionScreen", () => {
     ]) {
       await user.type(screen.getByLabelText("Commande"), `${cmd.replace(/[{[]/g, (c) => c + c)}{Enter}`);
     }
-    expect(screen.getByRole("region", { name: "Mission accomplie" })).toHaveTextContent("Tu as trouvé tous les chemins vers le flag.");
+    const debrief = screen.getByRole("region", { name: "Mission accomplie" });
+    expect(debrief).toHaveTextContent("Tu as trouvé tous les chemins vers le flag.");
+    // XP des deux parties, comme le serveur : 150 + 38 pour le second chemin.
+    expect(within(debrief).getByText("XP gagnée").nextElementSibling).toHaveTextContent("188 XP");
   });
 });

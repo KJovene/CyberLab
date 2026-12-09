@@ -1,11 +1,23 @@
 import type { rankFor } from "@/engine/game/scoring";
 
-type Props = { username: string; totalXp: number; rank: ReturnType<typeof rankFor> };
+type Props = {
+  username: string;
+  totalXp: number;
+  rank: ReturnType<typeof rankFor>;
+  /** XP maximale des missions actuelles. */
+  maxXp?: number;
+  /** Toutes les missions sont terminées. */
+  allDone?: boolean;
+};
 
-/** Rang, XP totale et progression vers le rang suivant. */
-export function PlayerSummary({ username, totalXp, rank }: Props) {
+/**
+ * Rang, XP totale et progression vers le rang suivant. Toutes les missions terminées et le rang suivant
+ * hors de portée des missions actuelles : pas d'objectif impossible, d'autres missions arriveront.
+ */
+export function PlayerSummary({ username, totalXp, rank, maxXp = Infinity, allDone = false }: Props) {
   const percent = Math.round(rank.progress * 100);
   const remaining = rank.next ? rank.next.minXp - totalXp : 0;
+  const outOfReach = allDone && rank.next !== null && rank.next.minXp > maxXp;
   return (
     <section aria-label="Ton profil" className="rounded-panel border border-trait bg-ardoise p-4">
       <p className="text-base text-brume">{username}</p>
@@ -24,7 +36,11 @@ export function PlayerSummary({ username, totalXp, rank }: Props) {
         <div className="h-full bg-sodium" style={{ width: `${percent}%` }} />
       </div>
       <p className="mt-2 text-sm text-brume">
-        {rank.next ? `Encore ${remaining} XP pour devenir ${rank.next.label}` : "Rang maximal atteint"}
+        {!rank.next
+          ? "Rang maximal atteint"
+          : outOfReach
+            ? "D'autres missions arriveront"
+            : `Encore ${remaining} XP pour devenir ${rank.next.label}`}
       </p>
     </section>
   );

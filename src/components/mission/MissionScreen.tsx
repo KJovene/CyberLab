@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { scriptCommandLine, scriptPathLang, type SavedAction } from "@/engine/game/runActions";
 import { MissionRun } from "@/engine/game/missionRun";
-import { getMission } from "@/missions";
+import { fixXpAvailable, mergeCapturedRun, progressXp, type CapturedRun, type MissionProgress } from "@/engine/game/scoring";
+import { getMission, nextMission } from "@/missions";
 import { isCodeRunnerSupported } from "@/runtime/CodeRunner";
 import { useLibrary, type OpenFile } from "@/components/atelier/useLibrary";
 import { TerminalView } from "@/components/terminal/Terminal";
@@ -34,18 +35,26 @@ type ScreenProps = {
   initialActions?: SavedAction[];
   /** La partie sauvegardée n'a pas pu être relue : rien n'est joué ni sauvegardé tant que le joueur n'a pas choisi. */
   unreadable?: boolean;
-  /** Chemins vers le flag déjà trouvés (fusion du serveur, toutes parties réussies) : ajoutés à ceux de la partie au débrief. */
-  pathsFound?: readonly string[];
+  /**
+   * Progression acquise (fusion du serveur, toutes parties réussies ; `null` : jamais réussie) : le débrief
+   * y ajoute la partie en cours pour les chemins trouvés et l'XP gagnée.
+   */
+  progress?: MissionProgress | null;
+  /** Missions déjà réussies (au chargement) : « Mission suivante » du débrief. */
+  completedIds?: readonly string[];
 };
 
-const NO_PATHS: readonly string[] = [];
+const NONE: readonly string[] = [];
 
-export function MissionScreen({ missionId, initialActions = [], unreadable = false, pathsFound = NO_PATHS }: ScreenProps) {
+/** Ce que la partie apporte à la progression si elle est capturée (mêmes données que le rejeu serveur). */
+const capturedRun = (run: MissionRun): CapturedRun => ({ hintsUsed: run.hintsUsed(), paths: run.pathsAchieved(), fix: run.fixState() });
+
+export function MissionScreen({ missionId, initialActions = [], unreadable = false, progress = null, completedIds = NONE }: ScreenProps) {
   // Chaque « Rejouer » / « Recommencer » change la clé : tout l'état (run, terminal, onglet, indice) est recréé.
   const [runKey, setRunKey] = useState(0);
   const [blocked, setBlocked] = useState(unreadable);
-  // Chemins des parties précédentes : ceux du serveur, puis ceux de chaque partie capturée avant « Rejouer ».
-  const [earlierPaths, setEarlierPaths] = useState(pathsFound);
+  // Progression des parties précédentes : celle du serveur, puis chaque partie capturée avant « Rejouer ».
+  const [earlier, setEarlier] = useState(progress);
   // La partie ne peut être recréée que côté client (horloge) : serveur et première passe d'hydratation
   // rendent une partie neuve, puis la partie sauvegardée est rejouée une fois hydraté.
   const hydrated = useSyncExternalStore(
@@ -71,9 +80,10 @@ export function MissionScreen({ missionId, initialActions = [], unreadable = fal
       missionId={missionId}
       hydrated={hydrated}
       initialActions={hydrated && runKey === 0 ? initialActions : []}
-      earlierPaths={earlierPaths}
-      onReplay={(paths) => {
-        setEarlierPaths((prev) => [...new Set([...prev, ...paths])]);
+      earlier={earlier}
+      completedIds={completedIds}
+      onReplay={(record) => {
+        if (record) setEarlier(record);
         setRunKey((k) => k + 1);
       }}
     />
@@ -136,13 +146,14 @@ interface ViewProps {
   missionId: string;
   hydrated: boolean;
   initialActions: SavedAction[];
-  /** Chemins trouvés lors des parties précédentes (serveur, puis parties rejouées dans cette page). */
-  earlierPaths: readonly string[];
-  /** Nouvelle partie ; `paths` : chemins de la partie quittée si elle était capturée (comptés par le serveur). */
-  onReplay: (paths: string[]) => void;
+  /** Progression des parties précédentes (serveur, puis parties rejouées dans cette page). */
+  earlier: MissionProgress | null;
+  completedIds: readonly string[];
+  /** Nouvelle partie ; `record` : progression avec la partie quittée si elle était capturée (comptée par le serveur). */
+  onReplay: (record: MissionProgress | null) => void;
 }
 
-function MissionView({ missionId, hydrated, initialActions, earlierPaths, onReplay }: ViewProps) {
+function MissionView({ missionId, hydrated, initialActions, earlier, completedIds, onReplay }: ViewProps) {
   const def = getMission(missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
@@ -190,9 +201,12 @@ function MissionView({ missionId, hydrated, initialActions, earlierPaths, onRepl
     if (focusRequest > 0 && window.matchMedia?.("(pointer: fine)").matches) terminalInput.current?.focus();
   }, [focusRequest]);
 
-  // Le titre focalisé défile dans la vue (panneau latéral sur ordinateur, onglet Correction sur mobile).
+  // Le titre focalisé défile en haut de la vue (panneau latéral sur ordinateur, onglet Correction sur
+  // mobile) : l'éditeur suit, au lieu des objectifs rappelés au-dessus.
   useEffect(() => {
-    if (fixFocus > 0) fixHeading.current?.focus();
+    if (fixFocus === 0) return;
+    fixHeading.current?.focus({ preventScroll: true });
+    fixHeading.current?.scrollIntoView?.({ block: "start" });
   }, [fixFocus]);
 
   /** `python|node <fichier>` ou `ls ~/scripts` tapés dans le terminal (voir `scriptCommand.ts`). */
@@ -242,16 +256,22 @@ function MissionView({ missionId, hydrated, initialActions, earlierPaths, onRepl
     void scripts.execute({ lang: file.language, file: file.path, load: async () => ({ ok: true, code: file.content }) }, term.write);
   }
 
-  // Efface la sauvegarde (après l'envoi en cours) puis repart d'une partie neuve ; en cas d'échec, rien ne change.
-  const restart = async () => {
-    if (await sync.restart()) onReplay(run.phase() === "attack" ? [] : run.pathsAchieved());
-  };
-
   const objectives = run.objectives();
   const phase = run.phase();
   // Phases « captured » et « fixed » : débrief et correction.
   const captured = phase !== "attack";
   const fixState = run.fixState();
+  const thisRun = capturedRun(run);
+  // Progression avec la partie en cours, fusionnée comme le serveur la fusionne à la sauvegarde.
+  const record = captured ? mergeCapturedRun(def.xp, earlier, thisRun) : earlier;
+  const next = captured ? nextMission(def.id, completedIds) : undefined;
+
+  // Efface la sauvegarde (après l'envoi en cours) puis repart d'une partie neuve ; en cas d'échec, rien ne change.
+  // La progression transmise inclut la partie quittée si elle est capturée (le serveur l'a comptée).
+  const restart = async () => {
+    if (!(await sync.restart())) return;
+    onReplay(run.phase() === "attack" ? null : mergeCapturedRun(def.xp, earlier, capturedRun(run)));
+  };
   const current = objectives.find((o) => o.current);
   // Un indice n'est montré que tant que son objectif est l'objectif courant.
   const hint = hintState && hintState.objectiveId === current?.id ? hintState : null;
@@ -339,7 +359,10 @@ function MissionView({ missionId, hydrated, initialActions, earlierPaths, onRepl
               <div className={show("mission")}>
                 <DebriefPanel
                   def={def}
-                  pathsFound={[...new Set([...earlierPaths, ...run.pathsAchieved()])]}
+                  xp={progressXp(def, record)}
+                  fixXp={fixXpAvailable(def, earlier, thisRun)}
+                  next={next ? { id: next.id, title: next.title } : null}
+                  pathsFound={record?.pathsFound ?? []}
                   fixed={phase === "fixed"}
                   showReference={fixState.validated || fixState.revealed}
                   onOpenCorrection={def.correction ? openCorrection : undefined}

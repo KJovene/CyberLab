@@ -44,6 +44,12 @@ export function ReferenceFix({
 
 type Props = {
   def: Pick<MissionDefinition, "debrief" | "paths" | "correction">;
+  /** XP acquise sur la mission (calculée comme le serveur : `progressXp`). */
+  xp: number;
+  /** XP qu'ajouterait une correction validée (`fixXpAvailable`) ; 0 : rien à gagner de plus. */
+  fixXp?: number;
+  /** Mission débloquée et pas encore réussie, proposée ensuite (`nextMission`). */
+  next?: { id: string; title: string } | null;
   /** Ids des chemins vers le flag trouvés pendant la partie. */
   pathsFound: readonly string[];
   /** Correction validée. */
@@ -62,25 +68,46 @@ function remaining(categories: string[]): string {
 }
 
 /**
- * Débrief après la capture : chemins trouvés (titre) et restants (catégorie seulement), étape de
- * correction, explication et bonnes pratiques (texte du débrief), correctif de référence une fois la
- * correction validée ou la référence affichée.
+ * Débrief après la capture : XP gagnée, étape de correction (avec l'XP qu'elle rapporterait), chemins
+ * trouvés (titre) et restants (catégorie seulement), explication et bonnes pratiques (texte du débrief),
+ * correctif de référence une fois la correction validée ou la référence affichée, puis Mission suivante
+ * et Rejouer.
  */
-export function DebriefPanel({ def, pathsFound, fixed, showReference, onOpenCorrection, onReplay }: Props) {
+export function DebriefPanel({ def, xp, fixXp = 0, next = null, pathsFound, fixed, showReference, onOpenCorrection, onReplay }: Props) {
   const found = def.paths.filter((p) => pathsFound.includes(p.id));
   const left = def.paths.filter((p) => !pathsFound.includes(p.id));
   const correction = def.correction;
+  const hasFix = Boolean(correction && onOpenCorrection);
+  const toFix = hasFix && !fixed;
+  const nextLink = (variant: "primary" | "secondary") =>
+    next ? (
+      <Button href={`/missions/${next.id}`} variant={variant}>
+        Mission suivante : {next.title}
+      </Button>
+    ) : null;
   return (
     <Panel title="Mission accomplie" tone="success">
+      <dl className="mb-4 flex items-baseline gap-3">
+        <dt className="text-base text-brume">XP gagnée</dt>
+        <dd className="font-mono text-2xl font-bold text-papier">{xp} XP</dd>
+      </dl>
+
       {correction && onOpenCorrection ? (
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className={`text-base ${fixed ? "font-bold text-signal" : "text-papier"}`}>
-            {fixed ? "✓ Faille corrigée." : "Prochaine étape : corrige la faille que tu as exploitée."}
-          </p>
-          <Button variant={fixed ? "secondary" : "primary"} onClick={onOpenCorrection}>
-            {fixed ? "Revoir ma correction" : "Corriger la faille"}
-          </Button>
-        </div>
+        fixed ? (
+          // Faille corrigée : la mission suivante devient l'action principale, en haut du débrief.
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="text-base font-bold text-signal">✓ Faille corrigée.</p>
+            {nextLink("primary")}
+            <Button onClick={onOpenCorrection}>Revoir ma correction</Button>
+          </div>
+        ) : (
+          <div className="mb-4 rounded-control border border-sodium bg-sodium/10 p-3">
+            <p className="text-base text-papier">Prochaine étape : corrige la faille que tu as exploitée.</p>
+            <Button variant="primary" className="mt-2" onClick={onOpenCorrection}>
+              {fixXp > 0 ? `Corriger la faille (+${fixXp} XP possibles)` : "Corriger la faille"}
+            </Button>
+          </div>
+        )
       ) : null}
 
       <section>
@@ -118,10 +145,13 @@ export function DebriefPanel({ def, pathsFound, fixed, showReference, onOpenCorr
         />
       ) : null}
 
-      {/* Une seule action principale : corriger d'abord, rejouer ensuite. */}
-      <Button variant={correction && onOpenCorrection && !fixed ? "secondary" : "primary"} className="mt-4" onClick={onReplay}>
-        Rejouer
-      </Button>
+      {/* Une seule action principale : corriger d'abord, puis la mission suivante, sinon rejouer. */}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {hasFix && fixed ? null : nextLink(toFix ? "secondary" : "primary")}
+        <Button variant={toFix || next ? "secondary" : "primary"} onClick={onReplay}>
+          Rejouer
+        </Button>
+      </div>
     </Panel>
   );
 }

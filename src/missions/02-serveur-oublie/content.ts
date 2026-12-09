@@ -8,7 +8,7 @@ export const FLAG = "CYBERLAB{cle_sous_le_paillasson}";
 /** Compte de déploiement : son mot de passe suit la règle écrite dans les notes de migration. */
 export const DEPLOY_USER = "deploy";
 export const DEPLOY_PASSWORD = "Deploy2023!";
-/** Compte FTP local du NAS du bureau, qui récupère les archives chaque nuit (mot de passe jamais exposé). */
+/** Compte FTP local du NAS du bureau, qui récupère les archives chaque nuit (mot de passe absent des fichiers publics, mais lisible une fois sur le serveur). */
 export const BACKUP_USER = "sauvegarde";
 export const BACKUP_PASSWORD = "Archives-Nas-58!rk";
 
@@ -292,6 +292,7 @@ LES BONNES PRATIQUES
 - Retirer les anciennes clés de authorized_keys : une clé se révoque comme un badge.
 - Préférer les clés aux mots de passe pour SSH (PasswordAuthentication no) et interdire la connexion directe de root (PermitRootLogin no).
 - Pas de mots de passe construits sur une règle (Deploy2023!) : un gestionnaire de mots de passe en génère de vraiment aléatoires.
+- Changer aussi le mot de passe du compte sauvegarde, celui du NAS : une fois sur le serveur, l'intrus pouvait le lire dans /etc/cyberlab/passwords. Change-le sur le serveur et dans le NAS en même temps, sinon les sauvegardes de la nuit échouent. (Dans la correction, CyberLab le garde tel quel : son NAS simulé ne connaît que celui-là.)
 - Tenir l'inventaire de ses serveurs : on ne protège pas ce qu'on a oublié.
 
 LA SUITE

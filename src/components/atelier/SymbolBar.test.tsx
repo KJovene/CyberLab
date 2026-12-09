@@ -40,4 +40,27 @@ describe("SymbolBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dièse (commentaire)" }), { detail: 0 });
     expect(onInsert).toHaveBeenCalledWith("#");
   });
+
+  it("jeu de touches selon le langage du fichier : HTML, ini et texte ; Python et JavaScript gardent le leur", () => {
+    const labels = () => screen.getAllByRole("button").map((b) => b.textContent);
+    const { rerender } = render(<SymbolBar language="html" onInsert={() => {}} />);
+    expect(labels()).toEqual(["Tab", "<", ">", "/", "=", '"', "!"]);
+    rerender(<SymbolBar language="ini" onInsert={() => {}} />);
+    expect(labels()).toEqual(["Tab", "=", "#", "[", "]"]);
+    rerender(<SymbolBar language="text" onInsert={() => {}} />);
+    expect(labels()).toEqual(["Tab", "=", "#", "[", "]"]);
+    const code = ["Tab", "(", ")", "[", "]", "{", "}", ":", "=", "'", '"', "#", "_"];
+    rerender(<SymbolBar language="js" onInsert={() => {}} />);
+    expect(labels()).toEqual(code);
+    rerender(<SymbolBar language="python" onInsert={() => {}} />);
+    expect(labels()).toEqual(code);
+  });
+
+  it("chaque touche a un nom accessible", () => {
+    for (const language of ["html", "ini", "python"] as const) {
+      const { unmount } = render(<SymbolBar language={language} onInsert={() => {}} />);
+      for (const b of screen.getAllByRole("button")) expect(b.getAttribute("aria-label")).toBeTruthy();
+      unmount();
+    }
+  });
 });

@@ -114,9 +114,10 @@ export function FixPanel({ def, run, editor, headingRef }: Props) {
           language={file.language}
           label={`Fichier ${file.path}`}
           wrap
-          className="h-72"
+          // Hauteur selon l'écran (dvh) : la moitié de l'écran sur téléphone et tablette.
+          className="h-[50dvh] min-h-40 lg:h-72"
         />
-        <SymbolBar onInsert={(text) => code.current?.insert(text)} />
+        <SymbolBar language={file.language} onInsert={(text) => code.current?.insert(text)} />
       </div>
       {(editor.error && !refused) || revealError ? (
         <p role="alert" className="mt-2 text-base text-alerte">

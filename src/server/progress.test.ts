@@ -5,6 +5,7 @@ import { FIX_SECRET, FIX_TARGET, GOOD_FIX, makeFixMission, REFERENCE_FIX, SITE_C
 import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
+import { maxMissionXp, progressXp } from "@/engine/game/scoring";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
 import { missionProgress, missionRuns, user } from "./db/schema";
@@ -12,7 +13,7 @@ import {
   ACTION_MAX_BYTES,
   clearRun,
   getDashboard,
-  getPathsFound,
+  getProgress,
   getRun,
   isMissionUnlocked,
   MAX_FOREIGN_ACTION_BYTES,
@@ -350,6 +351,7 @@ describe("saveRun : phase de correction", () => {
     expect(await save([...CAPTURE, fixEdit(REFERENCE_FIX), check])).toMatchObject({ xpEarned: 160 });
     expect(progressRow(A)?.hardeningCount).toBe(1);
     expect((await getDashboard(t.db, A, list)).totalXp).toBe(160);
+    expect((await getDashboard(t.db, A, list)).missions[0]).toMatchObject({ fix: "validee", paths: { found: 1, total: 1 } });
   });
 
   it("référence affichée avant la validation : bonus divisé par deux", async () => {
@@ -505,18 +507,43 @@ describe("mission 1 (boulangerie) : verrou et chemins trouvés", () => {
     expect((await getDashboard(t.db, A)).missions[2]).toMatchObject({ id: "serveur-oublie", unlocked: true, state: "nouvelle" });
   });
 
-  it("getPathsFound : chemins fusionnés de toutes les parties réussies, filtrés par la mission", async () => {
-    expect(getPathsFound(t.db, A, boulangerie)).toEqual([]);
+  it("getProgress : chemins fusionnés de toutes les parties réussies, filtrés par la mission", async () => {
+    const paths = () => getProgress(t.db, A, boulangerie)?.pathsFound;
+    expect(getProgress(t.db, A, boulangerie)).toBeNull();
     await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
-    expect(getPathsFound(t.db, A, boulangerie)).toEqual(["identifiants-par-defaut"]);
+    expect(getProgress(t.db, A, boulangerie)).toEqual({
+      bestBaseXp: 150,
+      pathsFound: ["identifiants-par-defaut"],
+      fixValidated: false,
+      fixRevealedBeforeValidation: false,
+      hardeningCount: 0,
+    });
     // Nouvelle partie (Rejouer) par l'autre chemin : les deux sont gardés.
     await clearRun(t.db, A, "boulangerie");
     expect(await saveRun(t.db, A, "boulangerie", SAUVEGARDE, NOW)).toMatchObject({ captured: true, xpEarned: 150 + 38 });
-    expect(getPathsFound(t.db, A, boulangerie)).toEqual(["identifiants-par-defaut", "sauvegarde-exposee"]);
+    expect(paths()).toEqual(["identifiants-par-defaut", "sauvegarde-exposee"]);
     // Un chemin qui n'existe plus dans la mission est ignoré ; les autres utilisateurs ne voient rien.
     t.db.update(missionProgress).set({ pathsFound: JSON.stringify(["ancien", "sauvegarde-exposee"]) }).where(eq(missionProgress.userId, A)).run();
-    expect(getPathsFound(t.db, A, boulangerie)).toEqual(["sauvegarde-exposee"]);
-    expect(getPathsFound(t.db, B, boulangerie)).toEqual([]);
+    expect(paths()).toEqual(["sauvegarde-exposee"]);
+    expect(getProgress(t.db, B, boulangerie)).toBeNull();
+  });
+
+  it("le débrief calcule la même XP que le serveur (progressXp sur getProgress)", async () => {
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    const r = await saveRun(t.db, A, "boulangerie", [hint, ...SAUVEGARDE], NOW);
+    expect(progressXp(boulangerie, getProgress(t.db, A, boulangerie))).toBe(r.xpEarned);
+  });
+
+  it("getDashboard : chemins trouvés x/y, état de la correction, XP maximale des missions", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    const d = await getDashboard(t.db, A);
+    expect(d.missions.map((m) => [m.id, m.paths, m.fix])).toEqual([
+      ["initiation", { found: 1, total: missions[0].paths.length }, "a-faire"],
+      ["boulangerie", { found: 1, total: boulangerie.paths.length }, "a-faire"],
+      ["serveur-oublie", { found: 0, total: missions[2].paths.length }, "a-faire"],
+    ]);
+    expect(d.maxXp).toBe(missions.reduce((n, m) => n + maxMissionXp(m), 0));
   });
 });
 

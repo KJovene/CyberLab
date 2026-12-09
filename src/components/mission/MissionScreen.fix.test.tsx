@@ -58,7 +58,7 @@ describe("MissionScreen — phase de correction", () => {
     expect(within(debrief).getByText("Tu as trouvé tous les chemins vers le flag.")).toBeInTheDocument();
 
     // « Corriger la faille » du débrief : onglet Correction et focus sur le titre du panneau.
-    await user.click(within(debrief).getByRole("button", { name: "Corriger la faille" }));
+    await user.click(within(debrief).getByRole("button", { name: "Corriger la faille (+60 XP possibles)" }));
     expect(screen.getByRole("tab", { name: "Correction" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("heading", { name: "Corriger la faille" })).toHaveFocus();
   });

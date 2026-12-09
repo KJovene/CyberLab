@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { fixBonusXp, isUnlocked, missionXp, rankFor, runBaseXp } from "./scoring";
+import {
+  fixBonusXp,
+  fixXpAvailable,
+  isUnlocked,
+  maxMissionXp,
+  mergeCapturedRun,
+  missionXp,
+  progressXp,
+  rankFor,
+  runBaseXp,
+  type MissionProgress,
+} from "./scoring";
 
 describe("scoring", () => {
   it("runBaseXp : -10 % par indice, plancher 50 %", () => {
@@ -57,5 +68,55 @@ describe("scoring", () => {
     expect(isUnlocked({}, new Set())).toBe(true);
     expect(isUnlocked({ requires: ["initiation"] }, new Set())).toBe(false);
     expect(isUnlocked({ requires: ["initiation"] }, new Set(["initiation"]))).toBe(true);
+  });
+
+  // Mission de 100 XP : deux chemins, deux renforcements.
+  const def = { xp: 100, paths: [{ id: "a" }, { id: "b" }], correction: { hardening: [{}, {}] } };
+  const noFixRun = { validated: false, revealed: false, revealedBeforeValidation: false, hardening: 0 };
+
+  it("mergeCapturedRun : meilleure partie, union des chemins, correction retenue (comme le serveur)", () => {
+    const first = mergeCapturedRun(100, null, { hintsUsed: 2, paths: ["a"], fix: noFixRun });
+    expect(first).toEqual({ bestBaseXp: 80, pathsFound: ["a"], fixValidated: false, fixRevealedBeforeValidation: false, hardeningCount: 0 });
+    // Partie moins bonne : la meilleure reste ; nouveau chemin ajouté ; correction validée avec la référence vue.
+    const second = mergeCapturedRun(100, first, {
+      hintsUsed: 5,
+      paths: ["b", "a"],
+      fix: { validated: true, revealed: true, revealedBeforeValidation: true, hardening: 1 },
+    });
+    expect(second).toEqual({ bestBaseXp: 80, pathsFound: ["a", "b"], fixValidated: true, fixRevealedBeforeValidation: true, hardeningCount: 1 });
+    // Validation sans référence vue : remplace celle avec ; renforcements : meilleur nombre.
+    const third = mergeCapturedRun(100, second, {
+      hintsUsed: 0,
+      paths: [],
+      fix: { validated: true, revealed: false, revealedBeforeValidation: false, hardening: 0 },
+    });
+    expect(third).toEqual({ bestBaseXp: 100, pathsFound: ["a", "b"], fixValidated: true, fixRevealedBeforeValidation: false, hardeningCount: 1 });
+    // Correction non validée dans cette partie : l'acquis est gardé tel quel.
+    expect(mergeCapturedRun(100, third, { hintsUsed: 0, paths: [], fix: noFixRun })).toEqual(third);
+  });
+
+  it("progressXp : chemins encore définis seulement, renforcements bornés, rien sans progression", () => {
+    expect(progressXp(def, null)).toBe(0);
+    const p: MissionProgress = { bestBaseXp: 90, pathsFound: ["a", "retire", "b"], fixValidated: true, fixRevealedBeforeValidation: false, hardeningCount: 5 };
+    // 90 + 25 (second chemin) + 50 (correction) + 2 × 10 (renforcements bornés à 2).
+    expect(progressXp(def, p)).toBe(185);
+    expect(progressXp({ ...def, correction: undefined }, { ...p, fixValidated: false })).toBe(115);
+  });
+
+  it("fixXpAvailable : XP qu'une correction validée ajouterait (renforcements compris)", () => {
+    const captured = { hintsUsed: 0, paths: ["a"], fix: noFixRun };
+    expect(fixXpAvailable(def, null, captured)).toBe(70);
+    // Référence affichée dans cette partie : bonus de correction divisé par deux.
+    expect(fixXpAvailable(def, null, { ...captured, fix: { ...noFixRun, revealed: true } })).toBe(45);
+    // Déjà corrigée avant (sans référence, un renforcement) : il ne reste que le second renforcement.
+    const before: MissionProgress = { bestBaseXp: 100, pathsFound: ["a"], fixValidated: true, fixRevealedBeforeValidation: false, hardeningCount: 1 };
+    expect(fixXpAvailable(def, before, captured)).toBe(10);
+    expect(fixXpAvailable(def, { ...before, hardeningCount: 2 }, captured)).toBe(0);
+    expect(fixXpAvailable({ ...def, correction: undefined }, null, captured)).toBe(0);
+  });
+
+  it("maxMissionXp : tous les chemins, sans indice, correction et renforcements", () => {
+    expect(maxMissionXp(def)).toBe(100 + 25 + 50 + 20);
+    expect(maxMissionXp({ ...def, correction: undefined })).toBe(125);
   });
 });

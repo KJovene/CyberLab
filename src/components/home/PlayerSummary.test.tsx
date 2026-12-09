@@ -23,4 +23,15 @@ describe("PlayerSummary", () => {
     render(<PlayerSummary username="zoe" totalXp={2000} rank={rankFor(2000)} />);
     expect(screen.getByText("Rang maximal atteint")).toBeInTheDocument();
   });
+  it("toutes les missions terminées et rang suivant hors de portée : d'autres missions arriveront", () => {
+    // 956 XP au plus avec les missions actuelles : Expert (1500) est inatteignable.
+    render(<PlayerSummary username="zoe" totalXp={800} rank={rankFor(800)} maxXp={956} allDone />);
+    expect(screen.getByText("D'autres missions arriveront")).toBeInTheDocument();
+    expect(screen.queryByText(/pour devenir Expert/)).toBeNull();
+  });
+  it("toutes terminées mais rang suivant encore atteignable (en rejouant) : objectif affiché", () => {
+    render(<PlayerSummary username="zoe" totalXp={600} rank={rankFor(600)} maxXp={956} allDone />);
+    expect(screen.getByText("Encore 200 XP pour devenir Pentesteur")).toBeInTheDocument();
+    expect(screen.queryByText("D'autres missions arriveront")).toBeNull();
+  });
 });

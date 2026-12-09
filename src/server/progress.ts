@@ -1,7 +1,14 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { isUnlocked, missionXp, rankFor, runBaseXp } from "@/engine/game/scoring";
+import {
+  isUnlocked,
+  maxMissionXp,
+  mergeCapturedRun,
+  progressXp,
+  rankFor,
+  type MissionProgress,
+} from "@/engine/game/scoring";
 import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import {
@@ -171,12 +178,18 @@ export type DashboardMission = {
   run: { done: number; total: number; captured: boolean } | null;
   completedAt: string | null;
   xp: number;
+  /** Chemins vers le flag trouvés (encore définis par la mission) sur le nombre de chemins de la mission. */
+  paths: { found: number; total: number };
+  /** Correction de la faille : validée, à faire, ou `null` (mission sans phase de correction). */
+  fix: "validee" | "a-faire" | null;
 };
 
 export type Dashboard = {
   totalXp: number;
   rank: ReturnType<typeof rankFor>;
   missions: DashboardMission[];
+  /** XP maximale des missions actuelles (un rang au-delà n'est pas encore atteignable). */
+  maxXp: number;
 };
 
 // Horloge fixe : le rejeu serveur ne dépend pas de l'heure.
@@ -193,49 +206,27 @@ function parseList(json: string): string[] {
 
 type ProgressRow = typeof missionProgress.$inferSelect;
 
+/** Progression enregistrée (chemins tels qu'enregistrés, filtrés au calcul de l'XP). */
+function progressOf(row: ProgressRow | undefined): MissionProgress | null {
+  if (!row) return null;
+  return {
+    bestBaseXp: row.bestBaseXp,
+    pathsFound: parseList(row.pathsFound),
+    fixValidated: row.fixValidated,
+    fixRevealedBeforeValidation: row.fixRevealedBeforeValidation,
+    hardeningCount: row.hardeningCount,
+  };
+}
+
 /** Chemins trouvés enregistrés, limités à ceux que la mission définit encore. */
 function knownPaths(def: MissionDefinition, row: ProgressRow | undefined): string[] {
   const known = new Set(def.paths.map((p) => p.id));
   return row ? parseList(row.pathsFound).filter((id) => known.has(id)) : [];
 }
 
-/**
- * XP acquise sur une mission ; seuls les chemins encore définis par la mission comptent, et les
- * renforcements sont bornés au nombre que la mission définit.
- */
+/** XP acquise sur une mission (même calcul que le débrief : `progressXp`). */
 function xpOf(def: MissionDefinition, row: ProgressRow | undefined): number {
-  if (!row) return 0;
-  return missionXp({
-    base: def.xp,
-    bestBaseXp: row.bestBaseXp,
-    pathsFound: knownPaths(def, row).length,
-    fixValidated: row.fixValidated,
-    fixRevealedBeforeValidation: row.fixRevealedBeforeValidation,
-    hardeningCount: Math.min(row.hardeningCount, def.correction?.hardening.length ?? 0),
-  });
-}
-
-/**
- * Correction retenue : une correction validée l'est pour toujours ; une validation sans référence vue
- * remplace une validation avec ; les renforcements gardent le meilleur nombre.
- */
-function mergeFix(
-  row: ProgressRow | undefined,
-  run: { validated: boolean; revealedBeforeValidation: boolean; hardening: number },
-): Pick<ProgressRow, "fixValidated" | "fixRevealedBeforeValidation" | "hardeningCount"> {
-  const before = {
-    fixValidated: row?.fixValidated ?? false,
-    fixRevealedBeforeValidation: row?.fixRevealedBeforeValidation ?? false,
-    hardeningCount: row?.hardeningCount ?? 0,
-  };
-  if (!run.validated) return before;
-  return {
-    fixValidated: true,
-    fixRevealedBeforeValidation: before.fixValidated
-      ? before.fixRevealedBeforeValidation && run.revealedBeforeValidation
-      : run.revealedBeforeValidation,
-    hardeningCount: Math.max(before.hardeningCount, run.hardening),
-  };
+  return progressXp(def, progressOf(row));
 }
 
 /** Missions réussies au moins une fois par l'utilisateur. */
@@ -245,16 +236,18 @@ export function getCompletedIds(db: Db, userId: string): Set<string> {
 }
 
 /**
- * Chemins vers le flag trouvés par l'utilisateur sur une mission, toutes parties réussies confondues
- * (fusion enregistrée par `saveRun`) : le débrief les affiche, même après « Rejouer ».
+ * Progression de l'utilisateur sur une mission, toutes parties réussies confondues (fusion enregistrée
+ * par `saveRun`), chemins limités à ceux que la mission définit encore ; `null` si jamais réussie. Le
+ * débrief en déduit les chemins trouvés (même après « Rejouer ») et l'XP de la mission.
  */
-export function getPathsFound(db: Db, userId: string, def: MissionDefinition): string[] {
+export function getProgress(db: Db, userId: string, def: MissionDefinition): MissionProgress | null {
   const row = db
     .select()
     .from(missionProgress)
     .where(and(eq(missionProgress.userId, userId), eq(missionProgress.missionId, def.id)))
     .get();
-  return knownPaths(def, row);
+  const p = progressOf(row);
+  return p && { ...p, pathsFound: knownPaths(def, row) };
 }
 
 export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition): boolean {
@@ -311,9 +304,8 @@ export async function saveRun(
       .where(and(eq(missionProgress.userId, userId), eq(missionProgress.missionId, missionId)))
       .get();
     if (captured) {
-      const bestBaseXp = Math.max(row?.bestBaseXp ?? 0, runBaseXp(def.xp, hintsUsed));
-      const pathsFound = JSON.stringify([...new Set([...parseList(row?.pathsFound ?? "[]"), ...paths])]);
-      const set = { bestBaseXp, pathsFound, ...mergeFix(row, fix) };
+      const merged = mergeCapturedRun(def.xp, progressOf(row), { hintsUsed, paths, fix });
+      const set = { ...merged, pathsFound: JSON.stringify(merged.pathsFound) };
       tx.insert(missionProgress)
         .values({ userId, missionId, firstCompletedAt: now, ...set })
         .onConflictDoUpdate({ target: [missionProgress.userId, missionProgress.missionId], set })
@@ -407,8 +399,11 @@ export async function getDashboard(
         run: r ? { done: r.done, total: r.total, captured: r.captured } : null,
         completedAt: p ? p.firstCompletedAt.toISOString() : null,
         xp: xpOf(def, p),
+        paths: { found: knownPaths(def, p).length, total: def.paths.length },
+        fix: def.correction ? (p?.fixValidated ? "validee" : "a-faire") : null,
       };
     });
   const totalXp = rows.reduce((s, m) => s + m.xp, 0);
-  return { totalXp, rank: rankFor(totalXp), missions: rows };
+  const maxXp = list.reduce((s, def) => s + maxMissionXp(def), 0);
+  return { totalXp, rank: rankFor(totalXp), missions: rows, maxXp };
 }

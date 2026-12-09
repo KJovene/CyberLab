@@ -26,6 +26,8 @@ const base: DashboardMission = {
   run: null,
   completedAt: null,
   xp: 0,
+  paths: { found: 0, total: 1 },
+  fix: "a-faire",
 };
 
 function stubFetch(ok = true) {
@@ -77,7 +79,24 @@ describe("MissionCard", () => {
     run: { done: 5, total: 5, captured: true },
     completedAt: "2026-12-08T10:00:00.000Z",
     xp: 100,
+    paths: { found: 1, total: 1 },
   };
+
+  it("terminée : chemins trouvés x/y et état de la correction", () => {
+    const { rerender } = render(<MissionCard mission={{ ...done, paths: { found: 1, total: 2 } }} />);
+    expect(screen.getByText("Chemins trouvés : 1/2")).toBeInTheDocument();
+    expect(screen.getByText("Correction à faire")).toBeInTheDocument();
+    rerender(<MissionCard mission={{ ...done, fix: "validee" }} />);
+    expect(screen.getByText("Correction ✓")).toBeInTheDocument();
+    expect(screen.queryByText("Correction à faire")).toBeNull();
+    // Mission sans phase de correction : rien à annoncer.
+    rerender(<MissionCard mission={{ ...done, fix: null }} />);
+    expect(screen.queryByText(/^Correction/)).toBeNull();
+    // Pas encore terminée : ni chemins ni correction.
+    rerender(<MissionCard mission={{ ...base, state: "en-cours", run: { done: 2, total: 5, captured: false } }} />);
+    expect(screen.queryByText(/Chemins trouvés/)).toBeNull();
+    expect(screen.queryByText(/^Correction/)).toBeNull();
+  });
 
   it("terminée : date, XP, Revoir et Rejouer en deux temps (DELETE puis navigation)", async () => {
     const user = userEvent.setup();
