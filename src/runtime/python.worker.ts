@@ -3,27 +3,53 @@
  * - `sys.stdout`/`sys.stderr` → `OutputBatcher` (≤ 60 messages/s) ;
  * - `input()` et `sys.stdin` → requête bloquante `input-request` sur le canal synchrone ;
  * - « Arrêter » : le principal écrit SIGINT dans le tampon d'interruption (KeyboardInterrupt)
- *   et annule une éventuelle attente du canal.
+ *   et annule une éventuelle attente du canal ;
+ * - bac à sable : après le chargement, les API réseau/messagerie sont retirées de l'objet global
+ *   (aussi pour `import js` et `pyodide.http`) ; chaque exécution repart de builtins intacts, et ses
+ *   tâches asyncio et minuteurs encore en attente sont annulés à la fin (avec un avertissement).
  * N'importe ni le moteur ni le serveur : seulement le protocole et les utilitaires du runtime.
  */
 import type { PyodideAPI } from "pyodide";
 import { OutputBatcher, type Stream } from "./output-batcher";
 import { EXIT_INTERRUPTED, type MainToWorker, type WorkerToMain } from "./protocol";
 import { SyncCancelledError, SyncChannel } from "./sync-channel";
+import { scrubGlobals, TimerTracker } from "./worker-sandbox";
 
 type WorkerScope = {
   postMessage(msg: WorkerToMain): void;
-  onmessage: ((e: MessageEvent<MainToWorker>) => void) | null;
+  addEventListener(type: string, listener: (e: Event) => void): void;
   location: { origin: string };
 };
 
 const scope = self as unknown as WorkerScope;
-const post = (msg: WorkerToMain) => scope.postMessage(msg);
-const batcher = new OutputBatcher((stream, text) => post({ type: stream, text }));
+// Références gardées avant le nettoyage de l'objet global (le joueur n'y a pas accès).
+const post = scope.postMessage.bind(scope);
+const native = {
+  setTimeout: setTimeout.bind(globalThis),
+  clearTimeout: clearTimeout.bind(globalThis),
+  setInterval: setInterval.bind(globalThis),
+  clearInterval: clearInterval.bind(globalThis),
+};
+
+/** Exécution en cours (ou dernière) : chaque message en porte le numéro. */
+let runId = 0;
+const batcher = new OutputBatcher((stream, text) => post({ type: stream, runId, text }), {
+  setTimer: native.setTimeout,
+  clearTimer: (t) => native.clearTimeout(t as number),
+});
+
+/** Erreur d'un rappel JS (minuteur créé par le script, promesse) : écrite dans la sortie d'erreur. */
+function reportCallbackError(err: unknown): void {
+  const text = errorMessage(err);
+  batcher.write("stderr", text.endsWith("\n") ? text : `${text}\n`);
+}
+
+const timers = new TimerTracker(native, reportCallbackError);
 
 let pyodide: PyodideAPI | null = null;
 let channel: SyncChannel | null = null;
 let runScript: ((code: string, file: string) => number) | null = null;
+let pendingTasks: ((cancel: boolean) => number) | null = null;
 
 /** Mise en place des flux et du lanceur, côté Python. */
 const BOOTSTRAP = String.raw`
@@ -77,11 +103,37 @@ def _input(prompt=""):
 
 
 _streams = (_Output("stdout"), _Output("stderr"), _Input())
+builtins.input = _input
+_builtins_snapshot = dict(builtins.__dict__)
+
+
+def _restore_builtins():
+    # Une exécution précédente a pu modifier builtins (par ex. « builtins.print = None »).
+    current = builtins.__dict__
+    for name in [name for name in current if name not in _builtins_snapshot]:
+        del current[name]
+    current.update(_builtins_snapshot)
+
+
+def _cyberlab_pending_tasks(cancel):
+    """Nombre de tâches asyncio encore en attente ; les annule si « cancel »."""
+    asyncio = sys.modules.get("asyncio")
+    if asyncio is None:
+        return 0
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        return 0
+    pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
+    if cancel:
+        for task in pending:
+            task.cancel()
+    return len(pending)
 
 
 def _cyberlab_run(code, filename):
     sys.stdout, sys.stderr, sys.stdin = _streams
-    builtins.input = _input
+    _restore_builtins()
     # Lignes de source dans les tracebacks, comme pour un vrai fichier.
     linecache.cache[filename] = (len(code), None, code.splitlines(True), filename)
     namespace = {"__name__": "__main__", "__file__": filename, "__builtins__": builtins}
@@ -106,14 +158,16 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Appelé par `input()` : bloque jusqu'à la saisie ; `undefined` (→ EOFError) si annulé sans interruption. */
+/**
+ * Appelé par `input()` : bloque jusqu'à la saisie. `undefined` (→ EOFError) si la saisie est refusée
+ * (par ex. rappel exécuté après la fin du script) ou annulée sans interruption.
+ */
 function readLine(prompt: string): string | undefined {
   batcher.flush();
   try {
-    return String(channel!.request({ type: "input-request", prompt }));
+    return String(channel!.request({ type: "input-request", runId, prompt }));
   } catch (err) {
-    if (!(err instanceof SyncCancelledError)) throw err;
-    pyodide!.checkInterrupt(); // « Arrêter » : lève KeyboardInterrupt dans le script
+    if (err instanceof SyncCancelledError) pyodide!.checkInterrupt(); // « Arrêter » : KeyboardInterrupt
     return undefined;
   }
 }
@@ -166,20 +220,50 @@ async function init(msg: Extract<MainToWorker, { type: "init" }>): Promise<void>
     const py = await loadPyodide({ indexURL });
     py.setInterruptBuffer(atomicInterruptBuffer(new Int32Array(msg.interrupt)));
     channel = new SyncChannel(msg.sync, (payload, seq) => post({ ...(payload as object), seq } as WorkerToMain));
+    // Bac à sable : plus de réseau réel ni de messagerie pour le script (et pour `import js`).
+    // Tâche 2 : le réseau simulé arrive par un module enregistré ici (registerJsModule), relié au
+    // canal synchrone, jamais par les API retirées.
+    timers.install(globalThis);
+    scrubGlobals(globalThis);
     py.registerJsModule("_cyberlab_io", {
       write: (stream: Stream, text: string) => batcher.write(stream, text),
       read_line: readLine,
     });
     py.runPython(BOOTSTRAP);
     runScript = py.globals.get("_cyberlab_run");
+    pendingTasks = py.globals.get("_cyberlab_pending_tasks");
     pyodide = py;
     post({ type: "ready" });
   } catch (err) {
-    post({ type: "done", exitCode: 1, error: errorMessage(err) });
+    post({ type: "done", runId: 0, exitCode: 1, error: errorMessage(err) });
   }
 }
 
-function run(msg: Extract<MainToWorker, { type: "run" }>): void {
+/** Laisse tourner la boucle d'évènements du worker (minuteurs et MessageChannel déjà planifiés). */
+const tick = () => new Promise<void>((resolve) => native.setTimeout(resolve, 0));
+
+/**
+ * Fin d'exécution : annule ce qui attend encore et le signale. Les tâches asyncio annulées reçoivent
+ * leur `CancelledError` avant la fin de l'exécution (quelques tours de boucle) : sinon elles resteraient
+ * en attente, et leur sortie arriverait pendant l'exécution suivante.
+ */
+async function cancelLeftovers(): Promise<void> {
+  let count = 0;
+  try {
+    count = pendingTasks!(true);
+    for (let round = 0; round < 20 && pendingTasks!(false) > 0; round++) await tick();
+  } catch (err) {
+    reportCallbackError(err);
+  }
+  count += timers.clearAll();
+  if (count > 0) {
+    // Sans nombre : selon le navigateur, Pyodide planifie asyncio par minuteurs ou par MessageChannel.
+    batcher.write("stderr", "Avertissement : des tâches encore en attente (asyncio, minuteurs) ont été annulées à la fin du script.\n");
+  }
+}
+
+async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
+  runId = msg.runId;
   let exitCode: number;
   try {
     exitCode = runScript!(msg.code, msg.file);
@@ -189,12 +273,23 @@ function run(msg: Extract<MainToWorker, { type: "run" }>): void {
     batcher.write("stderr", text.endsWith("\n") ? text : `${text}\n`);
     exitCode = /KeyboardInterrupt/.test(text) ? EXIT_INTERRUPTED : 1;
   }
+  await cancelLeftovers();
   batcher.flush();
-  post({ type: "done", exitCode });
+  post({ type: "done", runId, exitCode });
 }
 
-scope.onmessage = (e) => {
-  const msg = e.data;
+// Erreurs de rappels hors du script principal : écrites, sans faire échouer le worker côté principal.
+scope.addEventListener("unhandledrejection", (e) => {
+  e.preventDefault();
+  reportCallbackError((e as PromiseRejectionEvent).reason);
+});
+scope.addEventListener("error", (e) => {
+  e.preventDefault();
+  reportCallbackError((e as ErrorEvent).error ?? (e as ErrorEvent).message);
+});
+
+scope.addEventListener("message", (e) => {
+  const msg = (e as MessageEvent<MainToWorker>).data;
   if (msg.type === "init") void init(msg);
-  else if (msg.type === "run") run(msg);
-};
+  else if (msg.type === "run") void run(msg);
+});

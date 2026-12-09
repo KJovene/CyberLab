@@ -1,20 +1,40 @@
 /**
  * Worker JavaScript : le code du joueur s'exécute dans une fonction asynchrone isolée
  * (`await` autorisé au premier niveau), avec un `console` dont la sortie est regroupée.
+ *
+ * Le principal crée un worker neuf pour chaque exécution. Comme Node, l'exécution ne se termine
+ * qu'une fois les minuteurs du script écoulés (au plus `PENDING_TIMERS_LIMIT_MS`, puis avertissement) ;
+ * une exception non rattrapée (rappel de minuteur, promesse rejetée) termine l'exécution avec le code 1.
  * « Arrêter » termine le worker (une boucle infinie JS ne peut pas être interrompue autrement).
  * N'importe ni le moteur ni le serveur : seulement le protocole et les utilitaires du runtime.
  */
 import { OutputBatcher, type Stream } from "./output-batcher";
 import type { MainToWorker, WorkerToMain } from "./protocol";
+import { scrubGlobals, TimerTracker } from "./worker-sandbox";
+
+/** Attente maximale des minuteurs encore actifs une fois le script terminé. */
+const PENDING_TIMERS_LIMIT_MS = 3000;
 
 type WorkerScope = {
   postMessage(msg: WorkerToMain): void;
-  onmessage: ((e: MessageEvent<MainToWorker>) => void) | null;
+  addEventListener(type: string, listener: (e: Event) => void): void;
 };
 
 const scope = self as unknown as WorkerScope;
-const post = (msg: WorkerToMain) => scope.postMessage(msg);
-const batcher = new OutputBatcher((stream, text) => post({ type: stream, text }));
+// Références gardées avant le nettoyage de l'objet global (le joueur n'y a pas accès).
+const post = scope.postMessage.bind(scope);
+const native = {
+  setTimeout: setTimeout.bind(globalThis),
+  clearTimeout: clearTimeout.bind(globalThis),
+  setInterval: setInterval.bind(globalThis),
+  clearInterval: clearInterval.bind(globalThis),
+};
+
+let runId = 0;
+const batcher = new OutputBatcher((stream, text) => post({ type: stream, runId, text }), {
+  setTimer: native.setTimeout,
+  clearTimer: (t) => native.clearTimeout(t as number),
+});
 
 type AsyncFunctionConstructor = new (...args: string[]) => (...args: unknown[]) => Promise<unknown>;
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as AsyncFunctionConstructor;
@@ -49,21 +69,70 @@ function makeConsole() {
   };
 }
 
-async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
-  let exitCode = 0;
-  try {
-    const fn = new AsyncFunction("console", `${msg.code}\n//# sourceURL=${encodeURI(msg.file)}`);
-    await fn(makeConsole());
-  } catch (err) {
-    batcher.write("stderr", `${errorText(err)}\n`);
-    exitCode = 1;
-  }
-  batcher.flush();
-  post({ type: "done", exitCode });
+/** Première exception non rattrapée (hors fonction principale) : met fin à l'exécution. */
+let failWith: ((err: unknown) => void) | null = null;
+const tracker = new TimerTracker(native, (err) => failWith?.(err));
+
+/**
+ * Variables fournies au script (paramètres de la fonction). Tâche 2 : le `fetch` simulé (relié au
+ * réseau de la mission) s'ajoute ici, le `fetch` natif étant retiré de l'objet global.
+ */
+function sandboxGlobals(): Record<string, unknown> {
+  return { console: makeConsole() };
 }
 
-scope.onmessage = (e) => {
-  const msg = e.data;
-  if (msg.type === "init") post({ type: "ready" });
-  else if (msg.type === "run") void run(msg);
-};
+async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
+  runId = msg.runId;
+  let exitCode = 0;
+  const failure = new Promise<unknown>((resolve) => (failWith = resolve));
+  const report = (err: unknown) => {
+    batcher.write("stderr", `${errorText(err)}\n`);
+    exitCode = 1;
+  };
+  try {
+    const globals = sandboxGlobals();
+    const fn = new AsyncFunction(...Object.keys(globals), `${msg.code}\n//# sourceURL=${encodeURI(msg.file)}`);
+    const outcome = await Promise.race([
+      fn(...Object.values(globals)).then(() => ({ failed: false as const })),
+      failure.then((err) => ({ failed: true as const, err })),
+    ]);
+    if (outcome.failed) throw outcome.err;
+    // Comme Node : attendre les minuteurs encore actifs (bornés), ou la première erreur.
+    const limit = new Promise<"limit">((resolve) => native.setTimeout(() => resolve("limit"), PENDING_TIMERS_LIMIT_MS));
+    const end = await Promise.race([tracker.whenIdle().then(() => "idle" as const), limit, failure.then((err) => ({ err }))]);
+    if (typeof end === "object") throw end.err;
+    if (end === "limit") {
+      const count = tracker.clearAll();
+      batcher.write(
+        "stderr",
+        `Avertissement : ${count} minuteur(s) encore actif(s) après ${PENDING_TIMERS_LIMIT_MS / 1000} s, arrêté(s).\n`,
+      );
+    }
+  } catch (err) {
+    tracker.clearAll();
+    report(err);
+  }
+  failWith = null;
+  // Laisse passer les dernières microtâches (promesses résolues sans être attendues) avant de conclure.
+  await new Promise((resolve) => native.setTimeout(resolve, 0));
+  batcher.flush();
+  post({ type: "done", runId, exitCode });
+}
+
+scope.addEventListener("unhandledrejection", (e) => {
+  e.preventDefault();
+  failWith?.((e as PromiseRejectionEvent).reason);
+});
+scope.addEventListener("error", (e) => {
+  e.preventDefault();
+  failWith?.((e as ErrorEvent).error ?? (e as ErrorEvent).message);
+});
+
+scope.addEventListener("message", (e) => {
+  const msg = (e as MessageEvent<MainToWorker>).data;
+  if (msg.type === "init") {
+    tracker.install(globalThis);
+    scrubGlobals(globalThis);
+    post({ type: "ready" });
+  } else if (msg.type === "run") void run(msg);
+});

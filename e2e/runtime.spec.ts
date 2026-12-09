@@ -17,6 +17,15 @@ async function openHarness(page: Page) {
 }
 
 const output = (page: Page) => page.getByTestId("output");
+
+/** Exécute et attend la fin de cette exécution ; renvoie la sortie complète. */
+async function runToEnd(page: Page, lang: "Python" | "JavaScript", code: string, exitCode: number) {
+  const before = Number(await status(page).getAttribute("data-finished"));
+  await runCode(page, lang, code);
+  await expect(status(page)).toHaveAttribute("data-finished", String(before + 1), { timeout: PYTHON_LOAD_TIMEOUT });
+  await expect(status(page)).toContainText(`Code de sortie : ${exitCode}`);
+  return (await output(page).textContent()) ?? "";
+}
 const status = (page: Page) => page.getByRole("status");
 
 test.describe("exécuteur de code (/dev/runtime)", () => {
@@ -77,6 +86,143 @@ test.describe("exécuteur de code (/dev/runtime)", () => {
 
     await runCode(page, "JavaScript", "console.log('encore')");
     await expect(output(page)).toHaveText("encore");
+  });
+});
+
+test.describe("bac à sable des workers", () => {
+  test("JavaScript : pas de réseau réel, pas de messagerie, pas d'import vers un autre site", async ({ page }) => {
+    await openHarness(page);
+    const apis = await runToEnd(
+      page,
+      "JavaScript",
+      [
+        "const chain = [];",
+        "for (let o = self; o; o = Object.getPrototypeOf(o)) chain.push(o);",
+        "const names = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'BroadcastChannel', 'indexedDB', 'caches', 'postMessage', 'close'];",
+        "console.log(names.filter((n) => chain.some((o) => o[n] !== undefined)).join(',') || 'aucune');",
+      ].join("\n"),
+      0,
+    );
+    expect(apis.trim()).toBe("aucune");
+
+    const csp = await runToEnd(
+      page,
+      "JavaScript",
+      [
+        "let violation = 'aucune';",
+        "self.addEventListener('securitypolicyviolation', (e) => { violation = e.effectiveDirective; });",
+        "try { await import('https://sonde-reseau.example/x.js'); console.log('import réussi'); }",
+        "catch { console.log('import refusé'); }",
+        "await new Promise((r) => setTimeout(r, 200));",
+        "console.log('violation : ' + violation);",
+      ].join("\n"),
+      0,
+    );
+    // La violation CSP prouve que l'import est bloqué par la politique (et non par un échec réseau).
+    expect(csp).toContain("import refusé");
+    expect(csp).toMatch(/violation : script-src/);
+  });
+
+  test("Python : ni js.fetch, ni XMLHttpRequest, ni pyodide.http, ni loadPackage", async ({ page }) => {
+    test.setTimeout(120_000);
+    const probes: string[] = [];
+    page.on("request", (r) => r.url().includes("sonde-reseau") && probes.push(r.url()));
+    await openHarness(page);
+    const out = await runToEnd(
+      page,
+      "Python",
+      [
+        "import js, pyodide.http, pyodide_js",
+        "attempts = [",
+        "    ('js.fetch', lambda: js.fetch('/sonde-reseau')),",
+        "    ('XMLHttpRequest', lambda: js.XMLHttpRequest.new()),",
+        "    ('open_url', lambda: pyodide.http.open_url('/sonde-reseau')),",
+        "    ('postMessage', lambda: js.postMessage('x')),",
+        "    ('importScripts', lambda: js.importScripts('/sonde-reseau.js')),",
+        "]",
+        "for name, attempt in attempts:",
+        "    try:",
+        "        attempt()",
+        "        print(name, 'ouvert')",
+        "    except Exception:",
+        "        print(name, 'bloqué')",
+        "pyodide_js.loadPackage('/sonde-reseau.whl')",
+      ].join("\n"),
+      0,
+    );
+    expect(out).not.toContain("ouvert");
+    for (const name of ["js.fetch", "XMLHttpRequest", "open_url", "postMessage", "importScripts"]) {
+      expect(out).toContain(`${name} bloqué`);
+    }
+    await page.waitForTimeout(500);
+    expect(probes).toEqual([]);
+  });
+});
+
+test.describe("isolation entre exécutions", () => {
+  test("JavaScript : minuteurs attendus ou signalés, rien ne fuit dans l'exécution suivante", async ({ page }) => {
+    await openHarness(page);
+    expect(await runToEnd(page, "JavaScript", "setTimeout(() => console.log('fin'), 300)", 0)).toBe("fin\n");
+
+    const ticking = await runToEnd(page, "JavaScript", "let n = 0;\nsetInterval(() => console.log('tic ' + ++n), 1000)", 0);
+    expect(ticking).toContain("tic 2");
+    expect(ticking).toContain("Avertissement : 1 minuteur(s) encore actif(s) après 3 s, arrêté(s).");
+
+    expect(await runToEnd(page, "JavaScript", "self.onmessage = () => {}; globalThis.x = 1; console.log('suivant')", 0)).toBe(
+      "suivant\n",
+    );
+    expect(await runToEnd(page, "JavaScript", "console.log(typeof x)", 0)).toBe("undefined\n");
+    await page.waitForTimeout(1_500);
+    await expect(output(page)).toHaveText("undefined");
+
+    expect(await runToEnd(page, "JavaScript", "setTimeout(() => { throw new Error('boum') }, 10)", 1)).toBe(
+      "Error: boum\n",
+    );
+  });
+
+  test("Python : builtins rétablis, tâches et minuteurs annulés, saisie tardive sans blocage", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openHarness(page);
+    await runToEnd(page, "Python", "import builtins\nbuiltins.print = None\nbuiltins.secret = 1", 0);
+    expect(await runToEnd(page, "Python", "print('ok', 'secret' in dir(__builtins__))", 0)).toBe("ok False\n");
+
+    const tasks = await runToEnd(
+      page,
+      "Python",
+      [
+        "import asyncio, js",
+        "from pyodide.ffi import create_proxy",
+        "async def tard():",
+        "    await asyncio.sleep(0.3)",
+        "    print('trop tard')",
+        "asyncio.ensure_future(tard())",
+        "js.setInterval(create_proxy(lambda: print('tic')), 100)",
+        "print('fin')",
+      ].join("\n"),
+      0,
+    );
+    expect(tasks).toContain("fin");
+    expect(tasks).toContain(
+      "Avertissement : des tâches encore en attente (asyncio, minuteurs) ont été annulées à la fin du script.",
+    );
+    expect(await runToEnd(page, "Python", "print('suivant')", 0)).toBe("suivant\n");
+    await page.waitForTimeout(1_000);
+    await expect(output(page)).toHaveText("suivant");
+
+    // input() appelé par un rappel après la fin : refusé (EOFError), le worker ne reste pas bloqué.
+    await runToEnd(
+      page,
+      "Python",
+      [
+        "import js",
+        "from pyodide.ffi import create_once_callable",
+        "js.Promise.resolve().then(create_once_callable(lambda _: input('tard ? ')))",
+        "print('fin')",
+      ].join("\n"),
+      0,
+    );
+    expect(await runToEnd(page, "Python", "print(1)", 0)).toBe("1\n");
+    await expect(page.getByLabel("Saisie demandée : tard ?")).toHaveCount(0);
   });
 });
 

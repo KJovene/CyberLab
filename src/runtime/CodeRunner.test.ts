@@ -3,10 +3,12 @@ import { CodeRunner, type RunOptions, type WorkerLike } from "./CodeRunner";
 import type { Lang, MainToWorker, WorkerToMain } from "./protocol";
 import { beginSyncRequest, readSyncResponse } from "./sync-channel";
 
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
 class FakeWorker implements WorkerLike {
   sent: MainToWorker[] = [];
   terminated = false;
-  onmessage: ((e: MessageEvent<WorkerToMain>) => void) | null = null;
+  onmessage: ((e: MessageEvent<unknown>) => void) | null = null;
   onerror: ((e: ErrorEvent) => void) | null = null;
   constructor(readonly lang: Lang) {}
   postMessage(msg: MainToWorker) {
@@ -15,8 +17,18 @@ class FakeWorker implements WorkerLike {
   terminate() {
     this.terminated = true;
   }
-  emit(msg: WorkerToMain) {
-    this.onmessage?.({ data: msg } as MessageEvent<WorkerToMain>);
+  /** Dernier `runId` reçu (0 avant toute exécution). */
+  get runId(): number {
+    const run = this.sent.findLast((m) => m.type === "run");
+    return run?.type === "run" ? run.runId : 0;
+  }
+  /** Envoie un message au principal ; `runId` de l'exécution en cours par défaut. */
+  emit(msg: DistributiveOmit<WorkerToMain, "runId"> & { runId?: number }) {
+    this.raw(msg.type === "ready" ? msg : { runId: this.runId, ...msg });
+  }
+  /** Message brut (éventuellement malformé). */
+  raw(data: unknown) {
+    this.onmessage?.({ data } as MessageEvent<unknown>);
   }
   get init() {
     const msg = this.sent.find((m) => m.type === "init");
@@ -98,7 +110,14 @@ describe("CodeRunner", () => {
 
     w.emit({ type: "ready" });
     expect(runner.status).toBe("running");
-    expect(w.sent.at(-1)).toEqual({ type: "run", lang: "python", code: "print(sum(range(10)))", file: "calc.py", network: false });
+    expect(w.sent.at(-1)).toEqual({
+      type: "run",
+      runId: expect.any(Number),
+      lang: "python",
+      code: "print(sum(range(10)))",
+      file: "calc.py",
+      network: false,
+    });
     w.emit({ type: "stdout", text: "45\n" });
     w.emit({ type: "stderr", text: "attention\n" });
     w.emit({ type: "done", exitCode: 0 });
@@ -224,11 +243,75 @@ describe("CodeRunner", () => {
     expect(workers).toHaveLength(2);
   });
 
+  it("JS : un worker neuf pour chaque exécution (minuteurs et état global ne survivent pas)", async () => {
+    const { runner, workers } = setup();
+    const first = runner.run(opts({ lang: "js", code: "setInterval(() => console.log('tic'), 10)" }));
+    workers[0].emit({ type: "ready" });
+    workers[0].emit({ type: "done", exitCode: 0 });
+    await first;
+    expect(workers[0].terminated).toBe(true);
+    const next = opts({ lang: "js" });
+    void runner.run(next);
+    expect(workers).toHaveLength(2);
+    workers[0].emit({ type: "stdout", text: "tic\n" }); // ancien worker : déjà terminé
+    expect(next.out).toEqual([]);
+  });
+
+  it("ignore les messages malformés ou d'une autre exécution", async () => {
+    const { runner, workers } = setup();
+    const o = opts();
+    const done = runner.run(o);
+    const [w] = workers;
+    w.emit({ type: "ready" });
+    w.raw(null);
+    w.raw("stdout");
+    w.raw({ type: "bogus", runId: w.runId });
+    w.raw({ type: "stdout", runId: w.runId, text: 42 });
+    w.raw({ type: "stdout", text: "sans runId" });
+    w.raw({ type: "net", runId: w.runId, seq: 1, call: { kind: "ftp", host: "x", port: 21 } });
+    w.raw({ type: "done", runId: w.runId, exitCode: "0" });
+    w.emit({ type: "stdout", text: "autre exécution", runId: w.runId + 1 });
+    w.emit({ type: "done", exitCode: 0, runId: w.runId - 1 });
+    expect(o.out).toEqual([]);
+    expect(runner.status).toBe("running");
+    w.emit({ type: "stdout", text: "ok\n" });
+    w.emit({ type: "done", exitCode: 0 });
+    await expect(done).resolves.toEqual({ exitCode: 0 });
+    expect(o.out).toEqual(["ok\n"]);
+  });
+
+  it("répond toujours au canal synchrone : une saisie hors exécution reçoit une erreur (le worker ne reste pas bloqué)", async () => {
+    const { runner, workers } = setup();
+    const onInputRequest = vi.fn(async () => "x");
+    const first = runner.run(opts({ onInputRequest }));
+    const [w] = workers;
+    w.emit({ type: "ready" });
+    const previous = w.runId;
+    w.emit({ type: "done", exitCode: 0 });
+    await first;
+
+    // Saisie demandée après la fin (rappel resté en attente) : aucune exécution en cours.
+    let seq = beginSyncRequest(w.init.sync);
+    w.emit({ type: "input-request", prompt: "tard ? ", seq, runId: previous });
+    await flush();
+    expect(readSyncResponse(w.init.sync)).toEqual({ ok: false, error: "Aucune exécution en cours." });
+
+    // Pendant l'exécution suivante, une requête de l'ancienne exécution est refusée elle aussi.
+    const next = runner.run(opts({ onInputRequest }));
+    seq = beginSyncRequest(w.init.sync);
+    w.emit({ type: "input-request", prompt: "tard ? ", seq, runId: previous });
+    await flush();
+    expect(readSyncResponse(w.init.sync)).toEqual({ ok: false, error: "Aucune exécution en cours." });
+    expect(onInputRequest).not.toHaveBeenCalled();
+    w.emit({ type: "done", exitCode: 0 });
+    await next;
+  });
+
   it("un échec de chargement affiche l'erreur, rend la main et recrée le worker ensuite", async () => {
     const { runner, workers } = setup();
     const o = opts();
     const done = runner.run(o);
-    workers[0].emit({ type: "done", exitCode: 1, error: "réseau coupé" });
+    workers[0].emit({ type: "done", exitCode: 1, error: "réseau coupé", runId: 0 });
     await expect(done).resolves.toEqual({ exitCode: 1 });
     expect(o.err.join("")).toContain("réseau coupé");
     expect(workers[0].terminated).toBe(true);

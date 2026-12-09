@@ -24,6 +24,8 @@ export function RuntimeHarness() {
   const [output, setOutput] = useState("");
   const [status, setStatus] = useState<RunnerStatus>("idle");
   const [exitCode, setExitCode] = useState<number | null>(null);
+  /** Nombre d'exécutions terminées (les tests e2e attendent la suivante). */
+  const [finished, setFinished] = useState(0);
   const [prompt, setPrompt] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
 
@@ -61,6 +63,7 @@ export function RuntimeHarness() {
     inputRef.current = null;
     setPrompt(null);
     setExitCode(exitCode);
+    setFinished((n) => n + 1);
   }
 
   function submit(e: FormEvent) {
@@ -105,7 +108,7 @@ export function RuntimeHarness() {
         <Button variant="danger" onClick={() => runnerRef.current?.stop()} disabled={!busy}>
           Arrêter
         </Button>
-        <span role="status" className="text-brume">
+        <span role="status" className="text-brume" data-finished={finished}>
           {status === "loading" && lang === "python" ? "Chargement de Python…" : STATUS_TEXT[status]}
           {!busy && exitCode !== null ? ` Code de sortie : ${exitCode}` : null}
         </span>

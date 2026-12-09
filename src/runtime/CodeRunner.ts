@@ -1,5 +1,6 @@
 import {
   EXIT_INTERRUPTED,
+  isWorkerMessage,
   SIGINT,
   type Lang,
   type MainToWorker,
@@ -28,7 +29,7 @@ export type RunOptions = {
 export type WorkerLike = {
   postMessage(msg: MainToWorker): void;
   terminate(): void;
-  onmessage: ((e: MessageEvent<WorkerToMain>) => void) | null;
+  onmessage: ((e: MessageEvent<unknown>) => void) | null;
   onerror: ((e: ErrorEvent) => void) | null;
 };
 
@@ -42,6 +43,7 @@ type Slot = {
 };
 
 type ActiveRun = {
+  runId: number;
   opts: RunOptions;
   slot: Slot;
   resolve: (result: { exitCode: number }) => void;
@@ -88,6 +90,7 @@ export class CodeRunner {
   private readonly createWorker: (lang: Lang) => WorkerLike;
   private readonly slots: Partial<Record<Lang, Slot>> = {};
   private current: ActiveRun | null = null;
+  private lastRunId = 0;
 
   constructor(options: { createWorker?: (lang: Lang) => WorkerLike } = {}) {
     this.createWorker = options.createWorker ?? defaultCreateWorker;
@@ -106,7 +109,7 @@ export class CodeRunner {
     }
     return new Promise((resolve) => {
       const slot = this.slots[opts.lang] ?? this.spawn(opts.lang);
-      this.current = { opts, slot, resolve, stopTimer: null };
+      this.current = { runId: ++this.lastRunId, opts, slot, resolve, stopTimer: null };
       if (slot.ready) this.start(slot);
       else this.setStatus("loading");
     });
@@ -167,11 +170,12 @@ export class CodeRunner {
   }
 
   private start(slot: Slot): void {
-    const { opts } = this.current!;
+    const { opts, runId } = this.current!;
     Atomics.store(slot.interrupt, 0, 0);
     this.setStatus("running");
     slot.worker.postMessage({
       type: "run",
+      runId,
       lang: opts.lang,
       code: opts.code,
       file: opts.file,
@@ -179,14 +183,25 @@ export class CodeRunner {
     });
   }
 
-  private handleMessage(slot: Slot, msg: WorkerToMain): void {
+  private handleMessage(slot: Slot, msg: unknown): void {
+    // Le worker exécute le code du joueur : ses messages sont validés, jamais supposés bien formés.
+    if (!isWorkerMessage(msg)) return;
     if (msg.type === "ready") {
       slot.ready = true;
       if (this.current?.slot === slot) this.start(slot);
       return;
     }
+    // Toujours répondre au canal synchrone (erreur si l'exécution est finie) : sinon un rappel
+    // tardif qui appelle input() laisserait le worker bloqué pour toujours.
+    if (msg.type === "input-request" || msg.type === "net") {
+      slot.serve(msg.seq, msg);
+      return;
+    }
     const run = this.current;
     if (run?.slot !== slot) return; // message tardif d'une exécution terminée
+    // Échec de chargement (avant `ready`) : pas encore d'exécution côté worker (runId 0).
+    const loadFailure = msg.type === "done" && !slot.ready;
+    if (msg.runId !== run.runId && !loadFailure) return;
     switch (msg.type) {
       case "stdout":
         run.opts.onStdout(msg.text);
@@ -194,17 +209,14 @@ export class CodeRunner {
       case "stderr":
         run.opts.onStderr(msg.text);
         break;
-      case "input-request":
-      case "net":
-        slot.serve(msg.seq, msg);
-        break;
       case "done":
         if (msg.error !== undefined) {
           run.opts.onStderr(
             slot.ready ? `${msg.error}\n` : `Impossible de charger ${LANG_NAMES[slot.lang]} : ${msg.error}\n`,
           );
         }
-        if (!slot.ready) this.kill(slot);
+        // JS : worker neuf à chaque exécution (minuteurs, variables globales, écouteurs ne survivent pas).
+        if (!slot.ready || slot.lang === "js") this.kill(slot);
         this.finish(msg.exitCode);
         break;
     }
@@ -212,7 +224,8 @@ export class CodeRunner {
 
   private async handleSyncRequest(slot: Slot, msg: WorkerToMain): Promise<unknown> {
     const run = this.current;
-    if (run?.slot !== slot) throw new Error("Aucune exécution en cours.");
+    const runId = msg.type === "ready" ? undefined : msg.runId;
+    if (run?.slot !== slot || run.runId !== runId) throw new Error("Aucune exécution en cours.");
     if (msg.type === "input-request") {
       const value = await run.opts.onInputRequest(msg.prompt);
       if (this.current === run) run.opts.onStdout(`${msg.prompt}${value}\n`);
