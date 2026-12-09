@@ -158,10 +158,10 @@ const MAX_REGEX_SIZE = 256;
 const MAX_PROGRAM_SIZE = 300;
 /**
  * Travail maximal par ligne : longueur de la ligne × taille du programme.
- * Un test() n'est pas interruptible ; au pire (DFA de re2js qui s'effondre), 1e7 unités
+ * Un test() n'est pas interruptible ; au pire (DFA de re2js qui s'effondre), 5e6 unités
  * coûtent quelques centaines de millisecondes, ce qui borne l'écart entre deux contrôles du budget.
  */
-const MAX_LINE_WORK = 1e7;
+const MAX_LINE_WORK = 5e6;
 const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
 
 type Matcher = { test: (line: string) => boolean; size: number } | { error: string };

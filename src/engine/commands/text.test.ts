@@ -243,15 +243,35 @@ describe("garde-fous : entrées et durée d'une commande", () => {
   });
 
   it("grep : budget contrôlé avant chaque ligne", () => {
-    const s0 = heavy();
     let calls = 0;
     let armed = false;
-    const s = makeSession(undefined, { shouldStop: () => armed && ++calls > 3 });
-    s.execute(`echo ${"x".repeat(480)} > b`);
-    s.execute(`cat ${many("b", 60)} > c`);
-    armed = true;
-    expect(() => s.execute(`grep zzz ${many("c", 20)}`)).toThrow(ReplayBudgetError);
-    expect(s0).toBeDefined();
+    let stopAt = Infinity;
+    const s = makeSession(undefined, { shouldStop: () => armed && ++calls >= stopAt });
+    s.execute("echo x > one");
+    s.execute(`cat ${many("one", 11)} > eleven`);
+    s.execute(`cat ${many("one", 21)} > many`);
+    const count = (line: string) => {
+      calls = 0;
+      armed = true;
+      s.execute(line);
+      armed = false;
+      return calls;
+    };
+    // Un appel de shouldStop de plus par ligne lue : 10 lignes de plus => exactement 10 contrôles de plus.
+    const base = count("grep zzz one");
+    expect(count("grep zzz eleven") - base).toBe(10);
+    expect(count("grep -v zzz eleven") - base).toBe(10);
+    // Arrêt demandé au k-ième contrôle : l'exception part avant la ligne suivante, quel que soit k.
+    const total = count("grep zzz many");
+    for (let k = 1; k <= total; k++) {
+      stopAt = k;
+      calls = 0;
+      armed = true;
+      expect(() => s.execute("grep zzz many")).toThrow(ReplayBudgetError);
+      expect(calls).toBe(k);
+      armed = false;
+    }
+    stopAt = Infinity;
   });
 
   it("ls : la sortie est bornée pendant la construction", () => {
