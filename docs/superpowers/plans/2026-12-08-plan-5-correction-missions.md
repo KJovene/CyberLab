@@ -102,15 +102,22 @@ Cible `10.10.1.10` (`www.boulangerie-martin.local`, Apache 2.4). Outils : nmap, 
 - [ ] `solution.test.ts` complet (2 chemins, correctif de référence validé, version d'origine refusée, chaque attaque échoue sur le correctif) ; test route 403 pour une mission verrouillée et e2e de la redirection (P5-R4).
 - [ ] Commit `feat(missions): mission 1 — la boulangerie en ligne`.
 
-### Task 7 : `sql.js`, analyse de code source et mission 2 — « Le cabinet vétérinaire » (redéfinie, P5-R11)
+### Task 7 : ~~mission 2 — « Le cabinet vétérinaire »~~ — RETIRÉE (P5-R17)
+
+> Retirée de la V1 : un contrôle de sécurité automatique a interrompu la génération de son contenu. L'infrastructure déjà écrite (sql.js, analyse du source) est conservée sur la branche locale `wip/mission-2-infra`, non fusionnée. Décision laissée à l'utilisateur.
+
+<details><summary>Spécification d'origine</summary>
+
 
 Infrastructure inchangée (sql.js injecté P5-R3, analyse du source `app.py`, plafond `MAX_RUN_FIX_CHECKS` à ajouter avant ces mondes plus coûteux). Contenu : cible `10.10.2.10` ; formulaire de connexion vulnérable à l'injection SQL classique ; recherche `/animaux?nom=` vulnérable (UNION) qui permet de lire une table `notes_internes` oubliée contenant le mot de passe en clair d'un compte administrateur (pas de cassage de hachage). Chemins : `contournement-connexion` ; `union-notes-internes` (lecture de la note puis connexion normale). Correction : requêtes paramétrées dans `app.py`, `DEBUG = False` (renforcement), suppression de la table/note (renforcement). Fonctionnel : connexion normale et recherche « Rex ». `requires: ["boulangerie"]`, difficulté 2, XP 250, id `veterinaire`.
 - [ ] Tests d'analyse (Review Focus 5) ; `solution.test.ts` ; chargement sql.js navigateur + serveur.
 - [ ] Commit `feat(missions): mission 2 — injection SQL au cabinet vétérinaire`.
 
-### Task 8 : Mission 3 — « Le serveur oublié » (redéfinie, P5-R11)
+</details>
 
-Cible `10.10.3.10` (`srv-sauvegarde.local`) : FTP 21 (anonyme activé, `pub/notes-migration.txt` mentionnant l'utilisateur `deploy`, le motif de mot de passe utilisé « Deploy<année>! » et l'ancienne clé `pub/old/deploy_id_rsa`), SSH 22 (`PasswordAuthentication yes`, compte `deploy` / `Deploy2023!`), HTTP 80 (page Apache par défaut). Flag dans `/home/deploy/flag.txt`. Chemins : `cle-ftp` (`get` de la clé puis `ssh -i`) ; `mot-de-passe-devine` (connexion SSH par mot de passe déduit des notes). Correction : `/etc/vsftpd.conf` (`anonymous_enable=NO`), `/home/deploy/.ssh/authorized_keys` (retirer l'ancienne clé), `/etc/ssh/sshd_config` (`PasswordAuthentication no`) ou nouveau mot de passe fort via `/etc/cyberlab/passwords`. Fonctionnel : le compte FTP local `sauvegarde` peut toujours se connecter ; SSH répond. Renforcement : `PermitRootLogin no`. `requires: ["veterinaire"]`, difficulté 3, XP 350, id `serveur-oublie`. Clés construites avec `sshPublicKey()`.
+### Task 8 : Mission 3 — « Le serveur oublié » (redéfinie, P5-R11 ; devient la 2ᵉ mission après l'initiation et la boulangerie)
+
+Cible `10.10.3.10` (`srv-sauvegarde.local`) : FTP 21 (anonyme activé, `pub/notes-migration.txt` mentionnant l'utilisateur `deploy`, le motif de mot de passe utilisé « Deploy<année>! » et l'ancienne clé `pub/old/deploy_id_rsa`), SSH 22 (`PasswordAuthentication yes`, compte `deploy` / `Deploy2023!`), HTTP 80 (page Apache par défaut). Flag dans `/home/deploy/flag.txt`. Chemins : `cle-ftp` (`get` de la clé puis `ssh -i`) ; `mot-de-passe-devine` (connexion SSH par mot de passe déduit des notes). Correction : `/etc/vsftpd.conf` (`anonymous_enable=NO`), `/home/deploy/.ssh/authorized_keys` (retirer l'ancienne clé), `/etc/ssh/sshd_config` (`PasswordAuthentication no`) ou nouveau mot de passe fort via `/etc/cyberlab/passwords`. Fonctionnel : le compte FTP local `sauvegarde` peut toujours se connecter ; SSH répond. Renforcement : `PermitRootLogin no`. `requires: ["boulangerie"]` (P5-R17), ordre 2, difficulté 2, XP 250, id `serveur-oublie`. Clés construites avec `sshPublicKey()`.
 - [ ] `solution.test.ts` complet.
 - [ ] Commit `feat(missions): mission 3 — le serveur oublié`.
 
