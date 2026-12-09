@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { MissionRun } from "@/engine/game/missionRun";
+import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { KeyBar } from "./KeyBar";
 import { useTerminal } from "./useTerminal";
 
@@ -128,6 +129,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
           ref={inputRef}
           aria-label="Commande"
           value={t.input}
+          maxLength={MAX_COMMAND_LENGTH}
           onChange={(e) => t.setInput(e.target.value)}
           onKeyDown={onKeyDown}
           autoCapitalize="off"

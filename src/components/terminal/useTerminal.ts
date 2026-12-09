@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyCompletion, complete } from "@/engine/shell/complete";
+import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionRun } from "@/engine/game/missionRun";
 import type { TranscriptEntry } from "@/engine/game/runActions";
 
@@ -67,11 +68,11 @@ export function useTerminal(run: MissionRun) {
   const setInput = useCallback((value: string) => {
     histIdx.current = null;
     setSuggestions([]);
-    setInputState(value);
+    setInputState(value.slice(0, MAX_COMMAND_LENGTH));
   }, []);
 
   const submit = useCallback(() => {
-    const line = input;
+    const line = input.slice(0, MAX_COMMAND_LENGTH);
     const shownPrompt = run.session.prompt();
     histIdx.current = null;
     setSuggestions([]);

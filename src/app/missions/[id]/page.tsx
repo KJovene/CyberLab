@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { MissionScreen } from "@/components/mission/MissionScreen";
 import { getMission, missions } from "@/missions";
@@ -15,6 +16,8 @@ export function generateStaticParams() {
 
 /** Partie dynamique (session, déblocage, sauvegarde) : sous `<Suspense>` à cause de `cacheComponents`. */
 async function SavedMission({ id }: { id: string }) {
+  // Pilote SQLite synchrone : ne jamais l'ouvrir pendant le prérendu.
+  await connection();
   const def = getMission(id);
   if (!def) notFound();
   const user = await requireUser(`/missions/${id}`);

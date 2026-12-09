@@ -117,4 +117,49 @@ describe("MissionScreen — Recommencer", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.getByRole("log")).toHaveTextContent("80/tcp");
   });
+
+  it("Oui : le DELETE attend la fin du PUT en cours", async () => {
+    const user = userEvent.setup();
+    let release!: () => void;
+    fetchMock.mockImplementationOnce(() => new Promise((r) => (release = () => r(new Response("{}", { status: 200 })))));
+    render(<MissionScreen missionId="initiation" initialActions={[]} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    expect(calls("DELETE")).toHaveLength(0);
+    await act(async () => release());
+    await waitFor(() => expect(calls("DELETE")).toHaveLength(1));
+    expect(calls("PUT")).toHaveLength(1);
+  });
+
+  it("DELETE en échec : partie conservée et message précis", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_u, init) => (init?.method === "DELETE" ? Promise.reject(new TypeError("réseau")) : ok()));
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    expect(await screen.findByText(/Impossible de recommencer/)).toBeInTheDocument();
+    expect(screen.getByRole("log")).toHaveTextContent("80/tcp");
+  });
+});
+
+describe("MissionScreen — limites", () => {
+  it("la saisie est plafonnée à 500 caractères", async () => {
+    const user = userEvent.setup();
+    render(<MissionScreen missionId="initiation" initialActions={[]} />);
+    const input = screen.getByLabelText("Commande") as HTMLInputElement;
+    expect(input.maxLength).toBe(500);
+    await user.click(input);
+    await user.paste("a".repeat(600));
+    expect(input.value).toHaveLength(500);
+  });
+
+  it("413 et 400 : messages précis, sans promesse de nouvel essai", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(() => ok(413, {}));
+    render(<MissionScreen missionId="initiation" initialActions={[]} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    expect(await screen.findByText(/trop longue pour être sauvegardée/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).not.toHaveTextContent("nouvel essai");
+  });
 });

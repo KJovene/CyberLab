@@ -5,6 +5,7 @@ import { isUnlocked, missionXp, rankFor, runBaseXp } from "@/engine/game/scoring
 import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import type { RunAction } from "@/engine/game/runActions";
+import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
 import { missionProgress, missionRuns } from "./db/schema";
@@ -14,8 +15,7 @@ export { ReplayBudgetError };
 /** Durée maximale du rejeu serveur d'une sauvegarde. */
 export const REPLAY_BUDGET_MS = 3000;
 
-export const MAX_ACTIONS = 2000;
-export const MAX_COMMAND_LENGTH = 500;
+export { MAX_ACTIONS, MAX_COMMAND_LENGTH };
 
 /** Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur). */
 export const RunActionsSchema = z

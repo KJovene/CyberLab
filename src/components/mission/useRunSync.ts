@@ -5,6 +5,9 @@ export type SyncStatus = "idle" | "saving" | "saved" | "error" | "expired";
 export type SyncState = { status: SyncStatus; message?: string };
 
 const TOO_HEAVY = "Cette partie est trop longue ou trop lourde pour être sauvegardée. Recommence-la.";
+const TOO_LONG = "Cette partie est trop longue pour être sauvegardée. Recommence-la pour continuer à sauvegarder.";
+const INVALID = "Une commande de cette partie est invalide : la sauvegarde est suspendue. Recommence la partie pour la reprendre.";
+const RESTART_FAILED = "Impossible de recommencer — vérifie ta connexion et réessaie.";
 const RETRY_429_DELAY_MS = 400;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -46,6 +49,8 @@ export function useRunSync(run: MissionRun, missionId: string) {
           await sleep(RETRY_429_DELAY_MS);
           continue;
         } else if (res.status === 422) next = { status: "error", message: TOO_HEAVY };
+        else if (res.status === 413) next = { status: "error", message: TOO_LONG };
+        else if (res.status === 400) next = { status: "error", message: INVALID };
         else next = { status: "error" };
       } catch {
         next = { status: "error" };
@@ -80,9 +85,9 @@ export function useRunSync(run: MissionRun, missionId: string) {
     try {
       const res = await fetch(url, { method: "DELETE" });
       if (res.ok) return true;
-      setState(res.status === 401 ? { status: "expired" } : { status: "error" });
+      setState(res.status === 401 ? { status: "expired" } : { status: "error", message: RESTART_FAILED });
     } catch {
-      setState({ status: "error" });
+      setState({ status: "error", message: RESTART_FAILED });
     }
     c.stopped = false;
     return false;

@@ -14,7 +14,9 @@ export const CURRENT_PATH_HEADER = "x-cyberlab-path";
  * Lit les en-têtes de la requête : à appeler sous une frontière `<Suspense>` (cacheComponents).
  */
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  // `headers()` d'abord : sous cacheComponents, rien (base, secret) ne doit s'exécuter au prérendu.
+  const h = await headers();
+  const session = await getAuth().api.getSession({ headers: h });
   if (!session) return null;
   const { id, email, username, displayUsername } = session.user;
   // Pseudo affiché : validé à l'inscription, identique au pseudo à la casse près.
