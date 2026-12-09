@@ -107,3 +107,36 @@ export function makeSshWorld(authorizedKey: string, clock: () => Date = () => ne
   };
   return { hosts: [attacker, web01, db01, vault], attacker, clock };
 }
+
+/** Contenu de 412 octets (taille de l'exemple de listing FTP). */
+export const FTP_NOTES = "Rappel : changer le mot de passe du serveur.".padEnd(411, ".") + "\n";
+
+/**
+ * Monde pour les tests FTP : `ftp01` (10.10.0.40, vsftpd), configuration `conf` (absente si `null`),
+ * compte local `admin`, un fichier hors de `/srv/ftp`.
+ */
+export function makeFtpWorld(conf: string | null = "anonymous_enable=YES\n", clock: () => Date = () => new Date("2026-12-08T13:32:00Z")): World {
+  const base = makeTestWorld(clock);
+  const files: Record<string, string> = {
+    "/srv/ftp/notes.txt": FTP_NOTES,
+    "/srv/ftp/pub/readme.txt": "Bienvenue\n",
+    "/srv/ftp/.cache": "cache\n",
+    "/etc/secret.conf": "hors racine\n",
+    "/home/admin/perso.txt": "perso\n",
+  };
+  if (conf !== null) files["/etc/vsftpd.conf"] = conf;
+  const ftp01 = {
+    ip: "10.10.0.40",
+    hostname: "ftp01.test.local",
+    os: "Ubuntu 22.04",
+    up: true,
+    vfs: Vfs.fromRecord(files),
+    services: [{ port: 21, protocol: "tcp" as const, name: "ftp", version: "vsftpd 3.0.5" }],
+    accounts: [
+      { user: "admin", password: "S3cret!" },
+      { user: "root", password: "toor" },
+    ],
+  };
+  base.hosts.push(ftp01);
+  return base;
+}

@@ -1,4 +1,5 @@
 import type { EventLog } from "../events/eventLog";
+import { ftpBanner } from "../services/ftp";
 import { parseQuery, reasonPhrase } from "../services/http";
 import { isIpv4, resolveHost } from "../world/network";
 import type { Host, HttpResponse, Service, World } from "../world/types";
@@ -84,8 +85,9 @@ export function formatResponseHead(res: HttpResponse): string {
   return s + "\r\n";
 }
 
-/** Ce qu'envoie un service à la connexion (SSH : `SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.10`), sinon rien. */
+/** Ce qu'envoie un service à la connexion (SSH : `SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.10`, FTP : `220 (vsFTPd 3.0.5)`), sinon rien. */
 export function serviceBanner(service: Service): string | undefined {
+  if (service.name === "ftp") return `${ftpBanner(service)}\r\n`;
   if (service.name !== "ssh") return undefined;
   const openssh = /^OpenSSH (\S+)(?: (\S+) (\S+))?/.exec(service.version);
   if (!openssh) return `SSH-2.0-${service.version.split(" ")[0]}\r\n`;

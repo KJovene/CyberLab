@@ -2,6 +2,7 @@ import { fsCommands } from "./fs";
 import { gameCommands } from "./game";
 import { helpCommands } from "./help";
 import { curlCommands } from "./net/curl";
+import { ftpCommands } from "./net/ftp";
 import { ncCommands } from "./net/nc";
 import { nmapCommands } from "./net/nmap";
 import { pingCommands } from "./net/ping";
@@ -37,6 +38,7 @@ export function createDefaultRegistry(): CommandRegistry {
     ...curlCommands,
     ...sshCommands,
     ...ncCommands,
+    ...ftpCommands,
     ...scriptCommands,
     ...gameCommands,
   ]) {

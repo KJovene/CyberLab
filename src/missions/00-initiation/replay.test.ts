@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MissionRun } from "../../engine/game/missionRun";
 import type { MissionDefinition } from "../../engine/game/missionTypes";
+import { createFtpService } from "../../engine/services/ftp";
 import { createSshService } from "../../engine/services/ssh";
 import { Vfs } from "../../engine/world/vfs";
 import type { RunAction } from "../../engine/game/runActions";
@@ -33,6 +34,29 @@ const sshDef: MissionDefinition = {
       vfs: Vfs.fromRecord({ "/home/dba/backup.sql": "-- sauvegarde\n" }),
       services: [createSshService("OpenSSH 8.2p1 Ubuntu 4ubuntu0.11 (Ubuntu Linux; protocol 2.0)")],
       accounts: [{ user: "dba", password: "Db-pass" }],
+    });
+    return world;
+  },
+};
+
+/** Initiation avec un serveur FTP (10.10.0.30) : anonymes permis, comptes locaux permis. */
+const ftpDef: MissionDefinition = {
+  ...def,
+  createWorld: (clock) => {
+    const world = createInitiationWorld(clock);
+    world.hosts.push({
+      ip: "10.10.0.30",
+      hostname: "ftp01.studiopixel.local",
+      os: "Ubuntu 22.04",
+      up: true,
+      vfs: Vfs.fromRecord({
+        "/etc/vsftpd.conf": "anonymous_enable=YES\nlocal_enable=YES\n",
+        "/srv/ftp/notes.txt": "Rappel : sauvegarde du vendredi.\n",
+        "/srv/ftp/pub/readme.txt": "Bienvenue\n",
+        "/home/depot/rapport.txt": "rapport\n",
+      }),
+      services: [createFtpService()],
+      accounts: [{ user: "depot", password: "Depot-2024" }],
     });
     return world;
   },
@@ -198,6 +222,46 @@ const SCENARIOS: Record<
       expect(s.actions.filter((a) => a.type === "interrupt")).toHaveLength(2);
     },
   },
+  "sessions ftp : anonyme, ls, get, cd, Ctrl+C, compte local, put refusé, bye": {
+    mission: ftpDef,
+    actions: [
+      cmd("ftp 10.10.0.30"),
+      cmd("anonymous"),
+      cmd("moi@kali"),
+      cmd("ls"),
+      cmd("get notes.txt"),
+      cmd("cd pub"),
+      cmd("ls -a"),
+      cmd("cd /etc"),
+      cmd("put mission.txt"),
+      cmd("bye"),
+      cmd("ftp 10.10.0.30"),
+      cmd("depot"),
+      interrupt,
+      cmd("user depot"),
+      cmd("Depot-2024"),
+      cmd("pwd"),
+      cmd("get rapport.txt copie.txt"),
+      interrupt,
+      cmd("quit"),
+      cmd("nc -nv 10.10.0.30 21"),
+      cmd("ftp 10.10.0.30"),
+      cmd("depot"),
+    ],
+    scrubDates: true,
+    check: (s) => {
+      expect(s.events.filter((e) => e.type === "login_success")).toEqual([
+        { type: "login_success", host: "10.10.0.30", service: "ftp", user: "anonymous" },
+        { type: "login_success", host: "10.10.0.30", service: "ftp", user: "depot" },
+      ]);
+      expect(s.events).toContainEqual({ type: "file_read", host: "10.10.0.30", path: "/srv/ftp/notes.txt" });
+      expect(s.events).toContainEqual({ type: "file_read", host: "10.10.0.30", path: "/home/depot/rapport.txt" });
+      expect(s.vfs["10.10.0.2"]["/home/recrue/notes.txt"]).toBe("Rappel : sauvegarde du vendredi.\n");
+      expect(s.vfs["10.10.0.2"]["/home/recrue/copie.txt"]).toBe("rapport\n");
+      // Dernière ligne : mot de passe de depot demandé, saisie masquée.
+      expect(s).toMatchObject({ host: "10.10.0.2", prompt: "Password: ", masked: true });
+    },
+  },
   "redirections près des plafonds (taille de fichier et capacité de l'hôte)": {
     actions: [
       cmd(`echo ${"x".repeat(480)} > a`),
@@ -226,6 +290,22 @@ describe("rejeu indépendant de l'horloge", () => {
     });
     const errors = run.transcript().filter((e) => e.output.stderr.includes("No space left on device"));
     expect(errors.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("sessions ftp : le rejeu serveur (keepTranscript:false) donne le même état, sans mot de passe dans le transcript", () => {
+    const { actions } = SCENARIOS["sessions ftp : anonyme, ls, get, cd, Ctrl+C, compte local, put refusé, bye"];
+    const played = new MissionRun(ftpDef, { clock: CLOCKS[0] });
+    for (const a of actions) {
+      if (a.type === "cmd") played.execute(a.line);
+      else if (a.type === "interrupt") played.interrupt();
+    }
+    expect(played.actions()).toEqual(actions);
+    const server = MissionRun.restore(ftpDef, actions, { clock: CLOCKS[1], keepTranscript: false });
+    expect(snapshot(server, true)).toEqual(snapshot(played, true));
+    const lines = played.transcript().map((e) => e.line);
+    expect(lines).not.toContain("moi@kali");
+    expect(lines).not.toContain("Depot-2024");
+    expect(lines).toContain("get notes.txt");
   });
 
   it("sessions interactives : le rejeu serveur (keepTranscript:false) donne le même état que la partie jouée", () => {
