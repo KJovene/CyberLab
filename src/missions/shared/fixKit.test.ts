@@ -125,7 +125,7 @@ describe("secretsIn / leakingPages", () => {
     expect(secretsIn("<p hidden>Velo-Lagune-Orage-29!</p>", [], accounts)).toEqual(["le mot de passe actuel de martin"]);
   });
 
-  it("mot de passe court (moins de 8 caractères) : seulement les occurrences au-delà de celles du corps d'origine", () => {
+  it("mot de passe court (moins de 8 caractères) : seulement hors des lignes inchangées de la page d'origine", () => {
     // Recopié dans la page : refusé, même court.
     expect(secretsIn("<!-- compte de test : webadmin:Abc12!x -->", [], parseAccounts("webadmin:Abc12!x"))).toEqual([
       "le mot de passe actuel de webadmin",
@@ -133,15 +133,27 @@ describe("secretsIn / leakingPages", () => {
     expect(secretsIn("Nouveau mot de passe : Pain7!x\n", [], parseAccounts("martin:Pain7!x"), "Notes d'installation\n")).toEqual([
       "le mot de passe actuel de martin",
     ]);
-    // Déjà présent autant de fois dans la page d'origine : un mot présent par hasard, pas une fuite.
-    expect(secretsIn("abc abc abc", [], accounts, "abc abc abc")).toEqual([]);
-    expect(secretsIn("abc", [], accounts, "abc abc abc")).toEqual([]);
-    expect(secretsIn("<h1>Studio Pixel</h1>", [], parseAccounts("webadmin:Pixel"), "<title>Studio Pixel</title><h1>Studio Pixel</h1>")).toEqual([]);
-    // Une occurrence de plus que dans l'origine : fuite.
-    expect(secretsIn("abc abc abc abc", [], accounts, "abc abc abc")).toEqual(["le mot de passe actuel de court"]);
+    // Lignes d'origine gardées telles quelles (blancs autour ignorés) : un mot présent par hasard, pas une fuite.
+    const start = "<title>Studio Pixel</title>\n<h1>Studio Pixel</h1>\n<p>abc abc abc</p>\n";
+    const pixel = parseAccounts("webadmin:Pixel");
+    expect(secretsIn("  <h1>Studio Pixel</h1>\n<p>abc abc abc</p>", [], accounts, start)).toEqual([]);
+    expect(secretsIn("<h1>Studio Pixel</h1>\n<p>autre</p>\n", [], pixel, start)).toEqual([]);
+    // Ligne ajoutée ou modifiée : toujours une fuite, même si le mot figure ailleurs dans l'origine.
+    expect(secretsIn("<h1>Studio Pixel</h1>\n<!-- webadmin / Pixel -->\n", [], pixel, start)).toEqual(["le mot de passe actuel de webadmin"]);
+    expect(secretsIn("<title>Studio</title>\n<h1>Studio Pixel</h1>\n<!-- webadmin / Pixel -->", [], pixel, start)).toEqual([
+      "le mot de passe actuel de webadmin",
+    ]);
+    expect(secretsIn("<h1>Studio Pixel</h1><!-- webadmin / Pixel -->", [], pixel, start)).toEqual(["le mot de passe actuel de webadmin"]);
+    // Une ligne d'origine ne couvre qu'une copie d'elle-même.
+    expect(secretsIn("<h1>Studio Pixel</h1>\n<h1>Studio Pixel</h1>\n", [], pixel, "<h1>Studio Pixel</h1>\n")).toEqual([
+      "le mot de passe actuel de webadmin",
+    ]);
+    expect(secretsIn("<p>abc</p>", [], accounts, start)).toEqual(["le mot de passe actuel de court"]);
     expect(secretsIn("abcd xabc", [], accounts)).toEqual([]);
-    // 8 caractères ou plus : toute occurrence compte, même déjà présente à l'origine.
+    // 8 caractères ou plus : toute occurrence compte, même sur une ligne d'origine.
     expect(secretsIn("mot : Soleil12", [], accounts, "mot : Soleil12")).toEqual(["le mot de passe actuel de moyen"]);
+    // Mot de passe exposé : n'importe où, inchangé.
+    expect(secretsIn("<p>abc abc abc</p>\nadmin123", ["admin123"], accounts, start)).toEqual(["admin123"]);
   });
 
   it("première page en HTTP 200 qui fuit ; sinon le statut de chaque page", () => {
@@ -163,7 +175,7 @@ describe("secretsIn / leakingPages", () => {
 
   it("mots de passe courts comparés à la page d'origine servie à la même adresse (HTTP 200 seulement)", () => {
     const short = parseAccounts("martin:Pain7!x\nbob:Pain\n");
-    const pages: Record<string, HttpResponse> = { "/robots.txt": page(200, "Pain Pain7!x"), "/notes.txt": page(200, "Pain") };
+    const pages: Record<string, HttpResponse> = { "/robots.txt": page(200, "Pain\nPain7!x"), "/notes.txt": page(200, "Pain") };
     const start: Record<string, HttpResponse> = { "/robots.txt": page(200, "Pain"), "/notes.txt": page(404, "Pain") };
     const get = (url: string) => pages[url] ?? null;
     const original = (url: string) => start[url] ?? null;

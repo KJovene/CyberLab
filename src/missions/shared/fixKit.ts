@@ -139,45 +139,62 @@ export function exposedPasswordAttack(opts: {
 
 /**
  * En dessous, le mot de passe d'un compte peut être un mot présent par hasard dans une page : seules
- * comptent ses occurrences au-delà de celles de la page d'origine (voir `secretsIn`).
+ * comptent ses occurrences hors des lignes inchangées de la page d'origine (voir `secretsIn`).
  */
 export const MIN_LEAK_LENGTH = 8;
 
 const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 
 /**
- * Occurrences de `secret` dans `text` comme un mot entier : une extrémité faite d'une lettre ou d'un
- * chiffre ne touche pas une autre lettre ou un autre chiffre (comme `\b`).
+ * `secret` apparaît dans `text` comme un mot entier : une extrémité faite d'une lettre ou d'un chiffre ne
+ * touche pas une autre lettre ou un autre chiffre (comme `\b`).
  */
-function countWord(text: string, secret: string): number {
-  if (secret === "") return 0;
+export function containsWord(text: string, secret: string): boolean {
+  if (secret === "") return false;
   const startsWord = isWordChar(secret[0]);
   const endsWord = isWordChar(secret[secret.length - 1]);
-  let n = 0;
   for (let i = text.indexOf(secret); i !== -1; i = text.indexOf(secret, i + 1)) {
     const before = startsWord && isWordChar(text[i - 1]);
     const after = endsWord && isWordChar(text[i + secret.length]);
-    if (!before && !after) n++;
+    if (!before && !after) return true;
   }
-  return n;
+  return false;
 }
 
-/** `secret` apparaît dans `text` comme un mot entier (voir `countWord`). */
-export const containsWord = (text: string, secret: string): boolean => countWord(text, secret) > 0;
+/**
+ * Lignes de `text` (blancs autour retirés) ajoutées ou modifiées par rapport à `original` : chaque ligne
+ * d'origine ne couvre qu'une seule copie d'elle-même, à l'identique.
+ */
+function changedLines(text: string, original: string): string[] {
+  const left = new Map<string, number>();
+  for (const line of original.split("\n")) left.set(line.trim(), (left.get(line.trim()) ?? 0) + 1);
+  return text.split("\n").flatMap((raw) => {
+    const line = raw.trim();
+    const n = left.get(line) ?? 0;
+    if (n === 0) return [line];
+    left.set(line, n - 1);
+    return [];
+  });
+}
 
 /**
  * Secrets lisibles dans un texte (tout le corps d'une page) : chaque mot de passe exposé (n'importe où),
  * et le mot de passe actuel de chaque compte actif, cherché comme un mot entier. Un mot de passe de moins
- * de `MIN_LEAK_LENGTH` caractères ne compte que s'il apparaît plus souvent que dans `original`, le corps
- * d'origine de la même page (aucun faux positif sur un mot déjà présent, mais un mot de passe court
- * recopié dans la page est une fuite).
+ * de `MIN_LEAK_LENGTH` caractères n'est cherché que dans les lignes ajoutées ou modifiées par rapport à
+ * `original`, le corps d'origine de la même page (règle P6-R3) : aucun faux positif sur un mot d'une ligne
+ * restée telle quelle, mais un mot de passe court recopié n'importe où ailleurs est une fuite, même si la
+ * page a été réécrite pour en retirer d'autres occurrences.
  */
 export function secretsIn(text: string, exposed: readonly string[], accounts: readonly ParsedAccount[], original = ""): string[] {
   const found = exposed.filter((p) => p !== "" && text.includes(p));
+  let changed: string[] | undefined;
   for (const a of activeAccounts(accounts)) {
     if (exposed.includes(a.pass)) continue;
-    const already = [...a.pass].length < MIN_LEAK_LENGTH ? countWord(original, a.pass) : 0;
-    if (countWord(text, a.pass) > already) found.push(`le mot de passe actuel de ${a.user}`);
+    const leaked =
+      [...a.pass].length < MIN_LEAK_LENGTH
+        ? (changed ??= changedLines(text, original)).some((line) => containsWord(line, a.pass))
+        : containsWord(text, a.pass);
+    if (leaked) found.push(`le mot de passe actuel de ${a.user}`);
   }
   return found;
 }

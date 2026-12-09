@@ -274,6 +274,14 @@ describe("correction de la boulangerie", () => {
     expect(result(checkFix(def, withEdits(users, kept)), "lisezmoi").passed).toBe(true);
     const added = edit(README, `${kept.content}Nouveau mot de passe de martin : Julien\n`);
     expect(result(checkFix(def, withEdits(users, added)), "lisezmoi").passed).toBe(false);
+    // Ligne d'origine réécrite pour retirer « Julien », note du mot de passe ajoutée (P6-R3) : refusée.
+    const swapped = edit(
+      README,
+      kept.content.replace(/Installation faite par Julien[^\n]*/, "Installation faite le 02/03/2025.") + "Mot de passe de martin : Julien\n",
+    );
+    const r = checkFix(def, withEdits(users, swapped));
+    expect(r.validated).toBe(false);
+    expect(result(r, "lisezmoi")).toMatchObject({ passed: false });
   });
 
   it("mots de passe exposés réutilisés sous un autre nom de compte : refusée", () => {

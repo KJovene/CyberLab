@@ -185,6 +185,21 @@ describe("correction de l'initiation", () => {
     expect(checkFix(def, [index(added), users("webadmin:Pixel\n")]).attacks.find((a) => a.id === "commentaire")!.passed).toBe(false);
   });
 
+  it("page réécrite pour cacher un mot de passe court parmi les mots d'origine : la fuite reste (P6-R3)", () => {
+    const swapped = noComment
+      .replace(/<title>[^<]*<\/title>/, "<title>Studio</title>")
+      .replace("</footer>", "<!-- webadmin / Pixel --></footer>");
+    for (const page of [
+      originalIndex.replace("Pixel2024!", "Pixel"),
+      swapped,
+      "<html><body><h1>Studio Pixel</h1><!-- webadmin / Pixel --></body></html>",
+    ]) {
+      const r = checkFix(def, [index(page), users("webadmin:Pixel\n")]);
+      expect(r.validated, page).toBe(false);
+      expect(r.attacks.find((a) => a.id === "commentaire"), page).toMatchObject({ passed: false });
+    }
+  });
+
   it("bonne correction avec un mot de passe faible : validée, sans renforcement", () => {
     for (const weak of ["webadmin:Court-1!", "webadmin:SansSymbole2026", "webadmin:sans-chiffre-ici!", "webadmin:Super-Pixel-2026!", "webadmin:ADMIN-du-site-26"]) {
       const r = checkFix(def, [index(noComment), users(`${weak}\n`)]);

@@ -54,10 +54,10 @@ function login(world: World, events: EventLog, user: string, pass: string) {
 
 const home = (world: World, events: EventLog) => fixHttp(world, events, TARGET_IP, { path: "/" });
 
-/** Page d'accueil d'origine : référence des mots de passe courts (voir `secretsIn`). */
+/** Pages du site d'origine : référence des mots de passe courts (voir `secretsIn`). */
 const originalPage = startingPages(
   () => createInitiationWorld(FIX_CLOCK),
-  (world) => home(world, new EventLog()),
+  (world, url) => fixHttp(world, new EventLog(), TARGET_IP, { path: url }),
 );
 
 const correction: MissionCorrection = {

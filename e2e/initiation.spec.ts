@@ -27,10 +27,7 @@ test("mission d'initiation de bout en bout", async ({ page }) => {
   // Régression : la page elle-même ne doit jamais défiler (seuls les panneaux défilent).
   for (const name of ["Mission", "Correction", "Terminal"] as const) {
     await goTab(page, name);
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollHeight - window.innerHeight,
-    );
-    expect(overflow, `défilement de page dans l'onglet ${name}`).toBeLessThanOrEqual(1);
+    await expectNoPageScroll(page, `dans l'onglet ${name}`);
   }
 
   await goTab(page, "Mission");
@@ -99,12 +96,7 @@ test("reprise après rechargement, puis Recommencer", async ({ page }) => {
   // Confirmation en deux temps, sans défilement horizontal ni de la page.
   await page.getByRole("button", { name: "Recommencer" }).click();
   await expect(page.getByText("Tout effacer et recommencer ?")).toBeVisible();
-  const overflow = await page.evaluate(() => ({
-    x: document.documentElement.scrollWidth - window.innerWidth,
-    y: document.documentElement.scrollHeight - window.innerHeight,
-  }));
-  expect(overflow.x).toBeLessThanOrEqual(0);
-  expect(overflow.y).toBeLessThanOrEqual(1);
+  await expectNoPageScroll(page, "confirmation de « Recommencer »");
   await page.getByRole("button", { name: "Annuler" }).click();
   await expect(page.getByRole("button", { name: "Recommencer" })).toBeVisible();
 

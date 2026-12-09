@@ -106,6 +106,7 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await type(page, "Réponse demandée : Are you sure you want to continue connecting (yes/no/[fingerprint])?", "yes");
   await expect(log).toContainText("Welcome to Ubuntu 20.04.6 LTS");
   await saved;
+  await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
   await page.reload();
   await missionReady(page, "serveur-oublie");
