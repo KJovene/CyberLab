@@ -37,6 +37,7 @@ export { ReplayBudgetError } from "../shell/budget";
 import { ReplayBudgetError } from "../shell/budget";
 
 type ScriptAction = Extract<RunAction, { type: "script" }>;
+type FixEditAction = Extract<RunAction, { type: "fix-edit" }>;
 /** Action journalisée par une entrée du joueur (le script a son propre chemin : `endScript`). */
 type PlayerAction = Exclude<RunAction, ScriptAction>;
 
@@ -60,7 +61,6 @@ const limit = (message: string): NetResult => ({ ok: false, error: "limit", mess
 /** Code de sortie enregistrable (0 à 255). */
 const exitStatus = (code: number) => (Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1);
 
-/** Taille du JSON d'une action `script` sans appels ni sortie (code de sortie à 3 chiffres au pire). */
 /** État de la phase de correction d'une partie. */
 export interface FixState {
   /** Une vérification a validé la correction (acquis pour la partie). */
@@ -81,6 +81,7 @@ export type FixActionResult = { ok: true } | { ok: false; message: string };
 
 const fixKey = (host: string, path: string) => `${host}\n${path}`;
 
+/** Taille du JSON d'une action `script` sans appels ni sortie (code de sortie à 3 chiffres au pire). */
 function scriptSkeletonChars(lang: ScriptLang, file: string): number {
   return JSON.stringify({ type: "script", lang, file, calls: [], stdout: "", stderr: "", exitCode: 255 } satisfies ScriptAction)
     .length;
@@ -108,6 +109,12 @@ export class MissionRun implements GameHooks {
   private readonly edits = new Map<string, FixEdit>();
   /** Taille cumulée du JSON des actions `fix-edit` du journal. */
   private fixChars = 0;
+  /**
+   * Actions `fix-edit` journalisées depuis la dernière vérification, par fichier, avec le contenu du
+   * fichier avant elles (`null` : jamais modifié). Une nouvelle modification du même fichier les remplace
+   * sur place (voir `editFix`).
+   */
+  private readonly pendingEdits = new Map<string, { action: FixEditAction; before: string | null }>();
   private fix: Omit<FixState, "lastReport"> = { validated: false, revealed: false, revealedBeforeValidation: false, hardening: 0 };
   private lastReport: FixReport | null = null;
   /** Modifications vérifiées par `lastReport` : une vérification sans changement réutilise le rapport. */
@@ -422,16 +429,19 @@ export class MissionRun implements GameHooks {
   /**
    * Action de correction : refusée sans effet ni journal pendant un script (`journaled`), sans correction
    * ou avant la capture. Les abonnés sont prévenus quand l'action est journalisée (aucun événement ne
-   * l'accompagne).
+   * l'accompagne). `merged` : le journal a été modifié sur place (modification fusionnée, voir `editFix`).
    */
-  private fixAction<T>(perform: () => { result: T; action: PlayerAction | null }, refused: (message: string) => T): T {
+  private fixAction<T>(
+    perform: () => { result: T; action: PlayerAction | null; merged?: boolean },
+    refused: (message: string) => T,
+  ): T {
     let logged = false;
     const result = this.journaled(
       () => {
         const closed = this.fixClosed();
         if (closed !== null) return { result: refused(closed), action: null };
         const r = perform();
-        logged = r.action !== null && this.depth === 1;
+        logged = (r.action !== null || r.merged === true) && this.depth === 1;
         return r;
       },
       () => refused(FIX_REFUSED.scriptRunning),
@@ -461,7 +471,10 @@ export class MissionRun implements GameHooks {
   /**
    * Nouveau contenu d'un fichier corrigeable (journalisé `fix-edit`). Refusé : fichier hors de
    * `correction.files`, plus de 100 000 octets, journal des corrections plein. Sans changement : accepté,
-   * rien n'est journalisé.
+   * rien n'est journalisé. Une modification d'un fichier déjà modifié depuis la dernière vérification
+   * remplace l'action précédente sur place (seule la dernière version compte pour la vérification suivante) :
+   * une longue séance d'édition ne remplit pas le journal. Si elle ramène le fichier à son contenu d'avant
+   * cette action, l'action disparaît du journal.
    */
   editFix(host: string, path: string, content: string): FixActionResult {
     return this.fixAction<FixActionResult>(
@@ -469,17 +482,46 @@ export class MissionRun implements GameHooks {
         const refuse = (message: string) => ({ result: { ok: false as const, message }, action: null });
         if (!this.def.correction!.files.some((f) => f.host === host && f.path === path)) return refuse(FIX_REFUSED.notEditable);
         if (utf8Bytes(content) > MAX_FIX_CONTENT_BYTES) return refuse(FIX_REFUSED.tooLarge);
-        const current = this.edits.get(fixKey(host, path))?.content ?? this.originalContent(host, path);
+        const key = fixKey(host, path);
+        const current = this.edits.get(key)?.content ?? this.originalContent(host, path);
         if (content === current) return { result: { ok: true }, action: null };
-        const action = { type: "fix-edit" as const, host, path, content };
+        const action: FixEditAction = { type: "fix-edit", host, path, content };
         const size = JSON.stringify(action).length;
+        // Fusion : seulement pour une modification du joueur (journalisée), pas pour une étape interne.
+        const pending = this.depth === 1 ? this.pendingEdits.get(key) : undefined;
+        if (pending) {
+          const merged = this.mergeEdit(key, pending, action, size);
+          return { result: merged, action: null, merged: merged.ok };
+        }
         if (this.fixChars + size > MAX_RUN_FIX_CHARS) return refuse(FIX_REFUSED.logFull);
         this.fixChars += size;
-        this.edits.set(fixKey(host, path), { host, path, content });
+        if (this.depth === 1) this.pendingEdits.set(key, { action, before: this.edits.get(key)?.content ?? null });
+        this.edits.set(key, { host, path, content });
         return { result: { ok: true }, action };
       },
       (message) => ({ ok: false, message }),
     );
+  }
+
+  /** Remplace (ou retire, retour au contenu d'avant) l'action `fix-edit` en attente d'un fichier. */
+  private mergeEdit(key: string, pending: { action: FixEditAction; before: string | null }, action: FixEditAction, size: number): FixActionResult {
+    const back = action.content === (pending.before ?? this.originalContent(action.host, action.path));
+    const chars = this.fixChars - JSON.stringify(pending.action).length + (back ? 0 : size);
+    if (chars > MAX_RUN_FIX_CHARS) return { ok: false, message: FIX_REFUSED.logFull };
+    this.fixChars = chars;
+    const i = this.log.indexOf(pending.action);
+    if (back) {
+      this.log.splice(i, 1);
+      this.pendingEdits.delete(key);
+      // Même état que le rejeu du journal sans cette action.
+      if (pending.before === null) this.edits.delete(key);
+      else this.edits.set(key, { host: action.host, path: action.path, content: pending.before });
+    } else {
+      this.log[i] = action;
+      pending.action = action;
+      this.edits.set(key, { host: action.host, path: action.path, content: action.content });
+    }
+    return { ok: true };
   }
 
   /**
@@ -500,6 +542,8 @@ export class MissionRun implements GameHooks {
             : runFixCheck(this.def, edits, { shouldStop: this.shouldStop });
         this.lastReport = report;
         this.lastCheckedEdits = key;
+        // Les modifications suivantes ne remplacent plus celles que cette vérification a prises en compte.
+        if (this.depth === 1) this.pendingEdits.clear();
         if (report.validated) {
           this.fix.validated = true;
           this.fix.hardening = Math.max(this.fix.hardening, report.hardening.filter((r) => r.passed).length);

@@ -238,6 +238,8 @@ describe("MissionRun : phase de correction", () => {
         expect(r.message).toBe(FIX_REFUSED.logFull);
         refused++;
       }
+      // Une vérification après chaque modification : les modifications ne sont pas fusionnées.
+      run.checkFix();
     }
     expect(refused).toBeGreaterThan(0);
     const chars = run
@@ -245,6 +247,71 @@ describe("MissionRun : phase de correction", () => {
       .filter((a) => a.type === "fix-edit")
       .reduce((n, a) => n + JSON.stringify(a).length, 0);
     expect(chars).toBeLessThanOrEqual(MAX_RUN_FIX_CHARS);
+  });
+
+  it("modifications successives d'un même fichier sans vérification entre elles : une seule action, à sa place", () => {
+    const run = captured();
+    const fixEdits = () => run.actions().slice(CAPTURE.length);
+    for (let i = 0; i < 3000; i++) expect(run.editFix(FIX_TARGET, SITE_CONF, `brouillon ${i}\n`)).toEqual({ ok: true });
+    run.editFix(FIX_TARGET, INDEX, "<h1>Bienvenue chez nous</h1>\n");
+    run.editFix(FIX_TARGET, SITE_CONF, GOOD_FIX);
+    // Une longue session d'édition ne remplit pas le journal (MAX_ACTIONS).
+    expect(fixEdits()).toEqual([conf(GOOD_FIX), index("<h1>Bienvenue chez nous</h1>\n")].map((e) => ({ type: "fix-edit", ...e })));
+    expect(run.checkFix().validated).toBe(true);
+
+    // Après une vérification, la modification suivante est une nouvelle action (la vérification l'a rejouée).
+    run.editFix(FIX_TARGET, SITE_CONF, "deny /\n");
+    run.editFix(FIX_TARGET, SITE_CONF, REFERENCE_FIX);
+    run.revealFix();
+    run.editFix(FIX_TARGET, SITE_CONF, GOOD_FIX + "# fin\n");
+    expect(fixEdits()).toEqual([
+      { type: "fix-edit", ...conf(GOOD_FIX) },
+      { type: "fix-edit", ...index("<h1>Bienvenue chez nous</h1>\n") },
+      { type: "fix-check" },
+      { type: "fix-edit", ...conf(GOOD_FIX + "# fin\n") },
+      { type: "fix-reveal" },
+    ]);
+
+    const restored = MissionRun.restore(def, run.actions(), { keepTranscript: false });
+    expect(restored.actions()).toEqual(run.actions());
+    expect(restored.fixFiles()).toEqual(run.fixFiles());
+    expect(restored.fixEdits()).toEqual(run.fixEdits());
+    expect(restored.fixState()).toEqual(run.fixState());
+  });
+
+  it("fusion qui ramène le fichier à son contenu d'avant : l'action disparaît, l'état reste celui du rejeu", () => {
+    const run = captured();
+    run.editFix(FIX_TARGET, SITE_CONF, "brouillon\n");
+    run.editFix(FIX_TARGET, SITE_CONF, SITE_CONF_ORIGINAL);
+    expect(run.actions()).toEqual(CAPTURE);
+    expect(run.fixFiles()[0]).toMatchObject({ content: SITE_CONF_ORIGINAL, edited: false });
+    expect(run.fixEdits()).toEqual([]);
+
+    // Même chose après une vérification : retour à la version vérifiée.
+    run.editFix(FIX_TARGET, SITE_CONF, GOOD_FIX);
+    run.checkFix();
+    run.editFix(FIX_TARGET, SITE_CONF, "brouillon\n");
+    run.editFix(FIX_TARGET, SITE_CONF, GOOD_FIX);
+    expect(run.actions().slice(CAPTURE.length)).toEqual([{ type: "fix-edit", ...conf(GOOD_FIX) }, { type: "fix-check" }]);
+    const restored = MissionRun.restore(def, run.actions(), { keepTranscript: false });
+    expect(restored.fixFiles()).toEqual(run.fixFiles());
+    expect(restored.fixEdits()).toEqual(run.fixEdits());
+  });
+
+  it("fusion : les abonnés sont prévenus (le journal a changé)", () => {
+    const run = captured();
+    let n = 0;
+    run.subscribe(() => n++);
+    run.editFix(FIX_TARGET, SITE_CONF, "a\n");
+    run.editFix(FIX_TARGET, SITE_CONF, "b\n");
+    expect(n).toBe(2);
+  });
+
+  it("fusion : la taille du journal des corrections compte la version retenue, pas les brouillons", () => {
+    const run = captured();
+    const big = "x".repeat(MAX_FIX_CONTENT_BYTES - 10);
+    for (let i = 0; i < 20; i++) expect(run.editFix(FIX_TARGET, SITE_CONF, big + i)).toEqual({ ok: true });
+    expect(run.actions().filter((a) => a.type === "fix-edit")).toHaveLength(1);
   });
 
   it("bonne correction : phase « fixed », état et journal", () => {

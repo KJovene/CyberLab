@@ -292,7 +292,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
       setInputState("");
       setPrompt(run.session.prompt());
       setMasked(run.session.inputMasked());
-    setInMode(run.session.inMode());
+      setInMode(run.session.inMode());
       return;
     }
     setLines((l) => cap([...l, { id: nextId(), kind: "prompt", prompt: shownPrompt, text: `${input}^C` }]));
