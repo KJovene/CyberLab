@@ -285,6 +285,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
                 lib={lib}
                 supported={supported}
                 busy={scripts.busy}
+                blocked={run.scriptBlocked()}
                 onRun={runFromEditor}
                 onStop={scripts.stop}
                 className="min-h-0 flex-1"

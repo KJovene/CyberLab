@@ -202,3 +202,30 @@ describe("MissionScreen — sauvegarde pendant un script", () => {
     expect(savedScripts()[0].actions.at(-1)).toMatchObject({ type: "script", calls: [getRoot], exitCode: 0 });
   });
 });
+
+describe("MissionScreen — « Exécuter » et programmes interactifs", () => {
+  it("désactivé avec la raison tant qu'un programme interactif (ssh) attend ; réactivé après Ctrl+C", async () => {
+    const user = userEvent.setup();
+    render(<View mode="visible" />);
+    const terminal = screen.getByLabelText("Commande");
+    await user.click(screen.getByRole("tab", { name: "Code" }));
+    await user.click(await screen.findByRole("button", { name: "exemples/requete_http.js" }));
+    const run = screen.getByRole("button", { name: "Exécuter" });
+    await waitFor(() => expect(run).toBeEnabled());
+
+    await user.type(terminal, "ssh admin@10.10.0.10{Enter}");
+    expect(run).toBeDisabled();
+    expect(run).toHaveAccessibleDescription(
+      "Exécution indisponible : un programme interactif (ssh…) attend ta réponse : termine-le ou interromps-le (Ctrl+C) avant de lancer un script.",
+    );
+    // Ctrl+Entrée non plus.
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(shared.runners.every((r) => r.current === null)).toBe(true);
+
+    terminal.focus();
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(run).toBeEnabled());
+    // Seul reste le raccourci (attribut title).
+    expect(run).toHaveAccessibleDescription("Ctrl+Entrée");
+  });
+});

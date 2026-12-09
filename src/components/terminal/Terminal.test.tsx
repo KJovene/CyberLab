@@ -335,8 +335,12 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     expect(intercept).toHaveBeenCalledTimes(1);
     expect(input).toHaveAttribute("type", "text");
     expect(screen.getByText("Are you sure you want to continue connecting (yes/no/[fingerprint])?")).toBeInTheDocument();
+    expect(input).toHaveAccessibleName("Réponse demandée : Are you sure you want to continue connecting (yes/no/[fingerprint])?");
+    expect(input).toHaveAttribute("autocomplete", "off");
     await user.type(input, "yes{Enter}");
     expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveAttribute("autocomplete", "new-password");
+    expect(input).toHaveAccessibleName("Mot de passe demandé : admin@10.10.0.10's password:");
     await user.type(input, "python secret.py{Enter}");
     // Ligne lue par ssh : ni interceptée, ni affichée.
     expect(intercept).toHaveBeenCalledTimes(1);
@@ -365,6 +369,7 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     await user.keyboard("{Control>}c{/Control}");
     expect(onInterrupt).not.toHaveBeenCalled();
     expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveAccessibleName("Commande");
     expect(input).toHaveValue("");
     expect(texts()).toContain("admin@10.10.0.10's password: ^C");
     expect(input.closest("label")).toHaveTextContent("recrue@kali:~$");
@@ -386,6 +391,8 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
       { type: "cmd", line: "yes" },
     ]);
     render(<Terminal run={run} />);
-    expect(screen.getByLabelText("Commande")).toHaveAttribute("type", "password");
+    const input = screen.getByLabelText("Mot de passe demandé : admin@10.10.0.10's password:");
+    expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveAttribute("autocomplete", "new-password");
   });
 });

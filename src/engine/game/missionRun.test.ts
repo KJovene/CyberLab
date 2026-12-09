@@ -4,7 +4,7 @@ import { sshPublicKey } from "../services/ssh";
 import { createDefaultRegistry } from "../commands/registry";
 import { EventLog } from "../events/eventLog";
 import { ShellSession } from "../shell/session";
-import { MissionRun, ReplayBudgetError } from "./missionRun";
+import { MissionRun, ReplayBudgetError, SCRIPT_DURING_MODE_MESSAGE, SCRIPT_REMOTE_MESSAGE } from "./missionRun";
 import { MAX_RUN_SCRIPT_CHARS, MAX_SCRIPT_OUTPUT, MAX_TRANSCRIPT_ENTRIES } from "./runActions";
 import { MAX_NET_CALL_CHARS, type NetCall } from "../net/types";
 import type { MissionDefinition } from "./missionTypes";
@@ -614,13 +614,23 @@ describe("sessions interactives (ssh)", () => {
     expect(r.session.prompt()).toBe("dba@db01:~$ ");
   });
 
-  it("interrupt pendant un script : refusé sans journal", () => {
+  it("script refusé pendant un programme interactif ou sur une machine distante (moteur)", () => {
     const run = new MissionRun(sshDef);
+    expect(run.scriptBlocked()).toBeNull();
     run.execute("ssh admin@10.10.0.10");
+    expect(run.scriptBlocked()).toBe(SCRIPT_DURING_MODE_MESSAGE);
+    expect(() => run.beginScript("python", "a.py")).toThrow(SCRIPT_DURING_MODE_MESSAGE);
+    expect(run.scriptRunning()).toBe(false);
+    run.execute("yes");
+    run.execute("S3cret!");
+    expect(run.scriptBlocked()).toBe(SCRIPT_REMOTE_MESSAGE);
+    expect(() => run.beginScript("js", "a.js")).toThrow(SCRIPT_REMOTE_MESSAGE);
+    run.execute("exit");
+    expect(run.scriptBlocked()).toBeNull();
     run.beginScript("python", "a.py");
+    // Pendant un script : aucun mode ne peut s'ouvrir (commandes refusées), Ctrl+C ne journalise rien.
     run.interrupt();
-    expect(run.session.inMode()).toBe(true);
     run.endScript({ stdout: "", stderr: "", exitCode: 0 });
-    expect(run.actions().map((a) => a.type)).toEqual(["cmd", "script"]);
+    expect(run.actions().map((a) => a.type)).toEqual(["cmd", "cmd", "cmd", "cmd", "script"]);
   });
 });

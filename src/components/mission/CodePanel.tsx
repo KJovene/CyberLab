@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { CodeEditor, type CodeEditorHandle } from "@/components/atelier/CodeEditor";
 import { ConflictBar } from "@/components/atelier/ConflictBar";
 import { FileTree } from "@/components/atelier/FileTree";
@@ -18,6 +18,8 @@ type Props = {
   /** Lance le fichier tel qu'il est dans l'éditeur (la sortie s'affiche dans le terminal). */
   onRun: (file: OpenFile) => void;
   onStop: () => void;
+  /** Raison pour laquelle un script ne peut pas démarrer maintenant (programme interactif, session ssh). */
+  blocked?: string | null;
   className?: string;
 };
 
@@ -26,7 +28,8 @@ type Props = {
  * « Exécuter » lance le fichier contre le réseau simulé de la mission ; sa sortie s'affiche dans le terminal.
  * Ordinateur : fichiers à gauche, éditeur à droite. Mobile : l'éditeur, ou la liste des fichiers (« Fichiers »).
  */
-export function CodePanel({ lib, supported, busy, onRun, onStop, className = "" }: Props) {
+export function CodePanel({ lib, supported, busy, onRun, onStop, blocked = null, className = "" }: Props) {
+  const blockedId = useId();
   const editor = useRef<CodeEditorHandle>(null);
   const [showFiles, setShowFiles] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -34,7 +37,7 @@ export function CodePanel({ lib, supported, busy, onRun, onStop, className = "" 
   // Mobile : la liste remplace l'éditeur quand elle est demandée, ou tant qu'aucun fichier n'est ouvert.
   const filesShown = showFiles || creating || (file === null && lib.opening === null);
   // Pas d'exécution pendant l'ouverture d'un fichier : ce serait l'ancien fichier qui s'exécuterait.
-  const canRun = supported === true && file !== null && lib.opening === null && !busy;
+  const canRun = supported === true && file !== null && lib.opening === null && !busy && blocked === null;
 
   function run() {
     const snapshot = lib.snapshot();
@@ -76,7 +79,14 @@ export function CodePanel({ lib, supported, busy, onRun, onStop, className = "" 
           <SaveIndicator save={lib.save} className="truncate" />
         </div>
         <div className="ml-auto flex gap-2">
-          <Button variant="primary" onClick={run} disabled={!canRun} aria-keyshortcuts="Control+Enter Meta+Enter" title="Ctrl+Entrée">
+          <Button
+            variant="primary"
+            onClick={run}
+            disabled={!canRun}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            title="Ctrl+Entrée"
+            aria-describedby={blocked !== null && !busy ? blockedId : undefined}
+          >
             Exécuter
           </Button>
           <Button variant="danger" onClick={onStop} disabled={!busy}>
@@ -84,6 +94,12 @@ export function CodePanel({ lib, supported, busy, onRun, onStop, className = "" 
           </Button>
         </div>
       </div>
+
+      {blocked !== null && !busy ? (
+        <p id={blockedId} className="shrink-0 border-b border-trait/60 px-3 py-2 text-base text-brume">
+          Exécution indisponible : {blocked}
+        </p>
+      ) : null}
 
       {supported === false ? (
         <p className="shrink-0 border-b border-sodium px-3 py-2 text-base text-papier">

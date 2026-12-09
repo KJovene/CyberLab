@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { MissionRun } from "../../engine/game/missionRun";
+import type { MissionDefinition } from "../../engine/game/missionTypes";
+import { createSshService } from "../../engine/services/ssh";
+import { Vfs } from "../../engine/world/vfs";
 import type { RunAction } from "../../engine/game/runActions";
-import type { Vfs } from "../../engine/world/vfs";
 import { getMission } from "../index";
+import { createInitiationWorld } from "./world";
 
 /**
  * Le serveur rejoue avec une horloge fixe (progress.ts), le navigateur avec l'heure réelle :
@@ -13,6 +16,27 @@ const CLOCKS = [() => new Date("2026-01-01T00:00:00Z"), () => new Date("2031-07-
 
 const cmd = (line: string): RunAction => ({ type: "cmd", line });
 const hint: RunAction = { type: "hint" };
+const interrupt: RunAction = { type: "interrupt" };
+
+/** Initiation avec des comptes SSH et une deuxième machine (sessions interactives, ssh imbriqué). */
+const sshDef: MissionDefinition = {
+  ...def,
+  createWorld: (clock) => {
+    const world = createInitiationWorld(clock);
+    world.hosts[1].accounts.push({ user: "webadmin", password: "Pixel2024!" });
+    world.hosts[1].vfs.mkdirp("/home/webadmin");
+    world.hosts.push({
+      ip: "10.10.0.20",
+      hostname: "db01.studiopixel.local",
+      os: "Ubuntu 20.04",
+      up: true,
+      vfs: Vfs.fromRecord({ "/home/dba/backup.sql": "-- sauvegarde\n" }),
+      services: [createSshService("OpenSSH 8.2p1 Ubuntu 4ubuntu0.11 (Ubuntu Linux; protocol 2.0)")],
+      accounts: [{ user: "dba", password: "Db-pass" }],
+    });
+    return world;
+  },
+};
 
 // Seules les dates affichées (bannière nmap, en-tête HTTP Date, ls -l) peuvent différer d'une horloge à l'autre.
 const DATES = [
@@ -46,18 +70,24 @@ function snapshot(run: MissionRun, scrubDates: boolean) {
     hintsUsed: run.hintsUsed(),
     progress: run.progress(),
     actions: run.actions(),
+    prompt: run.session.prompt(),
+    host: run.session.currentHost.ip,
+    masked: run.session.inputMasked(),
     vfs,
   };
 }
 
-function replayBoth(actions: RunAction[], scrubDates = false) {
-  const [a, b] = CLOCKS.map((clock) => snapshot(MissionRun.restore(def, actions, { clock, keepTranscript: false }), scrubDates));
+function replayBoth(actions: RunAction[], scrubDates = false, mission: MissionDefinition = def) {
+  const [a, b] = CLOCKS.map((clock) => snapshot(MissionRun.restore(mission, actions, { clock, keepTranscript: false }), scrubDates));
   return { a, b };
 }
 
 const many = (f: string, n: number) => Array(n).fill(f).join(" ");
 
-const SCENARIOS: Record<string, { actions: RunAction[]; scrubDates?: boolean; check?: (s: ReturnType<typeof snapshot>) => void }> = {
+const SCENARIOS: Record<
+  string,
+  { actions: RunAction[]; scrubDates?: boolean; mission?: MissionDefinition; check?: (s: ReturnType<typeof snapshot>) => void }
+> = {
   "solution de l'initiation (avec indices)": {
     actions: [
       hint,
@@ -129,6 +159,45 @@ const SCENARIOS: Record<string, { actions: RunAction[]; scrubDates?: boolean; ch
       expect(s.paths).toEqual(["commentaire-html"]);
     },
   },
+  "sessions interactives : ssh, mot de passe, Ctrl+C, ssh imbriqué, exit, nc": {
+    mission: sshDef,
+    actions: [
+      cmd("ssh webadmin@10.10.0.10"),
+      cmd("yes"),
+      cmd("mauvais"),
+      interrupt,
+      cmd("ssh webadmin@10.10.0.10"),
+      cmd(""),
+      cmd("Pixel2024!"),
+      cmd("cat /etc/webapp/users.conf"),
+      cmd("ls -l / > racine.txt"),
+      cmd("ssh dba@db01.studiopixel.local"),
+      cmd("yes"),
+      cmd("Db-pass"),
+      cmd("ls"),
+      cmd("exit"),
+      cmd("ssh dba@db01.studiopixel.local"),
+      interrupt,
+      cmd("exit"),
+      cmd("exit"),
+      cmd("nc -zv 10.10.0.10 20-25"),
+      cmd("ssh webadmin@10.10.0.10"),
+    ],
+    scrubDates: true,
+    check: (s) => {
+      expect(s.events.filter((e) => e.type === "login_success")).toEqual([
+        { type: "login_success", host: "10.10.0.10", service: "ssh", user: "webadmin" },
+        { type: "login_success", host: "10.10.0.20", service: "ssh", user: "dba" },
+      ]);
+      expect(s.events).toContainEqual({ type: "file_read", host: "10.10.0.10", path: "/etc/webapp/users.conf" });
+      expect(s.vfs["10.10.0.2"]["/home/recrue/.ssh/known_hosts"]).toMatch(/^10\.10\.0\.10 ssh-ed25519 /);
+      expect(s.vfs["10.10.0.10"]["/home/webadmin/.ssh/known_hosts"]).toMatch(/^db01\.studiopixel\.local ssh-ed25519 /);
+      expect(s.vfs["10.10.0.10"]["/home/webadmin/racine.txt"]).toContain("<date>");
+      // Dernière ligne : hôte connu, mot de passe demandé (saisie masquée) depuis kali.
+      expect(s).toMatchObject({ host: "10.10.0.2", prompt: "webadmin@10.10.0.10's password: ", masked: true });
+      expect(s.actions.filter((a) => a.type === "interrupt")).toHaveLength(2);
+    },
+  },
   "redirections près des plafonds (taille de fichier et capacité de l'hôte)": {
     actions: [
       cmd(`echo ${"x".repeat(480)} > a`),
@@ -143,9 +212,9 @@ const SCENARIOS: Record<string, { actions: RunAction[]; scrubDates?: boolean; ch
 };
 
 describe("rejeu indépendant de l'horloge", () => {
-  for (const [name, { actions, scrubDates = false, check }] of Object.entries(SCENARIOS)) {
+  for (const [name, { actions, scrubDates = false, mission, check }] of Object.entries(SCENARIOS)) {
     it(name, () => {
-      const { a, b } = replayBoth(actions, scrubDates);
+      const { a, b } = replayBoth(actions, scrubDates, mission);
       expect(b).toEqual(a);
       check?.(a);
     });
@@ -157,5 +226,23 @@ describe("rejeu indépendant de l'horloge", () => {
     });
     const errors = run.transcript().filter((e) => e.output.stderr.includes("No space left on device"));
     expect(errors.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("sessions interactives : le rejeu serveur (keepTranscript:false) donne le même état que la partie jouée", () => {
+    const { actions } = SCENARIOS["sessions interactives : ssh, mot de passe, Ctrl+C, ssh imbriqué, exit, nc"];
+    const played = new MissionRun(sshDef, { clock: CLOCKS[0] });
+    for (const a of actions) {
+      if (a.type === "cmd") played.execute(a.line);
+      else if (a.type === "interrupt") played.interrupt();
+    }
+    expect(played.actions()).toEqual(actions);
+    const server = MissionRun.restore(sshDef, actions, { clock: CLOCKS[1], keepTranscript: false });
+    expect(snapshot(server, true)).toEqual(snapshot(played, true));
+    // Mots de passe tapés : jamais dans le transcript (le fichier lu par cat, lui, contient celui de webadmin).
+    const typed = played.transcript().filter((e) => e.prompt.endsWith("'s password: "));
+    // « mauvais », Ctrl+C, ligne vide, « Pixel2024! », « Db-pass », Ctrl+C.
+    expect(typed.map((e) => e.line)).toEqual(["", "^C", "", "", "", "^C"]);
+    expect(played.transcript().map((e) => e.line)).not.toContain("Db-pass");
+    expect(played.transcript().map((e) => e.line)).not.toContain("Pixel2024!");
   });
 });

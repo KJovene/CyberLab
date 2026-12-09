@@ -44,6 +44,13 @@ const RUN_SIZE_MESSAGE = "CyberLab : journal des scripts de la partie plein (rec
 const SCRIPT_RUNNING_MESSAGE =
   "(CyberLab) un script est en cours d'exécution — attends sa fin ou arrête-le (Ctrl+C).";
 
+/** Script refusé : un programme interactif (ssh…) attend une saisie. */
+export const SCRIPT_DURING_MODE_MESSAGE =
+  "un programme interactif (ssh…) attend ta réponse : termine-le ou interromps-le (Ctrl+C) avant de lancer un script.";
+/** Script refusé : la session est ouverte sur une autre machine (les scripts tournent sur kali). */
+export const SCRIPT_REMOTE_MESSAGE =
+  "tes scripts s'exécutent sur ta machine (kali) : tape « exit » pour y revenir avant de lancer un script.";
+
 const limit = (message: string): NetResult => ({ ok: false, error: "limit", message });
 
 /** Code de sortie enregistrable (0 à 255). */
@@ -184,6 +191,16 @@ export class MissionRun implements GameHooks {
     if (this.entries.length > MAX_TRANSCRIPT_ENTRIES) this.entries.shift();
   }
 
+  /**
+   * Raison pour laquelle un script ne peut pas démarrer maintenant, sinon `null` : un programme interactif
+   * attend une saisie, ou la session est ouverte sur une autre machine (les scripts tournent sur kali).
+   */
+  scriptBlocked(): string | null {
+    if (this.session.inMode()) return SCRIPT_DURING_MODE_MESSAGE;
+    if (this.session.remote) return SCRIPT_REMOTE_MESSAGE;
+    return null;
+  }
+
   /** Vrai entre `beginScript` et `endScript`. */
   scriptRunning(): boolean {
     return this.script !== null;
@@ -195,6 +212,8 @@ export class MissionRun implements GameHooks {
    */
   beginScript(lang: ScriptLang, file: string): void {
     if (this.script) throw new Error("Un script est déjà en cours.");
+    const blocked = this.scriptBlocked();
+    if (blocked !== null) throw new Error(blocked);
     if (scriptPathLang(file) !== lang) throw new Error(`Chemin de script invalide : ${file}`);
     this.script = { lang, file, calls: [], callChars: 0 };
   }

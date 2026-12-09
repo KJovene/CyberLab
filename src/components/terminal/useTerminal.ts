@@ -117,6 +117,8 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
   const [prompt, setPrompt] = useState(() => run.session.prompt());
   // Saisie masquée (mot de passe demandé par un programme interactif comme ssh).
   const [masked, setMasked] = useState(() => run.session.inputMasked());
+  // Un programme interactif attend une réponse (l'invite est la sienne).
+  const [inMode, setInMode] = useState(() => run.session.inMode());
   // Index dans run.session.history (null = pas de navigation) + brouillon en cours de saisie.
   const histIdx = useRef<number | null>(null);
   const draft = useRef("");
@@ -133,6 +135,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setSuggestions([]);
     setPrompt(run.session.prompt());
     setMasked(run.session.inputMasked());
+    setInMode(run.session.inMode());
   }
   useEffect(() => {
     histIdx.current = null;
@@ -192,6 +195,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     );
     setPrompt(run.session.prompt());
     setMasked(run.session.inputMasked());
+    setInMode(run.session.inMode());
   }, [input, run, nextId]);
 
   const historyUp = useCallback(() => {
@@ -288,6 +292,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
       setInputState("");
       setPrompt(run.session.prompt());
       setMasked(run.session.inputMasked());
+    setInMode(run.session.inMode());
       return;
     }
     setLines((l) => cap([...l, { id: nextId(), kind: "prompt", prompt: shownPrompt, text: `${input}^C` }]));
@@ -307,6 +312,8 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     prompt: busy ? (options.inputPrompt ?? "") : prompt,
     /** Saisie masquée (champ `type="password"`). */
     masked: !busy && masked,
+    /** Un programme interactif (ssh…) attend une réponse à son invite. */
+    inMode: !busy && inMode,
     busy,
     awaitingInput,
     write,

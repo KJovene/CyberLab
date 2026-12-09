@@ -236,10 +236,17 @@ describe("ssh : erreurs", () => {
     expect(s.inMode()).toBe(false);
   });
 
-  it("sshd_config invalide : sshd ne démarre pas", () => {
+  it("sshd_config invalide : la directive est ignorée, sshd reste joignable (valeurs par défaut)", () => {
     const s = session();
-    s.world.hosts[1].vfs.write("/etc/ssh/sshd_config", "PasswordAuthentication oui\n");
-    expect(s.execute("ssh admin@10.10.0.10").stderr).toBe("ssh: connect to host 10.10.0.10 port 22: Connection refused");
+    s.world.hosts[1].vfs.write("/etc/ssh/sshd_config", "PasswordAuthentication oui\nPermitRootLogin parfois\n");
+    expect(s.execute("ssh admin@10.10.0.10").stdout).toContain("The authenticity of host");
+    s.execute("yes");
+    expect(s.prompt()).toBe("admin@10.10.0.10's password: ");
+    s.execute("S3cret!");
+    expect(s.prompt()).toBe("admin@web01:~$ ");
+    // Cohérent avec nc : le port répond avec la bannière OpenSSH.
+    s.execute("exit");
+    expect(s.execute("nc -nv 10.10.0.10 22").stderr).toBe("(UNKNOWN) [10.10.0.10] 22 (ssh) open");
   });
 
   it("usage, option non simulée, commande distante, tube", () => {

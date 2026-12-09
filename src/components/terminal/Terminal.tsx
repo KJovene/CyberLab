@@ -147,7 +147,7 @@ export function TerminalView({
         </span>
         <input
           ref={inputRef}
-          aria-label="Commande"
+          aria-label={t.masked ? `Mot de passe demandé : ${t.prompt.trimEnd()}` : t.inMode ? `Réponse demandée : ${t.prompt.trimEnd()}` : "Commande"}
           type={t.masked ? "password" : "text"}
           value={t.input}
           readOnly={t.busy && !t.awaitingInput}
@@ -158,7 +158,8 @@ export function TerminalView({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          autoComplete="off"
+          // Mot de passe fictif : jamais proposé ni enregistré par le gestionnaire de mots de passe.
+          autoComplete={t.masked ? "new-password" : "off"}
           enterKeyHint="send"
           className="min-w-0 flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none placeholder:text-brume focus-visible:outline-none"
         />

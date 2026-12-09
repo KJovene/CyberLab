@@ -44,17 +44,22 @@ describe("sshdConfig", () => {
     expect(cfg).toMatchObject({ passwordAuthentication: false, permitRootLogin: "yes", pubkeyAuthentication: false });
   });
 
-  it("without-password est un alias de prohibit-password ; une valeur invalide empêche sshd de démarrer", () => {
-    expect(sshdConfig(host({ "/etc/ssh/sshd_config": "PermitRootLogin without-password\n" }))?.permitRootLogin).toBe(
+  it("without-password est un alias de prohibit-password ; une valeur invalide est ignorée (valeur par défaut)", () => {
+    expect(sshdConfig(host({ "/etc/ssh/sshd_config": "PermitRootLogin without-password\n" })).permitRootLogin).toBe(
       "prohibit-password",
     );
-    expect(sshdConfig(host({ "/etc/ssh/sshd_config": "PasswordAuthentication peut-etre\n" }))).toBeNull();
-    expect(sshdConfig(host({ "/etc/ssh/sshd_config": "PermitRootLogin parfois\n" }))).toBeNull();
+    expect(sshdConfig(host({ "/etc/ssh/sshd_config": "PasswordAuthentication peut-etre\nPermitRootLogin parfois\n" }))).toEqual(
+      sshdConfig(host({})),
+    );
+    // La ligne invalide est ignorée : une ligne valide qui suit s'applique.
+    expect(sshdConfig(host({ "/etc/ssh/sshd_config": "PasswordAuthentication oui\nPasswordAuthentication no\n" })).passwordAuthentication).toBe(
+      false,
+    );
   });
 
   it("ignore la suite d'un bloc Match", () => {
     const cfg = sshdConfig(host({ "/etc/ssh/sshd_config": "Match User invite\n  PasswordAuthentication no\n" }));
-    expect(cfg?.passwordAuthentication).toBe(true);
+    expect(cfg.passwordAuthentication).toBe(true);
   });
 
   it("méthodes annoncées", () => {

@@ -45,10 +45,11 @@ function readFile(host: Host, path: string): string | null {
 /**
  * Configuration de sshd (valeurs par défaut d'OpenSSH sans fichier). Comme sshd : mots-clés insensibles
  * à la casse, `#` commente, la première valeur lue l'emporte, la section globale s'arrête au premier
- * `Match`, les mots-clés non simulés sont ignorés. Une valeur invalide pour un mot-clé simulé empêche
- * sshd de démarrer : `null`.
+ * `Match`, les mots-clés non simulés sont ignorés. Une valeur invalide est ignorée elle aussi (P5-R9) :
+ * sshd reste joignable et le mot-clé garde sa valeur par défaut (ou celle d'une ligne valide suivante),
+ * de sorte que ssh, nmap et nc restent cohérents quelle que soit la correction du joueur.
  */
-export function sshdConfig(host: Host): SshdConfig | null {
+export function sshdConfig(host: Host): SshdConfig {
   const cfg: SshdConfig = {
     passwordAuthentication: true,
     pubkeyAuthentication: true,
@@ -65,20 +66,21 @@ export function sshdConfig(host: Host): SshdConfig | null {
     const keyword = (m?.[1] ?? line).toLowerCase();
     if (keyword === "match") break;
     if (!m || seen.has(keyword)) continue;
-    seen.add(keyword);
     const value = m[2].toLowerCase();
     switch (keyword) {
       case "passwordauthentication":
       case "pubkeyauthentication":
       case "permitemptypasswords": {
-        if (!Object.hasOwn(BOOL, value)) return null;
+        if (!Object.hasOwn(BOOL, value)) continue;
+        seen.add(keyword);
         const field =
           keyword === "passwordauthentication" ? "passwordAuthentication" : keyword === "pubkeyauthentication" ? "pubkeyAuthentication" : "permitEmptyPasswords";
         cfg[field] = BOOL[value];
         break;
       }
       case "permitrootlogin":
-        if (!Object.hasOwn(ROOT, value)) return null;
+        if (!Object.hasOwn(ROOT, value)) continue;
+        seen.add(keyword);
         cfg.permitRootLogin = ROOT[value];
         break;
     }
@@ -102,7 +104,7 @@ export function accountHome(account: Account): string {
 /** Connexion par mot de passe acceptée par sshd (compte, mot de passe, configuration). */
 export function sshPasswordLogin(host: Host, user: string, password: string): boolean {
   const cfg = sshdConfig(host);
-  if (!cfg || !cfg.passwordAuthentication) return false;
+  if (!cfg.passwordAuthentication) return false;
   const account = findAccount(host, user);
   if (!account) return false;
   if (account.user === "root" && cfg.permitRootLogin !== "yes") return false;
@@ -113,7 +115,7 @@ export function sshPasswordLogin(host: Host, user: string, password: string): bo
 /** Connexion par clé acceptée par sshd : la clé publique dérivée figure dans `~/.ssh/authorized_keys`. */
 export function sshKeyLogin(host: Host, user: string, privateKey: string): boolean {
   const cfg = sshdConfig(host);
-  if (!cfg || !cfg.pubkeyAuthentication) return false;
+  if (!cfg.pubkeyAuthentication) return false;
   const account = findAccount(host, user);
   if (!account) return false;
   if (account.user === "root" && (cfg.permitRootLogin === "no" || cfg.permitRootLogin === "forced-commands-only")) return false;

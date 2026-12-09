@@ -126,9 +126,8 @@ function authenticate(a: Attempt, out: Out): Out {
     if (sshKeyLogin(a.target, a.user, id.content)) return login(a, out);
   }
   const cfg = sshdConfig(a.target);
-  if (!cfg || !cfg.passwordAuthentication) {
-    const methods = cfg ? sshAuthMethods(cfg) : "publickey";
-    out.stderr.push(`${a.user}@${a.label}: Permission denied (${methods}).`);
+  if (!cfg.passwordAuthentication) {
+    out.stderr.push(`${a.user}@${a.label}: Permission denied (${sshAuthMethods(cfg)}).`);
     return { ...out, exitCode: 255 };
   }
   a.session.pushMode(passwordMode(a));
@@ -148,9 +147,7 @@ function passwordMode(a: Attempt): ShellMode {
       failures++;
       if (failures < PASSWORD_PROMPTS) return modeOutput("", "Permission denied, please try again.", 0);
       session.popMode();
-      const cfg = sshdConfig(a.target);
-      const methods = cfg ? sshAuthMethods(cfg) : "publickey,password";
-      return modeOutput("", `${a.user}@${a.label}: Permission denied (${methods}).`, 255);
+      return modeOutput("", `${a.user}@${a.label}: Permission denied (${sshAuthMethods(sshdConfig(a.target))}).`, 255);
     },
   };
 }
@@ -261,19 +258,16 @@ const ssh: Command = {
     });
 
     const conn = connect(world, label, port);
-    const refused = () => fail([...out.stderr, `ssh: connect to host ${label} port ${port}: Connection refused`].join("\n"));
     if (!conn.ok) {
       if (conn.error === "unresolved") return fail([...out.stderr, `ssh: Could not resolve hostname ${label}: Name or service not known`].join("\n"));
-      if (conn.error === "unreachable") return fail([...out.stderr, `ssh: connect to host ${label} port ${port}: No route to host`].join("\n"));
-      return refused();
+      const reason = conn.error === "unreachable" ? "No route to host" : "Connection refused";
+      return fail([...out.stderr, `ssh: connect to host ${label} port ${port}: ${reason}`].join("\n"));
     }
     if (conn.service.name !== "ssh") {
       return fail(
         [...out.stderr, "kex_exchange_identification: Connection closed by remote host", `Connection closed by ${conn.host.ip} port ${port}`].join("\n"),
       );
     }
-    // sshd ne démarre pas avec une configuration invalide : rien n'écoute.
-    if (sshdConfig(conn.host) === null) return refused();
 
     const attempt: Attempt = { session, origin, originHome: session.home, target: conn.host, user, label, port, identities };
     if (!isKnownHost(attempt)) {
