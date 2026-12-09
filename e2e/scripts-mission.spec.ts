@@ -67,6 +67,8 @@ test("scripts dans la mission : onglet Code, terminal, reprise, erreurs, Ctrl+C"
   // Bascule sur le terminal : invite + commande, puis la sortie du script.
   await expect(log(page)).toBeVisible();
   await expect(log(page)).toContainText("node exemples/requete_http.js");
+  // Ordinateur : le champ du terminal a le focus (Ctrl+C utilisable aussitôt).
+  if (info.project.name === "desktop") await expect(command(page)).toBeFocused();
   await expect(log(page)).toContainText("Statut : 200");
   await expect(log(page)).toContainText("<!DOCTYPE html>");
   await expect(command(page)).not.toHaveAttribute("readonly");

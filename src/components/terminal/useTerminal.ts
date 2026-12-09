@@ -9,8 +9,11 @@ export const MAX_TERMINAL_LINES = MAX_TRANSCRIPT_ENTRIES;
 
 export type TerminalLine = { id: number } & (
   | { kind: "prompt"; prompt: string; text: string }
-  /** `open` : ligne pas encore terminée (sortie d'un script reçue par morceaux). */
-  | { kind: "stdout" | "stderr"; text: string; open?: true }
+  /**
+   * `open` : ligne pas encore terminée (sortie d'un script reçue par morceaux) ; `clipped` : ligne
+   * coupée à `MAX_LINE_CHARS` (la suite, jusqu'au prochain retour à la ligne, n'est pas affichée).
+   */
+  | { kind: "stdout" | "stderr"; text: string; open?: true; clipped?: true }
 );
 
 export type OutputStream = "stdout" | "stderr";
@@ -38,25 +41,46 @@ function toLines(kind: "stdout" | "stderr", out: string, nextId: () => number): 
   return body.split("\n").map((text) => ({ id: nextId(), kind, text }));
 }
 
+/** Longueur affichée d'une ligne de sortie de script (au-delà : coupée, avec `LINE_TRUNCATED`). */
+export const MAX_LINE_CHARS = 10_000;
+export const LINE_TRUNCATED = " [ligne tronquée]";
+/** Caractères affichés au plus par le terminal quand un script écrit : les lignes les plus anciennes partent. */
+export const MAX_TERMINAL_CHARS = 200_000;
+
+const clip = (text: string): { text: string; clipped?: true } =>
+  text.length > MAX_LINE_CHARS ? { text: text.slice(0, MAX_LINE_CHARS) + LINE_TRUNCATED, clipped: true } : { text };
+
+/** Retire les lignes les plus anciennes tant que le texte affiché dépasse `MAX_TERMINAL_CHARS`. */
+function capChars(lines: TerminalLine[]): TerminalLine[] {
+  let total = 0;
+  for (const l of lines) total += l.text.length;
+  let drop = 0;
+  while (total > MAX_TERMINAL_CHARS && drop < lines.length - 1) total -= lines[drop++].text.length;
+  return drop > 0 ? lines.slice(drop) : lines;
+}
+
 /**
  * Ajoute une sortie reçue par morceaux : le premier morceau complète la dernière ligne si elle est restée
- * ouverte sur le même flux ; une fin sans retour à la ligne laisse la dernière ligne ouverte.
+ * ouverte sur le même flux ; une fin sans retour à la ligne laisse la dernière ligne ouverte. Taille bornée
+ * (un script qui écrit sans fin ne fige pas la page) : lignes coupées à `MAX_LINE_CHARS`, total à
+ * `MAX_TERMINAL_CHARS`.
  */
 function appendStream(lines: TerminalLine[], kind: OutputStream, text: string, nextId: () => number): TerminalLine[] {
   const out = [...lines];
   const parts = text.split("\n");
   let start = 0;
   const last = out[out.length - 1];
-  if (last && last.kind === kind && last.open) {
-    out[out.length - 1] = parts.length === 1 ? { ...last, text: last.text + parts[0] } : { id: last.id, kind, text: last.text + parts[0] };
+  if (last && last.kind !== "prompt" && last.kind === kind && last.open) {
+    const merged = last.clipped ? { text: last.text, clipped: true as const } : clip(last.text + parts[0]);
+    out[out.length - 1] = parts.length === 1 ? { id: last.id, kind, ...merged, open: true } : { id: last.id, kind, ...merged };
     start = 1;
   }
   for (let i = start; i < parts.length; i++) {
     const isLast = i === parts.length - 1;
     if (isLast && parts[i] === "") break;
-    out.push(isLast ? { id: nextId(), kind, text: parts[i], open: true } : { id: nextId(), kind, text: parts[i] });
+    out.push(isLast ? { id: nextId(), kind, ...clip(parts[i]), open: true } : { id: nextId(), kind, ...clip(parts[i]) });
   }
-  return out;
+  return capChars(out);
 }
 
 /** Lignes du terminal reconstruites depuis le journal d'une partie (repart de zéro après chaque `clear`). */

@@ -4,7 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
 import { Terminal, TerminalView } from "./Terminal";
-import { MAX_TERMINAL_LINES, useTerminal, type TerminalApi, type TerminalOptions } from "./useTerminal";
+import {
+  LINE_TRUNCATED,
+  MAX_LINE_CHARS,
+  MAX_TERMINAL_CHARS,
+  MAX_TERMINAL_LINES,
+  useTerminal,
+  type TerminalApi,
+  type TerminalOptions,
+} from "./useTerminal";
 
 function setup() {
   const def = getMission("initiation")!;
@@ -237,6 +245,30 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
       api.current!.write("stdout", "TYPE html>\n");
     });
     expect(texts()).toEqual(["Statut : 200", "<!DOC", "attention", "TYPE html>"]);
+  });
+
+  it("write() borne une ligne sans fin (print sans retour à la ligne) et le total affiché", () => {
+    const { api } = mount();
+    act(() => {
+      for (let i = 0; i < 25; i++) api.current!.write("stdout", "x".repeat(1000));
+    });
+    expect(texts()).toEqual(["x".repeat(MAX_LINE_CHARS) + LINE_TRUNCATED]);
+    // La suite de la ligne coupée est ignorée jusqu'au retour à la ligne ; la ligne suivante s'affiche.
+    act(() => api.current!.write("stdout", "encore\nfin\n"));
+    expect(texts()).toEqual(["x".repeat(MAX_LINE_CHARS) + LINE_TRUNCATED, "fin"]);
+
+    // Un très gros morceau d'un coup est coupé aussi.
+    act(() => api.current!.write("stderr", "y".repeat(50_000) + "\n"));
+    expect(texts().at(-1)).toBe("y".repeat(MAX_LINE_CHARS) + LINE_TRUNCATED);
+
+    // Total : les lignes les plus anciennes partent, la dernière reste.
+    act(() => {
+      for (let i = 0; i < 40; i++) api.current!.write("stdout", `${i} ${"z".repeat(9_000)}\n`);
+    });
+    const shown = texts();
+    expect(shown.join("").length).toBeLessThanOrEqual(MAX_TERMINAL_CHARS);
+    expect(shown.at(-1)).toBe(`39 ${"z".repeat(9_000)}`);
+    expect(shown.some((t) => t?.startsWith("x"))).toBe(false);
   });
 
   it("echo() affiche une ligne d'invite (script lancé depuis l'onglet Code)", () => {

@@ -132,9 +132,15 @@ describe("useScriptRunner", () => {
       void hook.result.current.execute(source(), write);
     });
     await waitFor(() => expect(runner.current).not.toBeNull());
+    runner.current!.opts.onStdout("début\n");
+    // Synchrone : les nettoyages suivants (sauvegarde automatique) voient déjà l'action.
     hook.unmount();
-    await waitFor(() => expect(run.actions()).toMatchObject([{ type: "script", exitCode: 130 }]));
+    expect(run.actions()).toMatchObject([{ type: "script", exitCode: 130, stdout: "début\n" }]);
+    expect(run.scriptRunning()).toBe(false);
     expect(runner.dispose).toHaveBeenCalled();
+    // La fin tardive du runner ne journalise rien de plus.
+    await act(async () => {});
+    expect(run.actions()).toHaveLength(1);
   });
 
   it("fichier introuvable : message, rien n'est exécuté ni journalisé", async () => {

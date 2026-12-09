@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { MissionRun } from "@/engine/game/missionRun";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { KeyBar } from "./KeyBar";
@@ -14,8 +14,20 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
  * Affichage du terminal pour un état `useTerminal` fourni (l'écran de mission le partage avec les scripts).
  * Pendant un script, le champ est en lecture seule (sauf réponse à un input()) et `busyLabel` s'y affiche.
  */
-export function TerminalView({ t, className = "", busyLabel = "" }: { t: TerminalApi; className?: string; busyLabel?: string }) {
-  const inputRef = useRef<HTMLInputElement>(null);
+export function TerminalView({
+  t,
+  className = "",
+  busyLabel = "",
+  inputRef: input,
+}: {
+  t: TerminalApi;
+  className?: string;
+  busyLabel?: string;
+  /** Champ de saisie, pour que l'écran de mission puisse lui donner le focus. */
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const ownInput = useRef<HTMLInputElement>(null);
+  const inputRef = input ?? ownInput;
   const logRef = useRef<HTMLDivElement>(null);
   const caret = useRef<number | null>(null);
 
@@ -49,7 +61,7 @@ export function TerminalView({ t, className = "", busyLabel = "" }: { t: Termina
       inputRef.current.setSelectionRange(caret.current, caret.current);
       caret.current = null;
     }
-  }, [t.input]);
+  }, [t.input, inputRef]);
 
   const insert = (text: string) => {
     const el = inputRef.current;

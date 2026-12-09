@@ -19,6 +19,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export function useRunSync(run: MissionRun, missionId: string) {
   const [state, setState] = useState<SyncState>({ status: "idle" });
   const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false });
+  /** JSON du dernier journal enregistré côté serveur (au départ : celui de la partie restaurée). */
+  const saved = useRef<string | null>(null);
   const url = `/api/missions/${encodeURIComponent(missionId)}/run`;
 
   const loop = useCallback(async () => {
@@ -33,13 +35,16 @@ export function useRunSync(run: MissionRun, missionId: string) {
       setState({ status: "saving" });
       let next: SyncState;
       try {
+        const json = JSON.stringify(actions);
         const res = await fetch(url, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ actions }),
+          body: `{"actions":${json}}`,
         });
-        if (res.ok) next = { status: "saved" };
-        else if (res.status === 401) {
+        if (res.ok) {
+          saved.current = json;
+          next = { status: "saved" };
+        } else if (res.status === 401) {
           setState({ status: "expired" });
           return;
         } else if (res.status === 429 && !retried429) {
@@ -76,7 +81,14 @@ export function useRunSync(run: MissionRun, missionId: string) {
     c.busy = p;
   }, [loop]);
 
-  useEffect(() => run.subscribe(kick), [run, kick]);
+  useEffect(() => {
+    const current = JSON.stringify(run.actions());
+    if (saved.current === null) saved.current = current;
+    // Retour à l'écran (Activity) : ce qui a changé pendant qu'il était masqué (fin d'un script
+    // interrompu, envoi échoué) part tout de suite.
+    else if (current !== saved.current) kick();
+    return run.subscribe(kick);
+  }, [run, kick]);
 
   /** Supprime la sauvegarde (après l'envoi en cours). `true` si c'est fait. */
   const restart = useCallback(async (): Promise<boolean> => {

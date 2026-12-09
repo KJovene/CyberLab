@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MissionRun } from "@/engine/game/missionRun";
 import { MAX_SCRIPT_OUTPUT, type ScriptLang } from "@/engine/game/runActions";
 import { CodeRunner, type RunnerStatus, type RunOptions } from "@/runtime/CodeRunner";
+import { EXIT_INTERRUPTED } from "@/runtime/protocol";
 
 /** Ce que l'écran de mission utilise du `CodeRunner` (remplaçable dans les tests). */
 export type ScriptRunnerLike = {
@@ -33,7 +34,8 @@ const keep = (acc: string, text: string) => (acc.length > MAX_SCRIPT_OUTPUT ? ac
  * Scripts du joueur pendant une mission : exécutés dans un worker (`CodeRunner`) contre le réseau simulé
  * de la partie. Chaque exécution est encadrée par `beginScript` / `endScript` — `endScript` est toujours
  * appelé (fin normale, erreur, plantage du worker, Ctrl+C → code 130, démontage) avec les appels déjà
- * faits : l'action `script` est journalisée, sauvegardée et rejouée à la reprise.
+ * faits : l'action `script` est journalisée, sauvegardée et rejouée à la reprise. Au démontage, il est
+ * appelé de façon synchrone : à déclarer avant `useRunSync`, dont l'abonnement doit encore exister.
  * Un seul script (ou une seule tâche) à la fois : `busy` bloque la saisie du terminal.
  */
 export function useScriptRunner(run: MissionRun, { createRunner }: { createRunner?: () => ScriptRunnerLike } = {}) {
@@ -45,6 +47,8 @@ export function useScriptRunner(run: MissionRun, { createRunner }: { createRunne
   const signal = useRef<TaskSignal | null>(null);
   const answerRef = useRef<((value: string) => void) | null>(null);
   const factory = useRef(createRunner);
+  /** Fin de l'exécution en cours (`endScript` une seule fois), appelable aussi au démontage. */
+  const finishActive = useRef<((exitCode: number) => void) | null>(null);
 
   useEffect(() => {
     // Effet (jamais au rendu serveur) ; les workers sont détruits quand l'écran de mission est quitté.
@@ -52,6 +56,9 @@ export function useScriptRunner(run: MissionRun, { createRunner }: { createRunne
     r.onStatus = setStatus;
     runner.current = r;
     return () => {
+      // Écran démonté ou masqué pendant un script : l'action est journalisée tout de suite (code 130),
+      // pendant que la sauvegarde automatique écoute encore (ce hook est déclaré avant `useRunSync`).
+      finishActive.current?.(EXIT_INTERRUPTED);
       r.dispose();
       if (runner.current === r) runner.current = null;
     };
@@ -103,6 +110,16 @@ export function useScriptRunner(run: MissionRun, { createRunner }: { createRunne
         }
         const out = { stdout: "", stderr: "" };
         let exitCode = 1;
+        let ended = false;
+        const finish = (code: number) => {
+          if (ended) return;
+          ended = true;
+          finishActive.current = null;
+          answerRef.current = null;
+          setInputPrompt(null);
+          run.endScript({ stdout: out.stdout, stderr: out.stderr, exitCode: code });
+        };
+        finishActive.current = finish;
         try {
           const result = await r.run({
             lang: source.lang,
@@ -130,9 +147,8 @@ export function useScriptRunner(run: MissionRun, { createRunner }: { createRunne
           write("stderr", text);
           exitCode = 1;
         } finally {
-          answerRef.current = null;
-          setInputPrompt(null);
-          run.endScript({ stdout: out.stdout, stderr: out.stderr, exitCode });
+          // Sans effet si l'écran a déjà terminé le script (démontage).
+          finish(exitCode);
         }
       }),
     [exclusive, run],

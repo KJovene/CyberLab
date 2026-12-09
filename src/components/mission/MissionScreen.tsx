@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { scriptCommandLine, scriptPathLang, type SavedAction } from "@/engine/game/runActions";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
@@ -129,6 +129,9 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
   const [run] = useState(() => MissionRun.restore(def, initialActions));
+  // Avant `useRunSync` : au démontage, le script en cours est terminé (action journalisée) pendant que la
+  // sauvegarde automatique écoute encore (les nettoyages d'effets suivent l'ordre de déclaration).
+  const scripts = useScriptRunner(run);
   const sync = useRunSync(run, missionId);
   const [, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("mission");
@@ -141,7 +144,9 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   /** `null` au rendu serveur et avant l'hydratation. */
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
   const lib = useLibrary({ enabled: codeOpened });
-  const scripts = useScriptRunner(run);
+  /** Incrémenté par « Exécuter » : demande de focus sur le terminal (0 : aucune). */
+  const [focusRequest, setFocusRequest] = useState(0);
+  const terminalInput = useRef<HTMLInputElement>(null);
   const term = useTerminal(run, {
     busy: scripts.busy,
     inputPrompt: scripts.inputPrompt,
@@ -154,6 +159,12 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   });
 
   useEffect(() => run.subscribe(() => setVersion((v) => v + 1)), [run]);
+
+  // Après « Exécuter » : le champ du terminal (affiché à ce rendu) reçoit le focus, Ctrl+C marche
+  // aussitôt. Pointeur précis seulement : sur téléphone, le clavier virtuel s'ouvrirait.
+  useEffect(() => {
+    if (focusRequest > 0 && window.matchMedia?.("(pointer: fine)").matches) terminalInput.current?.focus();
+  }, [focusRequest]);
 
   /** `python|node <fichier>` ou `ls ~/scripts` tapés dans le terminal (voir `scriptCommand.ts`). */
   function runScriptLine(cmd: ScriptLine) {
@@ -197,6 +208,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   /** « Exécuter » de l'onglet Code : la commande et la sortie s'affichent dans le terminal. */
   function runFromEditor(file: OpenFile) {
     showView("terminal");
+    setFocusRequest((n) => n + 1);
     term.echo(scriptCommandLine(file.language, file.path));
     void scripts.execute({ lang: file.language, file: file.path, load: async () => ({ ok: true, code: file.content }) }, term.write);
   }
@@ -263,7 +275,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
             </p>
           )}
           <div className={`min-h-0 flex-1 flex-col ${view === "terminal" ? "flex" : "hidden"}`}>
-            <TerminalView t={term} busyLabel={busyLabel} className="min-h-0 flex-1" />
+            <TerminalView t={term} busyLabel={busyLabel} inputRef={terminalInput} className="min-h-0 flex-1" />
           </div>
           {codeOpened && (
             <div className={`min-h-0 flex-1 flex-col ${view === "code" ? "flex" : "hidden"}`}>
