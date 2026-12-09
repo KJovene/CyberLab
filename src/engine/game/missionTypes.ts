@@ -86,7 +86,11 @@ export interface FixTest {
   label: string;
   /** Catégorie affichée au joueur (pour une attaque : celle du chemin qu'elle rejoue). */
   category: string;
-  check: (world: World, events: EventLog) => { passed: boolean; detail?: string };
+  /**
+   * `shouldStop` : budget du rejeu serveur, à consulter dans les boucles longues (s'il renvoie `true`,
+   * lever `ReplayBudgetError`, que `checkFix` propage).
+   */
+  check: (world: World, events: EventLog, shouldStop?: () => boolean) => { passed: boolean; detail?: string };
 }
 
 export interface MissionCorrection {

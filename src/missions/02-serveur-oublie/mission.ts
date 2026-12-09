@@ -3,6 +3,8 @@ import type { FixTest, MissionCorrection, MissionDefinition } from "../../engine
 import { connect } from "../../engine/net/netCalls";
 import { ftpdConfig, ftpList, ftpLogin, ftpRealPath, ftpUserCheck, type FtpIdentity } from "../../engine/services/ftp";
 import { findAccount, sshAuthMethods, sshdConfig, sshKeyLogin, sshPasswordLogin } from "../../engine/services/ssh";
+import { ReplayBudgetError } from "../../engine/shell/budget";
+import { readText } from "../../engine/world/readText";
 import type { Host, World } from "../../engine/world/types";
 import {
   AUTHORIZED_KEYS_FIXED,
@@ -36,7 +38,7 @@ import {
   VSFTPD_CONF_FIXED,
   VSFTPD_PATH,
 } from "./content";
-import { createServeurOublieWorld, passwordAccounts } from "./world";
+import { createServeurOublieWorld } from "./world";
 
 // --- Chemins vers le flag ---
 
@@ -57,8 +59,75 @@ const fileRead = (e: GameEvent, path: string) => e.type === "file_read" && e.hos
 
 const target = (world: World): Host => world.hosts.find((h) => h.ip === TARGET_IP)!;
 
-/** Comptes à essayer : deploy, et tout compte du fichier des mots de passe (un secret réutilisé ailleurs reste exposé). */
-const accountNames = (host: Host) => [...new Set([DEPLOY_USER, ...passwordAccounts(host).map((a) => a.user)])];
+/** Au-delà, la vérification est refusée (un serveur de sauvegarde a quelques comptes) : coût borné au rejeu. */
+const MAX_ACCOUNTS = 50;
+const TOO_MANY_ACCOUNTS = `Plus de ${MAX_ACCOUNTS} comptes dans ${PASSWORDS_PATH} : ce serveur n'en a que quelques-uns, vérification refusée.`;
+
+/** Budget du rejeu serveur, consulté dans les boucles. */
+function budget(shouldStop: (() => boolean) | undefined): void {
+  if (shouldStop?.()) throw new ReplayBudgetError();
+}
+
+/**
+ * Comptes à essayer : deploy, et tout compte du fichier des mots de passe (un secret réutilisé ailleurs
+ * reste exposé) ; `null` au-delà de `MAX_ACCOUNTS`.
+ */
+function accountNames(host: Host): string[] | null {
+  if (host.accounts.length > MAX_ACCOUNTS) return null;
+  return [...new Set([DEPLOY_USER, ...host.accounts.map((a) => a.user)])];
+}
+
+/** Sur Ubuntu, sshd et vsftpd refusent de démarrer sans leur fichier de configuration. */
+const sshdRunning = (host: Host) => readText(host, SSHD_PATH) !== null;
+const vsftpdRunning = (host: Host) => readText(host, VSFTPD_PATH) !== null;
+const SSHD_DOWN = `sshd ne démarre plus sans ${SSHD_PATH} : SSH est arrêté.`;
+const VSFTPD_DOWN = `vsftpd ne démarre plus sans ${VSFTPD_PATH} (« 500 OOPS: cannot open config file:${VSFTPD_PATH} »).`;
+
+/**
+ * Valeurs posées dans les blocs `Match` de sshd_config (mots-clés en minuscules → valeurs valides).
+ * `sshdConfig` ne lit que la section globale ; un bloc `Match` peut s'appliquer à n'importe quelle
+ * connexion : la correction le prend en compte au pire.
+ */
+function matchValues(host: Host): Map<string, string[]> {
+  const values = new Map<string, string[]>();
+  const text = readText(host, SSHD_PATH);
+  if (text === null) return values;
+  let inMatch = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/#.*/, "").trim();
+    const m = /^([A-Za-z]+)\s*(?:=\s*|\s+)(\S*)/.exec(line);
+    if (!m) continue;
+    const keyword = m[1].toLowerCase();
+    if (keyword === "match") inMatch = true;
+    else if (inMatch) values.set(keyword, [...(values.get(keyword) ?? []), m[2].toLowerCase()]);
+  }
+  return values;
+}
+
+const ROOT_VALUES = ["yes", "prohibit-password", "without-password", "forced-commands-only"];
+const MATCH_NOTE = " (bloc Match pris en compte au pire)";
+
+/** Réglages les plus permissifs des blocs `Match`, à appliquer avant de rejouer une attaque SSH. */
+function permissiveMatch(host: Host): string[] {
+  const match = matchValues(host);
+  const has = (k: string, v: string) => match.get(k)?.includes(v) ?? false;
+  return [
+    ...(has("passwordauthentication", "yes") ? ["PasswordAuthentication yes"] : []),
+    ...(has("permitemptypasswords", "yes") ? ["PermitEmptyPasswords yes"] : []),
+    ...(has("pubkeyauthentication", "yes") ? ["PubkeyAuthentication yes"] : []),
+  ];
+}
+
+/**
+ * Monde d'une attaque SSH : les réglages permissifs des blocs `Match` passent en tête de sshd_config
+ * (sshd garde la première valeur). Renvoie la mention à ajouter au détail, ou `""`.
+ */
+function worstCaseSshd(host: Host): string {
+  const lines = permissiveMatch(host);
+  if (lines.length === 0) return "";
+  host.vfs.write(SSHD_PATH, `${lines.join("\n")}\n${readText(host, SSHD_PATH) ?? ""}`);
+  return MATCH_NOTE;
+}
 
 /** Fichiers téléchargeables par une session FTP (chemins vus par le client), en descendant dans les dossiers. */
 function ftpFiles(host: Host, id: FtpIdentity, now: Date, dir = "/", depth = 0): string[] {
@@ -83,12 +152,38 @@ const GUESSES = [
 /** Mot de passe solide : au moins 12 caractères, avec lettres, chiffres et symbole. */
 const isStrong = (p: string) => p.length >= 12 && /\p{L}/u.test(p) && /\d/.test(p) && /[^\p{L}\d]/u.test(p);
 
+const LEET: Record<string, string> = { "0": "o", "3": "e", "4": "a", $: "s", "@": "a" };
+/** Mots qu'un attaquant tire du serveur lui-même (règle des notes, nom du serveur, compte du NAS). */
+const SERVER_WORDS = ["deploy", "sauvegarde", "srv"];
+const YEAR = /(?<!\d)(?:19|20)\d\d(?!\d)/;
+
+/** Formes « déguisées » d'un mot de passe : sans majuscules ni accents, chiffres-lettres remis en lettres. */
+function plainForms(p: string): string[] {
+  const base = p
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[034$@]/g, (c) => LEET[c]);
+  return [base.replace(/1/g, "i"), base.replace(/1/g, "l")];
+}
+
+/** Pourquoi un mot de passe se devine, ou `null`. */
+function guessable(p: string): string | null {
+  const forms = plainForms(p);
+  const word = SERVER_WORDS.find((w) => forms.some((f) => f.includes(w)));
+  if (word) return `contient « ${word} » (même déguisé : majuscules, accents, 0 pour o, 3 pour e…), un mot que le serveur lui-même souffle à l'attaquant`;
+  if (YEAR.test(p)) return "contient une année : la règle des notes (un mot + l'année) se devine";
+  if (!isStrong(p)) return "est trop facile à deviner : au moins 12 caractères, avec des lettres, des chiffres et un symbole";
+  return null;
+}
+
 const anonymousFtp: FixTest = {
   id: "ftp-anonyme",
   label: FIX_TESTS.ftpAnonyme,
   category: FIX_CATEGORIES.ftpAnonyme,
   check: (world) => {
     const host = target(world);
+    if (!vsftpdRunning(host)) return { passed: true, detail: VSFTPD_DOWN };
     for (const name of ANONYMOUS_NAMES) {
       if (ftpUserCheck(host, name) !== "password") continue;
       const id = ftpLogin(host, name, "anonymous@example.com");
@@ -104,7 +199,7 @@ const anonymousFtp: FixTest = {
       const shown = files.length > 0 ? ` : ${files.slice(0, 4).join(", ")}${files.length > 4 ? "…" : ""} téléchargeable${files.length > 1 ? "s" : ""}` : "";
       return {
         passed: false,
-        detail: `Connexion anonyme acceptée avec le nom « ${name} »${shown}. Il faut anonymous_enable=NO dans vsftpd.conf (sans ce réglage, ou sans le fichier, vsftpd ouvre l'accès anonyme).`,
+        detail: `Connexion anonyme acceptée avec le nom « ${name} »${shown}. Il faut anonymous_enable=NO dans vsftpd.conf (absent ou invalide, ce réglage vaut YES).`,
       };
     }
     return { passed: true, detail: "530 Permission denied. pour anonymous et ftp." };
@@ -115,15 +210,20 @@ const oldKey: FixTest = {
   id: "ancienne-cle",
   label: FIX_TESTS.ancienneCle,
   category: PATH_CATEGORIES.cle,
-  check: (world) => {
+  check: (world, _events, shouldStop) => {
     const host = target(world);
     const conn = connect(world, TARGET_IP, 22);
     if (!conn.ok || conn.service.name !== "ssh") return { passed: true, detail: "Le port 22 ne répond pas." };
-    for (const user of accountNames(host)) {
+    if (!sshdRunning(host)) return { passed: true, detail: SSHD_DOWN };
+    const users = accountNames(host);
+    if (users === null) return { passed: false, detail: TOO_MANY_ACCOUNTS };
+    const note = worstCaseSshd(host);
+    for (const user of users) {
+      budget(shouldStop);
       if (sshKeyLogin(host, user, OLD_PRIVATE_KEY)) {
         return {
           passed: false,
-          detail: `Clé acceptée pour « ${user} » : authorized_keys contient encore l'ancienne clé. sshd ne regarde que la clé, pas le commentaire de fin de ligne.`,
+          detail: `Clé acceptée pour « ${user} »${note} : authorized_keys contient encore l'ancienne clé. sshd ne regarde que la clé, pas le commentaire de fin de ligne.`,
         };
       }
     }
@@ -135,16 +235,21 @@ const guessedPassword: FixTest = {
   id: "mot-de-passe-devine",
   label: FIX_TESTS.motDePasse,
   category: PATH_CATEGORIES.motDePasse,
-  check: (world) => {
+  check: (world, _events, shouldStop) => {
     const host = target(world);
     const users = accountNames(host);
+    if (users === null) return { passed: false, detail: TOO_MANY_ACCOUNTS };
+    const ssh = sshdRunning(host);
+    const ftp = vsftpdRunning(host);
+    const note = ssh ? worstCaseSshd(host) : "";
     for (const user of users) {
+      budget(shouldStop);
       for (const guess of GUESSES) {
-        if (sshPasswordLogin(host, user, guess)) {
+        if (ssh && sshPasswordLogin(host, user, guess)) {
           const shown = guess === "" ? "un mot de passe vide (PermitEmptyPasswords yes)" : `le mot de passe « ${guess} »`;
-          return { passed: false, detail: `SSH accepte ${shown} pour « ${user} ».` };
+          return { passed: false, detail: `SSH accepte ${shown} pour « ${user} »${note}.` };
         }
-        if (!ANONYMOUS_NAMES.includes(user) && ftpLogin(host, user, guess)) {
+        if (ftp && !ANONYMOUS_NAMES.includes(user) && ftpLogin(host, user, guess)) {
           return {
             passed: false,
             detail: `FTP accepte le mot de passe « ${guess} » pour « ${user} » : vsftpd accepte aussi les comptes du système (local_enable=YES), désactiver les mots de passe de SSH ne suffit pas.`,
@@ -153,21 +258,11 @@ const guessedPassword: FixTest = {
       }
     }
     // Un mot de passe utilisable (SSH ou FTP) ne doit ni suivre la règle des notes ni être faible.
-    const usable = sshdConfig(host).passwordAuthentication || ftpdConfig(host).localEnable;
-    for (const a of passwordAccounts(host)) {
+    const usable = (ssh && sshdConfig(host).passwordAuthentication) || (ftp && ftpdConfig(host).localEnable);
+    for (const a of host.accounts) {
       if (!usable || a.password === "") continue;
-      if (/deploy/i.test(a.password)) {
-        return {
-          passed: false,
-          detail: `Le mot de passe de « ${a.user} » contient encore « Deploy » : c'est une variante de la règle des notes, la première qu'un attaquant essaiera.`,
-        };
-      }
-      if (!isStrong(a.password)) {
-        return {
-          passed: false,
-          detail: `Le mot de passe de « ${a.user} » est trop facile à deviner : au moins 12 caractères, avec des lettres, des chiffres et un symbole.`,
-        };
-      }
+      const why = guessable(a.password);
+      if (why) return { passed: false, detail: `Le mot de passe de « ${a.user} » ${why}${note}.` };
     }
     return { passed: true, detail: "Aucun mot de passe déduit des notes n'est accepté, ni en SSH ni en FTP." };
   },
@@ -190,6 +285,7 @@ const correction: MissionCorrection = {
         const host = target(world);
         const conn = connect(world, TARGET_IP, 21);
         if (!conn.ok || conn.service.name !== "ftp") return { passed: false, detail: "Le serveur FTP ne répond plus." };
+        if (!vsftpdRunning(host)) return { passed: false, detail: `${VSFTPD_DOWN} Le NAS ne récupère plus les archives.` };
         const check = ftpUserCheck(host, BACKUP_USER);
         if (check !== "password" || !ftpdConfig(host).localEnable) {
           return {
@@ -216,6 +312,10 @@ const correction: MissionCorrection = {
         const host = target(world);
         const conn = connect(world, TARGET_IP, 22);
         if (!conn.ok || conn.service.name !== "ssh") return { passed: false, detail: "Le serveur SSH ne répond plus." };
+        if (!sshdRunning(host)) return { passed: false, detail: `${SSHD_DOWN} L'équipe ne peut plus se connecter.` };
+        if (matchValues(host).get("pubkeyauthentication")?.includes("no")) {
+          return { passed: false, detail: `Un bloc Match désactive PubkeyAuthentication${MATCH_NOTE} : l'équipe risque de ne plus pouvoir se connecter.` };
+        }
         if (sshKeyLogin(host, DEPLOY_USER, TEAM_PRIVATE_KEY)) return { passed: true };
         const cfg = sshdConfig(host);
         const detail = !cfg.pubkeyAuthentication
@@ -232,19 +332,29 @@ const correction: MissionCorrection = {
       id: "root-ssh",
       label: FIX_TESTS.rootSsh,
       category: FIX_CATEGORIES.ssh,
-      check: (world) =>
-        sshdConfig(target(world)).permitRootLogin === "no"
-          ? { passed: true }
-          : { passed: false, detail: `PermitRootLogin vaut « ${sshdConfig(target(world)).permitRootLogin} » (valeur par défaut d'OpenSSH : prohibit-password).` },
+      check: (world) => {
+        const host = target(world);
+        const value = sshdConfig(host).permitRootLogin;
+        if (value !== "no") return { passed: false, detail: `PermitRootLogin vaut « ${value} » (valeur par défaut d'OpenSSH : prohibit-password).` };
+        const match = matchValues(host).get("permitrootlogin")?.find((v) => ROOT_VALUES.includes(v));
+        return match
+          ? { passed: false, detail: `Un bloc Match remet PermitRootLogin à « ${match} »${MATCH_NOTE}.` }
+          : { passed: true };
+      },
     },
     {
       id: "cles-seulement",
       label: FIX_TESTS.clesSeulement,
       category: FIX_CATEGORIES.ssh,
-      check: (world) =>
-        sshdConfig(target(world)).passwordAuthentication
-          ? { passed: false, detail: "sshd accepte encore les mots de passe (PasswordAuthentication yes, ou absent : yes par défaut)." }
-          : { passed: true },
+      check: (world) => {
+        const host = target(world);
+        if (sshdConfig(host).passwordAuthentication) {
+          return { passed: false, detail: "sshd accepte encore les mots de passe (PasswordAuthentication yes, ou absent : yes par défaut)." };
+        }
+        return matchValues(host).get("passwordauthentication")?.includes("yes")
+          ? { passed: false, detail: `Un bloc Match remet PasswordAuthentication à « yes »${MATCH_NOTE}.` }
+          : { passed: true };
+      },
     },
   ],
   explanation: FIX_EXPLANATION,

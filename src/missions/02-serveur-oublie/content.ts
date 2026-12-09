@@ -345,9 +345,9 @@ export const FIX_CATEGORIES = {
 
 export const FIX_EXPLANATION = `Trois accès de la migration à refermer, sans couper ceux dont le cabinet a besoin.
 
-1. Le FTP anonyme : dans vsftpd.conf, écris anonymous_enable=NO. Ne supprime pas le fichier : sans lui, vsftpd ouvre l'accès anonyme par défaut et refuse les comptes du système. Garde local_enable=YES : le NAS récupère les archives avec le compte sauvegarde.
+1. Le FTP anonyme : dans vsftpd.conf, écris anonymous_enable=NO (absent ou mal écrit, ce réglage vaut YES). Ne supprime pas le fichier : sans lui, vsftpd ne démarre plus. Garde local_enable=YES : le NAS récupère les archives avec le compte sauvegarde.
 2. L'ancienne clé : dans authorized_keys, supprime la ligne deploy@ancien-serveur, et seulement elle : la clé equipe-it@poste-admin est celle de l'équipe actuelle. Changer le commentaire en fin de ligne ne sert à rien : sshd ne regarde que la clé.
-3. Le mot de passe de deploy : la règle était écrite dans les notes, il est grillé. Change-le dans /etc/cyberlab/passwords (ici, ce fichier remplace la commande passwd) pour un mot de passe long, sans « Deploy » ni année. Désactiver les mots de passe dans sshd_config ne suffit pas : vsftpd accepte aussi les comptes du système, deploy pourrait encore se connecter en FTP et télécharger ses fichiers.
-4. En bonus : PasswordAuthentication no (SSH par clé uniquement) et PermitRootLogin no dans sshd_config.
+3. Le mot de passe de deploy : la règle était écrite dans les notes, il est grillé. Change-le dans /etc/cyberlab/passwords (ici, ce fichier remplace la commande passwd) pour un mot de passe long, sans « Deploy », « sauvegarde » ni année, même déguisés (D3pl0y, Déploy…). Désactiver les mots de passe dans sshd_config ne suffit pas : vsftpd accepte aussi les comptes du système, deploy pourrait encore se connecter en FTP et télécharger ses fichiers.
+4. En bonus : PasswordAuthentication no (SSH par clé uniquement) et PermitRootLogin no dans sshd_config. Ne supprime pas sshd_config (sshd ne démarrerait plus), et attention aux blocs « Match » en fin de fichier : ils peuvent rouvrir ce que tu as fermé, CyberLab les compte au pire.
 
 Dans une vraie entreprise, on vérifierait aussi dans les journaux (/var/log/auth.log, /var/log/vsftpd.log) si quelqu'un a déjà utilisé ces accès, et on supprimerait le dossier pub/old/.`;

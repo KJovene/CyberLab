@@ -142,6 +142,31 @@ describe("checkFix", () => {
     expect(() => checkFix(def, [], { shouldStop: () => true })).toThrow(ReplayBudgetError);
   });
 
+  it("budget de rejeu transmis aux tests : un test long peut l'interrompre de l'intérieur", () => {
+    let calls = 0;
+    const long: MissionDefinition = {
+      ...def,
+      correction: {
+        ...def.correction!,
+        hardening: [
+          {
+            id: "long",
+            label: "long",
+            category: "c",
+            check: (_w, _e, shouldStop) => {
+              if (shouldStop?.()) throw new ReplayBudgetError();
+              return { passed: true };
+            },
+          },
+        ],
+      },
+    };
+    // Le budget n'est dépassé qu'au moment du test de renforcement (dernier appel).
+    const stop = () => ++calls > def.correction!.attacks.length + def.correction!.functional.length + 1;
+    expect(() => checkFix(long, [], { shouldStop: stop })).toThrow(ReplayBudgetError);
+    expect(checkFix(long, []).hardening[0].passed).toBe(true);
+  });
+
   it("mission sans correction : erreur", () => {
     expect(() => checkFix({ ...def, correction: undefined }, [])).toThrow();
   });

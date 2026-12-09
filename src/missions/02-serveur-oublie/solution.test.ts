@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkFix, fixOriginals } from "../../engine/game/fix";
 import { MissionRun } from "../../engine/game/missionRun";
 import type { FixEdit } from "../../engine/game/missionTypes";
+import { ReplayBudgetError } from "../../engine/shell/budget";
 import { getMission, missions } from "../index";
 
 const def = getMission("serveur-oublie")!;
@@ -243,11 +244,13 @@ describe("correction du serveur oublié", () => {
     // Dossier anonyme déplacé hors de pub/ : rien de sensible, mais l'accès reste ouvert.
     const moved = checkFix(def, withEdits(vsftpd("anon_root=/srv/ftp", "anon_root=/home/sauvegarde/archives")));
     expect(result(moved, "ftp-anonyme").detail).toContain("Connexion anonyme acceptée avec le nom « anonymous » : index.txt téléchargeable.");
-    // Fichier supprimé : vsftpd ouvre l'anonyme par défaut et refuse les comptes du système.
+    // Fichier supprimé : vsftpd ne démarre plus (plus d'anonyme… ni de NAS) : refusée.
     const deleted = checkFix(def, withEdits(edit(VSFTPD, "")));
-    expect(passed(deleted.attacks)).toEqual([false, true, true]);
+    expect(deleted.validated).toBe(false);
+    expect(passed(deleted.attacks)).toEqual([true, true, true]);
+    expect(result(deleted, "ftp-anonyme").detail).toContain("500 OOPS: cannot open config file:/etc/vsftpd.conf");
     expect(result(deleted, "ftp-sauvegarde")).toMatchObject({ passed: false });
-    expect(result(deleted, "ftp-sauvegarde").detail).toContain("530 This FTP server is anonymous only.");
+    expect(result(deleted, "ftp-sauvegarde").detail).toContain("vsftpd ne démarre plus");
     // Dossier anonyme introuvable : vsftpd coupe la connexion (l'attaque échoue), avec un conseil.
     const missing = checkFix(def, withEdits(vsftpd("anon_root=/srv/ftp", "anon_root=/srv/inexistant")));
     expect(result(missing, "ftp-anonyme")).toMatchObject({ passed: true });
@@ -276,12 +279,21 @@ describe("correction du serveur oublié", () => {
     expect(result(r, "mot-de-passe-devine").detail).toContain("FTP accepte le mot de passe « Deploy2023! » pour « deploy »");
   });
 
-  it("nouveau mot de passe de deploy encore déductible ou faible : refusée (en SSH comme en FTP)", () => {
+  it("nouveau mot de passe de deploy encore déductible (même déguisé), avec une année, ou faible : refusée (en SSH comme en FTP)", () => {
     const cases: [string, string][] = [
       ["Deploy2024!", "SSH accepte le mot de passe « Deploy2024! »"],
       ["deploy2025", "SSH accepte le mot de passe « deploy2025 »"],
-      ["Deploy2031!", "contient encore « Deploy »"],
-      ["MonDEPLOY-tres-long-42!", "contient encore « Deploy »"],
+      ["Deploy2031!", "contient « deploy »"],
+      ["MonDEPLOY-tres-long-42!", "contient « deploy »"],
+      ["D3ploy2024!!", "contient « deploy »"],
+      ["Depl0y-2024!", "contient « deploy »"],
+      ["Déploy2024!!", "contient « deploy »"],
+      ["Dep1oy-Bureau-77!", "contient « deploy »"],
+      ["Sauvegarde2024!", "contient « sauvegarde »"],
+      ["$auv3garde-Bureau-77!", "contient « sauvegarde »"],
+      ["Srv-Falaise-Tram-7!", "contient « srv »"],
+      ["Falaise-Tram-2024!", "contient une année"],
+      ["Orbite#1987-Falaise", "contient une année"],
       ["azerty123", "trop facile à deviner"],
       ["Soleil-Lune-Etoile", "trop facile à deviner"],
     ];
@@ -292,6 +304,8 @@ describe("correction du serveur oublié", () => {
         expect(result(r, "mot-de-passe-devine").detail, pass).toContain(extra.length > 0 && detail.startsWith("SSH") ? "FTP accepte" : detail);
       }
     }
+    // Des chiffres qui ne forment pas une année isolée ne posent pas de problème.
+    for (const pass of ["Falaise-Tram-12034!", "Orbite-73!-Falaise"]) expect(checkFix(def, withEdits(passwords(pass))).validated, pass).toBe(true);
   });
 
   it("mot de passe exposé réutilisé sur un autre compte : refusée", () => {
@@ -322,6 +336,9 @@ describe("correction du serveur oublié", () => {
       [[sshd("PubkeyAuthentication no\nPasswordAuthentication no")], "PubkeyAuthentication no"],
       [[edit(KEYS, "")], "n'est plus dans authorized_keys"],
       [[edit(PASSWORDS, "sauvegarde:Archives-Nas-58!rk\n")], "n'existe plus"],
+      // sshd ne démarre pas sans son fichier de configuration : SSH arrêté.
+      [[edit(SSHD, "")], "sshd ne démarre plus sans /etc/ssh/sshd_config"],
+      [[sshd("Match User deploy\n  PubkeyAuthentication no")], "Un bloc Match désactive PubkeyAuthentication (bloc Match pris en compte au pire)"],
     ];
     for (const [edits, detail] of cases) {
       const r = checkFix(def, withEdits(...edits));
@@ -334,7 +351,7 @@ describe("correction du serveur oublié", () => {
     expect(checkFix(def, withEdits(sshd("PubkeyAuthentication peut-etre\nStopSsh yes"))).validated).toBe(true);
   });
 
-  it("renforcements : PermitRootLogin no et PasswordAuthentication no, lus comme sshd (première valeur, avant Match)", () => {
+  it("renforcements : PermitRootLogin no et PasswordAuthentication no dans la section globale (première valeur) ; dans un bloc Match seul, ils ne comptent pas", () => {
     const hardening = (...edits: FixEdit[]) => passed(checkFix(def, withEdits(...edits)).hardening);
     expect(hardening(sshd("PermitRootLogin no"))).toEqual([true, false]);
     expect(hardening(sshd("passwordauthentication = no"))).toEqual([false, true]);
@@ -344,6 +361,55 @@ describe("correction du serveur oublié", () => {
     expect(hardening(edit(SSHD, ""))).toEqual([false, false]);
     // Les renforcements seuls ne corrigent rien.
     expect(checkFix(def, correction.reference.filter((e) => e.path === SSHD)).validated).toBe(false);
+  });
+
+  it("blocs Match pris en compte au pire : ils ne rouvrent ni les mots de passe, ni les mots de passe vides, ni root, ni l'ancienne clé", () => {
+    const strict = "PermitRootLogin no\nPasswordAuthentication no\n";
+    // Compte verrouillé, mais un bloc Match autorise les mots de passe vides : refusée.
+    const empty = checkFix(def, withEdits(passwords(""), edit(SSHD, "PasswordAuthentication yes\nMatch User deploy\n  PermitEmptyPasswords yes\n")));
+    expect(empty.validated).toBe(false);
+    expect(result(empty, "mot-de-passe-devine").detail).toBe(
+      "SSH accepte un mot de passe vide (PermitEmptyPasswords yes) pour « deploy » (bloc Match pris en compte au pire).",
+    );
+    // Mots de passe rouverts pour deploy par un bloc Match : ancien mot de passe accepté ; nouveau : validée sans ce renforcement.
+    const reopened = (pass: string) => checkFix(def, withEdits(passwords(pass), edit(SSHD, `${strict}Match User deploy\n  PasswordAuthentication yes\n`)));
+    expect(result(reopened("Deploy2023!"), "mot-de-passe-devine").detail).toBe(
+      "SSH accepte le mot de passe « Deploy2023! » pour « deploy » (bloc Match pris en compte au pire).",
+    );
+    const strong = reopened("Falaise-Tram-Orbite-73!");
+    expect(strong.validated).toBe(true);
+    expect(passed(strong.hardening)).toEqual([true, false]);
+    expect(result(strong, "cles-seulement").detail).toBe("Un bloc Match remet PasswordAuthentication à « yes » (bloc Match pris en compte au pire).");
+    // root rouvert par « Match all ».
+    const root = checkFix(def, withEdits(edit(SSHD, `${strict}Match all\n  PermitRootLogin yes\n`)));
+    expect(passed(root.hardening)).toEqual([false, true]);
+    expect(result(root, "root-ssh").detail).toBe("Un bloc Match remet PermitRootLogin à « yes » (bloc Match pris en compte au pire).");
+    // Clés désactivées globalement mais rouvertes par un bloc Match : l'ancienne clé passe encore.
+    const key = checkFix(def, withEdits(edit(KEYS, original(KEYS)), edit(SSHD, "PubkeyAuthentication no\nMatch Address 10.10.3.0/24\n  PubkeyAuthentication yes\n")));
+    expect(result(key, "ancienne-cle")).toMatchObject({ passed: false });
+    expect(result(key, "ancienne-cle").detail).toContain("(bloc Match pris en compte au pire)");
+    // Un bloc Match plus strict ne retire rien.
+    const stricter = checkFix(def, withEdits(edit(SSHD, `${strict}Match User sauvegarde\n  PasswordAuthentication no\n  PermitRootLogin no\n`)));
+    expect(stricter.validated).toBe(true);
+    expect(passed(stricter.hardening)).toEqual([true, true]);
+  });
+
+  it("coût borné au rejeu : fichier de mots de passe énorme refusé vite, budget consulté pendant les essais", () => {
+    const lines = ["deploy:Falaise-Tram-Orbite-73!", "sauvegarde:Archives-Nas-58!rk"];
+    while (lines.join("\n").length < 100_000) lines.push(`u${lines.length}:Falaise-Tram-Orbite-73!`);
+    const huge = edit(PASSWORDS, lines.join("\n").slice(0, 100_000) + "\n");
+    const t0 = performance.now();
+    const r = checkFix(def, withEdits(huge));
+    expect(performance.now() - t0).toBeLessThan(300);
+    expect(r.validated).toBe(false);
+    expect(result(r, "mot-de-passe-devine").detail).toBe("Plus de 50 comptes dans /etc/cyberlab/passwords : ce serveur n'en a que quelques-uns, vérification refusée.");
+    expect(result(r, "ancienne-cle")).toMatchObject({ passed: false });
+    // 50 comptes : vérification faite, et le budget est consulté à l'intérieur des tests.
+    const fifty = edit(PASSWORDS, lines.slice(0, 50).join("\n") + "\n");
+    expect(checkFix(def, withEdits(fifty)).validated).toBe(true);
+    let calls = 0;
+    const tests = correction.attacks.length + correction.functional.length + correction.hardening.length;
+    expect(() => checkFix(def, withEdits(fifty), { shouldStop: () => ++calls > tests })).toThrow(ReplayBudgetError);
   });
 
   it("joue un chemin, puis corrige : phase « fixed », rejouée à l'identique", () => {

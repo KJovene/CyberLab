@@ -91,7 +91,7 @@ function runTests(def: MissionDefinition, edits: readonly FixEdit[], tests: read
     const world = fixWorld(def, edits);
     let outcome: { passed: boolean; detail?: string };
     try {
-      outcome = t.check(world, new EventLog());
+      outcome = t.check(world, new EventLog(), deps.shouldStop);
     } catch (err) {
       if (err instanceof ReplayBudgetError) throw err;
       outcome = { passed: false, detail: TEST_FAILED };
