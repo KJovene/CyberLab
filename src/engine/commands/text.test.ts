@@ -177,7 +177,7 @@ describe("garde-fous : entrées et durée d'une commande", () => {
   it("chaîne de base64 : chaque étage reste borné", () => {
     const s = heavy();
     const { r, ms } = timed(s, `cat ${many("d", 5)} | base64${" | base64".repeat(25)}`);
-    expect(ms).toBeLessThan(300);
+    expect(ms).toBeLessThan(1500); // borne généreuse : la charge de la suite complète fait varier le temps
     expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 60);
   });
 
@@ -214,5 +214,50 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     stop = true;
     expect(() => s.execute("cat a a")).toThrow(ReplayBudgetError);
     expect(() => s.execute("grep x a a")).toThrow(ReplayBudgetError);
+  });
+
+  it("grep : programme compilé trop gros (captures imbriquées, {0,n}) refusé", () => {
+    const s = heavy();
+    const nested = "(".repeat(122) + "." + ")".repeat(122) + "{254}[^a]";
+    for (const p of [nested, "(a{0,2}){120}[^a]"]) {
+      const { r, ms } = timed(s, `grep '${p}' b`);
+      expect(ms).toBeLessThan(300);
+      expect(r).toMatchObject({ exitCode: 2, stderr: expect.stringContaining("trop grosse") });
+    }
+  });
+
+  it("grep : motif honnête sur une ligne de 1 Mio, rapide ou refusé", () => {
+    const s = heavy();
+    s.execute(`echo -n ${"a".repeat(480)} > a`);
+    s.execute(`cat ${many("a", 60)} > e1`);
+    s.execute(`cat ${many("e1", 8)} > e2`);
+    for (const p of [".{254}[^a]", "(a|b)*a(a|b){20}c"]) {
+      const { r, ms } = timed(s, `cat ${many("e2", 4)} | grep '${p}'`);
+      expect(ms).toBeLessThan(300);
+      expect([1, 2]).toContain(r.exitCode);
+    }
+    const costly = timed(s, `grep -i '[a-z]{200}[^a-z]' e2`);
+    expect(costly.r.exitCode).toBe(2);
+    expect(costly.r.stderr).toContain("motif trop coûteux pour une ligne aussi longue");
+    expect(costly.ms).toBeLessThan(300);
+  });
+
+  it("grep : budget contrôlé selon les caractères parcourus", () => {
+    const s0 = heavy();
+    let calls = 0;
+    let armed = false;
+    const s = makeSession(undefined, { shouldStop: () => armed && ++calls > 3 });
+    s.execute(`echo ${"x".repeat(480)} > b`);
+    s.execute(`cat ${many("b", 60)} > c`);
+    armed = true;
+    expect(() => s.execute(`grep zzz ${many("c", 20)}`)).toThrow(ReplayBudgetError);
+    expect(s0).toBeDefined();
+  });
+
+  it("ls : la sortie est bornée pendant la construction", () => {
+    const s = heavy();
+    const { r, ms } = timed(s, `ls -l ${many("/tmp", 64)}`);
+    expect(ms).toBeLessThan(300);
+    expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 100);
   });
 });

@@ -154,16 +154,28 @@ const tail: Command = {
 
 const MAX_PATTERN_LENGTH = 256;
 const MAX_REGEX_SIZE = 256;
+/** Taille maximale du programme RE2 compilé (instructions). */
+const MAX_PROGRAM_SIZE = 300;
+/** Travail maximal par ligne : longueur de la ligne × taille du programme. */
+const MAX_LINE_WORK = 3e7;
+const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
+/** Intervalle (en caractères parcourus) entre deux contrôles du budget de temps. */
+const BUDGET_CHARS = 32 * 1024;
 
-function makeMatcher(pattern: string, ignoreCase: boolean): (line: string) => boolean {
+type Matcher = { test: (line: string) => boolean; size: number } | { error: string };
+
+function makeMatcher(pattern: string, ignoreCase: boolean): Matcher {
+  let re: RE2JS;
   try {
     // Moteur à temps linéaire (RE2) : aucun motif ne peut figer le simulateur (ReDoS).
-    const re = RE2JS.compile(pattern, ignoreCase ? RE2JS.CASE_INSENSITIVE : 0);
-    return (line) => re.matcher(line).find();
+    re = RE2JS.compile(pattern, ignoreCase ? RE2JS.CASE_INSENSITIVE : 0);
   } catch {
     const needle = ignoreCase ? pattern.toLowerCase() : pattern;
-    return (line) => (ignoreCase ? line.toLowerCase() : line).includes(needle);
+    return { size: 1, test: (line) => (ignoreCase ? line.toLowerCase() : line).includes(needle) };
   }
+  if (re.programSize() > MAX_PROGRAM_SIZE) return { error: "grep: expression régulière trop grosse (limite CyberLab)" };
+  // test() : chemin sans capture, bien plus rapide que matcher().find().
+  return { size: Math.max(1, re.programSize()), test: (line) => re.test(line) };
 }
 
 const grep: Command = {
@@ -214,21 +226,34 @@ const grep: Command = {
       return { stdout: "", stderr: `grep: motif trop long (${MAX_PATTERN_LENGTH} caractères au maximum dans CyberLab)`, exitCode: 2 };
     }
     const files = positional.slice(1);
-    const matches = makeMatcher(pattern, ignoreCase);
+    const matcher = makeMatcher(pattern, ignoreCase);
+    if ("error" in matcher) return { stdout: "", stderr: matcher.error, exitCode: 2 };
     const { inputs, stderr, exitCode: readCode } = readInputs("grep", ctx, files);
     const prefixFile = files.length > 1;
     let stdout = "";
     let found = false;
+    let scanned = 0;
+    let costly = false;
     scan: for (const inp of inputs) {
       const ls = splitLines(inp.content);
       for (let i = 0; i < ls.length; i++) {
-        if ((i & 255) === 0) checkBudget(ctx);
-        if (matches(ls[i]) === invert) continue;
+        const line = ls[i];
+        if (line.length * matcher.size > MAX_LINE_WORK) {
+          costly = true;
+          break scan;
+        }
+        scanned += line.length + 1;
+        if (scanned >= BUDGET_CHARS || (i & 255) === 0) {
+          scanned = 0;
+          checkBudget(ctx);
+        }
+        if (matcher.test(line) === invert) continue;
         found = true;
         stdout += `${prefixFile ? inp.name + ":" : ""}${numbers ? i + 1 + ":" : ""}${ls[i]}\n`;
         if (stdout.length > MAX_OUTPUT) break scan;
       }
     }
+    if (costly) return { stdout, stderr: [stderr, LINE_TOO_COSTLY].filter(Boolean).join("\n"), exitCode: 2 };
     const exitCode = readCode !== 0 ? 2 : found ? 0 : 1;
     return { stdout, stderr, exitCode };
   },

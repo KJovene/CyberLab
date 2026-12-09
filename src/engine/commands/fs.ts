@@ -1,5 +1,5 @@
 import { VfsError } from "../world/vfs";
-import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, tooManyArgs } from "./limits";
+import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, tooManyArgs } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 export function unsupportedOption(tool: string, opt: string): CommandResult {
@@ -38,7 +38,8 @@ const ls: Command = {
       "",
       "Sans chemin, ls liste le répertoire courant.",
     ].join("\n"),
-  run({ argv, session, host, world }) {
+  run(ctx) {
+    const { argv, session, host, world } = ctx;
     let long = false;
     let all = false;
     const paths: string[] = [];
@@ -78,6 +79,7 @@ const ls: Command = {
     let stderr = "";
     let exitCode = 0;
     const sections: string[] = [];
+    let produced = 0;
     for (const p of paths) {
       const abs = vfs.resolve(session.cwd, p, session.home);
       const kind = vfs.stat(abs);
@@ -94,13 +96,20 @@ const ls: Command = {
           lines.push(line(abs, "."));
           lines.push(line(abs === "/" ? "/" : vfs.resolve(abs, "..", session.home), ".."));
         }
+        let size = 0;
         for (const n of names) {
           if (!all && n.startsWith(".")) continue;
-          lines.push(line(abs === "/" ? `/${n}` : `${abs}/${n}`, n));
+          const l = line(abs === "/" ? `/${n}` : `${abs}/${n}`, n);
+          lines.push(l);
+          size += l.length + 1;
+          if (size > MAX_OUTPUT) break; // la sortie sera tronquée de toute façon
         }
         const body = (long ? [`total ${blocks}`, ...lines] : lines).map((l) => l + "\n").join("");
         sections.push(paths.length > 1 ? `${p}:\n${body}` : body);
+        produced += body.length;
       }
+      checkBudget(ctx);
+      if (produced > MAX_OUTPUT) break;
     }
     stdout = sections.join(paths.length > 1 ? "\n" : "");
     return { stdout, stderr: stderr.replace(/\n$/, ""), exitCode };
