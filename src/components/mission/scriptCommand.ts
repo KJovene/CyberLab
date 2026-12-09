@@ -13,7 +13,7 @@ import { parseLine } from "@/engine/shell/parser";
  * dépend donc jamais du contenu de la bibliothèque. Toutes les autres formes vont au moteur.
  */
 
-type Shell = Pick<ShellSession, "cwd" | "home" | "world">;
+type Shell = Pick<ShellSession, "cwd" | "home" | "world" | "currentHost">;
 
 export type ScriptLine =
   | {
@@ -37,6 +37,8 @@ const isOption = (arg: string) => arg.startsWith("-") && arg.length > 1;
 /** Ligne prise en charge par l'interface, ou `null` (le moteur l'exécute). */
 export function parseScriptLine(line: string, shell: Shell): ScriptLine | null {
   if (line.trim() === "") return null;
+  // Connecté à une autre machine (ssh) : la bibliothèque n'y est pas, le moteur répond.
+  if (shell.currentHost !== shell.world.attacker) return null;
   const parsed = parseLine(line);
   if (!parsed.ok || parsed.pipeline.length !== 1 || parsed.redirect) return null;
   const argv = parsed.pipeline[0];

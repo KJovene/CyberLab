@@ -115,6 +115,8 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
   const [input, setInputState] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [prompt, setPrompt] = useState(() => run.session.prompt());
+  // Saisie masquée (mot de passe demandé par un programme interactif comme ssh).
+  const [masked, setMasked] = useState(() => run.session.inputMasked());
   // Index dans run.session.history (null = pas de navigation) + brouillon en cours de saisie.
   const histIdx = useRef<number | null>(null);
   const draft = useRef("");
@@ -130,6 +132,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setInputState("");
     setSuggestions([]);
     setPrompt(run.session.prompt());
+    setMasked(run.session.inputMasked());
   }
   useEffect(() => {
     histIdx.current = null;
@@ -156,15 +159,18 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     }
     const line = input.slice(0, MAX_COMMAND_LENGTH);
     const shownPrompt = run.session.prompt();
+    // Un programme interactif (ssh…) lit la ligne : même vide, et jamais interceptée par l'interface.
+    const inMode = run.session.inMode();
     histIdx.current = null;
     setSuggestions([]);
     setInputState("");
-    const promptLine: TerminalLine = { id: nextId(), kind: "prompt", prompt: shownPrompt, text: line };
-    if (line.trim() === "") {
+    // Saisie masquée : rien n'est affiché après l'invite, comme dans un vrai terminal.
+    const promptLine: TerminalLine = { id: nextId(), kind: "prompt", prompt: shownPrompt, text: run.session.inputMasked() ? "" : line };
+    if (line.trim() === "" && !inMode) {
       setLines((l) => cap([...l, promptLine]));
       return;
     }
-    const handler = intercept?.(line) ?? null;
+    const handler = inMode ? null : (intercept?.(line) ?? null);
     if (handler) {
       // Pris en charge par l'interface (script) : pas d'action `cmd` ; l'historique garde la ligne tapée.
       run.session.history.push(line);
@@ -185,10 +191,11 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
         : cap([...l, promptLine, ...toLines("stdout", out.stdout, nextId), ...toLines("stderr", out.stderr, nextId)]),
     );
     setPrompt(run.session.prompt());
+    setMasked(run.session.inputMasked());
   }, [input, run, nextId]);
 
   const historyUp = useCallback(() => {
-    if (opts.current.busy) return;
+    if (opts.current.busy || run.session.inMode()) return;
     const h = run.session.history;
     if (h.length === 0) return;
     setSuggestions([]);
@@ -202,7 +209,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
   }, [input, run]);
 
   const historyDown = useCallback(() => {
-    if (opts.current.busy) return;
+    if (opts.current.busy || run.session.inMode()) return;
     const h = run.session.history;
     if (histIdx.current === null) return;
     setSuggestions([]);
@@ -216,7 +223,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
   }, [run]);
 
   const completeInput = useCallback(() => {
-    if (opts.current.busy) return;
+    if (opts.current.busy || run.session.inMode()) return;
     const c = complete(run.session, input);
     histIdx.current = null;
     setInputState(c.replacement);
@@ -225,7 +232,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
 
   const applySuggestion = useCallback(
     (s: string) => {
-      if (opts.current.busy) return;
+      if (opts.current.busy || run.session.inMode()) return;
       setSuggestions([]);
       histIdx.current = null;
       setInputState(applyCompletion(run.session, input, s));
@@ -259,7 +266,31 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
       opts.current.onInterrupt?.();
       return;
     }
-    setLines((l) => cap([...l, { id: nextId(), kind: "prompt", prompt: run.session.prompt(), text: `${input}^C` }]));
+    const shownPrompt = run.session.prompt();
+    if (run.session.inMode()) {
+      // Programme interactif (ssh…) : Ctrl+C l'interrompt (action journalisée), retour à l'invite du shell.
+      const typed = run.session.inputMasked() ? "" : input;
+      let out: ReturnType<typeof run.interrupt>;
+      try {
+        out = run.interrupt();
+      } catch (e) {
+        console.error(e);
+        out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
+      }
+      setLines((l) =>
+        cap([
+          ...l,
+          { id: nextId(), kind: "prompt", prompt: shownPrompt, text: `${typed}^C` },
+          ...toLines("stdout", out.stdout, nextId),
+          ...toLines("stderr", out.stderr, nextId),
+        ]),
+      );
+      setInputState("");
+      setPrompt(run.session.prompt());
+      setMasked(run.session.inputMasked());
+      return;
+    }
+    setLines((l) => cap([...l, { id: nextId(), kind: "prompt", prompt: shownPrompt, text: `${input}^C` }]));
     setInputState("");
   }, [input, run, nextId, write]);
 
@@ -274,6 +305,8 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setInput,
     /** Invite affichée devant le champ : celle du shell, celle d'un input() du script, rien pendant un script. */
     prompt: busy ? (options.inputPrompt ?? "") : prompt,
+    /** Saisie masquée (champ `type="password"`). */
+    masked: !busy && masked,
     busy,
     awaitingInput,
     write,

@@ -115,15 +115,38 @@ export class MissionRun implements GameHooks {
   execute(line: string): ExecOutput {
     const prompt = this.session.prompt();
     const outer = this.depth === 0;
-    // Ligne vide : ni action ni journal (permise même pendant un script).
-    if (line.trim() === "") return this.nested(() => this.session.execute(line));
+    // Saisie masquée (mot de passe) : journalisée pour le rejeu, mais absente du transcript.
+    const shown = this.session.inputMasked() ? "" : line;
+    // Ligne vide au shell : ni action ni journal (permise même pendant un script). Un programme
+    // interactif, lui, la lit (mot de passe vide) : elle est journalisée comme les autres.
+    if (line.trim() === "" && !this.session.inMode()) return this.nested(() => this.session.execute(line));
     return this.journaled(
       () => {
         const output = this.session.execute(line);
-        if (outer && this.keepTranscript) this.record({ prompt, line, output });
+        if (outer && this.keepTranscript) this.record({ prompt, line: shown, output });
         return { result: output, action: { type: "cmd", line } };
       },
       () => ({ stdout: "", stderr: SCRIPT_RUNNING_MESSAGE, exitCode: 1, clear: false }),
+    );
+  }
+
+  /**
+   * Ctrl+C au terminal. Sans programme interactif en attente : sans effet ni journal (l'interface affiche
+   * seulement « ^C »). Sinon le programme est interrompu (`session.interrupt()`) et l'action `interrupt`
+   * journalisée ; le transcript montre l'invite suivie de « ^C ».
+   */
+  interrupt(): ExecOutput {
+    const idle = (): ExecOutput => ({ stdout: "", stderr: "", exitCode: 0, clear: false });
+    const outer = this.depth === 0;
+    return this.journaled(
+      () => {
+        if (!this.session.inMode()) return { result: idle(), action: null };
+        const prompt = this.session.prompt();
+        const output = this.session.interrupt();
+        if (outer && this.keepTranscript) this.record({ prompt, line: "^C", output });
+        return { result: output, action: { type: "interrupt" } };
+      },
+      idle,
     );
   }
 
@@ -276,6 +299,9 @@ export class MissionRun implements GameHooks {
           break;
         case "hint":
           run.requestHint();
+          break;
+        case "interrupt":
+          run.interrupt();
           break;
         case "script":
           run.replayScript(known, opts.shouldStop);

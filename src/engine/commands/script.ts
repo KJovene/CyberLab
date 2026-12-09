@@ -18,8 +18,13 @@ function scriptCommand(name: string, lang: "python" | "js", summary: string, man
     name,
     summary,
     manual,
-    run({ argv }) {
+    run({ argv, host, world }) {
       const args = argv.slice(1);
+      if (host !== world.attacker) {
+        return fail(
+          `(CyberLab) tes scripts s'exécutent sur ta machine (kali) : tape « exit » pour y revenir, puis relance « ${name} … ».`,
+        );
+      }
       if (args.length === 0) {
         return fail(
           `(CyberLab) l'interpréteur interactif de ${name} n'est pas simulé : écris ton script dans l'onglet Code, puis lance « ${name} <fichier> » (par exemple : ${name} exemples/mon_script.${ext}).`,

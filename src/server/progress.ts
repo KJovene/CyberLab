@@ -37,6 +37,8 @@ const MAX_ACTION_TYPE_LENGTH = 64;
 const ACTION_SCHEMAS = {
   cmd: z.object({ type: z.literal("cmd"), line: z.string().max(MAX_COMMAND_LENGTH) }),
   hint: z.object({ type: z.literal("hint") }),
+  // Ctrl+C pendant un programme interactif (ssh…), rejoué par `session.interrupt()`.
+  interrupt: z.object({ type: z.literal("interrupt") }),
   // Appels réseau rejoués par le moteur (le code du script n'est jamais envoyé ni exécuté ici).
   script: z
     .object({
@@ -65,6 +67,7 @@ export const ACTION_MAX_BYTES = {
   // `\u00XX` ; un caractère non ASCII pèse au plus 3 octets par unité), plus l'enveloppe.
   cmd: { perAction: MAX_COMMAND_LENGTH * 6 + 64 },
   hint: { perAction: 64 },
+  interrupt: { perAction: 64 },
   // JSON cumulé des actions `script` d'une partie : `MAX_RUN_SCRIPT_CHARS` unités, 3 octets au plus chacune.
   script: { perRun: 3 * MAX_RUN_SCRIPT_CHARS },
 } satisfies { [K in RunActionType]: { perAction: number } | { perRun: number } };

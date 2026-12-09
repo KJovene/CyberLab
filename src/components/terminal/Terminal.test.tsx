@@ -328,4 +328,64 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     expect(input).toHaveValue("");
     expect(run.actions()).toEqual([]);
   });
+  it("ssh : saisie masquée (type password), rien d'affiché après l'invite, jamais interceptée", async () => {
+    const intercept = vi.fn(() => null);
+    const { user, input, run } = mount({ intercept });
+    await user.type(input, "ssh admin@10.10.0.10{Enter}");
+    expect(intercept).toHaveBeenCalledTimes(1);
+    expect(input).toHaveAttribute("type", "text");
+    expect(screen.getByText("Are you sure you want to continue connecting (yes/no/[fingerprint])?")).toBeInTheDocument();
+    await user.type(input, "yes{Enter}");
+    expect(input).toHaveAttribute("type", "password");
+    await user.type(input, "python secret.py{Enter}");
+    // Ligne lue par ssh : ni interceptée, ni affichée.
+    expect(intercept).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("log")).not.toHaveTextContent("secret");
+    expect(texts()).toContain("admin@10.10.0.10's password: ");
+    expect(texts()).toContain("Permission denied, please try again.");
+    // Ligne vide : transmise à ssh (un essai de plus).
+    await user.type(input, "{Enter}");
+    expect(run.actions()).toEqual([
+      { type: "cmd", line: "ssh admin@10.10.0.10" },
+      { type: "cmd", line: "yes" },
+      { type: "cmd", line: "python secret.py" },
+      { type: "cmd", line: "" },
+    ]);
+    // Ni historique ni complétion dans le champ du mot de passe.
+    await user.keyboard("{ArrowUp}{Tab}");
+    expect(input).toHaveValue("");
+  });
+
+  it("Ctrl+C (clavier ou KeyBar) pendant un programme interactif : interrupt journalisé, retour au shell", async () => {
+    const onInterrupt = vi.fn();
+    const { user, input, run } = mount({ onInterrupt });
+    await user.type(input, "ssh admin@10.10.0.10{Enter}");
+    await user.type(input, "yes{Enter}");
+    await user.type(input, "abc");
+    await user.keyboard("{Control>}c{/Control}");
+    expect(onInterrupt).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveValue("");
+    expect(texts()).toContain("admin@10.10.0.10's password: ^C");
+    expect(input.closest("label")).toHaveTextContent("recrue@kali:~$");
+    expect(run.actions().map((a) => a.type)).toEqual(["cmd", "cmd", "interrupt"]);
+
+    await user.type(input, "ssh admin@10.10.0.10{Enter}");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Interrompre (Ctrl+C)" }), { isPrimary: true, button: 0 });
+    expect(run.actions().map((a) => a.type)).toEqual(["cmd", "cmd", "interrupt", "cmd", "interrupt"]);
+    expect(input).toHaveAttribute("type", "text");
+    // Sans programme interactif : Ctrl+C n'est pas journalisé.
+    await user.keyboard("{Control>}c{/Control}");
+    expect(run.actions()).toHaveLength(5);
+  });
+
+  it("partie restaurée au milieu d'une saisie de mot de passe : champ masqué", () => {
+    const def = getMission("initiation")!;
+    const run = MissionRun.restore(def, [
+      { type: "cmd", line: "ssh admin@10.10.0.10" },
+      { type: "cmd", line: "yes" },
+    ]);
+    render(<Terminal run={run} />);
+    expect(screen.getByLabelText("Commande")).toHaveAttribute("type", "password");
+  });
 });

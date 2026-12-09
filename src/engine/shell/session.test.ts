@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { vi } from "vitest";
 import { makeSession } from "../testing/fixtures";
+import type { ShellMode } from "./modes";
+import type { ShellSession } from "./session";
 
 describe("ShellSession", () => {
   it("prompt", () => {
@@ -87,5 +89,92 @@ describe("ShellSession", () => {
     expect(s.cwd).toBe("/home/recrue");
     expect(s.execute('echo "a;b"').stdout).toBe("a;b\n");
     expect(s.execute("echo '$HOME'").stdout).toBe("$HOME\n");
+  });
+
+  describe("modes interactifs", () => {
+    /** Mode factice : répète les lignes, se ferme sur « fin » ; masqué si demandé. */
+    function echoMode(seen: string[], opts: { masked?: boolean; onInterrupt?: () => ReturnType<ShellSession["execute"]> } = {}): ShellMode {
+      return {
+        prompt: () => "écho> ",
+        masked: opts.masked,
+        handle(line, session) {
+          seen.push(line);
+          if (line === "fin") session.popMode();
+          return { stdout: `[${line}]\n`, stderr: "", exitCode: 0, clear: false };
+        },
+        onInterrupt: opts.onInterrupt,
+      };
+    }
+
+    it("pile : invite du mode courant, lignes (vides comprises) passées au mode, hors historique", () => {
+      const s = makeSession();
+      const seen: string[] = [];
+      s.pushMode(echoMode(seen));
+      expect(s.inMode()).toBe(true);
+      expect(s.prompt()).toBe("écho> ");
+      expect(s.execute("ls | grep x").stdout).toBe("[ls | grep x]\n");
+      expect(s.execute("").stdout).toBe("[]\n");
+      expect(s.execute("fin").stdout).toBe("[fin]\n");
+      expect(seen).toEqual(["ls | grep x", "", "fin"]);
+      expect(s.inMode()).toBe(false);
+      expect(s.prompt()).toBe("recrue@kali:~$ ");
+      expect(s.history).toEqual([]);
+    });
+
+    it("saisie masquée : signalée par la sortie et par inputMasked()", () => {
+      const s = makeSession();
+      s.pushMode(echoMode([], { masked: true }));
+      expect(s.inputMasked()).toBe(true);
+      expect(s.execute("secret").masked).toBe(true);
+      const last = s.execute("fin");
+      expect(last.masked).toBeUndefined();
+      expect(s.inputMasked()).toBe(false);
+      expect(s.execute("pwd")).toEqual({ stdout: "/home/recrue\n", stderr: "", exitCode: 0, clear: false });
+    });
+
+    it("interrupt : sans mode, sans effet ; par défaut dépile le mode ; onInterrupt décide sinon", () => {
+      const s = makeSession();
+      expect(s.interrupt()).toEqual({ stdout: "", stderr: "", exitCode: 0, clear: false });
+      s.pushMode(echoMode([]));
+      s.pushMode(echoMode([], { masked: true }));
+      expect(s.interrupt()).toEqual({ stdout: "", stderr: "", exitCode: 130, clear: false });
+      expect(s.inMode()).toBe(true);
+      expect(s.inputMasked()).toBe(false);
+      s.popMode();
+      s.pushMode(echoMode([], { onInterrupt: () => ({ stdout: "\n", stderr: "", exitCode: 0, clear: false }) }));
+      expect(s.interrupt().stdout).toBe("\n");
+      expect(s.inMode()).toBe(true);
+    });
+
+    it("un mode qui lève une exception est retiré, la session reste utilisable", () => {
+      const s = makeSession();
+      s.pushMode({
+        prompt: () => "x> ",
+        handle() {
+          throw new RangeError("bogue");
+        },
+      });
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(s.execute("a")).toMatchObject({ stderr: "erreur interne du simulateur (CyberLab)", exitCode: 1 });
+      spy.mockRestore();
+      expect(s.inMode()).toBe(false);
+      expect(s.execute("pwd").stdout).toBe("/home/recrue\n");
+    });
+
+    it("hôtes : pushHost/popHost, cwd, home et user suivent l'hôte courant ; l'attaquant ne se dépile pas", () => {
+      const s = makeSession();
+      const target = s.world.hosts[1];
+      expect(s.remote).toBe(false);
+      s.pushHost({ host: target, user: "root", home: "/root", cwd: "/var/www/html", label: "10.10.0.10" });
+      expect(s.remote).toBe(true);
+      expect(s.currentHost).toBe(target);
+      expect(s.prompt()).toBe("root@web01:/var/www/html# ");
+      expect(s.execute("ls").stdout).toBe("index.html\n");
+      expect(s.execute("id").stdout).toBe("uid=0(root) gid=0(root) groups=0(root)\n");
+      expect(s.popHost()?.label).toBe("10.10.0.10");
+      expect(s.popHost()).toBeNull();
+      expect(s.currentHost).toBe(s.world.attacker);
+      expect(s.cwd).toBe("/home/recrue");
+    });
   });
 });

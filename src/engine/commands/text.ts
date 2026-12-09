@@ -346,7 +346,8 @@ const id: Command = {
   ]),
   run({ session }) {
     const u = session.user;
-    return { stdout: `uid=1000(${u}) gid=1000(${u}) groups=1000(${u})\n`, exitCode: 0 };
+    const n = u === "root" ? 0 : 1000;
+    return { stdout: `uid=${n}(${u}) gid=${n}(${u}) groups=${n}(${u})\n`, exitCode: 0 };
   },
 };
 

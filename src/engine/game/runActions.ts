@@ -11,10 +11,14 @@ export type ScriptLang = "python" | "js";
  *
  * `script` : script lancé pendant la mission. Seuls ses appels réseau sont rejoués (jamais son code) ;
  * sa sortie, tronquée, ne sert qu'au transcript.
+ *
+ * `interrupt` : Ctrl+C pendant qu'un programme interactif attend une saisie (`password:` de ssh…).
+ * Les lignes lues par ce programme sont des actions `cmd` ordinaires (mot de passe compris, fictif).
  */
 export type RunAction =
   | { type: "cmd"; line: string }
   | { type: "hint" }
+  | { type: "interrupt" }
   | {
       type: "script";
       lang: ScriptLang;
@@ -74,6 +78,7 @@ const isInt = (v: unknown): v is number => Number.isInteger(v);
 const READERS: { [K in RunActionType]: (a: Record<string, unknown>) => Extract<RunAction, { type: K }> | null } = {
   cmd: (a) => (typeof a.line === "string" ? { type: "cmd", line: a.line } : null),
   hint: () => ({ type: "hint" }),
+  interrupt: () => ({ type: "interrupt" }),
   script: (a) =>
     (a.lang === "python" || a.lang === "js") &&
     typeof a.file === "string" &&

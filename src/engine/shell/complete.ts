@@ -31,7 +31,7 @@ function pathCandidates(session: ShellSession, word: string): string[] {
   const slash = word.lastIndexOf("/");
   const dirPart = slash >= 0 ? word.slice(0, slash + 1) : "";
   const base = word.slice(slash + 1);
-  const vfs = session.world.attacker.vfs;
+  const vfs = session.currentHost.vfs;
   const dirAbs = vfs.resolve(session.cwd, dirPart === "" ? "." : dirPart, session.home);
   if (vfs.stat(dirAbs) !== "dir") return [];
   const out: string[] = [];

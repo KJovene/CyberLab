@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { makeTestWorld } from "../testing/fixtures";
+import { makeSshWorld, makeTestWorld, TEST_PRIVATE_KEY } from "../testing/fixtures";
+import { sshPublicKey } from "../services/ssh";
 import { createDefaultRegistry } from "../commands/registry";
 import { EventLog } from "../events/eventLog";
 import { ShellSession } from "../shell/session";
@@ -537,5 +538,89 @@ describe("scripts", () => {
     const r = MissionRun.restore(netDef, [broken]);
     expect(r.actions()).toEqual([broken]);
     expect(r.events.all()).toEqual([]);
+  });
+});
+
+describe("sessions interactives (ssh)", () => {
+  const sshDef: MissionDefinition = { ...def, createWorld: (clock) => makeSshWorld(sshPublicKey(TEST_PRIVATE_KEY)!, clock) };
+
+  it("le mot de passe est journalisé (rejeu) mais n'apparaît jamais dans le transcript", () => {
+    const run = new MissionRun(sshDef);
+    run.execute("ssh admin@10.10.0.10");
+    run.execute("yes");
+    expect(run.execute("mauvais-mdp").masked).toBe(true);
+    run.execute("S3cret!");
+    run.execute("whoami");
+    expect(run.actions()).toEqual([
+      { type: "cmd", line: "ssh admin@10.10.0.10" },
+      { type: "cmd", line: "yes" },
+      { type: "cmd", line: "mauvais-mdp" },
+      { type: "cmd", line: "S3cret!" },
+      { type: "cmd", line: "whoami" },
+    ]);
+    const t = run.transcript();
+    expect(t.map((e) => [e.prompt, e.line])).toEqual([
+      ["recrue@kali:~$ ", "ssh admin@10.10.0.10"],
+      ["Are you sure you want to continue connecting (yes/no/[fingerprint])? ", "yes"],
+      ["admin@10.10.0.10's password: ", ""],
+      ["admin@10.10.0.10's password: ", ""],
+      ["admin@web01:~$ ", "whoami"],
+    ]);
+    expect(JSON.stringify(t)).not.toContain("S3cret!");
+    expect(JSON.stringify(t)).not.toContain("mauvais-mdp");
+  });
+
+  it("une ligne vide pendant un mode est journalisée (elle compte comme un essai)", () => {
+    const run = new MissionRun(sshDef);
+    run.execute("ssh admin@10.10.0.10");
+    run.execute("yes");
+    run.execute("");
+    expect(run.actions()).toEqual([
+      { type: "cmd", line: "ssh admin@10.10.0.10" },
+      { type: "cmd", line: "yes" },
+      { type: "cmd", line: "" },
+    ]);
+    // Hors mode, une ligne vide n'est toujours pas journalisée.
+    run.interrupt();
+    run.execute("");
+    expect(run.actions()).toHaveLength(4);
+  });
+
+  it("interrupt : journalisé seulement si un mode est actif ; restore reproduit l'état", () => {
+    const run = new MissionRun(sshDef);
+    expect(run.interrupt()).toEqual({ stdout: "", stderr: "", exitCode: 0, clear: false });
+    expect(run.actions()).toEqual([]);
+    run.execute("ssh admin@10.10.0.10");
+    run.execute("yes");
+    run.interrupt();
+    expect(run.session.prompt()).toBe("recrue@kali:~$ ");
+    run.execute("ssh admin@10.10.0.10");
+    run.execute("S3cret!");
+    run.execute("cat notes.txt");
+    run.execute("ssh dba@db01.test.local");
+    expect(run.actions().map((a) => a.type)).toEqual(["cmd", "cmd", "interrupt", "cmd", "cmd", "cmd", "cmd"]);
+    expect(run.transcript()[2]).toMatchObject({ prompt: "admin@10.10.0.10's password: ", line: "^C" });
+
+    const r = MissionRun.restore(sshDef, run.actions());
+    expect(r.session.prompt()).toBe(run.session.prompt());
+    expect(r.session.prompt()).toBe("Are you sure you want to continue connecting (yes/no/[fingerprint])? ");
+    expect(r.session.currentHost.ip).toBe("10.10.0.10");
+    expect(r.events.all()).toEqual(run.events.all());
+    expect(r.transcript()).toEqual(run.transcript());
+    expect(r.actions()).toEqual(run.actions());
+    r.execute("yes");
+    expect(r.session.inputMasked()).toBe(true);
+    r.execute("Db01-pass");
+    expect(r.session.prompt()).toBe("dba@db01:~$ ");
+  });
+
+  it("interrupt pendant un script : refusé sans journal", () => {
+    const run = new MissionRun(sshDef);
+    run.execute("ssh admin@10.10.0.10");
+    run.beginScript("python", "a.py");
+    run.interrupt();
+    expect(run.session.inMode()).toBe(true);
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    expect(run.actions().map((a) => a.type)).toEqual(["cmd", "script"]);
   });
 });

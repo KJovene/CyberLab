@@ -48,3 +48,62 @@ export function makeTestWorld(clock: () => Date = () => new Date("2026-12-08T13:
 export function makeSession(world: World = makeTestWorld(), opts: { shouldStop?: () => boolean } = {}): ShellSession {
   return new ShellSession({ world, events: new EventLog(), registry: createDefaultRegistry(), shouldStop: opts.shouldStop });
 }
+
+/** Clé privée factice (contenu fixe : aucune cryptographie, la clé publique en est dérivée). */
+export const TEST_PRIVATE_KEY = [
+  "-----BEGIN OPENSSH PRIVATE KEY-----",
+  "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW",
+  "Q1NTE5AAAAIEN5YmVyTGFiVGVzdEtleUZvckRlcGxveVVzZXIAAAAAAAAAAAAAAAAAAAAA",
+  "-----END OPENSSH PRIVATE KEY-----",
+  "",
+].join("\n");
+
+/**
+ * Réseau pour les tests SSH : `web01` (10.10.0.10, mots de passe acceptés, clé autorisée pour `deploy`),
+ * `db01` (10.10.0.20, joignable depuis web01 aussi), `vault` (10.10.0.30, `PasswordAuthentication no`).
+ * `authorizedKey` : ligne d'`authorized_keys` correspondant à `TEST_PRIVATE_KEY`.
+ */
+export function makeSshWorld(authorizedKey: string, clock: () => Date = () => new Date("2026-12-08T13:32:00Z")): World {
+  const base = makeTestWorld(clock);
+  const attacker = base.attacker;
+  attacker.vfs.mkdirp("/home/recrue/loot");
+  attacker.vfs.write("/home/recrue/loot/id_ed25519", TEST_PRIVATE_KEY);
+  const ssh = { port: 22, protocol: "tcp" as const, name: "ssh", version: "OpenSSH 8.9p1 Ubuntu 3ubuntu0.10 (Ubuntu Linux; protocol 2.0)" };
+  const web01 = {
+    ip: "10.10.0.10",
+    hostname: "web01.test.local",
+    os: "Ubuntu 22.04",
+    up: true,
+    vfs: Vfs.fromRecord({
+      "/etc/ssh/sshd_config": "# Configuration de test\nPort 22\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\n",
+      "/home/admin/notes.txt": "mot de passe de db01 : Db01-pass\n",
+      "/home/deploy/.ssh/authorized_keys": `${authorizedKey} deploy@ci\n`,
+      "/root/flag.txt": "CYBERLAB{root}\n",
+    }),
+    services: [ssh, base.hosts[1].services[1]],
+    accounts: [
+      { user: "admin", password: "S3cret!" },
+      { user: "deploy", password: "jamais-utilise-9f2" },
+      { user: "root", password: "toor" },
+    ],
+  };
+  const db01 = {
+    ip: "10.10.0.20",
+    hostname: "db01.test.local",
+    os: "Ubuntu 20.04",
+    up: true,
+    vfs: Vfs.fromRecord({ "/home/dba/backup.sql": "-- sauvegarde\n" }),
+    services: [ssh],
+    accounts: [{ user: "dba", password: "Db01-pass" }],
+  };
+  const vault = {
+    ip: "10.10.0.30",
+    hostname: "vault.test.local",
+    os: "Ubuntu 22.04",
+    up: true,
+    vfs: Vfs.fromRecord({ "/etc/ssh/sshd_config": "PasswordAuthentication no\n" }),
+    services: [ssh],
+    accounts: [{ user: "admin", password: "S3cret!" }],
+  };
+  return { hosts: [attacker, web01, db01, vault], attacker, clock };
+}

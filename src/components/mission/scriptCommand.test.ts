@@ -50,6 +50,15 @@ describe("parseScriptLine : lancer un script", () => {
       expect(parseScriptLine(line, session()), line).toBeNull();
     }
   });
+
+  it("connecté à une autre machine (ssh) : rien n'est pris en charge, le moteur répond", () => {
+    const s = session();
+    const target = s.world.hosts.find((h) => h !== s.world.attacker)!;
+    s.pushHost({ host: target, user: "admin", home: "/home/recrue", cwd: "/home/recrue", label: target.ip });
+    expect(parseScriptLine("python exemples/bonjour.py", s)).toBeNull();
+    expect(parseScriptLine("ls ~/scripts", s)).toBeNull();
+    expect(s.execute("python exemples/bonjour.py").stderr).toContain("tape « exit » pour y revenir");
+  });
 });
 
 describe("parseScriptLine : ls ~/scripts", () => {

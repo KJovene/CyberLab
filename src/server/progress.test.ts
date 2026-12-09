@@ -136,6 +136,7 @@ describe("saveRun / getRun / clearRun", () => {
 describe("RunActionsSchema", () => {
   it("valide les actions et les limites", () => {
     expect(RunActionsSchema.safeParse([cmd("ls"), hint]).success).toBe(true);
+    expect(RunActionsSchema.safeParse([cmd("ssh admin@10.10.0.10"), { type: "interrupt" }]).success).toBe(true);
     expect(RunActionsSchema.safeParse([cmd("a".repeat(501))]).success).toBe(false);
     expect(RunActionsSchema.safeParse([cmd("a".repeat(500))]).success).toBe(true);
     expect(RunActionsSchema.safeParse([cmd("é".repeat(500))]).success).toBe(true);
@@ -219,13 +220,14 @@ describe("RunActionsSchema : actions script", () => {
   });
 
   it("MAX_RUN_BODY_BYTES déduit du poids maximal déclaré par chaque type ; chaque action la plus lourde tient dans le sien", () => {
-    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "hint", "script"]);
+    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "hint", "interrupt", "script"]);
     expect(MAX_RUN_BODY_BYTES).toBe(
       MAX_ACTIONS * ACTION_MAX_BYTES.cmd.perAction + ACTION_MAX_BYTES.script.perRun + 1024,
     );
     const worstCmd = JSON.stringify(cmd("\u0001".repeat(MAX_COMMAND_LENGTH))) + ",";
     expect(Buffer.byteLength(worstCmd)).toBeLessThanOrEqual(ACTION_MAX_BYTES.cmd.perAction);
     expect(Buffer.byteLength(JSON.stringify(hint) + ",")).toBeLessThanOrEqual(ACTION_MAX_BYTES.hint.perAction);
+    expect(Buffer.byteLength(JSON.stringify({ type: "interrupt" }) + ",")).toBeLessThanOrEqual(ACTION_MAX_BYTES.interrupt.perAction);
     // Une action de type inconnu (au plafond) tient aussi dans le poids d'une action.
     expect(MAX_FOREIGN_ACTION_BYTES + 1).toBeLessThanOrEqual(ACTION_MAX_BYTES.cmd.perAction);
   });

@@ -148,6 +148,7 @@ export function TerminalView({
         <input
           ref={inputRef}
           aria-label="Commande"
+          type={t.masked ? "password" : "text"}
           value={t.input}
           readOnly={t.busy && !t.awaitingInput}
           placeholder={t.busy && !t.awaitingInput ? busyLabel : undefined}
