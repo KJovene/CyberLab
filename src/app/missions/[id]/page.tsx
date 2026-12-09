@@ -1,6 +1,10 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 import { MissionScreen } from "@/components/mission/MissionScreen";
 import { getMission, missions } from "@/missions";
+import { getDb } from "@/server/db/client";
+import { getRun, isMissionUnlocked } from "@/server/progress";
+import { requireUser } from "@/server/session";
 
 // Les ids sont connus au build (generateStaticParams) ; la navigation peut bloquer pour un id inconnu (404).
 export const instant = false;
@@ -9,8 +13,23 @@ export function generateStaticParams() {
   return missions.map((m) => ({ id: m.id }));
 }
 
+/** Partie dynamique (session, déblocage, sauvegarde) : sous `<Suspense>` à cause de `cacheComponents`. */
+async function SavedMission({ id }: { id: string }) {
+  const def = getMission(id);
+  if (!def) notFound();
+  const user = await requireUser(`/missions/${id}`);
+  const db = getDb();
+  if (!isMissionUnlocked(db, user.id, def)) redirect("/");
+  const saved = await getRun(db, user.id, id);
+  return <MissionScreen missionId={id} initialActions={saved?.actions ?? []} />;
+}
+
 export default async function MissionPage({ params }: PageProps<"/missions/[id]">) {
   const { id } = await params;
   if (!getMission(id)) notFound();
-  return <MissionScreen missionId={id} />;
+  return (
+    <Suspense fallback={<div className="h-[100dvh] bg-encre" aria-hidden="true" />}>
+      <SavedMission id={id} />
+    </Suspense>
+  );
 }

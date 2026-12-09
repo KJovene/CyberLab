@@ -53,6 +53,8 @@ test("mission d'initiation de bout en bout", async ({ page }) => {
 
   await goTab(page, "Mission");
   await page.getByRole("button", { name: "Rejouer" }).click();
+  // « Rejouer » efface d'abord la sauvegarde côté serveur : on attend la partie neuve.
+  await expect(page.getByRole("heading", { name: "Mission accomplie" })).toBeHidden();
   await goTab(page, "Terminal");
   await expect(page.getByRole("log")).not.toContainText("Pixel2024!");
   await expect(page.getByRole("log").locator("div")).toHaveCount(0);
@@ -96,4 +98,40 @@ test("mobile : le journal reste collé en bas quand les suggestions apparaissent
 test("mission inexistante : 404", async ({ page }) => {
   const res = await page.goto("/missions/inexistante");
   expect(res?.status()).toBe(404);
+});
+
+test("reprise après rechargement, puis Recommencer", async ({ page }) => {
+  await openMission(page);
+  await goTab(page, "Terminal");
+  await run(page, "cat mission.txt");
+  await run(page, "nmap 10.10.0.10");
+  await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await goTab(page, "Terminal");
+  await expect(page.getByRole("log")).toContainText("80/tcp");
+  await goTab(page, "Objectifs");
+  await expect(page.locator('li[data-done="true"]')).toHaveCount(2);
+
+  // Confirmation en deux temps, sans défilement horizontal ni de la page.
+  await page.getByRole("button", { name: "Recommencer" }).click();
+  await expect(page.getByText("Tout effacer et recommencer ?")).toBeVisible();
+  const overflow = await page.evaluate(() => ({
+    x: document.documentElement.scrollWidth - window.innerWidth,
+    y: document.documentElement.scrollHeight - window.innerHeight,
+  }));
+  expect(overflow.x).toBeLessThanOrEqual(0);
+  expect(overflow.y).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "Annuler" }).click();
+  await expect(page.getByRole("button", { name: "Recommencer" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Recommencer" }).click();
+  await page.getByRole("button", { name: "Oui, recommencer" }).click();
+  await expect(page.locator('li[data-done="true"]')).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await goTab(page, "Terminal");
+  await expect(page.getByRole("log").locator("div")).toHaveCount(0);
 });

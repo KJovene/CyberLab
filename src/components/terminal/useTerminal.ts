@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyCompletion, complete } from "@/engine/shell/complete";
 import type { MissionRun } from "@/engine/game/missionRun";
+import type { TranscriptEntry } from "@/engine/game/runActions";
 
 export const MAX_TERMINAL_LINES = 2000;
 
@@ -17,8 +18,28 @@ function toLines(kind: "stdout" | "stderr", out: string, nextId: () => number): 
   return body.split("\n").map((text) => ({ id: nextId(), kind, text }));
 }
 
+/** Lignes du terminal reconstruites depuis le journal d'une partie (repart de zéro après chaque `clear`). */
+export function linesFromTranscript(transcript: readonly TranscriptEntry[]): TerminalLine[] {
+  let id = 0;
+  const nextId = () => id++;
+  let lines: TerminalLine[] = [];
+  for (const { prompt, line, output } of transcript) {
+    if (output.clear) {
+      lines = [];
+      continue;
+    }
+    lines = cap([
+      ...lines,
+      { id: nextId(), kind: "prompt", prompt, text: line },
+      ...toLines("stdout", output.stdout, nextId),
+      ...toLines("stderr", output.stderr, nextId),
+    ]);
+  }
+  return lines;
+}
+
 export function useTerminal(run: MissionRun) {
-  const [lines, setLines] = useState<TerminalLine[]>([]);
+  const [lines, setLines] = useState<TerminalLine[]>(() => linesFromTranscript(run.transcript()));
   const [input, setInputState] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [prompt, setPrompt] = useState(() => run.session.prompt());
@@ -26,14 +47,14 @@ export function useTerminal(run: MissionRun) {
   const histIdx = useRef<number | null>(null);
   const draft = useRef("");
   // Identifiant monotone des lignes : clé React stable même quand le journal est tronqué.
-  const lineId = useRef(0);
+  const lineId = useRef(lines.length > 0 ? lines[lines.length - 1].id + 1 : 0);
   const nextId = useCallback(() => lineId.current++, []);
 
   // Nouvelle MissionRun (Rejouer) : on réinitialise l'état pendant le rendu.
   const [prevRun, setPrevRun] = useState(run);
   if (prevRun !== run) {
     setPrevRun(run);
-    setLines([]);
+    setLines(linesFromTranscript(run.transcript()));
     setInputState("");
     setSuggestions([]);
     setPrompt(run.session.prompt());

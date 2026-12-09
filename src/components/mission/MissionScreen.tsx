@@ -1,37 +1,64 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { RunAction } from "@/engine/game/runActions";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
 import { Terminal } from "@/components/terminal/Terminal";
 import { BriefingPanel, CapturedPanel, GuidePanel } from "./MissionPanel";
 import { MissionHeader } from "./MissionHeader";
+import { RestartButton } from "./RestartButton";
+import { SaveStatus } from "./SaveStatus";
+import { useRunSync } from "./useRunSync";
 import { MobileTabs, type TabId } from "./MobileTabs";
 import { HintPanel, ObjectivesPanel, type HintView } from "./ObjectivesPanel";
 
-export function MissionScreen({ missionId }: { missionId: string }) {
-  // Chaque « Rejouer » change la clé : tout l'état (run, terminal, onglet, indice) est recréé.
+export function MissionScreen({ missionId, initialActions = [] }: { missionId: string; initialActions?: RunAction[] }) {
+  // Chaque « Rejouer » / « Recommencer » change la clé : tout l'état (run, terminal, onglet, indice) est recréé.
   const [runKey, setRunKey] = useState(0);
-  return <MissionView key={runKey} missionId={missionId} onReplay={() => setRunKey((k) => k + 1)} />;
-}
-
-function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () => void }) {
-  const def = getMission(missionId);
-  if (!def) throw new Error(`Mission inconnue : ${missionId}`);
-
-  const [run] = useState(() => new MissionRun(def));
-  const [, setVersion] = useState(0);
-  const [tab, setTab] = useState<TabId>("mission");
-  const [hintState, setHintState] = useState<(HintView & { objectiveId: string }) | null>(null);
-  const [briefingOpen, setBriefingOpen] = useState(true);
-  const [briefingAutoClosed, setBriefingAutoClosed] = useState(false);
+  // La partie ne peut être recréée que côté client (horloge) : serveur et première passe d'hydratation
+  // rendent une partie neuve, puis la partie sauvegardée est rejouée une fois hydraté.
   const hydrated = useSyncExternalStore(
     () => () => {},
     () => true,
     () => false,
   );
+  return (
+    <MissionView
+      key={`${runKey}-${hydrated}`}
+      missionId={missionId}
+      hydrated={hydrated}
+      initialActions={hydrated && runKey === 0 ? initialActions : []}
+      onReplay={() => setRunKey((k) => k + 1)}
+    />
+  );
+}
+
+interface ViewProps {
+  missionId: string;
+  hydrated: boolean;
+  initialActions: RunAction[];
+  onReplay: () => void;
+}
+
+function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProps) {
+  const def = getMission(missionId);
+  if (!def) throw new Error(`Mission inconnue : ${missionId}`);
+
+  const [run] = useState(() => MissionRun.restore(def, initialActions));
+  const sync = useRunSync(run, missionId);
+  const [, setVersion] = useState(0);
+  const [tab, setTab] = useState<TabId>("mission");
+  const [hintState, setHintState] = useState<(HintView & { objectiveId: string }) | null>(null);
+  const [briefingOpen, setBriefingOpen] = useState(true);
+  const [briefingAutoClosed, setBriefingAutoClosed] = useState(false);
 
   useEffect(() => run.subscribe(() => setVersion((v) => v + 1)), [run]);
+
+  // Efface la sauvegarde (après l'envoi en cours) puis repart d'une partie neuve ; en cas d'échec, rien ne change.
+  const restart = async () => {
+    if (await sync.restart()) onReplay();
+  };
 
   const objectives = run.objectives();
   const captured = run.phase() === "captured";
@@ -54,7 +81,16 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
       data-hydrated={hydrated}
       className="flex h-[100dvh] flex-col bg-encre pt-[env(safe-area-inset-top)]"
     >
-      <MissionHeader title={def.title} scope={def.scope} />
+      <MissionHeader
+        title={def.title}
+        scope={def.scope}
+        actions={
+          <>
+            <SaveStatus status={sync.status} message={sync.message} missionId={missionId} />
+            <RestartButton onConfirm={restart} />
+          </>
+        }
+      />
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className={`relative min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${tab === "terminal" ? "flex" : "hidden"}`}>
           {captured && (
@@ -72,7 +108,7 @@ function MissionView({ missionId, onReplay }: { missionId: string; onReplay: () 
           <div className="space-y-4">
             {captured && (
               <div className={show("mission")}>
-                <CapturedPanel debrief={def.debrief} onReplay={onReplay} />
+                <CapturedPanel debrief={def.debrief} onReplay={restart} />
               </div>
             )}
             <div className={show("objectifs")}>
