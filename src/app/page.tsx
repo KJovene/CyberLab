@@ -1,49 +1,61 @@
-import type { Domain } from "@/engine/game/missionTypes";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Panel } from "@/components/ui/Panel";
+import { MissionCard } from "@/components/home/MissionCard";
+import { PlayerSummary } from "@/components/home/PlayerSummary";
 import { missions } from "@/missions";
+import { getDb } from "@/server/db/client";
+import { getDashboard } from "@/server/progress";
+import { requireUser } from "@/server/session";
 
-const DOMAIN_LABEL: Record<Domain, string> = { bases: "Bases", web: "Web", reseau: "Réseau" };
+const DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
 
-export default function Home() {
+/** Partie dynamique (session, progression) : sous `<Suspense>` à cause de `cacheComponents`. */
+async function Dashboard() {
+  // Pilote SQLite synchrone : ne jamais l'ouvrir pendant le prérendu.
+  await connection();
+  const user = await requireUser("/");
+  const dashboard = await getDashboard(getDb(), user.id);
+  const titles = new Map(missions.map((m) => [m.id, m.title]));
+  const requires = new Map(missions.map((m) => [m.id, m.requires ?? []]));
+  const done = new Set(dashboard.missions.filter((m) => m.state === "terminee").map((m) => m.id));
+
   return (
-    <main className="mx-auto w-full max-w-[720px] px-4 py-10 sm:py-16">
+    <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
         <SignOutButton />
       </header>
-      <p className="mt-3 text-base text-brume">
-        Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires
-        fictifs.
-      </p>
+      <div className="mt-6">
+        <PlayerSummary username={user.username} totalXp={dashboard.totalXp} rank={dashboard.rank} />
+      </div>
       <h2 className="mt-10 mb-3 text-lg font-bold text-papier">Missions</h2>
       <ol className="grid gap-3">
-        {missions.map((m) => (
+        {dashboard.missions.map((m) => (
           <li key={m.id}>
-            <Panel as="div" title={m.title} headingLevel={3} headingId={`mission-${m.id}-titre`}>
-              <p className="text-sm text-brume">Mission {m.order}</p>
-              <div className="mt-2 flex items-center gap-3">
-                <Badge>{DOMAIN_LABEL[m.domain]}</Badge>
-                <span className="text-sm text-sodium" role="img" aria-label={`Difficulté ${m.difficulty} sur 3`}>
-                  {"★".repeat(m.difficulty)}
-                  {"☆".repeat(3 - m.difficulty)}
-                </span>
-              </div>
-              <p className="mt-3 text-base text-brume">{m.summary}</p>
-              <Button
-                variant="primary"
-                href={`/missions/${m.id}`}
-                aria-describedby={`mission-${m.id}-titre`}
-                className="mt-4"
-              >
-                Commencer
-              </Button>
-            </Panel>
+            <MissionCard
+              mission={m}
+              lockedBy={(requires.get(m.id) ?? []).filter((id) => !done.has(id)).map((id) => titles.get(id) ?? id)}
+              completedOn={m.completedAt ? DATE_FORMAT.format(new Date(m.completedAt)) : null}
+            />
           </li>
         ))}
       </ol>
+    </>
+  );
+}
+
+export default function Home() {
+  return (
+    <main className="mx-auto w-full max-w-[720px] px-4 py-10 sm:py-16">
+      <Suspense fallback={<h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>}>
+        <Dashboard />
+      </Suspense>
     </main>
   );
 }

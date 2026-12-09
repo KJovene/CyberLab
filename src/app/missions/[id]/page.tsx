@@ -24,7 +24,9 @@ async function SavedMission({ id }: { id: string }) {
   const db = getDb();
   if (!isMissionUnlocked(db, user.id, def)) redirect("/");
   const saved = await getRun(db, user.id, id);
-  return <MissionScreen missionId={id} initialActions={saved?.actions ?? []} />;
+  // Clé = identité de la sauvegarde : avec cacheComponents, la page quittée reste montée (état conservé) ;
+  // une partie effacée ou recommencée depuis l'accueil doit donc recréer l'écran.
+  return <MissionScreen key={saved?.startedAt ?? "neuve"} missionId={id} initialActions={saved?.actions ?? []} />;
 }
 
 export default async function MissionPage({ params }: PageProps<"/missions/[id]">) {
