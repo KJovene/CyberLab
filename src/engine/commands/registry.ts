@@ -4,6 +4,7 @@ import { helpCommands } from "./help";
 import { curlCommands } from "./net/curl";
 import { nmapCommands } from "./net/nmap";
 import { pingCommands } from "./net/ping";
+import { scriptCommands } from "./script";
 import { textCommands } from "./text";
 import type { Command } from "./types";
 
@@ -25,6 +26,6 @@ export class CommandRegistry {
 
 export function createDefaultRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
-  for (const c of [...fsCommands, ...textCommands, ...helpCommands, ...pingCommands, ...nmapCommands, ...curlCommands, ...gameCommands]) registry.register(c);
+  for (const c of [...fsCommands, ...textCommands, ...helpCommands, ...pingCommands, ...nmapCommands, ...curlCommands, ...scriptCommands, ...gameCommands]) registry.register(c);
   return registry;
 }

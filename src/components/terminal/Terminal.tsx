@@ -4,10 +4,17 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { MissionRun } from "@/engine/game/missionRun";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { KeyBar } from "./KeyBar";
-import { useTerminal } from "./useTerminal";
+import { useTerminal, type TerminalApi } from "./useTerminal";
 
 export function Terminal({ run, className = "" }: { run: MissionRun; className?: string }) {
-  const t = useTerminal(run);
+  return <TerminalView t={useTerminal(run)} className={className} />;
+}
+
+/**
+ * Affichage du terminal pour un état `useTerminal` fourni (l'écran de mission le partage avec les scripts).
+ * Pendant un script, le champ est en lecture seule (sauf réponse à un input()) et `busyLabel` s'y affiche.
+ */
+export function TerminalView({ t, className = "", busyLabel = "" }: { t: TerminalApi; className?: string; busyLabel?: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const caret = useRef<number | null>(null);
@@ -55,6 +62,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // Le Entrée qui valide une composition IME (clavier mobile) ne doit pas envoyer la commande.
     if (e.nativeEvent.isComposing) return;
+    const locked = t.busy && !t.awaitingInput;
     if (e.key === "Enter") {
       e.preventDefault();
       t.submit();
@@ -70,7 +78,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
     } else if (
       e.ctrlKey &&
       e.key.toLowerCase() === "c" &&
-      e.currentTarget.selectionStart === e.currentTarget.selectionEnd // sinon : copie native
+      (locked || e.currentTarget.selectionStart === e.currentTarget.selectionEnd) // sinon : copie native
     ) {
       e.preventDefault();
       t.cancel();
@@ -122,13 +130,15 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
         </div>
       )}
       <label className="flex items-center gap-2 border-t border-trait/40 px-3 py-2 focus-within:border-sodium focus-within:ring-2 focus-within:ring-inset focus-within:ring-sodium">
-        <span className="shrink-0 text-sodium" aria-hidden="true">
-          {t.prompt}
+        <span className={`shrink-0 whitespace-pre ${t.busy ? "text-papier" : "text-sodium"}`} aria-hidden="true">
+          {t.prompt.trimEnd()}
         </span>
         <input
           ref={inputRef}
           aria-label="Commande"
           value={t.input}
+          readOnly={t.busy && !t.awaitingInput}
+          placeholder={t.busy && !t.awaitingInput ? busyLabel : undefined}
           maxLength={MAX_COMMAND_LENGTH}
           onChange={(e) => t.setInput(e.target.value)}
           onKeyDown={onKeyDown}
@@ -137,7 +147,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
           spellCheck={false}
           autoComplete="off"
           enterKeyHint="send"
-          className="min-w-0 flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none focus-visible:outline-none"
+          className="min-w-0 flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none placeholder:text-brume focus-visible:outline-none"
         />
       </label>
       <KeyBar

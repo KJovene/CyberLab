@@ -9,8 +9,26 @@ export const MAX_TERMINAL_LINES = MAX_TRANSCRIPT_ENTRIES;
 
 export type TerminalLine = { id: number } & (
   | { kind: "prompt"; prompt: string; text: string }
-  | { kind: "stdout" | "stderr"; text: string }
+  /** `open` : ligne pas encore terminée (sortie d'un script reçue par morceaux). */
+  | { kind: "stdout" | "stderr"; text: string; open?: true }
 );
+
+export type OutputStream = "stdout" | "stderr";
+
+/**
+ * Options du terminal de mission (scripts) :
+ * - `intercept` : ligne prise en charge par l'interface plutôt que par le moteur ; renvoie l'action à
+ *   lancer une fois la ligne d'invite affichée (la sortie arrive ensuite par `write`), ou `null` ;
+ * - `busy` : un script s'exécute, la saisie est bloquée sauf Ctrl+C (`onInterrupt`) ;
+ * - `inputPrompt` : le script attend une saisie (`input()`) ; Entrée l'envoie à `onInput`.
+ */
+export type TerminalOptions = {
+  intercept?: (line: string) => (() => void) | null;
+  busy?: boolean;
+  inputPrompt?: string | null;
+  onInput?: (value: string) => void;
+  onInterrupt?: () => void;
+};
 
 const cap = (lines: TerminalLine[]) => (lines.length > MAX_TERMINAL_LINES ? lines.slice(-MAX_TERMINAL_LINES) : lines);
 
@@ -18,6 +36,27 @@ function toLines(kind: "stdout" | "stderr", out: string, nextId: () => number): 
   if (out === "") return [];
   const body = out.endsWith("\n") ? out.slice(0, -1) : out;
   return body.split("\n").map((text) => ({ id: nextId(), kind, text }));
+}
+
+/**
+ * Ajoute une sortie reçue par morceaux : le premier morceau complète la dernière ligne si elle est restée
+ * ouverte sur le même flux ; une fin sans retour à la ligne laisse la dernière ligne ouverte.
+ */
+function appendStream(lines: TerminalLine[], kind: OutputStream, text: string, nextId: () => number): TerminalLine[] {
+  const out = [...lines];
+  const parts = text.split("\n");
+  let start = 0;
+  const last = out[out.length - 1];
+  if (last && last.kind === kind && last.open) {
+    out[out.length - 1] = parts.length === 1 ? { ...last, text: last.text + parts[0] } : { id: last.id, kind, text: last.text + parts[0] };
+    start = 1;
+  }
+  for (let i = start; i < parts.length; i++) {
+    const isLast = i === parts.length - 1;
+    if (isLast && parts[i] === "") break;
+    out.push(isLast ? { id: nextId(), kind, text: parts[i], open: true } : { id: nextId(), kind, text: parts[i] });
+  }
+  return out;
 }
 
 /** Lignes du terminal reconstruites depuis le journal d'une partie (repart de zéro après chaque `clear`). */
@@ -40,7 +79,14 @@ export function linesFromTranscript(transcript: readonly TranscriptEntry[]): Ter
   return lines;
 }
 
-export function useTerminal(run: MissionRun) {
+export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
+  const busy = options.busy ?? false;
+  const awaitingInput = busy && options.inputPrompt != null;
+  // Dernières options, lues par les rappels (pas besoin de les recréer à chaque rendu).
+  const opts = useRef(options);
+  useEffect(() => {
+    opts.current = options;
+  });
   const [lines, setLines] = useState<TerminalLine[]>(() => linesFromTranscript(run.transcript()));
   const [input, setInputState] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -67,12 +113,23 @@ export function useTerminal(run: MissionRun) {
   }, [run]);
 
   const setInput = useCallback((value: string) => {
+    // Pendant un script, seule la réponse à un input() se tape.
+    if (opts.current.busy && opts.current.inputPrompt == null) return;
     histIdx.current = null;
     setSuggestions([]);
     setInputState(value.slice(0, MAX_COMMAND_LENGTH));
   }, []);
 
   const submit = useCallback(() => {
+    const { busy: running, inputPrompt, onInput, intercept } = opts.current;
+    if (running) {
+      // Réponse à input() (l'interpréteur la réécrit dans la sortie, après l'invite du script).
+      if (inputPrompt != null) {
+        setInputState("");
+        onInput?.(input);
+      }
+      return;
+    }
     const line = input.slice(0, MAX_COMMAND_LENGTH);
     const shownPrompt = run.session.prompt();
     histIdx.current = null;
@@ -81,6 +138,14 @@ export function useTerminal(run: MissionRun) {
     const promptLine: TerminalLine = { id: nextId(), kind: "prompt", prompt: shownPrompt, text: line };
     if (line.trim() === "") {
       setLines((l) => cap([...l, promptLine]));
+      return;
+    }
+    const handler = intercept?.(line) ?? null;
+    if (handler) {
+      // Pris en charge par l'interface (script) : pas d'action `cmd` ; l'historique garde la ligne tapée.
+      run.session.history.push(line);
+      setLines((l) => cap([...l, promptLine]));
+      handler();
       return;
     }
     let out: ReturnType<typeof run.execute>;
@@ -99,6 +164,7 @@ export function useTerminal(run: MissionRun) {
   }, [input, run, nextId]);
 
   const historyUp = useCallback(() => {
+    if (opts.current.busy) return;
     const h = run.session.history;
     if (h.length === 0) return;
     setSuggestions([]);
@@ -112,6 +178,7 @@ export function useTerminal(run: MissionRun) {
   }, [input, run]);
 
   const historyDown = useCallback(() => {
+    if (opts.current.busy) return;
     const h = run.session.history;
     if (histIdx.current === null) return;
     setSuggestions([]);
@@ -125,6 +192,7 @@ export function useTerminal(run: MissionRun) {
   }, [run]);
 
   const completeInput = useCallback(() => {
+    if (opts.current.busy) return;
     const c = complete(run.session, input);
     histIdx.current = null;
     setInputState(c.replacement);
@@ -133,6 +201,7 @@ export function useTerminal(run: MissionRun) {
 
   const applySuggestion = useCallback(
     (s: string) => {
+      if (opts.current.busy) return;
       setSuggestions([]);
       histIdx.current = null;
       setInputState(applyCompletion(run.session, input, s));
@@ -140,12 +209,35 @@ export function useTerminal(run: MissionRun) {
     [input, run],
   );
 
+  /** Sortie d'un script, reçue par morceaux. */
+  const write = useCallback(
+    (kind: OutputStream, text: string) => {
+      if (text !== "") setLines((l) => cap(appendStream(l, kind, text, nextId)));
+    },
+    [nextId],
+  );
+
+  /** Ligne d'invite affichée sans exécuter de commande (script lancé depuis l'onglet Code). */
+  const echo = useCallback(
+    (text: string) => {
+      setLines((l) => cap([...l, { id: nextId(), kind: "prompt", prompt: run.session.prompt(), text }]));
+    },
+    [run, nextId],
+  );
+
   const cancel = useCallback(() => {
     setSuggestions([]);
     histIdx.current = null;
+    if (opts.current.busy) {
+      // Ctrl+C pendant un script : l'arrête (« ^C » là où en est la sortie, comme un vrai terminal).
+      setInputState("");
+      write("stdout", `${opts.current.inputPrompt != null ? input : ""}^C\n`);
+      opts.current.onInterrupt?.();
+      return;
+    }
     setLines((l) => cap([...l, { id: nextId(), kind: "prompt", prompt: run.session.prompt(), text: `${input}^C` }]));
     setInputState("");
-  }, [input, run, nextId]);
+  }, [input, run, nextId, write]);
 
   const clearScreen = useCallback(() => {
     setLines([]);
@@ -156,7 +248,12 @@ export function useTerminal(run: MissionRun) {
     lines,
     input,
     setInput,
-    prompt,
+    /** Invite affichée devant le champ : celle du shell, celle d'un input() du script, rien pendant un script. */
+    prompt: busy ? (options.inputPrompt ?? "") : prompt,
+    busy,
+    awaitingInput,
+    write,
+    echo,
     suggestions,
     submit,
     historyUp,

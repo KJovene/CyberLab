@@ -20,9 +20,10 @@ export type MainToWorker =
 
 /**
  * Worker → principal. `runId` : exécution d'origine (le principal ignore les messages d'une autre).
- * `input-request` et `net` sont des requêtes du canal synchrone : le worker attend la réponse
- * (`Atomics.wait`) ; `seq` identifie la requête. Exception : `net` du worker JS, auquel le principal
- * répond par un message `net-result` portant le même `seq`.
+ * `input-request` (Python) est une requête du canal synchrone : le worker attend la réponse
+ * (`Atomics.wait`) ; `seq` identifie la requête. `net` (worker JS, `fetch`) : le principal répond par un
+ * message `net-result` portant le même `seq` ; Python n'a pas de réseau (une requête `net` venue du
+ * canal synchrone reçoit une erreur).
  * `done.error` : échec du lanceur lui-même (chargement, `runId` 0), pas une exception du script.
  */
 export type WorkerToMain =

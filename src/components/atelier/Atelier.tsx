@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { FileTree } from "./FileTree";
 import { appendOutput, EMPTY_OUTPUT, MAX_OUTPUT_CHARS, OutputPanel, type OutputKind, type OutputState } from "./OutputPanel";
+import { SaveIndicator } from "./SaveIndicator";
 import { SymbolBar } from "./SymbolBar";
-import { useLibrary, type SaveView } from "./useLibrary";
+import { useLibrary } from "./useLibrary";
 
 type Tab = "fichiers" | "code" | "sortie";
 
@@ -44,26 +45,6 @@ function AtelierTabs({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }
         </button>
       ))}
     </div>
-  );
-}
-
-/** État de l'enregistrement automatique ; région `status` toujours présente. */
-function SaveIndicator({ save }: { save: SaveView }) {
-  const text: Record<SaveView["state"], string> = {
-    idle: "",
-    dirty: "Modifications non enregistrées",
-    saving: "Enregistrement…",
-    saved: "Enregistré",
-    error: "",
-  };
-  return (
-    <p role="status" aria-label="Enregistrement" className="min-w-0 text-sm">
-      {save.state === "error" ? (
-        <span className="text-alerte">{save.message}</span>
-      ) : (
-        <span className="text-brume">{text[save.state]}</span>
-      )}
-    </p>
   );
 }
 

@@ -7,7 +7,7 @@
  */
 import type { NetCall, NetResult } from "./protocol";
 
-/** Message du réseau absent (Atelier), commun aux modules Python et au `fetch` JS. */
+/** Message du réseau absent (Atelier) pour le `fetch` JS. */
 export const OFFLINE_MESSAGE =
   "CyberLab : le réseau simulé n'existe que pendant une mission (pas de réseau dans l'Atelier).";
 

@@ -57,7 +57,7 @@ export function CodeEditor({ value, onChange, language, label = "Code", classNam
       });
     return () => {
       cancelled = true;
-      handle?.view.destroy();
+      handle?.destroy();
       editor.current = null;
     };
   }, []);

@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
-import { Terminal } from "./Terminal";
-import { MAX_TERMINAL_LINES } from "./useTerminal";
+import { Terminal, TerminalView } from "./Terminal";
+import { MAX_TERMINAL_LINES, useTerminal, type TerminalApi, type TerminalOptions } from "./useTerminal";
 
 function setup() {
   const def = getMission("initiation")!;
@@ -206,5 +206,94 @@ describe("Terminal", () => {
     const p = screen.getByRole("log").querySelector(".text-sodium");
     expect(p).not.toBeNull();
     expect(p).not.toHaveTextContent("whoami");
+  });
+});
+
+describe("Terminal piloté par l'interface (scripts de mission)", () => {
+  function Harness({ run, options, api }: { run: MissionRun; options: TerminalOptions; api: { current: TerminalApi | null } }) {
+    const t = useTerminal(run, options);
+    api.current = t;
+    return <TerminalView t={t} busyLabel="Script en cours — Ctrl+C pour l'arrêter" />;
+  }
+
+  function mount(options: TerminalOptions = {}) {
+    const run = new MissionRun(getMission("initiation")!, { clock: () => new Date("2026-12-08T13:32:00Z") });
+    const api: { current: TerminalApi | null } = { current: null };
+    const user = userEvent.setup();
+    const view = render(<Harness run={run} options={options} api={api} />);
+    const input = screen.getByLabelText("Commande") as HTMLInputElement;
+    const rerender = (next: TerminalOptions) => view.rerender(<Harness run={run} options={next} api={api} />);
+    return { run, api, user, input, rerender };
+  }
+
+  const texts = () => [...screen.getByRole("log").children].map((c) => c.textContent);
+
+  it("write() affiche une sortie qui arrive par morceaux, lignes coupées comprises", () => {
+    const { api } = mount();
+    act(() => {
+      api.current!.write("stdout", "Sta");
+      api.current!.write("stdout", "tut : 200\n<!DOC");
+      api.current!.write("stderr", "attention\n");
+      api.current!.write("stdout", "TYPE html>\n");
+    });
+    expect(texts()).toEqual(["Statut : 200", "<!DOC", "attention", "TYPE html>"]);
+  });
+
+  it("echo() affiche une ligne d'invite (script lancé depuis l'onglet Code)", () => {
+    const { api } = mount();
+    act(() => api.current!.echo("node exemples/requete_http.js"));
+    expect(texts()).toEqual(["recrue@kali:~$ node exemples/requete_http.js"]);
+  });
+
+  it("une ligne interceptée est affichée et mise dans l'historique, sans passer par le moteur", async () => {
+    const handled: string[] = [];
+    const { user, input, run } = mount({
+      intercept: (line) => (line.startsWith("node ") ? () => handled.push(line) : null),
+    });
+    await user.type(input, "node a.js{Enter}");
+    expect(handled).toEqual(["node a.js"]);
+    expect(texts()).toEqual(["recrue@kali:~$ node a.js"]);
+    expect(run.actions()).toEqual([]);
+    await user.keyboard("{ArrowUp}");
+    expect(input).toHaveValue("node a.js");
+    await user.clear(input);
+    await user.type(input, "whoami{Enter}");
+    expect(run.actions()).toEqual([{ type: "cmd", line: "whoami" }]);
+  });
+
+  it("occupé : saisie bloquée (lecture seule), Entrée sans effet, Ctrl+C interrompt", async () => {
+    const onInterrupt = vi.fn();
+    const { user, input, rerender, run } = mount();
+    rerender({ busy: true, onInterrupt });
+    expect(input).toHaveAttribute("readonly");
+    expect(input).toHaveAttribute("placeholder", "Script en cours — Ctrl+C pour l'arrêter");
+    await user.type(input, "whoami{Enter}");
+    expect(input).toHaveValue("");
+    expect(run.actions()).toEqual([]);
+    await user.keyboard("{Control>}c{/Control}");
+    expect(onInterrupt).toHaveBeenCalledTimes(1);
+    expect(texts()).toEqual(["^C"]);
+    // La KeyBar aussi.
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Interrompre (Ctrl+C)" }), { isPrimary: true, button: 0 });
+    expect(onInterrupt).toHaveBeenCalledTimes(2);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Barre verticale (pipe)" }), { isPrimary: true, button: 0 });
+    expect(input).toHaveValue("");
+
+    rerender({});
+    expect(input).not.toHaveAttribute("readonly");
+    await user.type(input, "whoami{Enter}");
+    expect(run.actions()).toEqual([{ type: "cmd", line: "whoami" }]);
+  });
+
+  it("input() du script : la saisie est envoyée au script, l'invite du script remplace celle du shell", async () => {
+    const onInput = vi.fn();
+    const { user, input, rerender, run } = mount();
+    rerender({ busy: true, inputPrompt: "Nom ? ", onInput });
+    expect(input).not.toHaveAttribute("readonly");
+    expect(screen.getByText("Nom ?")).toBeInTheDocument();
+    await user.type(input, "Kevin{Enter}");
+    expect(onInput).toHaveBeenCalledWith("Kevin");
+    expect(input).toHaveValue("");
+    expect(run.actions()).toEqual([]);
   });
 });

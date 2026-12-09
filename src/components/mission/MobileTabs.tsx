@@ -1,10 +1,11 @@
 "use client";
 
-export type TabId = "mission" | "terminal" | "objectifs";
+export type TabId = "mission" | "terminal" | "code" | "objectifs";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "mission", label: "Mission" },
   { id: "terminal", label: "Terminal" },
+  { id: "code", label: "Code" },
   { id: "objectifs", label: "Objectifs" },
 ];
 
@@ -22,7 +23,7 @@ export function MobileTabs({ tab, onChange }: { tab: TabId; onChange: (t: TabId)
           role="tab"
           aria-selected={tab === t.id}
           onClick={() => onChange(t.id)}
-          className={`min-h-12 flex-1 touch-manipulation border-t-2 text-base transition-colors ${
+          className={`min-h-12 min-w-0 flex-1 touch-manipulation border-t-2 px-1 text-base transition-colors ${
             tab === t.id ? "border-sodium font-bold text-papier" : "border-transparent text-brume"
           }`}
         >

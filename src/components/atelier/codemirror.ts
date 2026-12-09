@@ -1,7 +1,8 @@
 /**
  * Éditeur CodeMirror 6 de l'Atelier, chargé à la demande (import dynamique, navigateur seulement) :
  * thème aux couleurs CyberLab, police mono 16 px (pas de zoom iOS), numéros de ligne, indentation
- * de 4 espaces, coloration Python / JavaScript.
+ * de 4 espaces, coloration Python / JavaScript. Sous `lg` (téléphone, tablette), les longues lignes
+ * sont renvoyées à la ligne : pas de défilement horizontal du code au doigt.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
@@ -60,8 +61,13 @@ const highlight = HighlightStyle.define([
 
 const languageOf = (lang: ScriptLang): Extension => (lang === "python" ? python() : javascript());
 
+/** Même seuil que le `lg` de Tailwind (64rem) : en dessous, les lignes sont renvoyées à la ligne. */
+const NARROW_QUERY = "(max-width: 63.99rem)";
+
 export type EditorHandle = {
   view: EditorView;
+  /** Détruit l'éditeur (et cesse de suivre la largeur de l'écran). */
+  destroy(): void;
   setLanguage(lang: ScriptLang): void;
   setLabel(label: string): void;
   /** Remplace tout le document (fichier rechargé) sans appeler `onChange`. */
@@ -77,6 +83,9 @@ export function createEditor(options: {
 }): EditorHandle {
   const language = new Compartment();
   const label = new Compartment();
+  const wrapping = new Compartment();
+  const narrow = typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY) : null;
+  const wrapFor = (isNarrow: boolean): Extension => (isNarrow ? EditorView.lineWrapping : []);
   let silent = false;
   const view = new EditorView({
     parent: options.parent,
@@ -97,6 +106,7 @@ export function createEditor(options: {
         syntaxHighlighting(highlight),
         theme,
         language.of(languageOf(options.language)),
+        wrapping.of(wrapFor(narrow?.matches ?? false)),
         label.of(EditorView.contentAttributes.of({ "aria-label": options.label })),
         EditorView.contentAttributes.of({ autocapitalize: "off", autocorrect: "off", spellcheck: "false" }),
         EditorView.updateListener.of((u) => {
@@ -105,8 +115,14 @@ export function createEditor(options: {
       ],
     }),
   });
+  const onWidth = (e: MediaQueryListEvent) => view.dispatch({ effects: wrapping.reconfigure(wrapFor(e.matches)) });
+  narrow?.addEventListener("change", onWidth);
   return {
     view,
+    destroy() {
+      narrow?.removeEventListener("change", onWidth);
+      view.destroy();
+    },
     setLanguage(lang) {
       view.dispatch({ effects: language.reconfigure(languageOf(lang)) });
     },

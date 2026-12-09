@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { anonymousTest as test, expect } from "./fixtures";
 
 const SOLUTION = [
   "cat mission.txt",

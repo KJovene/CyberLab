@@ -151,29 +151,20 @@ describe("CodeRunner", () => {
     await done;
   });
 
-  it("relaie les appels réseau au gestionnaire, ou répond « injoignable » sans réseau", async () => {
+  it("Python n'a pas de réseau : une requête net du canal synchrone reçoit une erreur, sans appeler le gestionnaire", async () => {
     const { runner, workers } = setup();
     const network = vi.fn(() => ({ ok: true as const, status: 200, body: "salut" }));
     const done = runner.run(opts({ network }));
     const [w] = workers;
     w.emit({ type: "ready" });
-    expect(w.sent.at(-1)).toMatchObject({ type: "run", network: true });
     const call = { kind: "tcp" as const, host: "10.10.0.10", port: 22 };
-    let seq = beginSyncRequest(w.init.sync);
+    const seq = beginSyncRequest(w.init.sync);
     w.emit({ type: "net", call, seq });
     await flush();
-    expect(network).toHaveBeenCalledWith(call);
-    expect(readSyncResponse(w.init.sync)).toEqual({ ok: true, value: { ok: true, status: 200, body: "salut" } });
+    expect(network).not.toHaveBeenCalled();
+    expect(readSyncResponse(w.init.sync)).toMatchObject({ ok: false });
     w.emit({ type: "done", exitCode: 0 });
     await done;
-
-    const offline = runner.run(opts());
-    seq = beginSyncRequest(w.init.sync);
-    w.emit({ type: "net", call, seq });
-    await flush();
-    expect(readSyncResponse(w.init.sync)).toMatchObject({ ok: true, value: { ok: false, error: "unreachable" } });
-    w.emit({ type: "done", exitCode: 0 });
-    await offline;
   });
 
   it("JS : répond aux appels réseau par un message net-result (sans canal synchrone)", async () => {
@@ -190,13 +181,21 @@ describe("CodeRunner", () => {
     // Le canal synchrone n'est pas utilisé (aucune réponse écrite : longueur nulle).
     expect(new Int32Array(w.init.sync, 0, 4)[1]).toBe(0);
 
-    // Gestionnaire en erreur : réponse d'échec plutôt qu'une promesse jamais résolue côté worker.
+    // Gestionnaire en erreur : réponse d'échec plutôt qu'une promesse jamais résolue côté worker,
+    // signalée comme erreur interne (pas comme une machine injoignable) et journalisée hors production.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     network.mockImplementationOnce(() => {
       throw new Error("boum");
     });
     w.emit({ type: "net", call, seq: 8 });
     await flush();
-    expect(w.sent.at(-1)).toMatchObject({ type: "net-result", seq: 8, result: { ok: false, message: "boum" } });
+    expect(w.sent.at(-1)).toMatchObject({
+      type: "net-result",
+      seq: 8,
+      result: { ok: false, error: "limit", message: "CyberLab : erreur interne du réseau simulé (boum)" },
+    });
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
     w.emit({ type: "done", exitCode: 0 });
     await done;
   });

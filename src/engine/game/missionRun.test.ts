@@ -339,6 +339,28 @@ describe("scripts", () => {
     ]);
   });
 
+  it("subscribe est aussi notifié à la fin d'un script, une fois l'action journalisée", () => {
+    const run = new MissionRun(netDef);
+    const seen: number[] = [];
+    const off = run.subscribe(() => seen.push(run.actions().length));
+    run.beginScript("js", "a.js");
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    expect(seen).toEqual([1]);
+    off();
+    run.beginScript("js", "a.js");
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    expect(seen).toEqual([1]);
+  });
+
+  it("scriptRunning() vaut vrai entre beginScript et endScript", () => {
+    const run = new MissionRun(netDef);
+    expect(run.scriptRunning()).toBe(false);
+    run.beginScript("python", "a.py");
+    expect(run.scriptRunning()).toBe(true);
+    run.endScript({ stdout: "", stderr: "", exitCode: 130 });
+    expect(run.scriptRunning()).toBe(false);
+  });
+
   it("restore reproduit les objectifs en rejouant les appels, sans exécuter de code", () => {
     const run = scripted();
     const saved = JSON.parse(JSON.stringify(run.actions()));

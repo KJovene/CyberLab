@@ -1,5 +1,6 @@
 /**
- * Appels réseau des scripts du joueur (requests, socket, fetch) vers le réseau simulé, tels qu'ils
+ * Appels réseau des scripts du joueur vers le réseau simulé (aujourd'hui `fetch` des scripts JS : `http` ;
+ * `tcp` et `dns` restent pris en charge, équivalents de nmap -p et de la résolution de noms), tels qu'ils
  * sont transmis par les workers puis enregistrés dans l'action `script` d'une partie.
  *
  * Ce module n'importe rien : il est partagé par le moteur, le protocole des workers (`src/runtime/`)

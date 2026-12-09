@@ -67,6 +67,8 @@ export class MissionRun implements GameHooks {
   private runCalls = 0;
   /** Taille cumulée du JSON des actions `script` du journal. */
   private scriptChars = 0;
+  /** Abonnés de `subscribe` : prévenus à chaque événement et à la fin d'un script. */
+  private readonly listeners = new Set<() => void>();
 
   constructor(
     private readonly def: MissionDefinition,
@@ -139,6 +141,11 @@ export class MissionRun implements GameHooks {
     if (this.entries.length > MAX_TRANSCRIPT_ENTRIES) this.entries.shift();
   }
 
+  /** Vrai entre `beginScript` et `endScript`. */
+  scriptRunning(): boolean {
+    return this.script !== null;
+  }
+
   /**
    * Début d'un script du joueur lancé pendant la mission (un seul à la fois). `file` : chemin valide
    * de la bibliothèque, d'extension conforme au langage.
@@ -189,6 +196,8 @@ export class MissionRun implements GameHooks {
     if (this.keepTranscript) {
       this.record({ prompt: this.session.prompt(), line: scriptCommandLine(action.lang, action.file), output: { stdout, stderr, exitCode, clear: false } });
     }
+    // Aucun événement n'accompagne l'ajout de l'action : les abonnés (sauvegarde, affichage) sont prévenus ici.
+    for (const fn of [...this.listeners]) fn();
   }
 
   private logScript(action: ScriptAction): void {
@@ -283,8 +292,15 @@ export class MissionRun implements GameHooks {
     return { objectiveLabel: def.label, level, text: def.hints[level - 1] };
   }
 
+  /** Prévient `fn` à chaque événement du monde et à la fin de chaque script (action journalisée). */
   subscribe(fn: () => void): () => void {
-    return this.events.subscribe(() => fn());
+    const listener = () => fn();
+    this.listeners.add(listener);
+    const off = this.events.subscribe(listener);
+    return () => {
+      off();
+      this.listeners.delete(listener);
+    };
   }
 }
 

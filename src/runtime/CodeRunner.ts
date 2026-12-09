@@ -17,7 +17,7 @@ export type RunOptions = {
   code: string;
   /** Nom du fichier (tracebacks Python, `__file__`). */
   file: string;
-  /** Réseau simulé (mission) ; `null` dans l'Atelier. */
+  /** Réseau simulé (mission, `fetch` des scripts JS) ; `null` dans l'Atelier. */
   network: ((call: NetCall) => NetResult) | null;
   onStdout(text: string): void;
   onStderr(text: string): void;
@@ -60,6 +60,16 @@ const OFFLINE: NetResult = {
   error: "unreachable",
   message: "Le réseau simulé n'existe que pendant une mission.",
 };
+
+/** Le gestionnaire réseau (moteur) a levé une exception : bogue du simulateur, pas une machine injoignable. */
+const internalNetError = (err: unknown): NetResult => ({
+  ok: false,
+  error: "limit",
+  message: `CyberLab : erreur interne du réseau simulé (${err instanceof Error ? err.message : String(err)})`,
+});
+
+/** Pas de réseau en dehors d'une exécution en cours (requête tardive d'un rappel du script). */
+class NoActiveRunError extends Error {}
 
 /** Vrai si la page est isolée (COOP/COEP) : `SharedArrayBuffer` disponible pour les workers. */
 export function isCodeRunnerSupported(): boolean {
@@ -126,7 +136,7 @@ export class CodeRunner {
       this.finish(EXIT_INTERRUPTED);
       return;
     }
-    // KeyboardInterrupt au prochain contrôle de Python ; réveille une attente de saisie ou de réseau.
+    // KeyboardInterrupt au prochain contrôle de Python ; réveille une attente de saisie (input()).
     Atomics.store(slot.interrupt, 0, SIGINT);
     cancelSyncChannel(slot.sync);
     run.stopTimer = setTimeout(() => {
@@ -191,10 +201,11 @@ export class CodeRunner {
       if (this.current?.slot === slot) this.start(slot);
       return;
     }
-    // Toujours répondre au canal synchrone (erreur si l'exécution est finie) : sinon un rappel
-    // tardif qui appelle input() laisserait le worker bloqué pour toujours.
+    // Toujours répondre au canal synchrone (erreur si l'exécution est finie ou la requête inconnue) :
+    // sinon un rappel tardif qui appelle input() laisserait le worker bloqué pour toujours.
     if (msg.type === "input-request" || msg.type === "net") {
-      // Le worker JS attend sa réponse de façon asynchrone (message `net-result`), sans `Atomics.wait`.
+      // Réseau : JavaScript seulement, réponse asynchrone (message `net-result`, sans `Atomics.wait`).
+      // Python n'a pas de réseau (V1) : sa requête `net` reçoit une erreur par le canal synchrone.
       if (slot.lang === "js") {
         if (msg.type === "net") this.answerNet(slot, msg);
       } else slot.serve(msg.seq, msg);
@@ -225,35 +236,39 @@ export class CodeRunner {
     }
   }
 
-  private async handleSyncRequest(slot: Slot, msg: WorkerToMain): Promise<unknown> {
+  /** Exécution à laquelle appartient la requête d'un worker (sinon : exécution terminée). */
+  private activeRun(slot: Slot, runId: number): ActiveRun {
     const run = this.current;
-    const runId = msg.type === "ready" ? undefined : msg.runId;
-    if (run?.slot !== slot || run.runId !== runId) throw new Error("Aucune exécution en cours.");
-    if (msg.type === "input-request") {
-      const value = await run.opts.onInputRequest(msg.prompt);
-      if (this.current === run) run.opts.onStdout(`${msg.prompt}${value}\n`);
-      return value;
-    }
-    if (msg.type === "net") return run.opts.network ? run.opts.network(msg.call) : OFFLINE;
-    throw new Error(`Requête inconnue : ${msg.type}`);
+    if (run?.slot !== slot || run.runId !== runId) throw new NoActiveRunError("Aucune exécution en cours.");
+    return run;
+  }
+
+  /** Requête du canal synchrone (Python) : seulement `input()`. */
+  private async handleSyncRequest(slot: Slot, msg: WorkerToMain): Promise<unknown> {
+    if (msg.type !== "input-request") throw new Error(`Requête non prise en charge : ${msg.type}`);
+    const run = this.activeRun(slot, msg.runId);
+    const value = await run.opts.onInputRequest(msg.prompt);
+    if (this.current === run) run.opts.onStdout(`${msg.prompt}${value}\n`);
+    return value;
   }
 
   /** Répond toujours (échec compris) : sinon la promesse de `fetch` resterait en attente côté worker. */
   private answerNet(slot: Slot, msg: Extract<WorkerToMain, { type: "net" }>): void {
-    this.handleSyncRequest(slot, msg)
-      .then(
-        (value) => value as NetResult,
-        (err: unknown): NetResult => ({
-          ok: false,
-          error: "unreachable",
-          message: err instanceof Error ? err.message : String(err),
-        }),
-      )
-      .then((result) => {
-        if (this.slots[slot.lang] === slot) {
-          slot.worker.postMessage({ type: "net-result", runId: msg.runId, seq: msg.seq, result });
-        }
-      });
+    let result: NetResult;
+    try {
+      const run = this.activeRun(slot, msg.runId);
+      result = run.opts.network ? run.opts.network(msg.call) : OFFLINE;
+    } catch (err) {
+      if (err instanceof NoActiveRunError) result = { ok: false, error: "unreachable", message: err.message };
+      else {
+        // Exception du moteur : visible pendant le développement, signalée comme telle au script.
+        if (process.env.NODE_ENV !== "production") console.error("Réseau simulé : exception du gestionnaire", err);
+        result = internalNetError(err);
+      }
+    }
+    if (this.slots[slot.lang] === slot) {
+      slot.worker.postMessage({ type: "net-result", runId: msg.runId, seq: msg.seq, result });
+    }
   }
 
   private kill(slot: Slot): void {

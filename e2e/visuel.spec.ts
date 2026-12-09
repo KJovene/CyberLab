@@ -66,3 +66,27 @@ test("atelier : pas de défilement de page, éditeur en 16 px, captures", async 
   await expectNoHorizontalScroll(page, "la sortie de l'Atelier");
   await page.screenshot({ path: `test-results/visuel-atelier-sortie-${info.project.name}.png`, animations: "disabled" });
 });
+
+test("mission : onglet Code, pas de défilement de page, onglets tactiles, capture", async ({ page }, info) => {
+  // Téléphone : la plus petite largeur visée (375 px).
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/missions/initiation");
+  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  const tab = page.getByRole("tab", { name: "Code" });
+  if (await tab.isVisible()) await tab.click();
+  else await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Code de exemples/bonjour.py" })).toContainText("Bonjour depuis CyberLab");
+
+  await expectNoHorizontalScroll(page, "l'onglet Code de la mission");
+  const vertical = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(vertical, "défilement vertical de l'onglet Code").toBeLessThanOrEqual(1);
+  if (info.project.name !== "desktop") {
+    // Quatre onglets sur la largeur d'un téléphone : chacun reste une cible d'au moins 44 px.
+    for (const name of ["Mission", "Terminal", "Code", "Objectifs"]) {
+      const box = await page.getByRole("tab", { name }).boundingBox();
+      expect(box?.width, `largeur de l'onglet ${name}`).toBeGreaterThanOrEqual(44);
+      expect(box?.height, `hauteur de l'onglet ${name}`).toBeGreaterThanOrEqual(44);
+    }
+  }
+  await page.screenshot({ path: `test-results/visuel-mission-code-${info.project.name}.png`, animations: "disabled" });
+});

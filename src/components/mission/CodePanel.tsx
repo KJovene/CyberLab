@@ -1,0 +1,161 @@
+"use client";
+
+import { useRef, useState, type KeyboardEvent } from "react";
+import { CodeEditor, type CodeEditorHandle } from "@/components/atelier/CodeEditor";
+import { FileTree } from "@/components/atelier/FileTree";
+import { SaveIndicator } from "@/components/atelier/SaveIndicator";
+import { SymbolBar } from "@/components/atelier/SymbolBar";
+import type { Library, OpenFile } from "@/components/atelier/useLibrary";
+import { Button } from "@/components/ui/Button";
+
+type Props = {
+  lib: Library;
+  /** Exécution possible sur cette page (isolation cross-origin) ; `null` avant l'hydratation. */
+  supported: boolean | null;
+  /** Un script (ou une commande de script) est en cours. */
+  busy: boolean;
+  /** Lance le fichier tel qu'il est dans l'éditeur (la sortie s'affiche dans le terminal). */
+  onRun: (file: OpenFile) => void;
+  onStop: () => void;
+  className?: string;
+};
+
+/**
+ * Onglet Code d'une mission : la bibliothèque de scripts (la même que dans l'Atelier) et l'éditeur.
+ * « Exécuter » lance le fichier contre le réseau simulé de la mission ; sa sortie s'affiche dans le terminal.
+ * Ordinateur : fichiers à gauche, éditeur à droite. Mobile : l'éditeur, ou la liste des fichiers (« Fichiers »).
+ */
+export function CodePanel({ lib, supported, busy, onRun, onStop, className = "" }: Props) {
+  const editor = useRef<CodeEditorHandle>(null);
+  const [showFiles, setShowFiles] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const file = lib.current;
+  // Mobile : la liste remplace l'éditeur quand elle est demandée, ou tant qu'aucun fichier n'est ouvert.
+  const filesShown = showFiles || creating || (file === null && lib.opening === null);
+  // Pas d'exécution pendant l'ouverture d'un fichier : ce serait l'ancien fichier qui s'exécuterait.
+  const canRun = supported === true && file !== null && lib.opening === null && !busy;
+
+  function run() {
+    const snapshot = lib.snapshot();
+    if (!snapshot || !canRun) return;
+    // Enregistré à l'exécution (en parallèle : l'exécution utilise le contenu de l'éditeur).
+    void lib.flush();
+    onRun(snapshot);
+  }
+
+  // Ctrl+Entrée (⌘+Entrée sur Mac) exécute, comme dans l'Atelier ; intercepté avant CodeMirror.
+  function onKeyDownCapture(e: KeyboardEvent) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      run();
+    }
+  }
+
+  return (
+    <section
+      aria-label="Code"
+      onKeyDownCapture={onKeyDownCapture}
+      className={`flex min-h-0 flex-col overflow-hidden rounded-panel bg-ardoise ${className}`}
+    >
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-trait/60 px-2 py-1">
+        <Button
+          variant="ghost"
+          className="lg:hidden"
+          aria-expanded={filesShown}
+          aria-controls="mission-bibliotheque"
+          onClick={() => setShowFiles((s) => !s)}
+        >
+          Fichiers
+        </Button>
+        <div className="order-last flex w-full min-w-0 items-center gap-2 lg:order-none lg:w-auto lg:flex-1">
+          <p className="min-w-0 truncate font-mono text-base text-brume" title={file?.path}>
+            {file?.path ?? ""}
+          </p>
+          <SaveIndicator save={lib.save} className="truncate" />
+        </div>
+        <div className="ml-auto flex gap-2">
+          <Button variant="primary" onClick={run} disabled={!canRun} aria-keyshortcuts="Control+Enter Meta+Enter" title="Ctrl+Entrée">
+            Exécuter
+          </Button>
+          <Button variant="danger" onClick={onStop} disabled={!busy}>
+            Arrêter
+          </Button>
+        </div>
+      </div>
+
+      {supported === false ? (
+        <p className="shrink-0 border-b border-sodium px-3 py-2 text-base text-papier">
+          Ce navigateur ne peut pas exécuter de code sur cette page (isolation cross-origin absente).
+        </p>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        <aside
+          id="mission-bibliotheque"
+          aria-label="Bibliothèque"
+          className={`relative min-h-0 flex-1 overflow-y-auto p-2 lg:block lg:w-60 lg:flex-none lg:border-r lg:border-trait ${
+            filesShown ? "" : "hidden"
+          }`}
+        >
+          <div className="grid gap-2">
+            <Button onClick={() => setCreating(true)} disabled={creating}>
+              Nouveau fichier
+            </Button>
+            {lib.loadError ? (
+              <>
+                <p role="alert" className="text-base text-alerte">
+                  {lib.loadError}
+                </p>
+                <Button onClick={() => void lib.reload()}>Réessayer</Button>
+              </>
+            ) : lib.files === null ? (
+              <p className="text-base text-brume">Chargement de tes fichiers…</p>
+            ) : (
+              <FileTree
+                files={lib.files}
+                current={file?.path ?? null}
+                onOpen={(path) => {
+                  setShowFiles(false);
+                  void lib.open(path);
+                }}
+                creating={creating}
+                onCreate={async (path) => {
+                  const failure = await lib.create(path);
+                  if (!failure) {
+                    setCreating(false);
+                    setShowFiles(false);
+                  }
+                  return failure;
+                }}
+                onCancelCreate={() => setCreating(false)}
+                onRename={lib.rename}
+                onDelete={lib.remove}
+                unsaved={lib.unsaved}
+              />
+            )}
+          </div>
+        </aside>
+
+        <div className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${filesShown ? "hidden" : "flex"}`}>
+          {file ? (
+            <CodeEditor
+              key={file.path}
+              ref={editor}
+              value={file.content}
+              onChange={lib.edit}
+              language={file.language}
+              label={`Code de ${file.path}`}
+              className="flex-1"
+            />
+          ) : (
+            <p className="p-4 text-base text-brume">
+              {lib.opening ? "Ouverture du fichier…" : "Choisis un fichier dans la bibliothèque, ou crée-en un."}
+            </p>
+          )}
+          {file ? <SymbolBar onInsert={(text) => editor.current?.insert(text)} /> : null}
+        </div>
+      </div>
+    </section>
+  );
+}

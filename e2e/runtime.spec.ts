@@ -99,12 +99,15 @@ test.describe("bac à sable des workers", () => {
       [
         "const chain = [];",
         "for (let o = self; o; o = Object.getPrototypeOf(o)) chain.push(o);",
-        "const names = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'BroadcastChannel', 'indexedDB', 'caches', 'postMessage', 'close'];",
+        "const names = ['XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'Worker', 'BroadcastChannel', 'indexedDB', 'caches', 'postMessage', 'close'];",
         "console.log(names.filter((n) => chain.some((o) => o[n] !== undefined)).join(',') || 'aucune');",
+        // fetch global = le fetch simulé (le même que celui du script), jamais le natif des prototypes.
+        "const simulated = self.fetch === fetch && chain.slice(1).every((o) => o.fetch === undefined);",
+        "console.log('fetch global : ' + (simulated ? 'simulé' : 'natif'));",
       ].join("\n"),
       0,
     );
-    expect(apis.trim()).toBe("aucune");
+    expect(apis.trim()).toBe("aucune\nfetch global : simulé");
 
     const csp = await runToEnd(
       page,

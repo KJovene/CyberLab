@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { SavedAction } from "@/engine/game/runActions";
+import { scriptCommandLine, scriptPathLang, type SavedAction } from "@/engine/game/runActions";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
-import { Terminal } from "@/components/terminal/Terminal";
+import { isCodeRunnerSupported } from "@/runtime/CodeRunner";
+import { useLibrary, type OpenFile } from "@/components/atelier/useLibrary";
+import { TerminalView } from "@/components/terminal/Terminal";
+import { useTerminal } from "@/components/terminal/useTerminal";
 import { Button } from "@/components/ui/Button";
+import { CodePanel } from "./CodePanel";
 import { BriefingPanel, CapturedPanel, GuidePanel } from "./MissionPanel";
 import { MissionHeader } from "./MissionHeader";
 import { RestartButton } from "./RestartButton";
@@ -13,6 +17,14 @@ import { SaveStatus } from "./SaveStatus";
 import { useRunSync } from "./useRunSync";
 import { MobileTabs, type TabId } from "./MobileTabs";
 import { HintPanel, ObjectivesPanel, type HintView } from "./ObjectivesPanel";
+import { listScripts, notFound, parseScriptLine, wrongLanguage, type ScriptLine } from "./scriptCommand";
+import { useScriptRunner, type ScriptLoad } from "./useScriptRunner";
+
+/** Zone principale (ordinateur : bascule au-dessus ; mobile : onglets Terminal et Code). */
+type MainView = "terminal" | "code";
+
+const subscribeNothing = () => () => {};
+const endLine = (text: string) => (text === "" || text.endsWith("\n") ? text : `${text}\n`);
 
 type ScreenProps = {
   missionId: string;
@@ -120,11 +132,74 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   const sync = useRunSync(run, missionId);
   const [, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("mission");
+  const [view, setView] = useState<MainView>("terminal");
+  // La bibliothèque n'est chargée qu'à la première ouverture de l'onglet Code (ou à la demande du terminal).
+  const [codeOpened, setCodeOpened] = useState(false);
   const [hintState, setHintState] = useState<(HintView & { objectiveId: string }) | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(true);
   const [briefingAutoClosed, setBriefingAutoClosed] = useState(false);
+  /** `null` au rendu serveur et avant l'hydratation. */
+  const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
+  const lib = useLibrary({ enabled: codeOpened });
+  const scripts = useScriptRunner(run);
+  const term = useTerminal(run, {
+    busy: scripts.busy,
+    inputPrompt: scripts.inputPrompt,
+    onInput: scripts.answer,
+    onInterrupt: scripts.stop,
+    intercept: (line) => {
+      const cmd = parseScriptLine(line, run.session);
+      return cmd ? () => runScriptLine(cmd) : null;
+    },
+  });
 
   useEffect(() => run.subscribe(() => setVersion((v) => v + 1)), [run]);
+
+  /** `python|node <fichier>` ou `ls ~/scripts` tapés dans le terminal (voir `scriptCommand.ts`). */
+  function runScriptLine(cmd: ScriptLine) {
+    if (cmd.kind === "ls") {
+      void scripts.exclusive(async (signal) => {
+        const r = await lib.list();
+        if (signal.aborted) return;
+        const out =
+          "error" in r
+            ? { stdout: "", stderr: `ls: cannot access '${cmd.targets[0].arg}': ${r.error}` }
+            : listScripts(r.files, cmd);
+        term.write("stdout", out.stdout);
+        term.write("stderr", endLine(out.stderr));
+      });
+      return;
+    }
+    const { command, lang, path, abs } = cmd;
+    const load = async (): Promise<ScriptLoad> => {
+      const fileLang = path === null ? null : scriptPathLang(path);
+      if (path === null || fileLang === null) return { ok: false, ...notFound(command, abs) };
+      if (fileLang !== lang) return { ok: false, ...wrongLanguage(command, path) };
+      const r = await lib.read(path);
+      if (r.ok) return { ok: true, code: r.file.content };
+      if (r.missing) return { ok: false, ...notFound(command, abs) };
+      return { ok: false, stderr: `(CyberLab) impossible de lire ${path} : ${r.error}`, exitCode: 1 };
+    };
+    void scripts.execute({ lang, file: path ?? "", load }, term.write);
+  }
+
+  function showView(v: MainView) {
+    setView(v);
+    setTab(v);
+    if (v === "code") setCodeOpened(true);
+  }
+
+  function changeTab(t: TabId) {
+    if (t === "terminal" || t === "code") showView(t);
+    else setTab(t);
+  }
+
+  /** « Exécuter » de l'onglet Code : la commande et la sortie s'affichent dans le terminal. */
+  function runFromEditor(file: OpenFile) {
+    showView("terminal");
+    term.echo(scriptCommandLine(file.language, file.path));
+    void scripts.execute({ lang: file.language, file: file.path, load: async () => ({ ok: true, code: file.content }) }, term.write);
+  }
 
   // Efface la sauvegarde (après l'envoi en cours) puis repart d'une partie neuve ; en cas d'échec, rien ne change.
   const restart = async () => {
@@ -146,6 +221,9 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
 
   const show = (t: TabId) => (tab === t ? "" : "hidden lg:block");
   const guide = captured ? undefined : current?.guide;
+  const mainTab = tab === "terminal" || tab === "code";
+  const busyLabel =
+    scripts.status === "loading" ? "Chargement de Python… (Ctrl+C pour annuler)" : "Script en cours — Ctrl+C pour l'arrêter";
 
   return (
     <div
@@ -163,18 +241,47 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
         }
       />
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className={`relative min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${tab === "terminal" ? "flex" : "hidden"}`}>
-          {captured && (
+        <div className={`relative min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${mainTab ? "flex" : "hidden"}`}>
+          <div role="group" aria-label="Zone principale" className="mb-2 hidden shrink-0 gap-1 lg:flex">
+            {(["terminal", "code"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => showView(v)}
+                className={`min-h-11 rounded-control border px-4 text-base transition-colors ${
+                  view === v ? "border-sodium font-bold text-papier" : "border-trait text-brume hover:bg-trait/20 hover:text-papier"
+                }`}
+              >
+                {v === "terminal" ? "Terminal" : "Code"}
+              </button>
+            ))}
+          </div>
+          {captured && view === "terminal" && (
             <p className="mb-2 rounded-control border border-signal bg-ardoise px-3 py-2 text-base text-signal lg:hidden">
               Mission accomplie ! Retrouve le débrief dans l’onglet Mission.
             </p>
           )}
-          <Terminal run={run} className="min-h-0 flex-1" />
+          <div className={`min-h-0 flex-1 flex-col ${view === "terminal" ? "flex" : "hidden"}`}>
+            <TerminalView t={term} busyLabel={busyLabel} className="min-h-0 flex-1" />
+          </div>
+          {codeOpened && (
+            <div className={`min-h-0 flex-1 flex-col ${view === "code" ? "flex" : "hidden"}`}>
+              <CodePanel
+                lib={lib}
+                supported={supported}
+                busy={scripts.busy}
+                onRun={runFromEditor}
+                onStop={scripts.stop}
+                className="min-h-0 flex-1"
+              />
+            </div>
+          )}
         </div>
         <aside
           // `relative` : les éléments en position absolue (ex. textes `sr-only`) restent
           // contenus dans le panneau qui défile au lieu d'agrandir toute la page.
-          className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-1/3 lg:flex-none lg:border-l lg:border-trait ${tab === "terminal" ? "hidden" : ""}`}
+          className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-1/3 lg:flex-none lg:border-l lg:border-trait ${mainTab ? "hidden" : ""}`}
         >
           <div className="space-y-4">
             {captured && (
@@ -206,7 +313,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
           </div>
         </aside>
       </main>
-      <MobileTabs tab={tab} onChange={setTab} />
+      <MobileTabs tab={tab} onChange={changeTab} />
     </div>
   );
 }

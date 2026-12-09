@@ -8,6 +8,12 @@ export type LibraryFile = { path: string; language: ScriptLang };
 /** Fichier ouvert ; `content` : contenu de l'éditeur (enregistré ou non). */
 export type OpenFile = { path: string; language: ScriptLang; content: string };
 
+/** Lecture d'un fichier pour l'exécuter (terminal de mission). */
+export type ReadResult =
+  | { ok: true; file: OpenFile }
+  | { ok: false; missing: true }
+  | { ok: false; missing: false; error: string };
+
 export type SaveView =
   | { state: "idle" | "dirty" | "saving" | "saved" }
   | { state: "error"; message: string };
@@ -71,8 +77,11 @@ const KEEPALIVE_BUDGET_BYTES = 60_000;
  * Un enregistrement qui échoue ne perd jamais le contenu : il reste dans l'éditeur, ou en brouillon si
  * l'on change de fichier. Les brouillons sont signalés (`unsaved`), renvoyés après la prochaine requête
  * réussie et au retour du réseau, et la fermeture de la page les envoie (`keepalive`) ou avertit.
+ *
+ * `enabled: false` (mission, tant que l'onglet Code n'a pas été ouvert) : rien n'est chargé au montage ;
+ * `read` et `list` restent utilisables (commandes du terminal).
  */
-export function useLibrary() {
+export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
   const [files, setFiles] = useState<LibraryFile[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [current, setCurrent] = useState<OpenFile | null>(null);
@@ -85,6 +94,8 @@ export function useLibrary() {
   const [currentDirty, setCurrentDirty] = useState(false);
 
   const currentRef = useRef<Current | null>(null);
+  /** Liste déjà reçue au moins une fois (les exemples d'une bibliothèque neuve existent alors). */
+  const listed = useRef(false);
   /** Brouillons : uniquement des fichiers non affichés (le fichier affiché est suivi par `currentRef`). */
   const drafts = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -301,6 +312,7 @@ export function useLibrary() {
     const res = await request("/api/files");
     if (!res?.ok) return { error: res ? await errorOf(res) : OFFLINE };
     const { files: list } = (await res.json()) as { files: LibraryFile[] };
+    listed.current = true;
     return { files: list.map((f) => ({ path: f.path, language: f.language })).sort(byPath) };
   }, []);
 
@@ -322,6 +334,7 @@ export function useLibrary() {
   // Liste d'abord, puis ouvre le premier fichier. Aussi au retour sur une page gardée en mémoire
   // (cacheComponents) : liste rafraîchie, fichier ouvert conservé.
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     fetchList().then((r) => {
       if (active) applyList(r);
@@ -331,7 +344,7 @@ export function useLibrary() {
       // Page quittée ou masquée : enregistre tout de suite ce qui attendait le délai.
       if (timer.current !== null) void flush();
     };
-  }, [fetchList, applyList, flush]);
+  }, [enabled, fetchList, applyList, flush]);
 
   /**
    * Page fermée ou masquée : envoie tout de suite le fichier affiché et les brouillons non enregistrés
@@ -415,6 +428,41 @@ export function useLibrary() {
     return cur ? { path: cur.path, language: cur.language, content: cur.content } : null;
   }, []);
 
+  /** Liste rafraîchie (sans ouvrir de fichier) : `ls ~/scripts` du terminal de mission. */
+  const list = useCallback(async (): Promise<{ files: LibraryFile[] } | { error: string }> => {
+    const r = await fetchList();
+    if (!("error" in r)) {
+      setLoadError(null);
+      setFiles(r.files);
+    }
+    return r;
+  }, [fetchList]);
+
+  /**
+   * Contenu d'un fichier à exécuter, sans l'ouvrir : celui de l'éditeur (même non enregistré) ou d'un
+   * brouillon s'il y en a un, sinon celui du serveur (lu après les enregistrements en attente). La
+   * bibliothèque est listée d'abord si elle ne l'a jamais été (création des exemples).
+   */
+  const read = useCallback(
+    async (path: string): Promise<ReadResult> => {
+      if (!listed.current) {
+        const r = await list();
+        if ("error" in r) return { ok: false, missing: false, error: r.error };
+      }
+      const cur = currentRef.current;
+      if (cur?.path === path) return { ok: true, file: { path, language: cur.language, content: cur.content } };
+      const draft = drafts.current.get(path);
+      const language = scriptPathLang(path);
+      if (draft !== undefined && language) return { ok: true, file: { path, language, content: draft } };
+      const res = await enqueue(() => request(fileUrl(path)));
+      if (res?.status === 404) return { ok: false, missing: true };
+      if (!res?.ok) return { ok: false, missing: false, error: res ? await errorOf(res) : OFFLINE };
+      const file = (await res.json()) as OpenFile;
+      return { ok: true, file: { path: file.path, language: file.language, content: file.content } };
+    },
+    [enqueue, list],
+  );
+
   /** Fichiers dont des modifications n'ont pas pu être enregistrées (brouillons, ou fichier affiché en échec). */
   const unsaved =
     save.state === "error" && currentDirty && current ? [...draftPaths, current.path].sort() : draftPaths;
@@ -427,6 +475,8 @@ export function useLibrary() {
     opening,
     unsaved,
     snapshot,
+    read,
+    list,
     save,
     open,
     edit,

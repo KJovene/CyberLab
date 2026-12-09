@@ -329,3 +329,82 @@ describe("useLibrary", () => {
     });
   });
 });
+
+describe("useLibrary dans une mission (chargement à la demande, lecture pour le terminal)", () => {
+  it("enabled: false : aucune requête au montage", async () => {
+    renderHook(() => useLibrary({ enabled: false }));
+    await act(async () => {});
+    expect(server.calls).toEqual([]);
+  });
+
+  it("read() liste d'abord la bibliothèque (exemples créés), puis lit le fichier, sans l'ouvrir", async () => {
+    const { result } = renderHook(() => useLibrary({ enabled: false }));
+    let read: Awaited<ReturnType<typeof result.current.read>> | null = null;
+    await act(async () => {
+      read = await result.current.read("exemples/requete_http.js");
+    });
+    expect(read).toEqual({ ok: true, file: { path: "exemples/requete_http.js", language: "js", content: "// js\n" } });
+    expect(server.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "GET /api/files",
+      "GET /api/files/exemples/requete_http.js",
+    ]);
+    expect(result.current.files?.map((f) => f.path)).toEqual(["exemples/bonjour.py", "exemples/requete_http.js"]);
+    expect(result.current.current).toBeNull();
+
+    // Liste déjà connue : une seule lecture de plus.
+    await act(async () => {
+      read = await result.current.read("exemples/bonjour.py");
+    });
+    expect(server.calls.filter((c) => c.url === "/api/files")).toHaveLength(1);
+  });
+
+  it("read() : fichier absent → missing ; erreur du serveur → message", async () => {
+    const { result } = renderHook(() => useLibrary({ enabled: false }));
+    let read: Awaited<ReturnType<typeof result.current.read>> | null = null;
+    await act(async () => {
+      read = await result.current.read("inexistant.py");
+    });
+    expect(read).toEqual({ ok: false, missing: true });
+    server.failNext.GET = { status: 500, error: "Erreur interne." };
+    await act(async () => {
+      read = await result.current.read("exemples/bonjour.py");
+    });
+    expect(read).toEqual({ ok: false, missing: false, error: "Erreur interne." });
+  });
+
+  it("read() du fichier ouvert : contenu de l'éditeur, même non enregistré, sans requête", async () => {
+    const { result } = await loaded();
+    act(() => result.current.edit("print('modifié')"));
+    const before = server.calls.length;
+    let read: Awaited<ReturnType<typeof result.current.read>> | null = null;
+    await act(async () => {
+      read = await result.current.read("exemples/bonjour.py");
+    });
+    expect(read).toEqual({ ok: true, file: { path: "exemples/bonjour.py", language: "python", content: "print('modifié')" } });
+    expect(server.calls.slice(before).filter((c) => c.method === "GET")).toEqual([]);
+  });
+
+  it("list() rafraîchit la liste sans ouvrir de fichier", async () => {
+    const { result } = renderHook(() => useLibrary({ enabled: false }));
+    let list: Awaited<ReturnType<typeof result.current.list>> | null = null;
+    await act(async () => {
+      list = await result.current.list();
+    });
+    expect(list).toEqual({
+      files: [
+        { path: "exemples/bonjour.py", language: "python" },
+        { path: "exemples/requete_http.js", language: "js" },
+      ],
+    });
+    expect(result.current.current).toBeNull();
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it("enabled passe à vrai : la liste est chargée et le premier fichier ouvert", async () => {
+    const { result, rerender } = renderHook(({ enabled }) => useLibrary({ enabled }), { initialProps: { enabled: false } });
+    await act(async () => {});
+    expect(server.calls).toEqual([]);
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.current?.path).toBe("exemples/bonjour.py"));
+  });
+});

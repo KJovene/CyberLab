@@ -40,6 +40,31 @@ describe("scrubGlobals", () => {
   });
 });
 
+describe("scrubGlobals : remplacements", () => {
+  it("installe un remplaçant non modifiable et non configurable (fetch simulé), le reste de la chaîne étant nettoyé", () => {
+    class Base {
+      fetch() {
+        return "réseau";
+      }
+    }
+    const scope = new Base() as Base & Record<string, unknown>;
+    const simulated = () => "simulé";
+    scrubGlobals(scope, BLOCKED_GLOBALS, { fetch: simulated });
+    expect(scope.fetch).toBe(simulated);
+    expect(Base.prototype.fetch).toBeUndefined();
+    const own = Object.getOwnPropertyDescriptor(scope, "fetch");
+    expect(own).toMatchObject({ value: simulated, writable: false, configurable: false });
+    expect(() => {
+      scope.fetch = () => "contourné";
+    }).toThrow(TypeError);
+    expect(() => delete (scope as Record<string, unknown>).fetch).toThrow(TypeError);
+    // Propriété propre déjà présente (worker) : remplacée aussi.
+    const direct = { fetch: () => "réseau" } as Record<string, unknown>;
+    scrubGlobals(direct, BLOCKED_GLOBALS, { fetch: simulated });
+    expect(direct.fetch).toBe(simulated);
+  });
+});
+
 describe("scrubGlobals : stockage du navigateur", () => {
   it("retire navigator.storage.getDirectory (OPFS), sur l'objet et son prototype", () => {
     class StorageManager {

@@ -1,6 +1,7 @@
 /**
  * Worker JavaScript : le code du joueur s'exécute dans une fonction asynchrone isolée
- * (`await` autorisé au premier niveau), avec un `console` dont la sortie est regroupée.
+ * (`await` autorisé au premier niveau), avec un `console` dont la sortie est regroupée et le `fetch`
+ * simulé (aussi installé sur l'objet global, à la place du `fetch` natif).
  *
  * Le principal crée un worker neuf pour chaque exécution. Comme Node, l'exécution ne se termine
  * qu'une fois les minuteurs du script écoulés et ses requêtes réseau terminées (au plus `PENDING_TIMERS_LIMIT_MS`, puis avertissement) ;
@@ -90,12 +91,23 @@ function netRequest(call: NetCall): Promise<NetResult> {
   );
 }
 
+/** Réseau simulé de l'exécution en cours (mission) ; hors mission (Atelier), `fetch` échoue. */
+let networkEnabled = false;
+const offlineFetch = createSimulatedFetch(null);
+const missionFetch = createSimulatedFetch(netRequest);
+
 /**
- * Variables fournies au script (paramètres de la fonction) : `console`, et `fetch` relié au réseau
- * simulé de la mission (le `fetch` natif est retiré de l'objet global ; hors mission, il échoue).
+ * `fetch` simulé : installé à la place du `fetch` natif sur l'objet global (non modifiable, non
+ * configurable), donc aussi `globalThis.fetch` et `self.fetch`. Le worker étant neuf à chaque exécution,
+ * il suit le réseau de l'exécution en cours.
  */
-function sandboxGlobals(network: boolean): Record<string, unknown> {
-  return { console: makeConsole(), fetch: createSimulatedFetch(network ? netRequest : null) };
+function fetch(input: unknown, init?: Parameters<typeof missionFetch>[1]) {
+  return (networkEnabled ? missionFetch : offlineFetch)(input, init);
+}
+
+/** Variables fournies au script (paramètres de la fonction) : `console` et `fetch`. */
+function sandboxGlobals(): Record<string, unknown> {
+  return { console: makeConsole(), fetch };
 }
 
 async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
@@ -106,8 +118,9 @@ async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
     output.write("stderr", `${errorText(err)}\n`);
     exitCode = 1;
   };
+  networkEnabled = msg.network;
   try {
-    const globals = sandboxGlobals(msg.network);
+    const globals = sandboxGlobals();
     const fn = new AsyncFunction(...Object.keys(globals), `${msg.code}\n//# sourceURL=${encodeURI(msg.file)}`);
     const outcome = await Promise.race([
       fn(...Object.values(globals)).then(() => ({ failed: false as const })),
@@ -153,7 +166,7 @@ scope.addEventListener("message", (e) => {
   const msg = (e as MessageEvent<MainToWorker>).data;
   if (msg.type === "init") {
     tracker.install(globalThis);
-    scrubGlobals(globalThis);
+    scrubGlobals(globalThis, undefined, { fetch });
     post({ type: "ready" });
   } else if (msg.type === "run") void run(msg);
   else if (msg.type === "net-result" && msg.runId === output.runId) {
