@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import type { ScriptLang } from "@/engine/game/runActions";
-import type { EditorHandle } from "./codemirror";
+import type { EditorHandle, EditorLanguage } from "./codemirror";
 
 export type CodeEditorHandle = {
   /** Remplace la sélection par `text` (barre de symboles) et garde le focus dans l'éditeur. */
@@ -13,9 +12,11 @@ export type CodeEditorHandle = {
 type Props = {
   value: string;
   onChange: (value: string) => void;
-  language: ScriptLang;
+  language: EditorLanguage;
   /** Nom accessible de la zone de code. */
   label?: string;
+  /** Lignes renvoyées à la ligne sur tout écran (sinon seulement sous `lg`). Lu à la création. */
+  wrap?: boolean;
   className?: string;
   ref?: Ref<CodeEditorHandle>;
 };
@@ -24,15 +25,15 @@ type Props = {
  * Éditeur de code (CodeMirror 6, chargé à la demande côté navigateur). Contrôlé : `value` change le
  * document quand il diffère (fichier ouvert ou rechargé), chaque frappe appelle `onChange`.
  */
-export function CodeEditor({ value, onChange, language, label = "Code", className = "", ref }: Props) {
+export function CodeEditor({ value, onChange, language, label = "Code", wrap = false, className = "", ref }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorHandle | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   // Dernières props, lues par l'éditeur créé de façon asynchrone.
-  const latest = useRef({ value, onChange, language, label });
+  const latest = useRef({ value, onChange, language, label, wrap });
   useEffect(() => {
-    latest.current = { value, onChange, language, label };
+    latest.current = { value, onChange, language, label, wrap };
   });
 
   useEffect(() => {
@@ -41,12 +42,13 @@ export function CodeEditor({ value, onChange, language, label = "Code", classNam
     import("./codemirror")
       .then(({ createEditor }) => {
         if (cancelled || !host.current) return;
-        const { value: doc, language: lang, label: name } = latest.current;
+        const { value: doc, language: lang, label: name, wrap: wrapLines } = latest.current;
         handle = createEditor({
           parent: host.current,
           doc,
           language: lang,
           label: name,
+          wrap: wrapLines,
           onChange: (v) => latest.current.onChange(v),
         });
         editor.current = handle;

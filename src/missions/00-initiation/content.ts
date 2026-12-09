@@ -4,6 +4,9 @@ export const FLAG = "CYBERLAB{premier_contact_reussi}";
 export const TEST_USER = "webadmin";
 export const TEST_PASSWORD = "Pixel2024!";
 
+export const INDEX_PATH = "/var/www/html/index.html";
+export const USERS_PATH = "/etc/webapp/users.conf";
+
 export const HTML_COMMENT = "<!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->";
 
 export const MISSION_TXT = `ORDRE DE MISSION - Studio Pixel
@@ -197,4 +200,39 @@ LES BONNES PRATIQUES
 - Supprimer les comptes de test en production, et ne pas réutiliser le même mot de passe ailleurs.
 
 LA SUITE
-Le déroulé de ta mission est :  lire l'ordre, scanner, lire le code source, se connecter. C'est le cœur d'un test d'intrusion : reconnaissance, analyse, exploitation. Ces étapes peuvent aussi s'automatiser avec un script : dans l'onglet Code, l'exemple exemples/requete_http.js demande la page d'accueil avec fetch, comme curl, et « node exemples/requete_http.js » le lance depuis le terminal. Plus tard, une phase de correction te permettra de réparer toi-même cette faille. Et retiens la règle d'or : on ne teste que ce qu'on est autorisé à tester.`;
+Le déroulé de ta mission est :  lire l'ordre, scanner, lire le code source, se connecter. C'est le cœur d'un test d'intrusion : reconnaissance, analyse, exploitation. Ces étapes peuvent aussi s'automatiser avec un script : dans l'onglet Code, l'exemple exemples/requete_http.js demande la page d'accueil avec fetch, comme curl, et « node exemples/requete_http.js » le lance depuis le terminal. À toi maintenant de réparer cette faille dans la phase de correction : tu modifies les fichiers du site, et CyberLab rejoue l'attaque pour vérifier qu'elle ne marche plus. Et retiens la règle d'or : on ne teste que ce qu'on est autorisé à tester.`;
+
+// --- Phase de correction ---
+
+/** Page d'accueil corrigée : le commentaire oublié est retiré, le reste de la page est intact. */
+export const INDEX_HTML_FIXED = INDEX_HTML.replace(`    ${HTML_COMMENT}\n`, "");
+
+/** Nouveau mot de passe du correctif de référence (fictif) : long, varié, sans lien avec l'entreprise. */
+export const REFERENCE_PASSWORD = "Lanterne-Corail-58!";
+export const USERS_CONF_FIXED = `${TEST_USER}:${REFERENCE_PASSWORD}\n`;
+
+export const FIX_FILE_LABELS = {
+  index: "Page d'accueil du site",
+  users: "Comptes de l'espace d'administration (utilisateur:mot de passe)",
+};
+
+export const FIX_TESTS = {
+  commentaire: "Lire un mot de passe dans le code source de la page d'accueil",
+  compteExpose: `Se connecter avec le compte exposé (${TEST_USER} / ${TEST_PASSWORD})`,
+  accueil: "La page d'accueil du site s'affiche",
+  connexionAdmin: "Un compte de l'espace d'administration fonctionne, avec un mot de passe non vide",
+  motDePasseRobuste: "Mot de passe robuste : 12 caractères ou plus, lettres, chiffres et symbole, sans « pixel » ni « admin »",
+};
+
+export const FIX_CATEGORIES = {
+  site: "Site web",
+  admin: "Espace d'administration",
+  motsDePasse: "Mots de passe",
+};
+
+export const FIX_EXPLANATION = `Deux gestes ferment cette faille, et il faut les deux.
+
+1. Retirer le commentaire de la page d'accueil (index.html). Un secret n'a rien à faire dans du code envoyé au navigateur : tout visiteur peut le lire.
+2. Changer le mot de passe exposé (users.conf). Il a pu être lu par n'importe qui depuis la mise en ligne du site : même une fois le commentaire retiré, quelqu'un a pu le noter. Un mot de passe exposé est un mot de passe grillé.
+
+Le compte webadmin sert vraiment à administrer le site : on le garde, avec un nouveau mot de passe robuste (12 caractères ou plus, lettres, chiffres et symboles, sans le nom de l'entreprise ni celui du compte). Dans une vraie entreprise, on supprimerait aussi les comptes de test et on vérifierait dans les journaux du serveur si l'ancien mot de passe a été utilisé.`;

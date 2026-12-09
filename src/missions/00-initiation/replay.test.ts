@@ -64,8 +64,8 @@ const ftpDef: MissionDefinition = {
 };
 
 /**
- * Initiation avec une correction de test (la vraie arrive avec l'interface) : l'identifiant exposé ne doit
- * plus fonctionner, la page d'accueil doit répondre. Le détail du test fonctionnel reprend l'en-tête
+ * Initiation avec une correction de test simplifiée (la vraie est testée par solution.test.ts) : l'identifiant
+ * exposé ne doit plus fonctionner, la page d'accueil doit répondre. Le détail du test fonctionnel reprend l'en-tête
  * `Date` : il prouve que la vérification tourne à horloge fixe, quelle que soit celle de la partie.
  */
 const USERS = "/etc/webapp/users.conf";

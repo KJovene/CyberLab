@@ -10,7 +10,9 @@ import { TerminalView } from "@/components/terminal/Terminal";
 import { useTerminal } from "@/components/terminal/useTerminal";
 import { Button } from "@/components/ui/Button";
 import { CodePanel } from "./CodePanel";
-import { BriefingPanel, CapturedPanel, GuidePanel } from "./MissionPanel";
+import { DebriefPanel } from "./DebriefPanel";
+import { FixPanel } from "./FixPanel";
+import { BriefingPanel, GuidePanel } from "./MissionPanel";
 import { MissionHeader } from "./MissionHeader";
 import { RestartButton } from "./RestartButton";
 import { SaveStatus } from "./SaveStatus";
@@ -18,6 +20,7 @@ import { useRunSync } from "./useRunSync";
 import { MobileTabs, type TabId } from "./MobileTabs";
 import { HintPanel, ObjectivesPanel, type HintView } from "./ObjectivesPanel";
 import { listScripts, notFound, parseScriptLine, wrongLanguage, type ScriptLine } from "./scriptCommand";
+import { useFixEditor } from "./useFixEditor";
 import { useScriptRunner, type ScriptLoad } from "./useScriptRunner";
 
 /** Zone principale (ordinateur : bascule au-dessus ; mobile : onglets Terminal et Code). */
@@ -134,6 +137,8 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   // Avant `useRunSync` : au démontage, le script en cours est terminé (action journalisée) pendant que la
   // sauvegarde automatique écoute encore (les nettoyages d'effets suivent l'ordre de déclaration).
   const scripts = useScriptRunner(run);
+  // Même raison : le dernier brouillon de correction est enregistré au démontage, avant la sauvegarde.
+  const fixEditor = useFixEditor(run);
   const sync = useRunSync(run, missionId);
   const [, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("mission");
@@ -149,6 +154,9 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   /** Incrémenté par « Exécuter » : demande de focus sur le terminal (0 : aucune). */
   const [focusRequest, setFocusRequest] = useState(0);
   const terminalInput = useRef<HTMLInputElement>(null);
+  /** Incrémenté par « Corriger la faille » du débrief : focus sur le titre du panneau de correction. */
+  const [fixFocus, setFixFocus] = useState(0);
+  const fixHeading = useRef<HTMLHeadingElement>(null);
   const term = useTerminal(run, {
     busy: scripts.busy,
     inputPrompt: scripts.inputPrompt,
@@ -167,6 +175,11 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   useEffect(() => {
     if (focusRequest > 0 && window.matchMedia?.("(pointer: fine)").matches) terminalInput.current?.focus();
   }, [focusRequest]);
+
+  // Le titre focalisé défile dans la vue (panneau latéral sur ordinateur, onglet Correction sur mobile).
+  useEffect(() => {
+    if (fixFocus > 0) fixHeading.current?.focus();
+  }, [fixFocus]);
 
   /** `python|node <fichier>` ou `ls ~/scripts` tapés dans le terminal (voir `scriptCommand.ts`). */
   function runScriptLine(cmd: ScriptLine) {
@@ -221,8 +234,10 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   };
 
   const objectives = run.objectives();
-  // Phase « fixed » (correction validée) : affichée comme une capture (l'interface de correction viendra ensuite).
-  const captured = run.phase() !== "attack";
+  const phase = run.phase();
+  // Phases « captured » et « fixed » : débrief et correction.
+  const captured = phase !== "attack";
+  const fixState = run.fixState();
   const current = objectives.find((o) => o.current);
   // Un indice n'est montré que tant que son objectif est l'objectif courant.
   const hint = hintState && hintState.objectiveId === current?.id ? hintState : null;
@@ -234,7 +249,13 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
     setBriefingOpen(false);
   }
 
-  const show = (t: TabId) => (tab === t ? "" : "hidden lg:block");
+  // Après la capture, l'onglet Objectifs devient Correction (P5-R14).
+  const activeTab: TabId = captured && tab === "objectifs" ? "correction" : tab;
+  const show = (...t: TabId[]) => (t.includes(activeTab) ? "" : "hidden lg:block");
+  const openCorrection = () => {
+    setTab("correction");
+    setFixFocus((n) => n + 1);
+  };
   const guide = captured ? undefined : current?.guide;
   const mainTab = tab === "terminal" || tab === "code";
   const busyLabel =
@@ -274,7 +295,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
           </div>
           {captured && view === "terminal" && (
             <p className="mb-2 rounded-control border border-signal bg-ardoise px-3 py-2 text-base text-signal lg:hidden">
-              Mission accomplie ! Retrouve le débrief dans l’onglet Mission.
+              Mission accomplie ! Lis le débrief (onglet Mission), puis corrige la faille (onglet Correction).
             </p>
           )}
           <div className={`min-h-0 flex-1 flex-col ${view === "terminal" ? "flex" : "hidden"}`}>
@@ -302,24 +323,39 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
           <div className="space-y-4">
             {captured && (
               <div className={show("mission")}>
-                <CapturedPanel debrief={def.debrief} onReplay={restart} />
+                <DebriefPanel
+                  def={def}
+                  pathsFound={run.pathsAchieved()}
+                  fixed={phase === "fixed"}
+                  showReference={fixState.validated || fixState.revealed}
+                  onOpenCorrection={def.correction ? openCorrection : undefined}
+                  onReplay={restart}
+                />
               </div>
             )}
-            <div className={show("objectifs")}>
+            <div className={show("objectifs", "correction")}>
               <ObjectivesPanel objectives={objectives} />
             </div>
-            <div className={show("objectifs")}>
-              <HintPanel
-                hint={hint}
-                canHint={!!current}
-                // Pendant un script, le moteur refuse l'indice (ordre du rejeu) : le bouton le dit.
-                unavailable={scripts.busy ? HINT_DURING_SCRIPT : null}
-                onHint={() => {
-                  const h = run.requestHint();
-                  setHintState(h && current ? { ...h, objectiveId: current.id } : null);
-                }}
-              />
-            </div>
+            {captured ? (
+              def.correction && (
+                <div className={show("correction")}>
+                  <FixPanel def={def} run={run} editor={fixEditor} headingRef={fixHeading} />
+                </div>
+              )
+            ) : (
+              <div className={show("objectifs")}>
+                <HintPanel
+                  hint={hint}
+                  canHint={!!current}
+                  // Pendant un script, le moteur refuse l'indice (ordre du rejeu) : le bouton le dit.
+                  unavailable={scripts.busy ? HINT_DURING_SCRIPT : null}
+                  onHint={() => {
+                    const h = run.requestHint();
+                    setHintState(h && current ? { ...h, objectiveId: current.id } : null);
+                  }}
+                />
+              </div>
+            )}
             {guide && (
               <div className={show("mission")}>
                 <GuidePanel guide={guide} />
@@ -331,7 +367,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
           </div>
         </aside>
       </main>
-      <MobileTabs tab={tab} onChange={changeTab} />
+      <MobileTabs tab={activeTab} onChange={changeTab} captured={captured} />
     </div>
   );
 }

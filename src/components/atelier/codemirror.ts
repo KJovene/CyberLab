@@ -1,13 +1,22 @@
 /**
  * Éditeur CodeMirror 6 de l'Atelier, chargé à la demande (import dynamique, navigateur seulement) :
  * thème aux couleurs CyberLab, police mono 16 px (pas de zoom iOS), numéros de ligne, indentation
- * de 4 espaces, coloration Python / JavaScript. Sous `lg` (téléphone, tablette), les longues lignes
- * sont renvoyées à la ligne : pas de défilement horizontal du code au doigt.
+ * de 4 espaces, coloration Python / JavaScript, et légère (analyseurs ligne à ligne) pour le HTML et les
+ * fichiers de configuration ; texte brut sans coloration. Sous `lg` (téléphone, tablette), ou sur demande
+ * (`wrap`), les longues lignes sont renvoyées à la ligne : pas de défilement horizontal du code au doigt.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
-import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import {
+  bracketMatching,
+  HighlightStyle,
+  indentOnInput,
+  indentUnit,
+  StreamLanguage,
+  syntaxHighlighting,
+  type StreamParser,
+} from "@codemirror/language";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
   drawSelection,
@@ -18,8 +27,12 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import type { FixLanguage } from "@/engine/game/missionTypes";
 import type { ScriptLang } from "@/engine/game/runActions";
 import { colors } from "@/components/ui/tokens";
+
+/** Langage d'un fichier ouvert dans l'éditeur : script du joueur ou fichier de la cible (correction). */
+export type EditorLanguage = ScriptLang | FixLanguage;
 
 const SELECTION = "rgba(93, 114, 144, 0.55)"; // Trait, translucide
 const ACTIVE_LINE = "rgba(93, 114, 144, 0.16)";
@@ -56,10 +69,87 @@ const highlight = HighlightStyle.define([
   { tag: [t.string, t.special(t.string), t.regexp, t.character], color: colors.signal },
   { tag: [t.comment, t.lineComment, t.blockComment], color: colors.brume, fontStyle: "italic" },
   { tag: [t.function(t.definition(t.variableName)), t.definition(t.className)], color: colors.papier, fontWeight: "bold" },
+  { tag: [t.tagName, t.heading], color: colors.sodium },
   { tag: t.invalid, color: colors.alerte },
 ]);
 
-const languageOf = (lang: ScriptLang): Extension => (lang === "python" ? python() : javascript());
+/** HTML : commentaires, balises, valeurs d'attributs entre guillemets, entités. */
+const htmlParser: StreamParser<{ comment: boolean; tag: boolean }> = {
+  name: "html",
+  startState: () => ({ comment: false, tag: false }),
+  token(stream, state) {
+    if (state.comment) {
+      if (stream.skipTo("-->")) {
+        stream.match("-->");
+        state.comment = false;
+      } else stream.skipToEnd();
+      return "comment";
+    }
+    if (state.tag) {
+      if (stream.eatSpace()) return null;
+      if (stream.match("/>") || stream.eat(">")) {
+        state.tag = false;
+        return "tag";
+      }
+      if (stream.match(/^"[^"]*"?/) || stream.match(/^'[^']*'?/)) return "string";
+      if (stream.match(/^[^\s=>"'/]+/)) return "attribute";
+      stream.next();
+      return null;
+    }
+    if (stream.match("<!--")) {
+      state.comment = true;
+      return "comment";
+    }
+    if (stream.match(/^<\/?[A-Za-z!][^\s>/]*/)) {
+      state.tag = true;
+      return "tag";
+    }
+    if (stream.match(/^&[#\w]+;/)) return "atom";
+    stream.next();
+    stream.eatWhile(/[^<&]/);
+    return null;
+  },
+  languageData: { commentTokens: { block: { open: "<!--", close: "-->" } } },
+};
+
+/** Configuration (`clé = valeur`, `Directive valeur`, `[section]`) : commentaires `#`/`;`, sections, clés, chaînes. */
+const iniParser: StreamParser<{ afterKey: boolean }> = {
+  name: "ini",
+  startState: () => ({ afterKey: false }),
+  token(stream, state) {
+    if (stream.sol()) state.afterKey = false;
+    if (stream.eatSpace()) return null;
+    if (!state.afterKey) {
+      state.afterKey = true;
+      if (stream.match(/^[#;].*/)) return "comment";
+      if (stream.match(/^\[[^\]]*\]?/)) return "header";
+      if (stream.match(/^[^\s=:]+/)) return "attribute";
+    }
+    if (stream.match(/^"[^"]*"?/)) return "string";
+    stream.next();
+    stream.eatWhile(/[^\s"]/);
+    return null;
+  },
+  languageData: { commentTokens: { line: "#" } },
+};
+
+const html = StreamLanguage.define(htmlParser);
+const ini = StreamLanguage.define(iniParser);
+
+function languageOf(lang: EditorLanguage): Extension {
+  switch (lang) {
+    case "python":
+      return python();
+    case "js":
+      return javascript();
+    case "html":
+      return html;
+    case "ini":
+      return ini;
+    case "text":
+      return [];
+  }
+}
 
 /** Même seuil que le `lg` de Tailwind (64rem) : en dessous, les lignes sont renvoyées à la ligne. */
 const NARROW_QUERY = "(max-width: 63.99rem)";
@@ -68,7 +158,7 @@ export type EditorHandle = {
   view: EditorView;
   /** Détruit l'éditeur (et cesse de suivre la largeur de l'écran). */
   destroy(): void;
-  setLanguage(lang: ScriptLang): void;
+  setLanguage(lang: EditorLanguage): void;
   setLabel(label: string): void;
   /** Remplace tout le document (fichier rechargé) sans appeler `onChange`. */
   setDoc(doc: string): void;
@@ -77,15 +167,17 @@ export type EditorHandle = {
 export function createEditor(options: {
   parent: HTMLElement;
   doc: string;
-  language: ScriptLang;
+  language: EditorLanguage;
   label: string;
+  /** Renvoi à la ligne quelle que soit la largeur (sinon seulement sous `lg`). */
+  wrap?: boolean;
   onChange: (doc: string) => void;
 }): EditorHandle {
   const language = new Compartment();
   const label = new Compartment();
   const wrapping = new Compartment();
   const narrow = typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY) : null;
-  const wrapFor = (isNarrow: boolean): Extension => (isNarrow ? EditorView.lineWrapping : []);
+  const wrapFor = (isNarrow: boolean): Extension => (isNarrow || options.wrap ? EditorView.lineWrapping : []);
   let silent = false;
   const view = new EditorView({
     parent: options.parent,

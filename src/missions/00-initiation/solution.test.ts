@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { checkFix, fixOriginals } from "../../engine/game/fix";
 import { MissionRun } from "../../engine/game/missionRun";
 import { getMission, missions } from "../index";
 
@@ -95,5 +96,128 @@ describe("mission initiation", () => {
       run.execute(l);
     expect(run.progress()).toEqual({ done: 5, total: 5, captured: true });
     expect(MissionRun.restore(def, run.actions(), { clock }).progress()).toEqual({ done: 5, total: 5, captured: true });
+  });
+});
+
+describe("correction de l'initiation", () => {
+  const correction = def.correction!;
+  const INDEX = "/var/www/html/index.html";
+  const USERS = "/etc/webapp/users.conf";
+  const edit = (path: string, content: string) => ({ host: "10.10.0.10", path, content });
+  const users = (content: string) => edit(USERS, content);
+  const index = (content: string) => edit(INDEX, content);
+  const originalIndex = fixOriginals(def).find((f) => f.path === INDEX)!.content;
+  const noComment = originalIndex.replace(/\s*<!--[\s\S]*?-->/, "");
+  const STRONG = "webadmin:Lanterne-Corail-58!\n";
+  const passed = (results: { passed: boolean }[]) => results.map((r) => r.passed);
+
+  it("deux fichiers corrigeables : la page d'accueil (html) et les comptes (texte)", () => {
+    expect(correction.files.map((f) => [f.host, f.path, f.language])).toEqual([
+      ["10.10.0.10", INDEX, "html"],
+      ["10.10.0.10", USERS, "text"],
+    ]);
+    for (const f of correction.files) expect(f.label.trim()).not.toBe("");
+    expect(correction.explanation.trim()).not.toBe("");
+  });
+
+  it("une attaque au moins par chemin, de la catégorie du chemin", () => {
+    for (const p of def.paths) expect(correction.attacks.some((a) => a.category === p.category)).toBe(true);
+  });
+
+  it("fichiers d'origine : refusée, chaque attaque passe encore, le site fonctionne", () => {
+    const r = checkFix(def, []);
+    expect(r.validated).toBe(false);
+    expect(passed(r.attacks).every((p) => !p)).toBe(true);
+    expect(passed(r.functional)).toEqual([true, true]);
+    expect(passed(r.hardening)).toEqual([false]);
+    // Les fichiers d'origine, réécrits tels quels : même résultat.
+    expect(checkFix(def, fixOriginals(def)).validated).toBe(false);
+  });
+
+  it("correctif de référence : validé, chaque attaque échoue, le site fonctionne, renforcement présent", () => {
+    const r = checkFix(def, correction.reference);
+    expect(r.validated).toBe(true);
+    expect(r.attacks.length).toBeGreaterThan(0);
+    for (const a of r.attacks) expect(a.passed, a.label).toBe(true);
+    expect(passed(r.functional)).toEqual([true, true]);
+    expect(passed(r.hardening)).toEqual([true]);
+    const ref = Object.fromEntries(correction.reference.map((e) => [e.path, e.content]));
+    expect(ref[INDEX]).not.toContain("<!--");
+    expect(ref[INDEX]).not.toContain("Pixel2024!");
+    expect(ref[INDEX]).toContain("Studio Pixel");
+    expect(ref[USERS]).not.toContain("Pixel2024!");
+  });
+
+  it("commentaire retiré mais mot de passe inchangé : l'identifiant exposé fonctionne encore", () => {
+    const r = checkFix(def, [index(noComment)]);
+    expect(r.validated).toBe(false);
+    expect(r.attacks.find((a) => a.id === "commentaire")!.passed).toBe(true);
+    expect(r.attacks.find((a) => a.id === "compte-expose")).toMatchObject({ passed: false, category: "Fuite d'information" });
+  });
+
+  it("mot de passe changé mais commentaire laissé : la fuite reste", () => {
+    const r = checkFix(def, [users(STRONG)]);
+    expect(r.validated).toBe(false);
+    expect(r.attacks.find((a) => a.id === "commentaire")!.passed).toBe(false);
+    expect(r.attacks.find((a) => a.id === "compte-expose")!.passed).toBe(true);
+  });
+
+  it("nouveau mot de passe recopié dans le commentaire : la fuite reste", () => {
+    const leaked = originalIndex.replace("Pixel2024!", "Lanterne-Corail-58!");
+    expect(checkFix(def, [index(leaked), users(STRONG)]).attacks.find((a) => a.id === "commentaire")!.passed).toBe(false);
+  });
+
+  it("bonne correction avec un mot de passe faible : validée, sans renforcement", () => {
+    for (const weak of ["webadmin:Court-1!", "webadmin:SansSymbole2026", "webadmin:sans-chiffre-ici!", "webadmin:Super-Pixel-2026!", "webadmin:ADMIN-du-site-26"]) {
+      const r = checkFix(def, [index(noComment), users(`${weak}\n`)]);
+      expect(r.validated, weak).toBe(true);
+      expect(passed(r.hardening), weak).toEqual([false]);
+    }
+  });
+
+  it("renforcement : tous les comptes doivent avoir un mot de passe robuste", () => {
+    const r = checkFix(def, [index(noComment), users(`${STRONG}stagiaire:soleil\n`)]);
+    expect(r.validated).toBe(true);
+    expect(passed(r.hardening)).toEqual([false]);
+    expect(r.hardening[0].detail).toContain("stagiaire");
+  });
+
+  it("mot de passe avec & = + % : le formulaire est bien encodé", () => {
+    const r = checkFix(def, [index(noComment), users("webadmin:a&b=c+d%e-Zz-12\n")]);
+    expect(passed(r.functional)).toEqual([true, true]);
+    expect(r.validated).toBe(true);
+  });
+
+  it("compte supprimé ou mot de passe vide : le service est cassé", () => {
+    for (const content of ["", "webadmin:\n", "webadmin:   \n"]) {
+      const r = checkFix(def, [index(noComment), users(content)]);
+      expect(r.validated, JSON.stringify(content)).toBe(false);
+      expect(r.functional.find((f) => f.id === "connexion-admin")!.passed).toBe(false);
+    }
+  });
+
+  it("page d'accueil vidée : le service est cassé", () => {
+    const r = checkFix(def, [index(""), users(STRONG)]);
+    expect(r.validated).toBe(false);
+    expect(r.functional.find((f) => f.id === "accueil")!.passed).toBe(false);
+  });
+
+  it("joue le chemin, puis corrige : phase « fixed », rejouée à l'identique", () => {
+    const run = new MissionRun(def, { clock });
+    for (const l of [
+      "curl http://10.10.0.10/",
+      'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
+      "submit CYBERLAB{premier_contact_reussi}",
+    ])
+      run.execute(l);
+    expect(run.pathsAchieved()).toEqual(["commentaire-html"]);
+    expect(run.checkFix().validated).toBe(false);
+    for (const e of correction.reference) expect(run.editFix(e.host, e.path, e.content)).toEqual({ ok: true });
+    expect(run.checkFix().validated).toBe(true);
+    expect(run.phase()).toBe("fixed");
+    expect(run.fixState()).toMatchObject({ validated: true, revealedBeforeValidation: false, hardening: 1 });
+    const restored = MissionRun.restore(def, run.actions(), { clock: () => new Date("2026-01-01T00:00:00Z"), keepTranscript: false });
+    expect(restored.fixState()).toEqual(run.fixState());
+    expect(restored.fixFiles()).toEqual(run.fixFiles());
   });
 });

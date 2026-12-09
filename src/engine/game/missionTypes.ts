@@ -49,9 +49,9 @@ export interface MissionDefinition {
   /** L'horloge n'alimente que l'affichage : aucun événement ne doit en dépendre. */
   createWorld: (clock: () => Date) => World;
   /**
-   * Phase de correction (après la capture). Facultative pour l'instant : une mission sans `correction`
-   * n'a pas de phase de correction (les actions `fix-*` y sont refusées, sans bonus possible).
-   * Toutes les missions livrées en auront une (l'initiation reçoit la sienne avec l'interface).
+   * Phase de correction (après la capture). Toutes les missions livrées en ont une (vérifié par
+   * `src/missions/missions.test.ts`) ; le type la garde facultative pour les missions factices des tests :
+   * sans `correction`, les actions `fix-*` sont refusées, sans bonus possible.
    */
   correction?: MissionCorrection;
 }

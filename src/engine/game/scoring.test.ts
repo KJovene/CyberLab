@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isUnlocked, missionXp, rankFor, runBaseXp } from "./scoring";
+import { fixBonusXp, isUnlocked, missionXp, rankFor, runBaseXp } from "./scoring";
 
 describe("scoring", () => {
   it("runBaseXp : -10 % par indice, plancher 50 %", () => {
@@ -27,6 +27,16 @@ describe("scoring", () => {
     expect(xp({ fixRevealedBeforeValidation: true })).toBe(100);
     // Arrondis : base 150 → 75 / 38 (37,5 arrondi), renforcement 15.
     expect(missionXp({ base: 150, bestBaseXp: 150, pathsFound: 1, fixValidated: true, fixRevealedBeforeValidation: true, hardeningCount: 1 })).toBe(150 + 38 + 15);
+  });
+
+  it("fixBonusXp : XP de la correction d'une partie (affichée au joueur), cohérente avec missionXp", () => {
+    expect(fixBonusXp(100, { revealedBeforeValidation: false, hardeningCount: 0 })).toEqual({ correction: 50, hardening: 0, total: 50 });
+    expect(fixBonusXp(100, { revealedBeforeValidation: true, hardeningCount: 2 })).toEqual({ correction: 25, hardening: 20, total: 45 });
+    expect(fixBonusXp(150, { revealedBeforeValidation: true, hardeningCount: 1 })).toEqual({ correction: 38, hardening: 15, total: 53 });
+    const fix = { revealedBeforeValidation: true, hardeningCount: 1 };
+    const without = missionXp({ base: 150, bestBaseXp: 150, pathsFound: 1, fixValidated: false, fixRevealedBeforeValidation: true, hardeningCount: 1 });
+    const withFix = missionXp({ base: 150, bestBaseXp: 150, pathsFound: 1, fixValidated: true, fixRevealedBeforeValidation: true, hardeningCount: 1 });
+    expect(withFix - without).toBe(fixBonusXp(150, fix).total);
   });
 
   it("rankFor", () => {

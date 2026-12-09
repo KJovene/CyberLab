@@ -1,17 +1,5 @@
 import type { MissionDefinition } from "@/engine/game/missionTypes";
-import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
-
-export function CapturedPanel({ debrief, onReplay }: { debrief: string; onReplay: () => void }) {
-  return (
-    <Panel title="Mission accomplie" tone="success">
-      <p className="whitespace-pre-line text-base text-papier">{debrief}</p>
-      <Button variant="primary" className="mt-4" onClick={onReplay}>
-        Rejouer
-      </Button>
-    </Panel>
-  );
-}
 
 export function GuidePanel({ guide }: { guide: string }) {
   return (
