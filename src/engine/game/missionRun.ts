@@ -39,6 +39,9 @@ type ActiveScript = { lang: ScriptLang; file: string; calls: NetCall[]; callChar
 
 const RUN_SIZE_MESSAGE = "CyberLab : journal des scripts de la partie plein (recommence la mission pour repartir de zéro)";
 
+const SCRIPT_RUNNING_MESSAGE =
+  "(CyberLab) un script est en cours d'exécution — attends sa fin ou arrête-le (Ctrl+C).";
+
 const limit = (message: string): NetResult => ({ ok: false, error: "limit", message });
 
 /** Code de sortie enregistrable (0 à 255). */
@@ -108,6 +111,11 @@ export class MissionRun implements GameHooks {
   execute(line: string): ExecOutput {
     const prompt = this.session.prompt();
     const outer = this.depth === 0;
+    // Les appels d'un script émettent leurs événements au fil de l'eau, son action n'est journalisée
+    // qu'à la fin : une commande intercalée serait rejouée avant eux.
+    if (outer && this.script !== null && line.trim() !== "") {
+      return { stdout: "", stderr: SCRIPT_RUNNING_MESSAGE, exitCode: 1, clear: false };
+    }
     this.depth++;
     let output: ExecOutput;
     try {
@@ -257,6 +265,8 @@ export class MissionRun implements GameHooks {
   }
 
   requestHint(): { objectiveLabel: string; level: number; text: string } | null {
+    // Pendant un script : refusé, pour que le rejeu garde l'ordre de la partie (voir `execute`).
+    if (this.depth === 0 && this.script !== null) return null;
     const result = this.giveHint();
     if (result && this.depth === 0) this.log.push({ type: "hint" });
     return result;

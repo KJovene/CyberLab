@@ -453,6 +453,52 @@ describe("scripts", () => {
     expect(checks).toBe(4);
   });
 
+  it("pendant un script, commandes et indices sont refusés sans être journalisés ; restore = partie", () => {
+    const run = new MissionRun(netDef);
+    run.execute("whoami");
+    run.beginScript("js", "scan.js");
+    run.netCall(tcp80);
+    const refused = run.execute("curl http://10.10.0.10/");
+    expect(refused).toEqual({
+      stdout: "",
+      stderr: "(CyberLab) un script est en cours d'exécution — attends sa fin ou arrête-le (Ctrl+C).",
+      exitCode: 1,
+      clear: false,
+    });
+    expect(run.requestHint()).toBeNull();
+    expect(run.execute("hint").exitCode).toBe(1);
+    expect(run.hintsUsed()).toBe(0);
+    // La commande refusée n'a rien fait : « visiter » n'est pas atteint par elle.
+    expect(run.objectives().map((o) => o.done)).toEqual([true, false]);
+    run.netCall(getRoot);
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    expect(run.actions().map((a) => a.type)).toEqual(["cmd", "script"]);
+    expect(run.transcript().map((e) => e.line)).toEqual(["whoami", "node scan.js"]);
+
+    // Après le script, tout refonctionne.
+    expect(run.requestHint()).toBeNull(); // objectifs déjà faits : aucun indice
+    expect(run.execute("whoami").exitCode).toBe(0);
+
+    const r = MissionRun.restore(netDef, JSON.parse(JSON.stringify(run.actions())));
+    expect(r.events.all()).toEqual(run.events.all());
+    expect(r.objectives()).toEqual(run.objectives());
+    expect(r.hintsUsed()).toBe(run.hintsUsed());
+    expect(r.actions()).toEqual(run.actions());
+  });
+
+  it("pendant un script, un indice demandé n'est pas journalisé (ordre du rejeu identique)", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("python", "a.py");
+    expect(run.requestHint()).toBeNull();
+    run.netCall(tcp80);
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    const hint = run.requestHint();
+    expect(hint?.objectiveLabel).toBe("visiter");
+    const r = MissionRun.restore(netDef, run.actions());
+    expect(r.events.all()).toEqual(run.events.all());
+    expect(run.actions().map((a) => a.type)).toEqual(["script", "hint"]);
+  });
+
   it("restore : action script mal formée conservée telle quelle, sans effet", () => {
     const broken = { type: "script", lang: "python", file: "x.py", calls: [{ kind: "ftp" }], stdout: "", stderr: "", exitCode: 0 };
     const r = MissionRun.restore(netDef, [broken]);
