@@ -19,7 +19,7 @@ function play(lines: string[]): MissionRun {
 
 describe("mission 1 — la boulangerie en ligne", () => {
   it("est enregistrée après l'initiation, qu'elle exige", () => {
-    expect(missions.map((m) => m.id)).toEqual(["initiation", "boulangerie"]);
+    expect(missions.map((m) => m.id).slice(0, 2)).toEqual(["initiation", "boulangerie"]);
     expect(def).toMatchObject({ order: 1, requires: ["initiation"], difficulty: 1, xp: 150, domain: "web", scope: ["10.10.1.10"] });
   });
 

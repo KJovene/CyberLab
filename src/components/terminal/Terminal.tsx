@@ -141,8 +141,9 @@ export function TerminalView({
           ))}
         </div>
       )}
-      <label className="flex items-center gap-2 border-t border-trait/40 px-3 py-2 focus-within:border-sodium focus-within:ring-2 focus-within:ring-inset focus-within:ring-sodium">
-        <span className={`shrink-0 whitespace-pre ${t.busy ? "text-papier" : "text-sodium"}`} aria-hidden="true">
+      {/* Une invite longue (question de ssh sur téléphone) passe sur plusieurs lignes et le champ passe dessous. */}
+      <label className="flex flex-wrap items-center gap-x-2 border-t border-trait/40 px-3 py-2 focus-within:border-sodium focus-within:ring-2 focus-within:ring-inset focus-within:ring-sodium">
+        <span className={`max-w-full whitespace-pre-wrap break-words ${t.busy ? "text-papier" : "text-sodium"}`} aria-hidden="true">
           {t.prompt.trimEnd()}
         </span>
         <input
@@ -161,7 +162,7 @@ export function TerminalView({
           // Mot de passe fictif : jamais proposé ni enregistré par le gestionnaire de mots de passe.
           autoComplete={t.masked ? "new-password" : "off"}
           enterKeyHint="send"
-          className="min-w-0 flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none placeholder:text-brume focus-visible:outline-none"
+          className="min-w-[10ch] flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none placeholder:text-brume focus-visible:outline-none"
         />
       </label>
       <KeyBar

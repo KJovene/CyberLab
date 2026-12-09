@@ -94,11 +94,11 @@ function addKnownHost(a: Attempt): string {
   return `Warning: Permanently added '${knownHostName(a)}' (ED25519) to the list of known hosts.`;
 }
 
-/** Session ouverte : événement, dossier personnel, MOTD, nouvel hôte courant. */
-function login(a: Attempt, out: Out): Out {
+/** Session ouverte : événement (avec la méthode acceptée), dossier personnel, MOTD, nouvel hôte courant. */
+function login(a: Attempt, out: Out, method: "password" | "publickey"): Out {
   const account = findAccount(a.target, a.user);
   const home = account ? accountHome(account) : "/";
-  a.session.events.emit({ type: "login_success", host: a.target.ip, service: "ssh", user: a.user });
+  a.session.events.emit({ type: "login_success", host: a.target.ip, service: "ssh", user: a.user, method });
   let cwd = home;
   if (a.target.vfs.stat(home) !== "dir") {
     out.stderr.push(`Could not chdir to home directory ${home}: No such file or directory`);
@@ -115,7 +115,7 @@ function authenticate(a: Attempt, out: Out): Out {
       out.stderr.push(`Load key "${id.name}": invalid format`);
       continue;
     }
-    if (sshKeyLogin(a.target, a.user, id.content)) return login(a, out);
+    if (sshKeyLogin(a.target, a.user, id.content)) return login(a, out, "publickey");
   }
   const cfg = sshdConfig(a.target);
   if (!cfg.passwordAuthentication) {
@@ -134,7 +134,7 @@ function passwordMode(a: Attempt): ShellMode {
     handle(line, session) {
       if (sshPasswordLogin(a.target, a.user, line)) {
         session.popMode();
-        return toOutput(login(a, { stdout: "", stderr: [], exitCode: 0 }));
+        return toOutput(login(a, { stdout: "", stderr: [], exitCode: 0 }, "password"));
       }
       failures++;
       if (failures < PASSWORD_PROMPTS) return modeOutput("", "Permission denied, please try again.", 0);

@@ -260,8 +260,8 @@ const SCENARIOS: Record<
     scrubDates: true,
     check: (s) => {
       expect(s.events.filter((e) => e.type === "login_success")).toEqual([
-        { type: "login_success", host: "10.10.0.10", service: "ssh", user: "webadmin" },
-        { type: "login_success", host: "10.10.0.20", service: "ssh", user: "dba" },
+        { type: "login_success", host: "10.10.0.10", service: "ssh", user: "webadmin", method: "password" },
+        { type: "login_success", host: "10.10.0.20", service: "ssh", user: "dba", method: "password" },
       ]);
       expect(s.events).toContainEqual({ type: "file_read", host: "10.10.0.10", path: "/etc/webapp/users.conf" });
       expect(s.vfs["10.10.0.2"]["/home/recrue/.ssh/known_hosts"]).toMatch(/^10\.10\.0\.10 ssh-ed25519 /);

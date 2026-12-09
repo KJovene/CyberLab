@@ -476,12 +476,22 @@ describe("mission 1 (boulangerie) : verrou et chemins trouvés", () => {
     expect(d.missions.map((m) => [m.id, m.unlocked])).toEqual([
       ["initiation", true],
       ["boulangerie", false],
+      ["serveur-oublie", false],
     ]);
     expect(isMissionUnlocked(t.db, A, boulangerie)).toBe(false);
     await saveRun(t.db, A, "initiation", SOLUTION, NOW);
     d = await getDashboard(t.db, A);
     expect(d.missions[1]).toMatchObject({ id: "boulangerie", unlocked: true, state: "nouvelle", xp: 0 });
     expect(isMissionUnlocked(t.db, B, boulangerie)).toBe(false);
+  });
+
+  it("le serveur oublié se déverrouille une fois la boulangerie réussie", async () => {
+    const serveur = missions.find((m) => m.id === "serveur-oublie")!;
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    expect(isMissionUnlocked(t.db, A, serveur)).toBe(false);
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    expect(isMissionUnlocked(t.db, A, serveur)).toBe(true);
+    expect((await getDashboard(t.db, A)).missions[2]).toMatchObject({ id: "serveur-oublie", unlocked: true, state: "nouvelle" });
   });
 
   it("getPathsFound : chemins fusionnés de toutes les parties réussies, filtrés par la mission", async () => {

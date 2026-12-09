@@ -37,7 +37,7 @@ describe("ssh : connexion par mot de passe", () => {
     expect(s.inMode()).toBe(false);
     expect(s.prompt()).toBe("admin@web01:~$ ");
     expect(s.currentHost.ip).toBe("10.10.0.10");
-    expect(s.events.all()).toContainEqual({ type: "login_success", host: "10.10.0.10", service: "ssh", user: "admin" });
+    expect(s.events.all()).toContainEqual({ type: "login_success", host: "10.10.0.10", service: "ssh", user: "admin", method: "password" });
     // Ni la réponse ni le mot de passe ne vont dans l'historique.
     expect(s.history).toEqual(["ssh admin@10.10.0.10"]);
     // known_hosts écrit chez recrue sur kali.
@@ -183,7 +183,7 @@ describe("ssh -i", () => {
     const r = s.execute("yes");
     expect(r.stdout).toContain("Welcome to Ubuntu");
     expect(s.prompt()).toBe("deploy@web01:~$ ");
-    expect(s.events.all()).toContainEqual({ type: "login_success", host: "10.10.0.10", service: "ssh", user: "deploy" });
+    expect(s.events.all()).toContainEqual({ type: "login_success", host: "10.10.0.10", service: "ssh", user: "deploy", method: "publickey" });
   });
 
   it("clé connue de l'hôte : connexion immédiate", () => {
