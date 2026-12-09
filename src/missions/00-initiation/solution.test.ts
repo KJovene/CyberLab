@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkFix, fixOriginals } from "../../engine/game/fix";
+import { EventLog } from "../../engine/events/eventLog";
+import { checkFix, fixHttp, fixOriginals } from "../../engine/game/fix";
 import { MissionRun } from "../../engine/game/missionRun";
 import { getMission, missions } from "../index";
 
@@ -188,12 +189,49 @@ describe("correction de l'initiation", () => {
     expect(r.validated).toBe(true);
   });
 
-  it("compte supprimé ou mot de passe vide : le service est cassé", () => {
+  it("mot de passe vide : le compte est désactivé (connexion refusée), le service est cassé s'il n'en reste aucun", () => {
     for (const content of ["", "webadmin:\n", "webadmin:   \n"]) {
       const r = checkFix(def, [index(noComment), users(content)]);
       expect(r.validated, JSON.stringify(content)).toBe(false);
       expect(r.functional.find((f) => f.id === "connexion-admin")!.passed).toBe(false);
     }
+  });
+
+  it("compte vide désactivé + autre compte robuste : connexion à vide refusée, correction validée avec renforcement", () => {
+    const edits = [index(noComment), users("webadmin:\ngerant:Lanterne-Corail-58!\n")];
+    const r = checkFix(def, edits);
+    expect(r.validated).toBe(true);
+    expect(passed(r.hardening)).toEqual([true]);
+    // Dans un monde où la correction est appliquée, `pass=` vide ne connecte pas webadmin.
+    const world = def.createWorld(clock);
+    world.hosts[1].vfs.write(USERS, "webadmin:\ngerant:Lanterne-Corail-58!\n");
+    const log = new EventLog();
+    const login = (body: string) =>
+      fixHttp(world, log, "10.10.0.10", {
+        method: "POST",
+        path: "/login",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      })?.status;
+    expect(login("user=webadmin&pass=")).toBe(401);
+    expect(login("user=gerant&pass=Lanterne-Corail-58%21")).toBe(200);
+  });
+
+  it("mot de passe exposé gardé sous un autre nom de compte (ou avec une espace) : l'attaque passe encore", () => {
+    for (const content of ["gerant:Pixel2024!\n", " webadmin:Pixel2024!\n", "webadmin:Lanterne-Corail-58!\ngerant:Pixel2024!\n"]) {
+      const r = checkFix(def, [index(noComment), users(content)]);
+      expect(r.validated, JSON.stringify(content)).toBe(false);
+      expect(r.attacks.find((a) => a.id === "compte-expose")!.passed, JSON.stringify(content)).toBe(false);
+    }
+    // Renommer le compte avec un nouveau mot de passe robuste : validé.
+    expect(checkFix(def, [index(noComment), users("gerant:Lanterne-Corail-58!\n")]).validated).toBe(true);
+  });
+
+  it("nouveau mot de passe écrit ailleurs dans la page (hors commentaire) : la fuite reste", () => {
+    const leaked = noComment.replace("</footer>", "<p hidden>webadmin / Lanterne-Corail-58!</p></footer>");
+    const r = checkFix(def, [index(leaked), users(STRONG)]);
+    expect(r.validated).toBe(false);
+    expect(r.attacks.find((a) => a.id === "commentaire")!.passed).toBe(false);
   });
 
   it("page d'accueil vidée : le service est cassé", () => {

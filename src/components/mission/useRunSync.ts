@@ -9,16 +9,29 @@ const TOO_LONG = "Cette partie est trop longue pour être sauvegardée. Recommen
 const INVALID = "Une commande de cette partie est invalide : la sauvegarde est suspendue. Recommence la partie pour la reprendre.";
 const RESTART_FAILED = "Impossible de recommencer — vérifie ta connexion et réessaie.";
 const RETRY_429_DELAY_MS = 400;
+/** Budget d'une requête `keepalive` (64 Ko pour toutes celles en cours, marge pour l'enveloppe), comme l'Atelier. */
+const KEEPALIVE_BUDGET_BYTES = 60_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
  * Sauvegarde automatique de la partie : après chaque événement, envoie TOUTE la liste d'actions.
  * Une requête à la fois ; si la liste change pendant l'envoi, la plus récente part ensuite.
  * `restart` attend la fin de l'envoi en cours puis supprime la sauvegarde (aucune écriture après).
+ *
+ * Fermeture ou masquage de la page (`beforeunload`, `pagehide`, onglet masqué) : `beforeExit` enregistre
+ * d'abord ce qui attend encore dans la partie (brouillons de correction), puis le journal part en
+ * `keepalive` (la requête survit à la fermeture) si aucune requête n'est en cours et qu'il tient dans le
+ * budget ; sinon il part dès que possible, et `beforeunload` avertit si `beforeExit` avait des brouillons.
  */
-export function useRunSync(run: MissionRun, missionId: string) {
+export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExit?: () => boolean } = {}) {
   const [state, setState] = useState<SyncState>({ status: "idle" });
-  const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false });
+  const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false, exiting: false });
+  /** JSON confié à une requête `keepalive` (pas de second envoi au même départ). */
+  const exitSent = useRef<string | null>(null);
+  const beforeExit = useRef(opts.beforeExit);
+  useEffect(() => {
+    beforeExit.current = opts.beforeExit;
+  });
   /** JSON du dernier journal enregistré côté serveur (au départ : celui de la partie restaurée). */
   const saved = useRef<string | null>(null);
   const url = `/api/missions/${encodeURIComponent(missionId)}/run`;
@@ -75,6 +88,8 @@ export function useRunSync(run: MissionRun, missionId: string) {
     function kickLoop() {
       const c = ctl.current;
       if (c.stopped) return;
+      // Pendant le départ de la page, l'envoi est décidé par `sendOnExit`.
+      if (c.exiting) return;
       if (c.busy) {
         c.dirty = true;
         return;
@@ -97,6 +112,64 @@ export function useRunSync(run: MissionRun, missionId: string) {
     else if (current !== saved.current) kick();
     return run.subscribe(kick);
   }, [run, kick]);
+
+  useEffect(() => {
+    const c = ctl.current;
+    /** Vrai si tout est enregistré ou confié à une requête `keepalive`. */
+    const sendOnExit = (): { sent: boolean; drafts: boolean } => {
+      c.exiting = true;
+      let drafts = false;
+      try {
+        drafts = beforeExit.current?.() ?? false;
+      } finally {
+        c.exiting = false;
+      }
+      if (c.stopped) return { sent: true, drafts };
+      const json = JSON.stringify(run.actions());
+      if (json === saved.current || json === exitSent.current) return { sent: true, drafts };
+      const body = `{"actions":${json}}`;
+      // Une requête en cours (l'ordre ne serait plus garanti) ou un journal trop gros : envoi normal.
+      if (c.busy || new TextEncoder().encode(body).length > KEEPALIVE_BUDGET_BYTES) {
+        kick();
+        return { sent: false, drafts };
+      }
+      exitSent.current = json;
+      const p = fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: true })
+        .then((res) => {
+          if (res.ok) {
+            saved.current = json;
+            setState({ status: "saved" });
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (exitSent.current === json) exitSent.current = null;
+          c.busy = null;
+          // Ce qui a changé entre-temps (page de nouveau affichée) part ensuite.
+          if (JSON.stringify(run.actions()) !== saved.current) kick();
+        });
+      c.busy = p;
+      return { sent: true, drafts };
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const { sent, drafts } = sendOnExit();
+      if (sent || !drafts) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    const onHide = () => void sendOnExit();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onHide();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [run, url, kick]);
 
   /** Supprime la sauvegarde (après l'envoi en cours). `true` si c'est fait. */
   const restart = useCallback(async (): Promise<boolean> => {

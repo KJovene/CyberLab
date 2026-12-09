@@ -84,4 +84,36 @@ describe("MissionScreen — phase de correction", () => {
     await user.click(screen.getByRole("button", { name: /users\.conf/ }));
     expect((screen.getByLabelText(`Fichier ${USERS}`) as HTMLTextAreaElement).value).toBe(reference[1].content);
   });
+
+  it("fermeture de la page : le brouillon en cours est enregistré et envoyé en keepalive", async () => {
+    render(<MissionScreen missionId="initiation" initialActions={SOLVED} />);
+    fireEvent.change(screen.getByLabelText(`Fichier ${INDEX}`), { target: { value: reference[0].content } });
+    expect(puts()).toHaveLength(0);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(puts()).toHaveLength(1);
+    const [, init] = puts()[0] as [string, RequestInit];
+    expect(init.keepalive).toBe(true);
+    expect(lastSaved().slice(SOLVED.length)).toEqual([{ type: "fix-edit", host: "10.10.0.10", path: INDEX, content: reference[0].content }]);
+    // Déjà confié à une requête : pas de second envoi au beforeunload.
+    const before = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(before);
+    expect(before.defaultPrevented).toBe(false);
+    expect(puts()).toHaveLength(1);
+  });
+
+  it("fermeture pendant une sauvegarde en cours avec un brouillon : avertissement (beforeunload)", async () => {
+    let release!: () => void;
+    fetchMock.mockImplementationOnce(() => new Promise((r) => (release = () => r(new Response("{}", { status: 200 })))));
+    render(<MissionScreen missionId="initiation" initialActions={SOLVED} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Vérifier ma correction" }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText(`Fichier ${INDEX}`), { target: { value: reference[0].content } });
+    const before = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(before);
+    expect(before.defaultPrevented).toBe(true);
+    // Le brouillon est journalisé : il part dès la fin de la requête en cours.
+    release();
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(lastSaved().at(-1)).toMatchObject({ type: "fix-edit", path: INDEX });
+  });
 });

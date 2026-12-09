@@ -13,6 +13,11 @@ export type FixEditor = {
   edit: (f: FileRef, content: string) => void;
   /** Vérifie la correction après avoir enregistré les brouillons ; refusée si l'un d'eux ne peut pas l'être. */
   check: () => FixReport;
+  /**
+   * Fermeture de la page : enregistre tout de suite les brouillons dans la partie (la sauvegarde les envoie
+   * ensuite). Vrai s'il y en avait.
+   */
+  flushForExit: () => boolean;
   /** Dernier refus d'enregistrement (fichier trop gros, journal plein, script en cours). */
   error: string | null;
 };
@@ -32,19 +37,24 @@ export function useFixEditor(run: MissionRun): FixEditor {
   /** Un enregistrement a été refusé pendant un script : à refaire quand il se termine. */
   const afterScript = useRef(false);
 
-  /** Enregistre les brouillons ; message du premier refus, sinon `null`. */
+  /**
+   * Enregistre les brouillons ; un refus n'empêche pas les autres fichiers de l'être. Message du premier
+   * refus, sinon `null`.
+   */
   const flush = useCallback((): string | null => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    for (const [key, e] of unsaved.current) {
+    let first: string | null = null;
+    for (const [key, e] of [...unsaved.current]) {
       const r = run.editFix(e.host, e.path, e.content);
-      if (!r.ok) {
-        afterScript.current = r.message === FIX_REFUSED.scriptRunning;
-        return r.message;
+      if (r.ok) {
+        unsaved.current.delete(key);
+        continue;
       }
-      unsaved.current.delete(key);
+      if (r.message === FIX_REFUSED.scriptRunning) afterScript.current = true;
+      first ??= r.message;
     }
-    return null;
+    return first;
   }, [run]);
 
   const save = useCallback(() => setError(flush()), [flush]);
@@ -85,7 +95,14 @@ export function useFixEditor(run: MissionRun): FixEditor {
     return run.checkFix();
   }, [flush, run]);
 
+  const flushForExit = useCallback((): boolean => {
+    if (unsaved.current.size === 0) return false;
+    save();
+    return true;
+  }, [save]);
+
   return {
+    flushForExit,
     contentOf: (f) => drafts[keyOf(f)] ?? f.content,
     edit,
     check,

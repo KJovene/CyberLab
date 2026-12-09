@@ -218,9 +218,9 @@ export const FIX_FILE_LABELS = {
 
 export const FIX_TESTS = {
   commentaire: "Lire un mot de passe dans le code source de la page d'accueil",
-  compteExpose: `Se connecter avec le compte exposé (${TEST_USER} / ${TEST_PASSWORD})`,
+  compteExpose: `Se connecter avec le mot de passe exposé (${TEST_PASSWORD}), quel que soit le compte`,
   accueil: "La page d'accueil du site s'affiche",
-  connexionAdmin: "Un compte de l'espace d'administration fonctionne, avec un mot de passe non vide",
+  connexionAdmin: "Un compte de l'espace d'administration permet toujours de se connecter",
   motDePasseRobuste: "Mot de passe robuste : 12 caractères ou plus, lettres, chiffres et symbole, sans « pixel » ni « admin »",
 };
 

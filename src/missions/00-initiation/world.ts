@@ -20,7 +20,8 @@ const HTML = { "Content-Type": "text/html; charset=UTF-8" };
 
 /**
  * Comptes de `users.conf`, une ligne `utilisateur:mot de passe` chacun (le mot de passe est lu sans les
- * espaces qui l'entourent ; une ligne sans « : » ou sans utilisateur est ignorée).
+ * espaces qui l'entourent ; une ligne sans « : » ou sans utilisateur est ignorée ; un mot de passe vide
+ * désactive le compte).
  */
 export function parseUsers(conf: string): { user: string; pass: string }[] {
   return conf.split("\n").flatMap((line) => {
@@ -29,9 +30,10 @@ export function parseUsers(conf: string): { user: string; pass: string }[] {
   });
 }
 
+/** Un compte au mot de passe vide est désactivé : il ne permet aucune connexion. */
 function checkCredentials(host: Host, user: string, pass: string): boolean {
   // Fichier absent : aucun compte.
-  return parseUsers(readText(host, USERS_PATH) ?? "").some((a) => a.user === user && a.pass === pass);
+  return pass !== "" && parseUsers(readText(host, USERS_PATH) ?? "").some((a) => a.user === user && a.pass === pass);
 }
 
 export function createInitiationWorld(clock: () => Date): World {

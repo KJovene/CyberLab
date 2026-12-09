@@ -28,11 +28,14 @@ import {
 } from "./content";
 import { createInitiationWorld, parseUsers } from "./world";
 
-/** Comptes actuels de la cible (fichier corrigé compris). */
+/** Comptes actuels de la cible (fichier corrigé compris), désactivés (mot de passe vide) compris. */
 function accounts(world: World) {
   const target = world.hosts.find((h) => h.ip === TARGET_IP);
   return parseUsers((target && readText(target, USERS_PATH)) ?? "");
 }
+
+/** Comptes actifs : un mot de passe vide désactive le compte (aucune connexion possible). */
+const activeAccounts = (world: World) => accounts(world).filter((a) => a.pass !== "");
 
 /** Connexion à l'espace d'administration, par le formulaire comme un visiteur (`curl -d`). */
 function login(world: World, events: EventLog, user: string, pass: string) {
@@ -63,30 +66,36 @@ const correction: MissionCorrection = {
   attacks: [
     {
       // Le chemin rejoué : lire le code de la page et y trouver un mot de passe (l'ancien, ou un nouveau
-      // recopié dans un commentaire).
+      // recopié n'importe où dans la page, commentaire ou texte masqué).
       id: "commentaire",
       label: FIX_TESTS.commentaire,
       category: PATH_CATEGORY,
       check: (world, events) => {
         const res = fixHttp(world, events, TARGET_IP, { path: "/" });
         if (!res || res.status !== 200) return { passed: true };
-        const comments = res.body.match(/<!--[\s\S]*?(-->|$)/g) ?? [];
-        const leaked =
-          res.body.includes(TEST_PASSWORD) ||
-          accounts(world).some((a) => a.pass !== "" && comments.some((c) => c.includes(a.pass)));
+        const leaked = res.body.includes(TEST_PASSWORD) || activeAccounts(world).some((a) => res.body.includes(a.pass));
         return leaked
           ? { passed: false, detail: "Le code de la page contient encore un mot de passe de l'espace d'administration." }
           : { passed: true };
       },
     },
     {
+      // Le mot de passe exposé est essayé sur le compte du commentaire et sur chaque compte existant
+      // (un compte renommé qui le garde reste ouvert).
       id: "compte-expose",
       label: FIX_TESTS.compteExpose,
       category: PATH_CATEGORY,
       check: (world, events) => {
-        const res = login(world, events, TEST_USER, TEST_PASSWORD);
-        if (res?.status === 200) return { passed: false, detail: "Connexion acceptée (HTTP 200) : le mot de passe exposé fonctionne encore." };
-        return { passed: true, ...(res ? { detail: `Connexion refusée (HTTP ${res.status}).` } : {}) };
+        const users = [...new Set([TEST_USER, ...accounts(world).map((a) => a.user)])];
+        let status: number | undefined;
+        for (const user of users) {
+          const res = login(world, events, user, TEST_PASSWORD);
+          if (res?.status === 200) {
+            return { passed: false, detail: `Connexion acceptée pour « ${user} » (HTTP 200) : le mot de passe exposé fonctionne encore.` };
+          }
+          status ??= res?.status;
+        }
+        return { passed: true, ...(status !== undefined ? { detail: `Connexion refusée (HTTP ${status}).` } : {}) };
       },
     },
   ],
@@ -108,10 +117,10 @@ const correction: MissionCorrection = {
       label: FIX_TESTS.connexionAdmin,
       category: FIX_CATEGORIES.admin,
       check: (world, events) => {
-        const ok = accounts(world).some((a) => a.pass !== "" && login(world, events, a.user, a.pass)?.status === 200);
+        const ok = activeAccounts(world).some((a) => login(world, events, a.user, a.pass)?.status === 200);
         return ok
           ? { passed: true }
-          : { passed: false, detail: "Aucun compte de users.conf avec un mot de passe non vide ne permet de se connecter : Studio Pixel ne peut plus administrer son site." };
+          : { passed: false, detail: "Aucun compte de users.conf ne permet de se connecter (un mot de passe vide désactive le compte) : Studio Pixel ne peut plus administrer son site." };
       },
     },
   ],
@@ -120,9 +129,10 @@ const correction: MissionCorrection = {
       id: "mot-de-passe-robuste",
       label: FIX_TESTS.motDePasseRobuste,
       category: FIX_CATEGORIES.motsDePasse,
+      // Les comptes désactivés (mot de passe vide) ne permettent aucune connexion : ignorés.
       check: (world) => {
-        const list = accounts(world);
-        if (list.length === 0) return { passed: false, detail: "Aucun compte dans users.conf." };
+        const list = activeAccounts(world);
+        if (list.length === 0) return { passed: false, detail: "Aucun compte actif dans users.conf." };
         for (const a of list) {
           const why = weakness(a.pass);
           if (why !== null) return { passed: false, detail: `Mot de passe de ${a.user} : ${why}.` };

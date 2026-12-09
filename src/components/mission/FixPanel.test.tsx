@@ -145,6 +145,18 @@ describe("FixPanel", () => {
     expect(fixActions(run)).toEqual([{ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content: GOOD_FIX }, { type: "fix-check" }]);
   });
 
+  it("« Oui, l'afficher » pendant un script : le refus est affiché, rien n'est révélé", async () => {
+    const user = userEvent.setup();
+    const run = captured();
+    render(<Harness run={run} />);
+    act(() => run.beginScript("python", "a.py"));
+    await user.click(screen.getByRole("button", { name: "Voir le correctif de référence" }));
+    await user.click(screen.getByRole("button", { name: "Oui, l'afficher" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(FIX_REFUSED.scriptRunning);
+    expect(screen.queryByRole("heading", { name: "Correctif de référence" })).toBeNull();
+    expect(fixActions(run)).toEqual([]);
+  });
+
   it("boutons d'au moins 44 px (min-h-11)", () => {
     render(<Harness run={captured()} />);
     for (const name of ["Vérifier ma correction", "Voir le correctif de référence", /Configuration du site/]) {
@@ -177,6 +189,35 @@ describe("useFixEditor", () => {
     act(() => run.endScript({ stdout: "", stderr: "", exitCode: 0 }));
     expect(fixActions(run)).toEqual([{ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content: GOOD_FIX }]);
     expect(result.current.error).toBeNull();
+  });
+
+  it("un brouillon refusé n'empêche pas les autres fichiers d'être enregistrés (premier refus signalé)", () => {
+    const run = captured();
+    const { result } = renderHook(() => useFixEditor(run));
+    const [conf, index] = run.fixFiles();
+    act(() => result.current.edit(conf, "x".repeat(100_001)));
+    act(() => result.current.edit(index, "<h1>Bienvenue chez nous</h1>\n"));
+    act(() => {
+      result.current.check();
+    });
+    expect(result.current.error).toBe(FIX_REFUSED.tooLarge);
+    expect(fixActions(run)).toEqual([{ type: "fix-edit", host: FIX_TARGET, path: INDEX, content: "<h1>Bienvenue chez nous</h1>\n" }]);
+  });
+
+  it("flushForExit : enregistre les brouillons et dit s'il y en avait", () => {
+    const run = captured();
+    const { result } = renderHook(() => useFixEditor(run));
+    let had!: boolean;
+    act(() => {
+      had = result.current.flushForExit();
+    });
+    expect(had).toBe(false);
+    act(() => result.current.edit(run.fixFiles()[0], GOOD_FIX));
+    act(() => {
+      had = result.current.flushForExit();
+    });
+    expect(had).toBe(true);
+    expect(fixActions(run)).toEqual([{ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content: GOOD_FIX }]);
   });
 
   it("modification refusée (trop gros) : message, la vérification n'a pas lieu", () => {

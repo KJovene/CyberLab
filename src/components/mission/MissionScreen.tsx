@@ -139,7 +139,8 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   const scripts = useScriptRunner(run);
   // Même raison : le dernier brouillon de correction est enregistré au démontage, avant la sauvegarde.
   const fixEditor = useFixEditor(run);
-  const sync = useRunSync(run, missionId);
+  // Fermeture de la page : les brouillons de correction sont enregistrés puis envoyés (keepalive).
+  const sync = useRunSync(run, missionId, { beforeExit: fixEditor.flushForExit });
   const [, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("mission");
   const [view, setView] = useState<MainView>("terminal");

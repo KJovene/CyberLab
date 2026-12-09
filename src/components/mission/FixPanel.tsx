@@ -38,6 +38,8 @@ export function FixPanel({ def, run, editor, headingRef }: Props) {
   /** Nombre de vérifications demandées : chaque rapport est réannoncé, même identique. */
   const [attempt, setAttempt] = useState(0);
   const [refused, setRefused] = useState<FixReport | null>(null);
+  /** Refus de « Voir le correctif de référence » (script en cours…). */
+  const [revealError, setRevealError] = useState<string | null>(null);
   const correction = def.correction;
 
   useEffect(() => {
@@ -115,9 +117,9 @@ export function FixPanel({ def, run, editor, headingRef }: Props) {
         />
         <SymbolBar onInsert={(text) => code.current?.insert(text)} />
       </div>
-      {editor.error && !refused ? (
+      {(editor.error && !refused) || revealError ? (
         <p role="alert" className="mt-2 text-base text-alerte">
-          {editor.error}
+          {editor.error && !refused ? editor.error : revealError}
         </p>
       ) : null}
 
@@ -128,7 +130,8 @@ export function FixPanel({ def, run, editor, headingRef }: Props) {
         {!state.validated && !state.revealed ? (
           <RestartButton
             onConfirm={() => {
-              run.revealFix();
+              const r = run.revealFix();
+              setRevealError(r.ok ? null : r.message);
             }}
             label="Voir le correctif de référence"
             question="Le bonus de correction sera divisé par deux. L'afficher quand même ?"
