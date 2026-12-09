@@ -37,3 +37,32 @@ test("mission : pas de défilement de page, capture", async ({ page }, info) => 
   }
   await page.screenshot({ path: `test-results/visuel-mission-${info.project.name}.png`, animations: "disabled" });
 });
+
+test("atelier : pas de défilement de page, éditeur en 16 px, captures", async ({ page }, info) => {
+  await page.goto("/atelier");
+  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  const editor = page.getByRole("textbox", { name: "Code de exemples/bonjour.py" });
+  await expect(editor).toContainText("Bonjour depuis CyberLab");
+  // Zone éditable en 16 px au moins : pas de zoom iOS au focus.
+  const fontSize = await editor.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(fontSize).toBeGreaterThanOrEqual(16);
+  await editor.click({ position: { x: 40, y: 20 } });
+
+  await expectNoHorizontalScroll(page, "l'Atelier");
+  const vertical = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  expect(vertical, "défilement vertical de l'Atelier").toBeLessThanOrEqual(1);
+  const symbols = page.getByRole("toolbar", { name: "Symboles de code" });
+  if (info.project.name === "desktop") await expect(symbols).toBeHidden();
+  else await expect(symbols).toBeVisible();
+  await page.screenshot({ path: `test-results/visuel-atelier-code-${info.project.name}.png`, animations: "disabled" });
+
+  // Une exécution JavaScript (sans chargement de Python) pour voir la sortie.
+  const tab = page.getByRole("tab", { name: "Fichiers" });
+  if (await tab.isVisible()) await tab.click();
+  await page.getByRole("button", { name: "exemples/requete_http.js", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Code de exemples/requete_http.js" })).toBeVisible();
+  await page.getByRole("button", { name: "Exécuter" }).click();
+  await expect(page.getByRole("log", { name: "Sortie" })).toContainText("réseau simulé");
+  await expectNoHorizontalScroll(page, "la sortie de l'Atelier");
+  await page.screenshot({ path: `test-results/visuel-atelier-sortie-${info.project.name}.png`, animations: "disabled" });
+});

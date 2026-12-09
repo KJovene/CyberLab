@@ -26,7 +26,8 @@ async function runToEnd(page: Page, lang: "Python" | "JavaScript", code: string,
   await expect(status(page)).toContainText(`Code de sortie : ${exitCode}`);
   return (await output(page).textContent()) ?? "";
 }
-const status = (page: Page) => page.getByRole("status");
+// Statut du banc d'essai seulement : l'indicateur de Next en dev (« Compiling… ») est aussi un `status`.
+const status = (page: Page) => page.getByRole("status").and(page.locator("[data-finished]"));
 
 test.describe("exécuteur de code (/dev/runtime)", () => {
   test("Python : calcul, boucle infinie arrêtée, input() et arrêt pendant une saisie", async ({ page }) => {

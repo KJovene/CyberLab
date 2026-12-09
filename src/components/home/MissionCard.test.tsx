@@ -1,4 +1,5 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DashboardMission } from "@/server/progress";
@@ -134,5 +135,28 @@ describe("MissionCard", () => {
     expect(screen.getByRole("button", { name: "Recommencer" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Revoir" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Rejouer" })).toBeNull();
+  });
+
+  it("page d'accueil gardée en mémoire (cacheComponents) : les boutons refonctionnent au retour", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch();
+    const card = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <MissionCard mission={done} completedOn="08/12/2026" />
+      </Activity>
+    );
+    const { rerender } = render(card("visible"));
+    await user.click(screen.getByRole("button", { name: "Rejouer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, rejouer" }));
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+    // Navigation : l'accueil est masqué sans être démonté, puis réaffiché au retour.
+    await act(async () => rerender(card("hidden")));
+    await act(async () => rerender(card("visible")));
+    const replay = screen.getByRole("button", { name: "Rejouer" });
+    expect(replay).toBeEnabled();
+    await user.click(replay);
+    await user.click(screen.getByRole("button", { name: "Oui, rejouer" }));
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(2));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

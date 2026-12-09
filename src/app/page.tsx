@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { MissionCard } from "@/components/home/MissionCard";
 import { PlayerSummary } from "@/components/home/PlayerSummary";
+import { Button } from "@/components/ui/Button";
 import { missions } from "@/missions";
 import { getDb } from "@/server/db/client";
 import { getDashboard } from "@/server/progress";
@@ -29,7 +30,12 @@ async function Dashboard() {
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
-        <SignOutButton />
+        <nav aria-label="Navigation" className="flex flex-wrap items-center gap-2">
+          <Button href="/atelier" variant="secondary">
+            Atelier
+          </Button>
+          <SignOutButton />
+        </nav>
       </header>
       <p className="mt-3 text-base text-brume">
         Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires

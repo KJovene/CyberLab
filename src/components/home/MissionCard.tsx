@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RestartButton } from "@/components/mission/RestartButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +26,15 @@ export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
   const [pending, setPending] = useState(false);
   // Garde synchrone : un double clic ne doit envoyer qu'un DELETE.
   const inFlight = useRef(false);
+  // Avec cacheComponents, l'accueil quitté reste monté (masqué) : ses effets sont détruits au masquage.
+  // Remise à zéro à ce moment-là, sinon au retour les boutons resteraient désactivés ou sans effet.
+  useEffect(
+    () => () => {
+      inFlight.current = false;
+      setPending(false);
+    },
+    [],
+  );
   const href = `/missions/${m.id}`;
   const titleId = `mission-${m.id}-titre`;
 
