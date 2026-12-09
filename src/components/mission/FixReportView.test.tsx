@@ -34,7 +34,9 @@ describe("FixReportView", () => {
     render(<FixReportView report={REFUSED} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Correction refusée");
     expect(screen.getByRole("alert")).toHaveTextContent("1 attaque passe encore");
-    expect(screen.getByRole("alert")).toHaveTextContent("le site ne fonctionne plus normalement");
+    expect(screen.getByRole("alert")).toHaveTextContent("le service ne fonctionne plus normalement pour ses utilisateurs légitimes");
+    // Formulation neutre : valable pour un site web comme pour un serveur FTP ou SSH.
+    expect(screen.getByRole("alert")).not.toHaveTextContent("le site");
 
     expect(item("Lire le commentaire")).toHaveAttribute("data-passed", "true");
     expect(item("Lire le commentaire")).toHaveTextContent("✓");
@@ -59,11 +61,11 @@ describe("FixReportView", () => {
   it("correction validée : annoncée (status)", () => {
     render(<FixReportView report={VALIDATED} />);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("Correction validée");
+    expect(screen.getByRole("status")).toHaveTextContent("Correction validée : toutes les attaques échouent et le service fonctionne toujours.");
     expect(item("Mot de passe robuste")).toHaveTextContent("présent");
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Attaques rejouées",
-      "Fonctionnement du site",
+      "Fonctionnement pour les utilisateurs légitimes",
       "Renforcements (bonus facultatif)",
     ]);
   });

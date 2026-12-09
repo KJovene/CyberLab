@@ -4,9 +4,19 @@ import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 
 /** Correctif de référence : explication puis contenu corrigé de chaque fichier. */
-export function ReferenceFix({ explanation, reference, files }: { explanation: string; reference: FixEdit[]; files: FixFile[] }) {
+export function ReferenceFix({
+  explanation,
+  reference,
+  files,
+  className = "",
+}: {
+  explanation: string;
+  reference: FixEdit[];
+  files: FixFile[];
+  className?: string;
+}) {
   return (
-    <section className="mt-4">
+    <section className={`mt-4 ${className}`}>
       <h3 className="text-base font-bold text-papier">Correctif de référence</h3>
       <p className="mt-1 whitespace-pre-line text-base text-papier">{explanation}</p>
       {reference.map((r) => {
@@ -98,7 +108,14 @@ export function DebriefPanel({ def, pathsFound, fixed, showReference, onOpenCorr
       <p className="mt-4 whitespace-pre-line text-base text-papier">{def.debrief}</p>
 
       {correction && showReference ? (
-        <ReferenceFix explanation={correction.explanation} reference={correction.reference} files={correction.files} />
+        // Sur grand écran, le panneau de correction est affiché à côté et montre déjà le correctif : une
+        // seule copie (le débrief ne le montre que sur mobile, où chaque panneau a son onglet).
+        <ReferenceFix
+          explanation={correction.explanation}
+          reference={correction.reference}
+          files={correction.files}
+          className={onOpenCorrection ? "lg:hidden" : ""}
+        />
       ) : null}
 
       {/* Une seule action principale : corriger d'abord, rejouer ensuite. */}

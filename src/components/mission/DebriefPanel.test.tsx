@@ -59,6 +59,15 @@ describe("DebriefPanel", () => {
     expect(screen.getByText(/deny \/secret\.txt/)).toBeInTheDocument();
   });
 
+  it("correctif de référence : une seule copie sur grand écran (le panneau de correction, affiché à côté, le montre déjà)", () => {
+    const section = () => screen.getByRole("heading", { name: "Correctif de référence" }).closest("section")!;
+    const { rerender } = render(<DebriefPanel def={def} pathsFound={[]} fixed showReference onOpenCorrection={() => {}} onReplay={() => {}} />);
+    expect(section()).toHaveClass("lg:hidden");
+    // Sans panneau de correction : le débrief est le seul à le montrer.
+    rerender(<DebriefPanel def={def} pathsFound={[]} fixed showReference onReplay={() => {}} />);
+    expect(section()).not.toHaveClass("lg:hidden");
+  });
+
   it("avant la correction : « Corriger la faille » ; après : « Faille corrigée » ; Rejouer", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();

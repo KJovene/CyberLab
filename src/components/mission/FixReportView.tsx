@@ -39,7 +39,7 @@ function refusalReasons(report: FixReport): string {
   const reasons: string[] = [];
   const open = report.attacks.filter((a) => !a.passed).length;
   if (open > 0) reasons.push(`${open} attaque${open > 1 ? "s passent" : " passe"} encore`);
-  if (report.functional.some((f) => !f.passed)) reasons.push("le site ne fonctionne plus normalement");
+  if (report.functional.some((f) => !f.passed)) reasons.push("le service ne fonctionne plus normalement pour ses utilisateurs légitimes");
   return reasons.join(" et ");
 }
 
@@ -59,7 +59,7 @@ export function FixReportView({ report }: { report: FixReport }) {
     <div>
       {report.validated ? (
         <p role="status" className="text-base font-bold text-signal">
-          Correction validée : toutes les attaques échouent et le site fonctionne toujours.
+          Correction validée : toutes les attaques échouent et le service fonctionne toujours.
         </p>
       ) : (
         <p role="alert" className="text-base font-bold text-alerte">
@@ -67,7 +67,7 @@ export function FixReportView({ report }: { report: FixReport }) {
         </p>
       )}
       <Group title="Attaques rejouées" kind="attack" results={report.attacks} />
-      <Group title="Fonctionnement du site" kind="functional" results={report.functional} />
+      <Group title="Fonctionnement pour les utilisateurs légitimes" kind="functional" results={report.functional} />
       <Group title="Renforcements (bonus facultatif)" kind="hardening" results={report.hardening} />
       {!report.validated && report.hardening.length > 0 ? (
         <p className="mt-2 text-sm text-brume">Les renforcements ne comptent qu&apos;une fois la correction validée.</p>

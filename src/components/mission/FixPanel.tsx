@@ -14,7 +14,7 @@ import { RestartButton } from "./RestartButton";
 import type { FixEditor } from "./useFixEditor";
 
 const INTRO =
-  "Tu as prouvé que la faille existe : à toi de la réparer. Modifie les fichiers de la cible ci-dessous, puis vérifie ta correction. CyberLab rejoue chaque attaque connue (elles doivent toutes échouer) et vérifie que le site fonctionne toujours pour ses utilisateurs légitimes.";
+  "Tu as prouvé que la faille existe : à toi de la réparer. Modifie les fichiers de la cible ci-dessous, puis vérifie ta correction. CyberLab rejoue chaque attaque connue (elles doivent toutes échouer) et vérifie que le service fonctionne toujours pour ses utilisateurs légitimes.";
 
 type Props = {
   def: Pick<MissionDefinition, "xp" | "correction">;

@@ -197,7 +197,11 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
   await expect(panel.getByText("Faille corrigée", { exact: true })).toBeVisible();
   await expect(editor(INDEX)).not.toContainText("Pixel2024!");
   await goTab(page, "Mission");
-  await expect(debrief.getByRole("heading", { name: "Correctif de référence" })).toBeVisible();
+  // Correctif de référence affiché une seule fois : dans le débrief sur mobile et tablette, dans le panneau
+  // de correction (affiché à côté du débrief) sur grand écran.
+  const reference = page.getByRole("heading", { name: "Correctif de référence" });
+  await expect((info.project.name === "desktop" ? panel : debrief).getByRole("heading", { name: "Correctif de référence" })).toBeVisible();
+  await expect(reference.locator("visible=true")).toHaveCount(1);
 
   // Accueil : 100 XP de base + 50 de correction + 10 de renforcement.
   await page.getByRole("link", { name: "← Missions" }).click();
