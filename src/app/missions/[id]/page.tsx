@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { MissionScreen } from "@/components/mission/MissionScreen";
 import { getMission, missions } from "@/missions";
 import { getDb } from "@/server/db/client";
-import { getRun, isMissionUnlocked } from "@/server/progress";
+import { getPathsFound, getRun, isMissionUnlocked } from "@/server/progress";
 import { requireUser } from "@/server/session";
 
 // Les ids sont connus au build (generateStaticParams) ; la navigation peut bloquer pour un id inconnu (404).
@@ -36,6 +36,7 @@ async function SavedMission({ id }: { id: string }) {
       missionId={id}
       initialActions={saved?.readable ? saved.actions : []}
       unreadable={saved?.readable === false}
+      pathsFound={getPathsFound(db, user.id, def)}
     />
   );
 }

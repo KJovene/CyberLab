@@ -1,7 +1,8 @@
 import type { MissionDefinition } from "../engine/game/missionTypes";
 import { initiation } from "./00-initiation/mission";
+import { boulangerie } from "./01-boulangerie/mission";
 
-export const missions: MissionDefinition[] = [initiation].sort((a, b) => a.order - b.order);
+export const missions: MissionDefinition[] = [initiation, boulangerie].sort((a, b) => a.order - b.order);
 
 export function getMission(id: string): MissionDefinition | undefined {
   return missions.find((m) => m.id === id);

@@ -1,3 +1,4 @@
+import { isDeletion } from "@/engine/game/fix";
 import type { FixEdit, FixFile, MissionDefinition } from "@/engine/game/missionTypes";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
@@ -16,10 +17,14 @@ export function ReferenceFix({ explanation, reference, files }: { explanation: s
               {label ? `${label} — ` : ""}
               <span className="font-mono">{r.path}</span>
             </figcaption>
-            {/* Renvoi à la ligne : pas de défilement horizontal au doigt. */}
-            <pre className="mt-1 whitespace-pre-wrap break-all rounded-control border border-trait bg-encre p-2 font-mono text-sm text-papier">
-              {r.content}
-            </pre>
+            {isDeletion(r.content) ? (
+              <p className="mt-1 text-base text-papier">Fichier supprimé du serveur.</p>
+            ) : (
+              // Renvoi à la ligne : pas de défilement horizontal au doigt.
+              <pre className="mt-1 whitespace-pre-wrap break-all rounded-control border border-trait bg-encre p-2 font-mono text-sm text-papier">
+                {r.content}
+              </pre>
+            )}
           </figure>
         );
       })}

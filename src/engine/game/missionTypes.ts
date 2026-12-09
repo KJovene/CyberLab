@@ -90,7 +90,10 @@ export interface FixTest {
 }
 
 export interface MissionCorrection {
-  /** Seuls ces fichiers peuvent être modifiés ; toute autre modification est ignorée. */
+  /**
+   * Seuls ces fichiers peuvent être modifiés ; toute autre modification est ignorée. Un fichier vidé
+   * (ou ne contenant que des blancs) est supprimé du monde de vérification (`isDeletion`).
+   */
   files: FixFile[];
   /** Une attaque par chemin vers le flag (y compris ceux que le joueur n'a pas trouvés). */
   attacks: FixTest[];

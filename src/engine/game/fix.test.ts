@@ -44,6 +44,29 @@ describe("checkFix", () => {
     expect(passed(r.functional)).toEqual([false]);
   });
 
+  it("un fichier vidé (ou blanc) est supprimé du monde de vérification ; un fichier non vide est écrit", () => {
+    const probe: MissionDefinition = {
+      ...def,
+      correction: {
+        ...def.correction!,
+        functional: [
+          {
+            id: "absent",
+            label: "index absent",
+            category: "Test",
+            check: (world) => ({ passed: world.hosts[1].vfs.stat(INDEX) === null, detail: String(world.hosts[1].vfs.stat("/var/www/html")) }),
+          },
+        ],
+      },
+    };
+    for (const content of ["", "  \n\t\n"]) {
+      expect(checkFix(probe, [index(content)]).functional[0], JSON.stringify(content)).toMatchObject({ passed: true, detail: "dir" });
+    }
+    expect(checkFix(probe, [index(" x ")]).functional[0].passed).toBe(false);
+    // Fichier déjà absent du monde de départ et laissé vide : rien à supprimer.
+    expect(checkFix(probe, [index(""), index("")]).functional[0].passed).toBe(true);
+  });
+
   it("correction qui bloque tout : l'attaque échoue mais le fonctionnel aussi → refusée", () => {
     const r = checkFix(def, [conf("deny /\n")]);
     expect(passed(r.attacks)).toEqual([true]);

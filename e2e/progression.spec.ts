@@ -48,7 +48,7 @@ const newAccount = () => {
   return { username: `e2e_${id}`, email: `e2e-${id}@example.test`, password: `mot-de-passe-${id}` };
 };
 
-const card = (page: Page) => page.getByRole("listitem").filter({ hasText: "Premier contact" });
+const card = (page: Page) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) });
 
 async function waitForMission(page: Page) {
   await expect(page).toHaveURL(/\/missions\/initiation$/);

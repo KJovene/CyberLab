@@ -12,7 +12,9 @@ import {
   ACTION_MAX_BYTES,
   clearRun,
   getDashboard,
+  getPathsFound,
   getRun,
+  isMissionUnlocked,
   MAX_FOREIGN_ACTION_BYTES,
   MAX_RUN_BODY_BYTES,
   ReplayBudgetError,
@@ -435,7 +437,7 @@ describe("getDashboard", () => {
     title: "Suite",
     requires: ["initiation"],
   };
-  const list = [...missions, fake];
+  const list = [missions[0], fake];
 
   it("calcule états, déblocage et XP", async () => {
     let d = await getDashboard(t.db, A, list);
@@ -459,6 +461,41 @@ describe("getDashboard", () => {
     await clearRun(t.db, A, "initiation");
     d = await getDashboard(t.db, A, list);
     expect(d.missions[0]).toMatchObject({ state: "terminee", run: null });
+  });
+});
+
+describe("mission 1 (boulangerie) : verrou et chemins trouvés", () => {
+  const LOGIN = "http://10.10.1.10/gestion/connexion.php";
+  const SUBMIT = cmd("submit CYBERLAB{fournil_grand_ouvert}");
+  const DEFAUT = [cmd("curl http://10.10.1.10/gestion/LISEZMOI.txt"), cmd(`curl -d "identifiant=admin&motdepasse=admin123" ${LOGIN}`), SUBMIT];
+  const SAUVEGARDE = [cmd("curl http://10.10.1.10/sauvegardes/site-config.bak"), cmd(`curl -d "identifiant=martin&motdepasse=Chouquette1987" ${LOGIN}`), SUBMIT];
+  const boulangerie = missions.find((m) => m.id === "boulangerie")!;
+
+  it("verrouillée tant que l'initiation n'est pas réussie", async () => {
+    let d = await getDashboard(t.db, A);
+    expect(d.missions.map((m) => [m.id, m.unlocked])).toEqual([
+      ["initiation", true],
+      ["boulangerie", false],
+    ]);
+    expect(isMissionUnlocked(t.db, A, boulangerie)).toBe(false);
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    d = await getDashboard(t.db, A);
+    expect(d.missions[1]).toMatchObject({ id: "boulangerie", unlocked: true, state: "nouvelle", xp: 0 });
+    expect(isMissionUnlocked(t.db, B, boulangerie)).toBe(false);
+  });
+
+  it("getPathsFound : chemins fusionnés de toutes les parties réussies, filtrés par la mission", async () => {
+    expect(getPathsFound(t.db, A, boulangerie)).toEqual([]);
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    expect(getPathsFound(t.db, A, boulangerie)).toEqual(["identifiants-par-defaut"]);
+    // Nouvelle partie (Rejouer) par l'autre chemin : les deux sont gardés.
+    await clearRun(t.db, A, "boulangerie");
+    expect(await saveRun(t.db, A, "boulangerie", SAUVEGARDE, NOW)).toMatchObject({ captured: true, xpEarned: 150 + 38 });
+    expect(getPathsFound(t.db, A, boulangerie)).toEqual(["identifiants-par-defaut", "sauvegarde-exposee"]);
+    // Un chemin qui n'existe plus dans la mission est ignoré ; les autres utilisateurs ne voient rien.
+    t.db.update(missionProgress).set({ pathsFound: JSON.stringify(["ancien", "sauvegarde-exposee"]) }).where(eq(missionProgress.userId, A)).run();
+    expect(getPathsFound(t.db, A, boulangerie)).toEqual(["sauvegarde-exposee"]);
+    expect(getPathsFound(t.db, B, boulangerie)).toEqual([]);
   });
 });
 

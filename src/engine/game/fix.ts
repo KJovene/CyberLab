@@ -52,7 +52,13 @@ const TEST_FAILED = "Ce test n'a pas pu s'exécuter avec ta correction.";
 
 const fileKey = (host: string, path: string) => `${host}\n${path}`;
 
-/** Monde neuf (horloge fixe) où les modifications des fichiers corrigeables ont été écrites. */
+/** Un fichier corrigeable vidé (ou ne contenant que des blancs) est supprimé du serveur. */
+export const isDeletion = (content: string) => content.trim() === "";
+
+/**
+ * Monde neuf (horloge fixe) où les modifications des fichiers corrigeables ont été écrites ; un fichier
+ * vidé est supprimé (`isDeletion`), comme le ferait `rm` sur le serveur.
+ */
 function fixWorld(def: MissionDefinition, edits: readonly FixEdit[]): World {
   const correction = def.correction!;
   const allowed = new Set(correction.files.map((f) => fileKey(f.host, f.path)));
@@ -64,6 +70,10 @@ function fixWorld(def: MissionDefinition, edits: readonly FixEdit[]): World {
     const host = world.hosts.find((h) => h.ip === e.host);
     if (!host) continue;
     try {
+      if (isDeletion(e.content)) {
+        if (host.vfs.stat(e.path) === "file") host.vfs.remove(e.path);
+        continue;
+      }
       host.vfs.mkdirp(e.path.replace(/\/[^/]*$/, "") || "/");
       host.vfs.write(e.path, e.content);
     } catch (err) {

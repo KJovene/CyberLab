@@ -98,3 +98,115 @@ describe("parseUrl", () => {
     expect(parseUrl("https://10.10.0.10/")).toBeNull();
   });
 });
+
+describe("service HTTP Apache configuré (apache2.conf + site)", () => {
+  const APACHE2 = "<Directory /var/www/>\n\tOptions Indexes FollowSymLinks\n\tRequire all granted\n</Directory>\n";
+  const SITE = "/etc/apache2/sites-enabled/000-default.conf";
+
+  function apache(site = "") {
+    const world = makeTestWorld();
+    const host = world.hosts[1];
+    host.vfs.mkdirp("/etc/apache2/sites-enabled");
+    host.vfs.write("/etc/apache2/apache2.conf", APACHE2);
+    host.vfs.write(SITE, site);
+    host.vfs.mkdirp("/var/www/html/sauvegardes/anciennes");
+    host.vfs.write("/var/www/html/sauvegardes/site-config.bak", "x".repeat(1234));
+    host.vfs.write("/var/www/html/sauvegardes/notes.txt", "abc\n");
+    host.vfs.write("/var/www/html/sauvegardes/.htaccess", "");
+    const svc = createHttpService({
+      version: "Apache httpd 2.4.52 ((Ubuntu))",
+      apacheConfig: ["/etc/apache2/apache2.conf", SITE],
+      routes: [{ method: "POST", path: "/sauvegardes/envoi.php", handle: () => ({ status: 200, headers: {}, body: "OK" }) }],
+    });
+    const get = (path: string, method = "GET") =>
+      svc.handleHttp!(
+        { method, path, query: {}, headers: { Host: "www.test.local" }, body: "", form: {} },
+        { host, world, emit: () => {} },
+      );
+    return { host, get };
+  }
+
+  it("dossier sans index et Options Indexes : page « Index of » d'Apache 2.4", () => {
+    const r = apache().get("/sauvegardes/");
+    expect(r.status).toBe(200);
+    expect(r.headers["Content-Type"]).toBe("text/html;charset=UTF-8");
+    expect(r.body).toBe(
+      [
+        '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">',
+        "<html>",
+        " <head>",
+        "  <title>Index of /sauvegardes</title>",
+        " </head>",
+        " <body>",
+        "<h1>Index of /sauvegardes</h1>",
+        "  <table>",
+        '   <tr><th valign="top"><img src="/icons/blank.gif" alt="[ICO]"></th><th><a href="?C=N;O=D">Name</a></th><th><a href="?C=M;O=A">Last modified</a></th><th><a href="?C=S;O=A">Size</a></th><th><a href="?C=D;O=A">Description</a></th></tr>',
+        '   <tr><th colspan="5"><hr></th></tr>',
+        '<tr><td valign="top"><img src="/icons/back.gif" alt="[PARENTDIR]"></td><td><a href="/">Parent Directory</a></td><td>&nbsp;</td><td align="right">  - </td><td>&nbsp;</td></tr>',
+        '<tr><td valign="top"><img src="/icons/folder.gif" alt="[DIR]"></td><td><a href="anciennes/">anciennes/</a></td><td align="right">2026-12-08 13:32  </td><td align="right">  - </td><td>&nbsp;</td></tr>',
+        '<tr><td valign="top"><img src="/icons/text.gif" alt="[TXT]"></td><td><a href="notes.txt">notes.txt</a></td><td align="right">2026-12-08 13:32  </td><td align="right">  4 </td><td>&nbsp;</td></tr>',
+        '<tr><td valign="top"><img src="/icons/unknown.gif" alt="[   ]"></td><td><a href="site-config.bak">site-config.bak</a></td><td align="right">2026-12-08 13:32  </td><td align="right">1.2K</td><td>&nbsp;</td></tr>',
+        '   <tr><th colspan="5"><hr></th></tr>',
+        "</table>",
+        "<address>Apache/2.4.52 (Ubuntu) Server at www.test.local Port 80</address>",
+        "</body></html>",
+        "",
+      ].join("\n"),
+    );
+    // Sous-dossier : le parent est le dossier au-dessus.
+    expect(apache().get("/sauvegardes/anciennes/").body).toContain('<a href="/sauvegardes/">Parent Directory</a>');
+  });
+
+  it("Options -Indexes : 403 Forbidden d'Apache ; le fichier reste téléchargeable directement", () => {
+    const { get } = apache("<VirtualHost *:80>\n<Directory /var/www/html/sauvegardes>\nOptions -Indexes\n</Directory>\n</VirtualHost>\n");
+    const r = get("/sauvegardes/");
+    expect(r.status).toBe(403);
+    expect(r.body).toBe(
+      [
+        '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">',
+        "<html><head>",
+        "<title>403 Forbidden</title>",
+        "</head><body>",
+        "<h1>Forbidden</h1>",
+        "<p>You don't have permission to access this resource.</p>",
+        "<hr>",
+        "<address>Apache/2.4.52 (Ubuntu) Server at www.test.local Port 80</address>",
+        "</body></html>",
+        "",
+      ].join("\n"),
+    );
+    expect(get("/sauvegardes/site-config.bak").status).toBe(200);
+    // Un dossier avec index.html est servi normalement.
+    expect(get("/").body).toBe("<h1>Test</h1>");
+  });
+
+  it("Require all denied : 403 pour les fichiers, les dossiers et les routes, même absents", () => {
+    const { get } = apache("<Directory /var/www/html/sauvegardes>\nRequire all denied\n</Directory>\n");
+    expect(get("/sauvegardes/site-config.bak").status).toBe(403);
+    expect(get("/sauvegardes").status).toBe(403);
+    expect(get("/sauvegardes/absent").status).toBe(403);
+    expect(get("/sauvegardes/envoi.php", "POST").status).toBe(403);
+    expect(get("/index.html").status).toBe(200);
+  });
+
+  it("Header : ajouté aux réponses (always aussi aux erreurs), relu à chaque requête", () => {
+    const { host, get } = apache('Header always set X-Frame-Options "DENY"\nHeader set X-Test "1"\n');
+    expect(get("/").headers).toMatchObject({ "X-Frame-Options": "DENY", "X-Test": "1" });
+    expect(get("/absent").headers["X-Frame-Options"]).toBe("DENY");
+    expect(get("/absent").headers["X-Test"]).toBeUndefined();
+    expect(get("/sauvegardes/envoi.php", "POST").headers["X-Frame-Options"]).toBe("DENY");
+    host.vfs.write(SITE, "");
+    expect(get("/").headers["X-Frame-Options"]).toBeUndefined();
+  });
+
+  it("sans configuration Apache déclarée : dossier sans index → 404 (comportement par défaut)", () => {
+    const world = makeTestWorld();
+    world.hosts[1].vfs.mkdirp("/var/www/html/vide");
+    const svc = createHttpService({ version: "Apache httpd 2.4.52 ((Ubuntu))" });
+    const r = svc.handleHttp!(
+      { method: "GET", path: "/vide/", query: {}, headers: {}, body: "", form: {} },
+      { host: world.hosts[1], world, emit: () => {} },
+    );
+    expect(r.status).toBe(404);
+  });
+});

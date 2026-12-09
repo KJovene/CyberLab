@@ -79,4 +79,42 @@ describe("MissionScreen", () => {
     expect(follows(objectifs, guide)).toBe(true);
     expect(follows(guide, briefing)).toBe(true);
   });
+
+  it("débrief : chemins trouvés dans les parties précédentes (serveur) ajoutés à ceux de la partie", () => {
+    const capture = [
+      "curl http://10.10.1.10/gestion/LISEZMOI.txt",
+      'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',
+      "submit CYBERLAB{fournil_grand_ouvert}",
+    ].map((line) => ({ type: "cmd" as const, line }));
+    const { unmount } = render(<MissionScreen missionId="boulangerie" initialActions={capture} />);
+    const debrief = screen.getByRole("region", { name: "Mission accomplie" });
+    expect(debrief).toHaveTextContent("Il reste 1 chemin : Sauvegarde exposée");
+    unmount();
+    render(<MissionScreen missionId="boulangerie" initialActions={capture} pathsFound={["sauvegarde-exposee", "inconnu"]} />);
+    const merged = screen.getByRole("region", { name: "Mission accomplie" });
+    expect(merged).toHaveTextContent("Tu as trouvé tous les chemins vers le flag.");
+    expect(merged).toHaveTextContent("Sauvegarde de configuration exposée");
+    expect(merged).toHaveTextContent("LISEZMOI.txt oublié");
+  });
+
+  it("débrief après « Rejouer » : les chemins de la partie capturée précédente restent comptés", async () => {
+    const user = userEvent.setup();
+    const capture = [
+      "curl http://10.10.1.10/gestion/LISEZMOI.txt",
+      'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',
+      "submit CYBERLAB{fournil_grand_ouvert}",
+    ].map((line) => ({ type: "cmd" as const, line }));
+    render(<MissionScreen missionId="boulangerie" initialActions={capture} />);
+    await user.click(screen.getByRole("button", { name: "Rejouer" }));
+    await screen.findByLabelText("Commande");
+    expect(screen.queryByRole("region", { name: "Mission accomplie" })).toBeNull();
+    for (const cmd of [
+      "curl http://10.10.1.10/sauvegardes/site-config.bak",
+      'curl -d "identifiant=martin&motdepasse=Chouquette1987" http://10.10.1.10/gestion/connexion.php',
+      "submit CYBERLAB{fournil_grand_ouvert}",
+    ]) {
+      await user.type(screen.getByLabelText("Commande"), `${cmd.replace(/[{[]/g, (c) => c + c)}{Enter}`);
+    }
+    expect(screen.getByRole("region", { name: "Mission accomplie" })).toHaveTextContent("Tu as trouvé tous les chemins vers le flag.");
+  });
 });

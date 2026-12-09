@@ -37,6 +37,17 @@ describe("DebriefPanel", () => {
     expect(screen.getByText("Tu as trouvé tous les chemins vers le flag.")).toBeInTheDocument();
   });
 
+  it("correctif de référence : un fichier vidé est présenté comme supprimé", () => {
+    const withDeletion: MissionDefinition = {
+      ...def,
+      correction: { ...base.correction!, reference: [...base.correction!.reference, { host: "10.10.0.10", path: "/var/www/html/secret.txt", content: "" }] },
+    };
+    render(<DebriefPanel def={withDeletion} pathsFound={[]} fixed showReference onReplay={() => {}} />);
+    const fig = screen.getByText("/var/www/html/secret.txt").closest("figure")!;
+    expect(fig).toHaveTextContent("Fichier supprimé du serveur.");
+    expect(fig.querySelector("pre")).toBeNull();
+  });
+
   it("correctif de référence : seulement après validation ou révélation", () => {
     const { rerender } = render(<DebriefPanel def={def} pathsFound={[]} fixed={false} showReference={false} onReplay={() => {}} />);
     expect(screen.queryByRole("heading", { name: "Correctif de référence" })).toBeNull();

@@ -193,14 +193,19 @@ function parseList(json: string): string[] {
 
 type ProgressRow = typeof missionProgress.$inferSelect;
 
+/** Chemins trouvés enregistrés, limités à ceux que la mission définit encore. */
+function knownPaths(def: MissionDefinition, row: ProgressRow | undefined): string[] {
+  const known = new Set(def.paths.map((p) => p.id));
+  return row ? parseList(row.pathsFound).filter((id) => known.has(id)) : [];
+}
+
 /** XP acquise sur une mission ; seuls les chemins encore définis par la mission comptent. */
 function xpOf(def: MissionDefinition, row: ProgressRow | undefined): number {
   if (!row) return 0;
-  const known = new Set(def.paths.map((p) => p.id));
   return missionXp({
     base: def.xp,
     bestBaseXp: row.bestBaseXp,
-    pathsFound: parseList(row.pathsFound).filter((id) => known.has(id)).length,
+    pathsFound: knownPaths(def, row).length,
     fixValidated: row.fixValidated,
     fixRevealedBeforeValidation: row.fixRevealedBeforeValidation,
     hardeningCount: row.hardeningCount,
@@ -234,6 +239,19 @@ function mergeFix(
 export function getCompletedIds(db: Db, userId: string): Set<string> {
   const rows = db.select({ id: missionProgress.missionId }).from(missionProgress).where(eq(missionProgress.userId, userId)).all();
   return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * Chemins vers le flag trouvés par l'utilisateur sur une mission, toutes parties réussies confondues
+ * (fusion enregistrée par `saveRun`) : le débrief les affiche, même après « Rejouer ».
+ */
+export function getPathsFound(db: Db, userId: string, def: MissionDefinition): string[] {
+  const row = db
+    .select()
+    .from(missionProgress)
+    .where(and(eq(missionProgress.userId, userId), eq(missionProgress.missionId, def.id)))
+    .get();
+  return knownPaths(def, row);
 }
 
 export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition): boolean {

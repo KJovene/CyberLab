@@ -103,6 +103,19 @@ export class Vfs {
     this.used += size - old;
   }
 
+  /** Supprime un fichier (jamais un dossier) et libère sa place. */
+  remove(abs: string): void {
+    const segs = parts(abs);
+    const name = segs[segs.length - 1];
+    if (name === undefined) throw new VfsError("EISDIR", abs);
+    const parent = this.lookup("/" + segs.slice(0, -1).join("/"));
+    const node = parent?.kind === "dir" ? parent.children.get(name) : undefined;
+    if (!parent || parent.kind !== "dir" || !node) throw new VfsError("ENOENT", abs);
+    if (node.kind === "dir") throw new VfsError("EISDIR", abs);
+    parent.children.delete(name);
+    this.used -= node.content.length;
+  }
+
   mkdirp(abs: string): void {
     let node: VNode = this.root;
     let walked = "";

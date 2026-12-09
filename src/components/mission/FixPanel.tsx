@@ -67,6 +67,7 @@ export function FixPanel({ def, run, editor, headingRef }: Props) {
         Corriger la faille
       </h2>
       <p className="text-base text-brume">{INTRO}</p>
+      <p className="mt-1 text-sm text-brume">Pour supprimer un fichier du serveur, vide-le entièrement.</p>
 
       {state.validated ? (
         <div className="mt-3 rounded-control border border-signal bg-signal/10 p-3">

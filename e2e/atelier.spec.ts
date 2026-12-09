@@ -175,7 +175,7 @@ test.describe("Atelier : même fichier ouvert ailleurs", () => {
 
     // Mission « Premier contact », onglet Code : le même fichier est modifié et enregistré.
     await page.getByRole("link", { name: "Accueil" }).click();
-    await page.getByRole("listitem").filter({ hasText: "Premier contact" }).getByRole("link", { name: "Commencer" }).click();
+    await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByRole("link", { name: "Commencer" }).click();
     await expect(page).toHaveURL(/\/missions\/initiation$/);
     // L'Atelier reste monté (masqué) : seul l'écran affiché compte.
     await expect(page.locator("[data-hydrated=true]:visible")).toBeVisible();

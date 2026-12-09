@@ -34,12 +34,18 @@ type ScreenProps = {
   initialActions?: SavedAction[];
   /** La partie sauvegardée n'a pas pu être relue : rien n'est joué ni sauvegardé tant que le joueur n'a pas choisi. */
   unreadable?: boolean;
+  /** Chemins vers le flag déjà trouvés (fusion du serveur, toutes parties réussies) : ajoutés à ceux de la partie au débrief. */
+  pathsFound?: readonly string[];
 };
 
-export function MissionScreen({ missionId, initialActions = [], unreadable = false }: ScreenProps) {
+const NO_PATHS: readonly string[] = [];
+
+export function MissionScreen({ missionId, initialActions = [], unreadable = false, pathsFound = NO_PATHS }: ScreenProps) {
   // Chaque « Rejouer » / « Recommencer » change la clé : tout l'état (run, terminal, onglet, indice) est recréé.
   const [runKey, setRunKey] = useState(0);
   const [blocked, setBlocked] = useState(unreadable);
+  // Chemins des parties précédentes : ceux du serveur, puis ceux de chaque partie capturée avant « Rejouer ».
+  const [earlierPaths, setEarlierPaths] = useState(pathsFound);
   // La partie ne peut être recréée que côté client (horloge) : serveur et première passe d'hydratation
   // rendent une partie neuve, puis la partie sauvegardée est rejouée une fois hydraté.
   const hydrated = useSyncExternalStore(
@@ -65,7 +71,11 @@ export function MissionScreen({ missionId, initialActions = [], unreadable = fal
       missionId={missionId}
       hydrated={hydrated}
       initialActions={hydrated && runKey === 0 ? initialActions : []}
-      onReplay={() => setRunKey((k) => k + 1)}
+      earlierPaths={earlierPaths}
+      onReplay={(paths) => {
+        setEarlierPaths((prev) => [...new Set([...prev, ...paths])]);
+        setRunKey((k) => k + 1);
+      }}
     />
   );
 }
@@ -126,10 +136,13 @@ interface ViewProps {
   missionId: string;
   hydrated: boolean;
   initialActions: SavedAction[];
-  onReplay: () => void;
+  /** Chemins trouvés lors des parties précédentes (serveur, puis parties rejouées dans cette page). */
+  earlierPaths: readonly string[];
+  /** Nouvelle partie ; `paths` : chemins de la partie quittée si elle était capturée (comptés par le serveur). */
+  onReplay: (paths: string[]) => void;
 }
 
-function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProps) {
+function MissionView({ missionId, hydrated, initialActions, earlierPaths, onReplay }: ViewProps) {
   const def = getMission(missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
@@ -231,7 +244,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
 
   // Efface la sauvegarde (après l'envoi en cours) puis repart d'une partie neuve ; en cas d'échec, rien ne change.
   const restart = async () => {
-    if (await sync.restart()) onReplay();
+    if (await sync.restart()) onReplay(run.phase() === "attack" ? [] : run.pathsAchieved());
   };
 
   const objectives = run.objectives();
@@ -326,7 +339,7 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
               <div className={show("mission")}>
                 <DebriefPanel
                   def={def}
-                  pathsFound={run.pathsAchieved()}
+                  pathsFound={[...new Set([...earlierPaths, ...run.pathsAchieved()])]}
                   fixed={phase === "fixed"}
                   showReference={fixState.validated || fixState.revealed}
                   onOpenCorrection={def.correction ? openCorrection : undefined}

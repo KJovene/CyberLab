@@ -7,7 +7,7 @@ const VISITER = "Afficher la page d'accueil du site";
 
 async function openMission(page: Page) {
   await page.goto("/");
-  await page.getByRole("listitem").filter({ hasText: "Premier contact" }).getByRole("link", { name: "Commencer" }).click();
+  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByRole("link", { name: "Commencer" }).click();
   await expect(page).toHaveURL(/\/missions\/initiation$/);
   await expect(page.locator("[data-hydrated=true]")).toBeVisible();
 }

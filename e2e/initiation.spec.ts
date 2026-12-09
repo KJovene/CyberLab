@@ -11,7 +11,7 @@ const SOLUTION = [
 
 async function openMission(page: Page) {
   await page.goto("/");
-  await page.getByRole("listitem").filter({ hasText: "Premier contact" }).getByRole("link", { name: "Commencer" }).click();
+  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByRole("link", { name: "Commencer" }).click();
   await expect(page).toHaveURL(/\/missions\/initiation$/);
   await expect(page.locator("[data-hydrated=true]")).toBeVisible();
 }
@@ -201,5 +201,5 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
 
   // Accueil : 100 XP de base + 50 de correction + 10 de renforcement.
   await page.getByRole("link", { name: "← Missions" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Premier contact" }).getByText("160 XP", { exact: true })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByText("160 XP", { exact: true })).toBeVisible();
 });

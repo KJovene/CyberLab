@@ -142,6 +142,19 @@ describe("/api/missions/[id]/run", () => {
     expect(sessionCalls).toEqual([{ refresh: true }, { refresh: true }, { refresh: true }]);
   });
 
+  it("403 : sauvegarde d'une mission verrouillée (boulangerie avant l'initiation), rien n'est enregistré", async () => {
+    const actions = [{ type: "cmd", line: "nmap 10.10.1.10" }];
+    const r = await put({ actions }, "boulangerie");
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ error: "Cette mission n'est pas encore débloquée." });
+    expect(await (await GET(new Request(url("boulangerie")), ctx("boulangerie"))).json()).toBeNull();
+    // Initiation réussie : la mission 1 s'ouvre.
+    expect((await put({ actions: SOLUTION })).status).toBe(200);
+    const ok = await put({ actions }, "boulangerie");
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ done: 1, total: 6, captured: false });
+  });
+
   it("404 mission inconnue", async () => {
     expect((await GET(new Request(url("inexistante")), ctx("inexistante"))).status).toBe(404);
     expect((await put({ actions: [] }, "inexistante")).status).toBe(404);

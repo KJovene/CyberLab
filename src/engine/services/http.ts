@@ -1,5 +1,7 @@
-import type { HttpRequest, HttpResponse, Service, ServiceContext } from "../world/types";
-import { VfsError } from "../world/vfs";
+import { readText } from "../world/readText";
+import type { Host, HttpRequest, HttpResponse, Service, ServiceContext } from "../world/types";
+import { VfsError, type Vfs } from "../world/vfs";
+import { apacheAccess, applyHeaderRules, parseApacheConfig, type ApacheAccess } from "./apacheConf";
 
 export type HttpRoute = {
   method: string;
@@ -15,6 +17,12 @@ export interface HttpServiceOptions {
   serverHeader?: string;
   webRoot?: string;
   routes?: HttpRoute[];
+  /**
+   * Fichiers de configuration Apache de l'hôte, relus à chaque requête (voir `apacheConf.ts`) :
+   * `Options Indexes` (liste d'un dossier sans index, sinon 403), `Require all denied` (403), `Header`.
+   * Sans cette option, un dossier sans index répond 404.
+   */
+  apacheConfig?: string[];
 }
 
 export interface ParsedUrl {
@@ -114,19 +122,21 @@ export function deriveServerHeader(version: string): string {
   return version.replace(" ", "/");
 }
 
-/** Pages d'erreur 404/405, une par famille de serveur (choisie d'après l'en-tête `Server`). */
+/** Pages d'erreur 403/404/405, une par famille de serveur (choisie d'après l'en-tête `Server`). */
 export function errorPage(
-  status: 404 | 405,
+  status: 403 | 404 | 405,
   e: { serverHeader: string; host: string; port: number; path: string; method: string },
 ): string {
   if (familyOf(e.serverHeader) === "nginx") {
-    const title = status === 404 ? "404 Not Found" : "405 Not Allowed";
+    const title = { 403: "403 Forbidden", 404: "404 Not Found", 405: "405 Not Allowed" }[status];
     return `<html>\r\n<head><title>${title}</title></head>\r\n<body>\r\n<center><h1>${title}</h1></center>\r\n<hr><center>${e.serverHeader}</center>\r\n</body>\r\n</html>\r\n`;
   }
   const [title, h1, msg] =
-    status === 404
-      ? ["404 Not Found", "Not Found", `The requested URL ${e.path} was not found on this server.`]
-      : ["405 Method Not Allowed", "Method Not Allowed", `The requested method ${e.method} is not allowed for this URL.`];
+    status === 403
+      ? ["403 Forbidden", "Forbidden", "You don't have permission to access this resource."]
+      : status === 404
+        ? ["404 Not Found", "Not Found", `The requested URL ${e.path} was not found on this server.`]
+        : ["405 Method Not Allowed", "Method Not Allowed", `The requested method ${e.method} is not allowed for this URL.`];
   return [
     '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">',
     "<html><head>",
@@ -141,23 +151,106 @@ export function errorPage(
   ].join("\n");
 }
 
+/** Taille façon `apr_strfsize` (colonne Size de mod_autoindex) : « 412 », « 1.2K », « 12K ». */
+function strfsize(size: number): string {
+  if (size < 973) return `${String(size).padStart(3, " ")} `;
+  const units = "KMGTPE";
+  let n = size;
+  for (let u = 0; ; u++) {
+    let remain = n & 1023;
+    n = Math.floor(n / 1024);
+    if (n >= 973 && u < units.length - 1) continue;
+    if (n < 9 || (n === 9 && remain < 973)) {
+      remain = Math.floor((remain * 5 + 256) / 512);
+      if (remain >= 10) {
+        n++;
+        remain = 0;
+      }
+      return `${n}.${remain}${units[u]}`;
+    }
+    if (remain >= 512) n++;
+    return `${String(n).padStart(3, " ")}${units[u]}`;
+  }
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** Date de la colonne « Last modified » (le VFS n'a pas de dates : celle de l'horloge, comme `ls -l`). */
+function listingDate(d: Date): string {
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * Page « Index of » de mod_autoindex (Apache 2.4 d'Ubuntu : FancyIndexing, HTMLTable, VersionSort) :
+ * fichiers cachés (`.xxx`) et sauvegardes d'éditeur (`xxx~`) omis (IndexIgnore), tri par nom.
+ */
+function directoryListing(vfs: Vfs, dir: string, urlPath: string, date: Date, address: string): string {
+  const url = "/" + urlPath.split("/").filter(Boolean).join("/");
+  const title = escapeHtml(url);
+  const stamp = listingDate(date);
+  const encoder = new TextEncoder();
+  const row = (icon: string, alt: string, href: string, name: string, modified: string, size: string) =>
+    `<tr><td valign="top"><img src="/icons/${icon}" alt="${alt}"></td><td><a href="${href}">${name}</a></td>` +
+    `<td${modified === "&nbsp;" ? "" : ' align="right"'}>${modified}</td><td align="right">${size}</td><td>&nbsp;</td></tr>`;
+  const rows: string[] = [];
+  if (url !== "/") {
+    const parent = url.slice(0, url.lastIndexOf("/") + 1);
+    rows.push(row("back.gif", "[PARENTDIR]", escapeHtml(parent), "Parent Directory", "&nbsp;", "  - "));
+  }
+  for (const name of vfs.list(dir)) {
+    if (name.startsWith(".") || name.endsWith("~")) continue;
+    const abs = `${dir.replace(/\/+$/, "")}/${name}`;
+    const safe = escapeHtml(name);
+    const href = encodeURI(name).replace(/[?#]/g, encodeURIComponent);
+    if (vfs.stat(abs) === "dir") {
+      rows.push(row("folder.gif", "[DIR]", `${href}/`, `${safe}/`, `${stamp}  `, "  - "));
+      continue;
+    }
+    const text = /\.(txt|html?|css|csv)$/i.test(name);
+    const size = strfsize(encoder.encode(vfs.read(abs)).length);
+    rows.push(row(text ? "text.gif" : "unknown.gif", text ? "[TXT]" : "[   ]", href, safe, `${stamp}  `, size));
+  }
+  return [
+    '<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 3.2 Final//EN">',
+    "<html>",
+    " <head>",
+    `  <title>Index of ${title}</title>`,
+    " </head>",
+    " <body>",
+    `<h1>Index of ${title}</h1>`,
+    "  <table>",
+    '   <tr><th valign="top"><img src="/icons/blank.gif" alt="[ICO]"></th><th><a href="?C=N;O=D">Name</a></th><th><a href="?C=M;O=A">Last modified</a></th><th><a href="?C=S;O=A">Size</a></th><th><a href="?C=D;O=A">Description</a></th></tr>',
+    '   <tr><th colspan="5"><hr></th></tr>',
+    ...rows,
+    '   <tr><th colspan="5"><hr></th></tr>',
+    "</table>",
+    `<address>${address}</address>`,
+    "</body></html>",
+    "",
+  ].join("\n");
+}
+
+/** Règles Apache de la requête (configuration relue à chaque requête), ou `null` sans configuration déclarée. */
+function apacheRules(host: Host, files: readonly string[] | undefined, fsPath: string, urlPath: string): ApacheAccess | null {
+  if (!files) return null;
+  const configs = files.map((f) => parseApacheConfig(readText(host, f) ?? ""));
+  const dir = host.vfs.stat(fsPath) === "dir" ? fsPath : fsPath.slice(0, fsPath.lastIndexOf("/")) || "/";
+  return apacheAccess(configs, dir, urlPath);
+}
+
 export function createHttpService(opts: HttpServiceOptions): Service {
   const port = opts.port ?? 80;
   const webRoot = (opts.webRoot ?? "/var/www/html").replace(/\/+$/, "");
   const routes = opts.routes ?? [];
   const serverHeader = opts.serverHeader ?? deriveServerHeader(opts.version);
 
-  function respond(req: HttpRequest, ctx: ServiceContext): HttpResponse {
-    const isHead = req.method === "HEAD";
-    const lookupMethod = isHead ? "GET" : req.method;
-    const route = routes.find((r) => r.method === req.method && r.path === req.path)
-      ?? (isHead ? routes.find((r) => r.method === lookupMethod && r.path === req.path) : undefined);
-    if (route) return route.handle(req, ctx);
-
+  function respond(req: HttpRequest, ctx: ServiceContext, apache: ApacheAccess | null): HttpResponse {
     const hostHeader = header(req.headers, "Host") ?? ctx.host.ip;
     const hostName = hostHeader.replace(/:\d+$/, "");
     const nginx = familyOf(serverHeader) === "nginx";
-    const err = (status: 404 | 405): HttpResponse => ({
+    const err = (status: 403 | 404 | 405): HttpResponse => ({
       status,
       ...(status === 405 && nginx ? { reason: "Not Allowed" } : {}),
       headers: {
@@ -166,6 +259,15 @@ export function createHttpService(opts: HttpServiceOptions): Service {
       },
       body: errorPage(status, { serverHeader, host: hostName, port, path: req.path, method: req.method }),
     });
+    // Contrôle d'accès (`Require all denied`) avant tout gestionnaire, routes comprises.
+    if (apache?.denied) return err(403);
+
+    const isHead = req.method === "HEAD";
+    const lookupMethod = isHead ? "GET" : req.method;
+    const route = routes.find((r) => r.method === req.method && r.path === req.path)
+      ?? (isHead ? routes.find((r) => r.method === lookupMethod && r.path === req.path) : undefined);
+    if (route) return route.handle(req, ctx);
+
     const readOnly = req.method === "GET" || isHead;
     const segments = req.path.split("/").filter(Boolean);
     if (!segments.includes("..")) {
@@ -180,7 +282,17 @@ export function createHttpService(opts: HttpServiceOptions): Service {
             body: "",
           };
         }
-        abs = abs.replace(/\/+$/, "") + "/index.html";
+        const dir = abs.replace(/\/+$/, "");
+        abs = dir + "/index.html";
+        if (apache && vfs.stat(abs) !== "file") {
+          if (!apache.indexes) return err(403);
+          const address = `${serverHeader} Server at ${hostName} Port ${port}`;
+          return {
+            status: 200,
+            headers: { "Content-Type": "text/html;charset=UTF-8" },
+            body: directoryListing(vfs, dir || "/", req.path, ctx.world.clock(), address),
+          };
+        }
       }
       if (vfs.stat(abs) === "file") {
         // Apache sert les fichiers statiques quelle que soit la méthode ; nginx répond 405.
@@ -201,7 +313,9 @@ export function createHttpService(opts: HttpServiceOptions): Service {
     name: "http",
     version: opts.version,
     handleHttp(req, ctx) {
-      const res = respond(req, ctx);
+      const segments = req.path.split("/").filter(Boolean);
+      const apache = segments.includes("..") ? null : apacheRules(ctx.host, opts.apacheConfig, webRoot + "/" + segments.join("/"), req.path);
+      const res = respond(req, ctx, apache);
       const rest: Record<string, string> = {};
       for (const [k, v] of Object.entries(res.headers)) {
         if (!["date", "server", "content-length", "content-type"].includes(k.toLowerCase())) rest[k] = v;
@@ -213,6 +327,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
         "Content-Type": header(res.headers, "Content-Type") ?? "text/html; charset=UTF-8",
         ...rest,
       };
+      if (apache) applyHeaderRules(apache.headers, headers, res.status);
       return { status: res.status, ...(res.reason ? { reason: res.reason } : {}), headers, body: req.method === "HEAD" ? "" : res.body };
     },
   };
