@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, hideNextDevOverlay, test } from "./fixtures";
 
 /** Premier chargement de Pyodide (≈ 14 Mo depuis le serveur de dev, contexte de navigateur neuf). */
 const PYTHON_LOAD_TIMEOUT = 60_000;
@@ -162,5 +162,90 @@ test.describe("Atelier", () => {
     await expect(output(page)).toContainText("ligne 49999", { timeout: 15_000 });
     await expect(output(page)).toContainText("lignes plus anciennes masquées");
     expect(await output(page).locator(":scope > div").count()).toBeLessThanOrEqual(2000);
+  });
+});
+
+const BONJOUR = "exemples/bonjour.py";
+
+test.describe("Atelier : même fichier ouvert ailleurs", () => {
+  test("modifié dans une mission puis retour dans l'Atelier : la version de la mission est affichée, rien n'est perdu", async ({ page }) => {
+    await openAtelier(page);
+    await show(page, "Code");
+    await expect(editor(page, BONJOUR)).toContainText("Bonjour depuis CyberLab");
+
+    // Mission « Premier contact », onglet Code : le même fichier est modifié et enregistré.
+    await page.getByRole("link", { name: "Accueil" }).click();
+    await page.getByRole("listitem").filter({ hasText: "Premier contact" }).getByRole("link", { name: "Commencer" }).click();
+    await expect(page).toHaveURL(/\/missions\/initiation$/);
+    // L'Atelier reste monté (masqué) : seul l'écran affiché compte.
+    await expect(page.locator("[data-hydrated=true]:visible")).toBeVisible();
+    const codeTab = page.getByRole("tab", { name: "Code" });
+    if (await codeTab.isVisible()) await codeTab.click();
+    else await page.getByRole("button", { name: "Code", exact: true }).click();
+    await expect(editor(page, BONJOUR)).toContainText("Bonjour depuis CyberLab");
+    await editor(page, BONJOUR).fill('print("modifié dans la mission")\n');
+    await expect(saveStatus(page)).toHaveText("Enregistré");
+
+    // Retour à l'Atelier (gardé en mémoire) : le fichier, sans modification ici, est relu.
+    await page.goBack();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/atelier$/);
+    await expect(page.locator("[data-hydrated=true]:visible")).toBeVisible();
+    await show(page, "Code");
+    await expect(editor(page, BONJOUR)).toContainText("modifié dans la mission");
+    await editor(page, BONJOUR).fill('print("modifié dans la mission")\nprint("puis dans l\'Atelier")\n');
+    await expect(saveStatus(page)).toHaveText("Enregistré");
+    await expect(page.getByRole("alert").filter({ hasText: "ailleurs" })).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+    await show(page, "Code");
+    await expect(editor(page, BONJOUR)).toContainText("modifié dans la mission");
+    await expect(editor(page, BONJOUR)).toContainText("puis dans l'Atelier");
+  });
+
+  test("deux onglets : la modification périmée est signalée en conflit, puis « Écraser avec ma version »", async ({ page }) => {
+    await openAtelier(page);
+    await show(page, "Code");
+    await expect(editor(page, BONJOUR)).toContainText("Bonjour depuis CyberLab");
+
+    // Onglet A : enregistrement impossible (réseau coupé), la frappe reste dans l'éditeur.
+    const blockPuts = "**/api/files/**";
+    await page.route(blockPuts, (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+    await editor(page, BONJOUR).fill('print("version A")\n');
+    await expect(saveStatus(page)).toContainText("Serveur injoignable");
+
+    // Onglet B : le même fichier est modifié et enregistré.
+    const other = await page.context().newPage();
+    await hideNextDevOverlay(other);
+    await other.goto("/atelier");
+    await expect(other.locator("[data-hydrated=true]")).toBeVisible();
+    await show(other, "Code");
+    await expect(editor(other, BONJOUR)).toContainText("Bonjour depuis CyberLab");
+    await editor(other, BONJOUR).fill('print("version B")\n');
+    await expect(saveStatus(other)).toHaveText("Enregistré");
+
+    // Onglet A, réseau revenu : sa modification porte sur l'ancienne version → conflit, rien n'est écrasé.
+    await page.unroute(blockPuts);
+    await page.bringToFront();
+    await editor(page, BONJOUR).fill('print("version A")\nprint("suite A")\n');
+    const conflict = page.getByRole("alert").filter({ hasText: "modifié ailleurs" });
+    await expect(conflict).toBeVisible();
+    await expect(saveStatus(page)).toContainText("Ce fichier a été modifié ailleurs.");
+    await expect(editor(page, BONJOUR)).toContainText("suite A");
+    await other.reload();
+    await expect(other.locator("[data-hydrated=true]")).toBeVisible();
+    await show(other, "Code");
+    await expect(editor(other, BONJOUR)).toContainText("version B");
+
+    // Choix explicite : la version de l'onglet A remplace celle de B.
+    await page.getByRole("button", { name: "Écraser avec ma version" }).click();
+    await expect(saveStatus(page)).toHaveText("Enregistré");
+    await expect(conflict).toHaveCount(0);
+    await other.reload();
+    await expect(other.locator("[data-hydrated=true]")).toBeVisible();
+    await show(other, "Code");
+    await expect(editor(other, BONJOUR)).toContainText("suite A");
+    await other.close();
   });
 });

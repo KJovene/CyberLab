@@ -108,4 +108,11 @@ describe("FileTree", () => {
     expect(row).toHaveTextContent("non enregistré");
     expect(screen.getByRole("button", { name: "algos/tri.py" })).not.toHaveTextContent("non enregistré");
   });
+
+  it("brouillon refusé : le message du serveur est dans la bulle et le nom accessible", () => {
+    setup({ unsaved: ["main.js", "exemples/bonjour.py"], unsavedErrors: { "main.js": "Ce fichier a été modifié ailleurs." } });
+    const row = screen.getByRole("button", { name: "main.js, non enregistré : Ce fichier a été modifié ailleurs." });
+    expect(row).toHaveAttribute("title", "Ce fichier a été modifié ailleurs.");
+    expect(screen.getByRole("button", { name: "exemples/bonjour.py, non enregistré" })).not.toHaveAttribute("title");
+  });
 });

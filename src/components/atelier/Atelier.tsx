@@ -6,6 +6,7 @@ import { CodeRunner, isCodeRunnerSupported, type RunnerStatus } from "@/runtime/
 import { EXIT_INTERRUPTED } from "@/runtime/protocol";
 import { Button } from "@/components/ui/Button";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
+import { ConflictBar } from "./ConflictBar";
 import { FileTree } from "./FileTree";
 import { appendOutput, EMPTY_OUTPUT, MAX_OUTPUT_CHARS, OutputPanel, type OutputKind, type OutputState } from "./OutputPanel";
 import { SaveIndicator } from "./SaveIndicator";
@@ -250,6 +251,7 @@ export function Atelier() {
               onRename={lib.rename}
               onDelete={lib.remove}
               unsaved={lib.unsaved}
+              unsavedErrors={lib.unsavedErrors}
             />
           )}
         </aside>
@@ -259,6 +261,7 @@ export function Atelier() {
             aria-label="Éditeur"
             className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${tab === "code" ? "flex" : "hidden"}`}
           >
+            {file ? <ConflictBar conflict={lib.conflict} onResolve={(choice) => void lib.resolveConflict(choice)} /> : null}
             {file ? (
               <CodeEditor
                 key={file.path}

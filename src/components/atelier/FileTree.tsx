@@ -128,6 +128,8 @@ type Props = {
   onDelete: (path: string) => Promise<string | null>;
   /** Fichiers dont des modifications n'ont pas pu être enregistrées. */
   unsaved?: readonly string[];
+  /** Message du serveur pour ceux dont l'enregistrement a été refusé (bulle et nom accessible). */
+  unsavedErrors?: Readonly<Record<string, string>>;
 };
 
 /** Bibliothèque du joueur : dossiers repliables, fichier ouvert, création, renommage et suppression. */
@@ -141,6 +143,7 @@ export function FileTree({
   onRename,
   onDelete,
   unsaved = [],
+  unsavedErrors = {},
 }: Props) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -244,11 +247,13 @@ export function FileTree({
           }
           const isCurrent = n.path === current;
           const isUnsaved = unsaved.includes(n.path);
+          const refused = isUnsaved ? unsavedErrors[n.path] : undefined;
           return (
             <li key={`f:${n.path}`}>
               <button
                 type="button"
-                aria-label={isUnsaved ? `${n.path}, non enregistré` : n.path}
+                aria-label={isUnsaved ? `${n.path}, non enregistré${refused ? ` : ${refused}` : ""}` : n.path}
+                title={refused}
                 aria-current={isCurrent ? "true" : undefined}
                 onClick={() => onOpen(n.path)}
                 style={indent}

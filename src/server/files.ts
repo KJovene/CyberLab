@@ -13,7 +13,8 @@ export type FileData = { path: string; language: FileLang; content: string; upda
 
 export type FileError = {
   ok: false;
-  code: "invalid" | "not_found" | "conflict" | "too_large";
+  /** `stale` : la version de base envoyée n'est plus celle du serveur (fichier modifié ailleurs). */
+  code: "invalid" | "not_found" | "conflict" | "stale" | "too_large";
   error: string;
 };
 export type FileResult<T> = ({ ok: true } & T) | FileError;
@@ -33,6 +34,16 @@ export function validatePath(path: unknown): { ok: true; language: FileLang } | 
   }
   return { ok: true, language };
 }
+
+export const STALE_MESSAGE = "Ce fichier a été modifié ailleurs.";
+const NOT_FOUND_MESSAGE = "Fichier introuvable.";
+
+/**
+ * Version d'un fichier : son `updatedAt` (ISO, à la milliseconde), strictement croissant à chaque
+ * écriture de contenu et conservé au renommage. Le client renvoie celle sur laquelle porte sa
+ * modification ; `base` absente : pas de contrôle.
+ */
+const isStale = (updatedAt: Date, base: string | undefined) => base !== undefined && updatedAt.getTime() !== Date.parse(base);
 
 const tooLarge = () => err("too_large", `Fichier trop volumineux (${MAX_FILE_BYTES / 1000} Ko au maximum).`);
 
@@ -115,58 +126,75 @@ export async function readFile(db: Db, userId: string, path: string): Promise<Fi
     .from(userFiles)
     .where(and(eq(userFiles.userId, userId), eq(userFiles.path, path)))
     .get();
-  if (!row) return err("not_found", "Fichier introuvable.");
+  if (!row) return err("not_found", NOT_FOUND_MESSAGE);
   return { ok: true, file: { path: row.path, language: row.language, content: row.content, updatedAt: iso(row.updatedAt) } };
 }
 
-/** Crée ou remplace un fichier. `mode: "create"` refuse un chemin déjà pris (409). */
+/**
+ * Écrit un fichier. `create` refuse un chemin déjà pris (409) ; `update` ne modifie qu'un fichier
+ * existant (404 sinon : jamais recréé après une suppression ou un renommage faits ailleurs) dont la
+ * version est `base` (409 `stale` sinon) ; `upsert` crée ou remplace.
+ */
 export async function writeFile(
   db: Db,
   userId: string,
   path: string,
   content: string,
-  mode: "upsert" | "create" = "upsert",
-): Promise<FileResult<{ created: boolean }>> {
+  { mode = "upsert", base }: { mode?: "upsert" | "create" | "update"; base?: string } = {},
+): Promise<FileResult<{ created: boolean; updatedAt: string }>> {
   const v = validatePath(path);
   if (!v.ok) return err("invalid", v.error);
   if (typeof content !== "string") return err("invalid", "Le contenu doit être du texte.");
   if (Buffer.byteLength(content) > MAX_FILE_BYTES) return tooLarge();
-  return db.transaction((tx): FileResult<{ created: boolean }> => {
-    const exists = tx
-      .select({ p: userFiles.path })
+  return db.transaction((tx): FileResult<{ created: boolean; updatedAt: string }> => {
+    const row = tx
+      .select({ updatedAt: userFiles.updatedAt })
       .from(userFiles)
       .where(and(eq(userFiles.userId, userId), eq(userFiles.path, path)))
       .get();
-    if (exists) {
+    if (row) {
       if (mode === "create") return err("conflict", "Un fichier porte déjà ce nom.");
+      if (isStale(row.updatedAt, base)) return err("stale", STALE_MESSAGE);
+      // Strictement croissant : deux écritures dans la même milliseconde ont deux versions distinctes.
+      const updatedAt = new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1));
       tx.update(userFiles)
-        .set({ content })
+        .set({ content, updatedAt })
         .where(and(eq(userFiles.userId, userId), eq(userFiles.path, path)))
         .run();
-      return { ok: true, created: false };
+      return { ok: true, created: false, updatedAt: iso(updatedAt) };
     }
+    if (mode === "update") return err("not_found", NOT_FOUND_MESSAGE);
     const total = tx.select({ n: count() }).from(userFiles).where(eq(userFiles.userId, userId)).get()?.n ?? 0;
     if (total >= MAX_FILES_PER_USER) {
       return err("conflict", `Limite atteinte : ${MAX_FILES_PER_USER} fichiers au maximum. Supprime-en avant d'en créer.`);
     }
-    tx.insert(userFiles).values({ userId, path, content, language: v.language }).run();
-    return { ok: true, created: true };
+    const updatedAt = new Date();
+    tx.insert(userFiles).values({ userId, path, content, language: v.language, createdAt: updatedAt, updatedAt }).run();
+    return { ok: true, created: true, updatedAt: iso(updatedAt) };
   });
 }
 
-export async function renameFile(db: Db, userId: string, from: string, to: string): Promise<FileResult<{ path: string }>> {
+/** Renomme un fichier (version `base` exigée si donnée ; la version est conservée). */
+export async function renameFile(
+  db: Db,
+  userId: string,
+  from: string,
+  to: string,
+  base?: string,
+): Promise<FileResult<{ path: string; updatedAt: string }>> {
   const a = validatePath(from);
   if (!a.ok) return err("invalid", a.error);
   const b = validatePath(to);
   if (!b.ok) return err("invalid", b.error);
-  return db.transaction((tx): FileResult<{ path: string }> => {
+  return db.transaction((tx): FileResult<{ path: string; updatedAt: string }> => {
     const src = tx
-      .select({ p: userFiles.path })
+      .select({ updatedAt: userFiles.updatedAt })
       .from(userFiles)
       .where(and(eq(userFiles.userId, userId), eq(userFiles.path, from)))
       .get();
-    if (!src) return err("not_found", "Fichier introuvable.");
-    if (from === to) return { ok: true, path: to };
+    if (!src) return err("not_found", NOT_FOUND_MESSAGE);
+    if (isStale(src.updatedAt, base)) return err("stale", STALE_MESSAGE);
+    if (from === to) return { ok: true, path: to, updatedAt: iso(src.updatedAt) };
     const taken = tx
       .select({ p: userFiles.path })
       .from(userFiles)
@@ -174,20 +202,28 @@ export async function renameFile(db: Db, userId: string, from: string, to: strin
       .get();
     if (taken) return err("conflict", "Un fichier porte déjà ce nom.");
     tx.update(userFiles)
-      .set({ path: to, language: b.language })
+      .set({ path: to, language: b.language, updatedAt: src.updatedAt })
       .where(and(eq(userFiles.userId, userId), eq(userFiles.path, from)))
       .run();
-    return { ok: true, path: to };
+    return { ok: true, path: to, updatedAt: iso(src.updatedAt) };
   });
 }
 
-/** Supprime un fichier (les exemples ne sont jamais recréés). */
-export async function deleteFile(db: Db, userId: string, path: string): Promise<FileResult<object>> {
+/** Supprime un fichier (version `base` exigée si donnée ; les exemples ne sont jamais recréés). */
+export async function deleteFile(db: Db, userId: string, path: string, base?: string): Promise<FileResult<object>> {
   const v = validatePath(path);
   if (!v.ok) return err("invalid", v.error);
-  const r = db
-    .delete(userFiles)
-    .where(and(eq(userFiles.userId, userId), eq(userFiles.path, path)))
-    .run();
-  return r.changes === 0 ? err("not_found", "Fichier introuvable.") : { ok: true };
+  return db.transaction((tx): FileResult<object> => {
+    const row = tx
+      .select({ updatedAt: userFiles.updatedAt })
+      .from(userFiles)
+      .where(and(eq(userFiles.userId, userId), eq(userFiles.path, path)))
+      .get();
+    if (!row) return err("not_found", NOT_FOUND_MESSAGE);
+    if (isStale(row.updatedAt, base)) return err("stale", STALE_MESSAGE);
+    tx.delete(userFiles)
+      .where(and(eq(userFiles.userId, userId), eq(userFiles.path, path)))
+      .run();
+    return { ok: true };
+  });
 }

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import { CodeEditor, type CodeEditorHandle } from "@/components/atelier/CodeEditor";
+import { ConflictBar } from "@/components/atelier/ConflictBar";
 import { FileTree } from "@/components/atelier/FileTree";
 import { SaveIndicator } from "@/components/atelier/SaveIndicator";
 import { SymbolBar } from "@/components/atelier/SymbolBar";
@@ -132,12 +133,14 @@ export function CodePanel({ lib, supported, busy, onRun, onStop, className = "" 
                 onRename={lib.rename}
                 onDelete={lib.remove}
                 unsaved={lib.unsaved}
+                unsavedErrors={lib.unsavedErrors}
               />
             )}
           </div>
         </aside>
 
         <div className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${filesShown ? "hidden" : "flex"}`}>
+          {file ? <ConflictBar conflict={lib.conflict} onResolve={(choice) => void lib.resolveConflict(choice)} /> : null}
           {file ? (
             <CodeEditor
               key={file.path}

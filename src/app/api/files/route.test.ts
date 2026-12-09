@@ -16,15 +16,15 @@ import { GET, POST } from "./route";
 import * as one from "./[...path]/route";
 
 const ID = { A: { id: "ua", username: "ua", email: "ua@x.fr" }, B: { id: "ub", username: "ub", email: "ub@x.fr" } };
-const req = (method: string, body?: unknown, raw = false) =>
+const req = (method: string, body?: unknown, raw = false, ifMatch?: string) =>
   new Request("http://localhost/api/files", {
     method,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...(ifMatch === undefined ? {} : { "if-match": ifMatch }) },
     body: body === undefined ? undefined : raw ? (body as string) : JSON.stringify(body),
   });
 const ctx = (...path: string[]) => ({ params: Promise.resolve({ path }) });
 const post = (body: unknown, raw = false) => POST(req("POST", body, raw));
-const put = (p: string[], body: unknown) => one.PUT(req("PUT", body), ctx(...p));
+const put = (p: string[], body: unknown, ifMatch?: string) => one.PUT(req("PUT", body, false, ifMatch), ctx(...p));
 
 beforeEach(() => {
   t = createTestDb();
@@ -58,10 +58,11 @@ describe("/api/files", () => {
     const u = await put(["dossier", "a.py"], { content: "print(2)" });
     expect(u.status).toBe(200);
     expect(await u.json()).toMatchObject({ content: "print(2)" });
-    expect((await put(["nouveau.js"], { content: "1" })).status).toBe(201);
+    // PUT ne crée jamais (création : POST).
+    expect((await put(["nouveau.js"], { content: "1" })).status).toBe(404);
 
     const p = await one.PATCH(req("PATCH", { to: "b.py" }), ctx("dossier", "a.py"));
-    expect(await p.json()).toEqual({ path: "b.py" });
+    expect(await p.json()).toEqual({ path: "b.py", updatedAt: expect.any(String) });
     expect((await one.GET(req("GET"), ctx("dossier", "a.py"))).status).toBe(404);
 
     expect((await one.DELETE(req("DELETE"), ctx("b.py"))).status).toBe(204);
@@ -82,8 +83,9 @@ describe("/api/files", () => {
     expect((await one.GET(req("GET"), ctx("a/../b.py"))).status).toBe(400);
     expect((await put(["a.py"], { content: 1 })).status).toBe(400);
     expect((await one.PATCH(req("PATCH", { to: 1 }), ctx("a.py"))).status).toBe(400);
-    await put(["a.py"], { content: "" });
+    await post({ path: "a.py" });
     expect((await one.PATCH(req("PATCH", { to: "../b.py" }), ctx("a.py"))).status).toBe(400);
+    expect((await put(["a.py"], { content: "x" }, "pas une date")).status).toBe(400);
   });
 
   it("404 sur fichier absent, y compris renommage", async () => {
@@ -105,11 +107,12 @@ describe("/api/files", () => {
 
   it("413 : contenu de 100 001 octets (100 000 acceptés, y compris multi-octets), corps trop gros", async () => {
     expect(MAX_FILE_BYTES).toBe(100_000);
-    expect((await put(["ok.py"], { content: "a".repeat(100_000) })).status).toBe(201);
-    expect((await put(["gros.py"], { content: "a".repeat(100_001) })).status).toBe(413);
+    await post({ path: "ok.py" });
+    expect((await put(["ok.py"], { content: "a".repeat(100_000) })).status).toBe(200);
+    expect((await put(["ok.py"], { content: "a".repeat(100_001) })).status).toBe(413);
     expect((await post({ path: "gros.py", content: "a".repeat(100_001) })).status).toBe(413);
-    expect((await put(["accents.py"], { content: "é".repeat(50_000) })).status).toBe(201);
-    expect((await put(["accents2.py"], { content: "é".repeat(50_000) + "a" })).status).toBe(413);
+    expect((await post({ path: "accents.py", content: "é".repeat(50_000) })).status).toBe(201);
+    expect((await put(["accents.py"], { content: "é".repeat(50_000) + "a" })).status).toBe(413);
     expect((await post({ path: "accents3.py", content: "é".repeat(50_000) + "a" })).status).toBe(413);
     const huge = new Request("http://localhost/api/files", {
       method: "POST",
@@ -141,10 +144,37 @@ describe("/api/files", () => {
     expect((await one.GET(req("GET"), ctx("secret.py"))).status).toBe(404);
     expect((await one.DELETE(req("DELETE"), ctx("secret.py"))).status).toBe(404);
     expect((await one.PATCH(req("PATCH", { to: "x.py" }), ctx("secret.py"))).status).toBe(404);
-    // PUT sur le même chemin : crée la copie de B, ne touche pas celle de A
-    expect((await put(["secret.py"], { content: "b" })).status).toBe(201);
+    // PUT sur le même chemin : fichier introuvable pour B (jamais créé), celui de A intact
+    expect((await put(["secret.py"], { content: "b" })).status).toBe(404);
     current = ID.A;
     expect(await (await one.GET(req("GET"), ctx("secret.py"))).json()).toMatchObject({ content: "mdp" });
+  });
+
+  it("If-Match : version périmée → 409 « modifié ailleurs » (PUT, PATCH, DELETE) ; fichier supprimé → 404 sans le recréer", async () => {
+    const created = await (await post({ path: "a.py", content: "1" })).json();
+    // Une autre page enregistre une nouvelle version.
+    const other = await put(["a.py"], { content: "2" }, created.updatedAt);
+    expect(other.status).toBe(200);
+    const v2 = (await other.json()).updatedAt;
+    expect(v2).not.toBe(created.updatedAt);
+
+    // Cette page-ci enregistre sur l'ancienne version : refusé, rien n'est perdu.
+    const stale = await put(["a.py"], { content: "1 + ma frappe" }, created.updatedAt);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ error: "Ce fichier a été modifié ailleurs.", code: "stale" });
+    expect(await (await one.GET(req("GET"), ctx("a.py"))).json()).toMatchObject({ content: "2", updatedAt: v2 });
+    expect((await one.PATCH(req("PATCH", { to: "b.py" }, false, created.updatedAt), ctx("a.py"))).status).toBe(409);
+    expect((await one.DELETE(req("DELETE", undefined, false, `"${created.updatedAt}"`), ctx("a.py"))).status).toBe(409);
+
+    // Version à jour : accepté (guillemets facultatifs) ; le renommage garde la version.
+    const renamed = await one.PATCH(req("PATCH", { to: "b.py" }, false, v2), ctx("a.py"));
+    expect(await renamed.json()).toEqual({ path: "b.py", updatedAt: v2 });
+    // L'ancien chemin n'existe plus : 404, pas de recréation.
+    expect((await put(["a.py"], { content: "1 + ma frappe" }, v2)).status).toBe(404);
+    expect((await one.GET(req("GET"), ctx("a.py"))).status).toBe(404);
+    expect((await one.DELETE(req("DELETE", undefined, false, `"${v2}"`), ctx("b.py"))).status).toBe(204);
+    expect((await put(["b.py"], { content: "x" }, v2)).status).toBe(404);
+    expect((await one.GET(req("GET"), ctx("b.py"))).status).toBe(404);
   });
 
   it("P3-I1 : GET sans effet de bord sur les fichiers (hors graine unique des exemples)", async () => {

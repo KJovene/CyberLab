@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
 import { deleteFile, readFile, renameFile, validatePath, writeFile } from "@/server/files";
 import { getCurrentUser } from "@/server/session";
-import { fail, failFrom, readJsonBody } from "../helpers";
+import { baseVersion, fail, failFrom, readJsonBody } from "../helpers";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
@@ -24,36 +24,46 @@ export async function GET(_request: Request, ctx: Ctx) {
   return r.ok ? NextResponse.json(r.file) : failFrom(r);
 }
 
-/** Remplace le contenu (crée le fichier s'il n'existe pas). */
+/**
+ * Remplace le contenu d'un fichier existant (404 s'il n'existe plus : la création passe par POST).
+ * `If-Match` : version sur laquelle porte la modification (409 `stale` si le fichier a changé depuis).
+ */
 export async function PUT(request: Request, ctx: Ctx) {
   const t = await target(ctx, true);
   if (t.response) return t.response;
+  const version = baseVersion(request);
+  if ("response" in version) return version.response;
   const parsed = await readJsonBody(request);
   if ("response" in parsed) return parsed.response;
   const { content } = parsed.body;
   if (typeof content !== "string") return fail("Le champ « content » doit être du texte.", 400);
   const db = getDb();
-  const r = await writeFile(db, t.user.id, t.path, content);
+  const r = await writeFile(db, t.user.id, t.path, content, { mode: "update", base: version.base });
   if (!r.ok) return failFrom(r);
   const read = await readFile(db, t.user.id, t.path);
-  return NextResponse.json(read.ok ? read.file : { path: t.path }, { status: r.created ? 201 : 200 });
+  return NextResponse.json(read.ok ? read.file : { path: t.path, updatedAt: r.updatedAt });
 }
 
-/** Renomme : `{ "to": "nouveau/chemin.py" }`. */
+/** Renomme : `{ "to": "nouveau/chemin.py" }` (`If-Match` : comme PUT ; la version est conservée). */
 export async function PATCH(request: Request, ctx: Ctx) {
   const t = await target(ctx, true);
   if (t.response) return t.response;
+  const version = baseVersion(request);
+  if ("response" in version) return version.response;
   const parsed = await readJsonBody(request);
   if ("response" in parsed) return parsed.response;
   const { to } = parsed.body;
   if (typeof to !== "string") return fail("Le champ « to » doit être un chemin.", 400);
-  const r = await renameFile(getDb(), t.user.id, t.path, to);
-  return r.ok ? NextResponse.json({ path: r.path }) : failFrom(r);
+  const r = await renameFile(getDb(), t.user.id, t.path, to, version.base);
+  return r.ok ? NextResponse.json({ path: r.path, updatedAt: r.updatedAt }) : failFrom(r);
 }
 
-export async function DELETE(_request: Request, ctx: Ctx) {
+/** Supprime (`If-Match` : comme PUT). */
+export async function DELETE(request: Request, ctx: Ctx) {
   const t = await target(ctx, true);
   if (t.response) return t.response;
-  const r = await deleteFile(getDb(), t.user.id, t.path);
+  const version = baseVersion(request);
+  if ("response" in version) return version.response;
+  const r = await deleteFile(getDb(), t.user.id, t.path, version.base);
   return r.ok ? new Response(null, { status: 204 }) : failFrom(r);
 }

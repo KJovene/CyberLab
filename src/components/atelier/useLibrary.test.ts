@@ -1,61 +1,107 @@
+import { Activity, createElement, type ComponentProps, type ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pathError, SAVE_DELAY_MS, useLibrary } from "./useLibrary";
 
-type Call = { method: string; url: string; body?: unknown; contentType?: string | null; keepalive?: boolean };
+type Call = {
+  method: string;
+  url: string;
+  body?: unknown;
+  contentType?: string | null;
+  keepalive?: boolean;
+  /** Version envoyée (`If-Match`), si présente. */
+  ifMatch?: string;
+};
 
-/** Serveur de fichiers factice (mêmes routes et codes que l'API). */
+/** Serveur de fichiers factice (mêmes routes, codes et contrôle de version que l'API). */
 function fakeServer(initial: Record<string, string>) {
   const files = new Map(Object.entries(initial));
+  /** Version (`updatedAt`) de chaque fichier : change à chaque écriture de contenu. */
+  const versions = new Map([...files.keys()].map((p) => [p, ""]));
+  let clock = 0;
+  const bump = (path: string) => {
+    const v = new Date(Date.UTC(2026, 0, 1) + ++clock).toISOString();
+    versions.set(path, v);
+    return v;
+  };
+  for (const p of files.keys()) bump(p);
   const calls: Call[] = [];
   /** Réponse imposée à la prochaine requête d'une méthode donnée. */
-  const failNext: Record<string, { status: number; error: string; persist?: boolean } | undefined> = {};
+  const failNext: Record<string, { status: number; error: string; persist?: boolean; code?: string } | undefined> = {};
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const lang = (p: string) => (p.endsWith(".py") ? "python" : "js");
+  const file = (path: string) => ({ path, language: lang(path), content: files.get(path), updatedAt: versions.get(path) });
+  const stale = () => json({ error: "Ce fichier a été modifié ailleurs.", code: "stale" }, 409);
+  const notFound = () => json({ error: "Fichier introuvable." }, 404);
 
   const handler = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = String(input);
     const method = init.method ?? "GET";
     const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
-    const contentType = new Headers(init.headers).get("content-type");
-    calls.push({ method, url, body, contentType, ...(init.keepalive ? { keepalive: true } : {}) });
+    const headers = new Headers(init.headers);
+    const contentType = headers.get("content-type");
+    const ifMatch = headers.get("if-match");
+    calls.push({
+      method,
+      url,
+      body,
+      contentType,
+      ...(init.keepalive ? { keepalive: true } : {}),
+      ...(ifMatch !== null ? { ifMatch } : {}),
+    });
     const forced = failNext[method];
     if (forced) {
       if (!forced.persist) failNext[method] = undefined;
-      return json({ error: forced.error }, forced.status);
+      return json({ error: forced.error, ...(forced.code ? { code: forced.code } : {}) }, forced.status);
     }
     if (url === "/api/files") {
       if (method === "GET") {
-        const list = [...files.keys()].sort().map((path) => ({ path, language: lang(path), updatedAt: "", size: 0 }));
+        const list = [...files.keys()].sort().map((path) => ({ path, language: lang(path), updatedAt: versions.get(path), size: 0 }));
         return json({ files: list });
       }
       if (files.has(body.path)) return json({ error: "Un fichier porte déjà ce nom." }, 409);
       files.set(body.path, body.content ?? "");
-      return json({ path: body.path, language: lang(body.path), content: body.content ?? "", updatedAt: "" }, 201);
+      bump(body.path);
+      return json(file(body.path), 201);
     }
     const path = decodeURIComponent(url.slice("/api/files/".length));
-    if (method === "GET") {
-      if (!files.has(path)) return json({ error: "Fichier introuvable." }, 404);
-      return json({ path, language: lang(path), content: files.get(path), updatedAt: "" });
-    }
+    if (method === "GET") return files.has(path) ? json(file(path)) : notFound();
+    // Écritures : jamais de création (POST), version contrôlée si `If-Match`.
+    if (!files.has(path)) return notFound();
+    if (ifMatch !== null && ifMatch !== versions.get(path)) return stale();
     if (method === "PUT") {
       files.set(path, body.content);
-      return json({ path, language: lang(path), content: body.content, updatedAt: "" });
+      bump(path);
+      return json(file(path));
     }
     if (method === "PATCH") {
       if (files.has(body.to)) return json({ error: "Un fichier porte déjà ce nom." }, 409);
       files.set(body.to, files.get(path)!);
+      versions.set(body.to, versions.get(path)!);
       files.delete(path);
-      return json({ path: body.to });
+      versions.delete(path);
+      return json({ path: body.to, updatedAt: versions.get(body.to) });
     }
     if (method === "DELETE") {
       files.delete(path);
+      versions.delete(path);
       return new Response(null, { status: 204 });
     }
     return json({ error: "?" }, 405);
   });
-  return { files, calls, failNext, handler };
+
+  /** Modification faite ailleurs (autre onglet, onglet Code d'une mission). */
+  const external = (path: string, content: string | null) => {
+    if (content === null) {
+      files.delete(path);
+      versions.delete(path);
+    } else {
+      files.set(path, content);
+      bump(path);
+    }
+  };
+  return { files, versions, calls, failNext, handler, external };
 }
 
 let server: ReturnType<typeof fakeServer>;
@@ -112,7 +158,14 @@ describe("useLibrary", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     await act(async () => {});
     expect(puts()).toEqual([
-      { method: "PUT", url: "/api/files/exemples/bonjour.py", body: { content: "print(12)" }, contentType: "application/json" },
+      {
+        method: "PUT",
+        url: "/api/files/exemples/bonjour.py",
+        body: { content: "print(12)" },
+        contentType: "application/json",
+        // Version sur laquelle porte la modification : celle lue à l'ouverture.
+        ifMatch: expect.stringMatching(/^2026-/),
+      },
     ]);
     expect(result.current.save.state).toBe("saved");
   });
@@ -262,18 +315,20 @@ describe("useLibrary", () => {
       expect(leave("beforeunload").defaultPrevented).toBe(true);
     });
 
-    it("fermeture : brouillon et frappes en attente partent en keepalive, sans avertir", async () => {
+    it("fermeture : brouillon et frappes en attente partent en keepalive (avec leur version), sans avertir", async () => {
       const { result } = await loaded();
-      server.failNext.PUT = { status: 409, error: "Limite atteinte.", persist: true };
+      // Échec passager : le brouillon pourra encore être enregistré.
+      server.failNext.PUT = { status: 503, error: "Indisponible.", persist: true };
       act(() => result.current.edit("a = 1"));
       await act(() => result.current.open(JS));
       server.failNext.PUT = undefined;
       act(() => result.current.edit("let b = 2;"));
+      const before = new Map(server.versions);
       expect(leave("beforeunload").defaultPrevented).toBe(false);
       const sent = server.calls.filter((c) => c.method === "PUT" && c.keepalive);
-      expect(sent.map((c) => [c.url, c.body])).toEqual([
-        [`/api/files/${BONJOUR}`, { content: "a = 1" }],
-        [`/api/files/${JS}`, { content: "let b = 2;" }],
+      expect(sent.map((c) => [c.url, c.body, c.ifMatch])).toEqual([
+        [`/api/files/${BONJOUR}`, { content: "a = 1" }, before.get(BONJOUR)],
+        [`/api/files/${JS}`, { content: "let b = 2;" }, before.get(JS)],
       ]);
       await waitFor(() => expect(result.current.unsaved).toEqual([]));
       expect(server.files.get(BONJOUR)).toBe("a = 1");
@@ -327,6 +382,245 @@ describe("useLibrary", () => {
       expect(result.current.unsaved).toEqual([]);
       expect(leave("beforeunload").defaultPrevented).toBe(false);
     });
+  });
+});
+
+describe("useLibrary : même fichier ouvert ailleurs (versions et conflits)", () => {
+  const BONJOUR = "exemples/bonjour.py";
+  const JS = "exemples/requete_http.js";
+  const STALE_VIEW = { state: "error", message: "Ce fichier a été modifié ailleurs. Tes modifications restent dans l'éditeur." };
+  const leave = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    act(() => {
+      window.dispatchEvent(e);
+    });
+    return e.defaultPrevented;
+  };
+  const flush = async (result: { current: ReturnType<typeof useLibrary> }) => {
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.flush();
+    });
+    return ok;
+  };
+  const resolve = async (result: { current: ReturnType<typeof useLibrary> }, choice: "reload" | "overwrite") => {
+    let error: string | null = "";
+    await act(async () => {
+      error = await result.current.resolveConflict(choice);
+    });
+    return error;
+  };
+
+  it("chaque enregistrement porte la version sur laquelle il se fonde, mise à jour après chaque succès", async () => {
+    const { result } = await loaded();
+    const v0 = server.versions.get(BONJOUR);
+    act(() => result.current.edit("a = 1"));
+    expect(await flush(result)).toBe(true);
+    const v1 = server.versions.get(BONJOUR);
+    act(() => result.current.edit("a = 2"));
+    expect(await flush(result)).toBe(true);
+    expect(puts().map((c) => c.ifMatch)).toEqual([v0, v1]);
+    expect(server.files.get(BONJOUR)).toBe("a = 2");
+  });
+
+  it("modifié ailleurs : 409, le contenu reste (conflit, rien ne part, fermeture protégée) ; « Recharger » reprend la version enregistrée", async () => {
+    const { result } = await loaded();
+    server.external(BONJOUR, "version de la mission");
+    act(() => result.current.edit("ma version"));
+    expect(await flush(result)).toBe(false);
+    expect(server.files.get(BONJOUR)).toBe("version de la mission");
+    expect(result.current.conflict).toBe("stale");
+    expect(result.current.save).toEqual(STALE_VIEW);
+    expect(result.current.current?.content).toBe("ma version");
+    expect(result.current.unsaved).toEqual([BONJOUR]);
+    // Frappes pendant le conflit : suivies, jamais envoyées avant le choix.
+    const sent = puts().length;
+    act(() => result.current.edit("ma version 2"));
+    expect(await flush(result)).toBe(false);
+    expect(puts()).toHaveLength(sent);
+    expect(result.current.save).toEqual(STALE_VIEW);
+    expect(leave()).toBe(true);
+    expect(server.calls.filter((c) => c.keepalive)).toEqual([]);
+
+    expect(await resolve(result, "reload")).toBeNull();
+    expect(result.current.conflict).toBeNull();
+    expect(result.current.current?.content).toBe("version de la mission");
+    expect(result.current.save.state).toBe("idle");
+    expect(leave()).toBe(false);
+    // Les enregistrements reprennent sur la nouvelle version.
+    const reloaded = server.versions.get(BONJOUR);
+    act(() => result.current.edit("version de la mission + suite"));
+    expect(await flush(result)).toBe(true);
+    expect(puts().at(-1)?.ifMatch).toBe(reloaded);
+    expect(server.files.get(BONJOUR)).toBe("version de la mission + suite");
+  });
+
+  it("« Écraser avec ma version » : enregistrée sans contrôle de version, puis enregistrements normaux", async () => {
+    const { result } = await loaded();
+    server.external(BONJOUR, "version de la mission");
+    act(() => result.current.edit("ma version"));
+    await flush(result);
+    expect(result.current.conflict).toBe("stale");
+    expect(await resolve(result, "overwrite")).toBeNull();
+    expect(puts().at(-1)).toMatchObject({ body: { content: "ma version" } });
+    expect(puts().at(-1)).not.toHaveProperty("ifMatch");
+    expect(server.files.get(BONJOUR)).toBe("ma version");
+    expect(result.current.conflict).toBeNull();
+    expect(result.current.save.state).toBe("saved");
+    expect(result.current.unsaved).toEqual([]);
+    const v = server.versions.get(BONJOUR);
+    act(() => result.current.edit("ma version 2"));
+    expect(await flush(result)).toBe(true);
+    expect(puts().at(-1)?.ifMatch).toBe(v);
+  });
+
+  it("supprimé ou renommé ailleurs : 404 (jamais recréé par l'enregistrement) ; « Recréer » passe par POST, « Abandonner » ferme", async () => {
+    const { result } = await loaded();
+    server.external(BONJOUR, null);
+    act(() => result.current.edit("ma version"));
+    expect(await flush(result)).toBe(false);
+    expect(server.files.has(BONJOUR)).toBe(false);
+    expect(result.current.conflict).toBe("missing");
+    expect(result.current.save).toEqual({
+      state: "error",
+      message: "Ce fichier a été supprimé ou renommé ailleurs. Tes modifications restent dans l'éditeur.",
+    });
+    expect(await resolve(result, "overwrite")).toBeNull();
+    expect(server.calls.at(-1)).toMatchObject({ method: "POST", body: { path: BONJOUR, content: "ma version" } });
+    expect(server.files.get(BONJOUR)).toBe("ma version");
+    expect(result.current.conflict).toBeNull();
+
+    server.external(BONJOUR, null);
+    act(() => result.current.edit("encore"));
+    await flush(result);
+    expect(result.current.conflict).toBe("missing");
+    expect(await resolve(result, "reload")).toBeNull();
+    expect(result.current.current).toBeNull();
+    expect(result.current.files?.map((f) => f.path)).toEqual([JS]);
+    expect(server.files.has(BONJOUR)).toBe(false);
+    expect(leave()).toBe(false);
+  });
+
+  it("retour sur la page (Activity) : le fichier ouvert sans modification est relu ; avec des modifications, il ne l'est pas", async () => {
+    let mode: "visible" | "hidden" = "visible";
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(Activity, { mode } as ComponentProps<typeof Activity>, children);
+    const { result, rerender } = renderHook(() => useLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.current?.path).toBe(BONJOUR));
+    mode = "hidden";
+    rerender();
+    // Onglet Code d'une mission : le même fichier y est modifié et enregistré.
+    server.external(BONJOUR, "modifié dans la mission");
+    mode = "visible";
+    rerender();
+    await waitFor(() => expect(result.current.current?.content).toBe("modifié dans la mission"));
+    expect(result.current.save.state).toBe("idle");
+    // La frappe suivante part sur la bonne version : rien n'est perdu.
+    act(() => result.current.edit("modifié dans la mission + ici"));
+    expect(await flush(result)).toBe(true);
+    expect(server.files.get(BONJOUR)).toBe("modifié dans la mission + ici");
+
+    // Modifications non enregistrées ici : pas relu (elles seraient perdues), le conflit sera signalé.
+    act(() => result.current.edit("frappe non enregistrée"));
+    mode = "hidden";
+    rerender();
+    server.external(BONJOUR, "encore ailleurs");
+    mode = "visible";
+    rerender();
+    await act(async () => {});
+    expect(result.current.current?.content).toBe("frappe non enregistrée");
+    await waitFor(() => expect(result.current.conflict).toBe("stale"));
+    expect(server.files.get(BONJOUR)).toBe("encore ailleurs");
+  });
+
+  it("fenêtre de nouveau active (focus) : le fichier ouvert sans modification est relu", async () => {
+    const { result } = await loaded();
+    server.external(BONJOUR, "modifié dans un autre onglet");
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(result.current.current?.content).toBe("modifié dans un autre onglet"));
+    // Supprimé ailleurs, rien de non enregistré : fermé, la liste est relue (premier fichier ouvert).
+    server.external(BONJOUR, null);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(result.current.current?.path).toBe(JS));
+    expect(result.current.files?.map((f) => f.path)).toEqual([JS]);
+  });
+
+  it("brouillon d'un fichier modifié ailleurs : refusé (signalé), jamais écrasé ; rouvert, il est montré en conflit", async () => {
+    const { result } = await loaded();
+    server.failNext.PUT = { status: 503, error: "Indisponible.", persist: true };
+    act(() => result.current.edit("brouillon"));
+    await act(() => result.current.open(JS));
+    expect(result.current.unsaved).toEqual([BONJOUR]);
+    server.failNext.PUT = undefined;
+    server.external(BONJOUR, "ailleurs");
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(result.current.unsavedErrors).toEqual({ [BONJOUR]: "Ce fichier a été modifié ailleurs." }));
+    expect(server.files.get(BONJOUR)).toBe("ailleurs");
+    await act(() => result.current.open(BONJOUR));
+    expect(result.current.current?.content).toBe("brouillon");
+    expect(result.current.conflict).toBe("stale");
+    expect(result.current.save).toEqual(STALE_VIEW);
+    expect(await resolve(result, "overwrite")).toBeNull();
+    expect(server.files.get(BONJOUR)).toBe("brouillon");
+    expect(result.current.unsaved).toEqual([]);
+  });
+});
+
+describe("useLibrary : brouillons refusés", () => {
+  const BONJOUR = "exemples/bonjour.py";
+  const JS = "exemples/requete_http.js";
+  const leave = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    act(() => {
+      window.dispatchEvent(e);
+    });
+    return e.defaultPrevented;
+  };
+
+  it("un brouillon refusé n'arrête pas les suivants ; il reste signalé avec son message, et protège la fermeture jusqu'à ce qu'il soit revu", async () => {
+    const { result } = await loaded();
+    server.external("c.py", "");
+    // Deux brouillons (serveur indisponible), puis un troisième fichier affiché.
+    server.failNext.PUT = { status: 503, error: "Indisponible.", persist: true };
+    act(() => result.current.edit("x".repeat(10)));
+    await act(() => result.current.open(JS));
+    act(() => result.current.edit("let b = 2;"));
+    await act(() => result.current.open("c.py"));
+    expect(result.current.unsaved).toEqual([BONJOUR, JS]);
+
+    // Retour du réseau : le premier brouillon est refusé (trop gros), le second part quand même.
+    server.failNext.PUT = { status: 413, error: "Fichier trop volumineux (100 Ko au maximum)." };
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await waitFor(() => expect(server.files.get(JS)).toBe("let b = 2;"));
+    await waitFor(() => expect(result.current.unsaved).toEqual([BONJOUR]));
+    expect(result.current.unsavedErrors).toEqual({ [BONJOUR]: "Fichier trop volumineux (100 Ko au maximum)." });
+    // Refusé : plus renvoyé tel quel, mais la fermeture avertit tant que le joueur ne l'a pas revu.
+    const sent = puts().length;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await act(async () => {});
+    expect(puts()).toHaveLength(sent);
+    expect(leave()).toBe(true);
+
+    // Revu (rouvert : contenu et message du refus affichés), puis quitté : la fermeture n'avertit plus.
+    server.failNext.PUT = { status: 413, error: "Fichier trop volumineux (100 Ko au maximum).", persist: true };
+    await act(() => result.current.open(BONJOUR));
+    expect(result.current.current?.content).toBe("x".repeat(10));
+    expect(result.current.save).toEqual({
+      state: "error",
+      message: "Fichier trop volumineux (100 Ko au maximum). Tes modifications restent dans l'éditeur.",
+    });
+    await act(() => result.current.open("c.py"));
+    expect(result.current.unsaved).toEqual([BONJOUR]);
+    expect(leave()).toBe(false);
   });
 });
 

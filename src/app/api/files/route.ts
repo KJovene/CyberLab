@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (!v.ok) return fail(v.error, 400);
   if (typeof content !== "string") return fail("Le contenu doit être du texte.", 400);
   const db = getDb();
-  const r = await writeFile(db, user.id, path as string, content, "create");
+  const r = await writeFile(db, user.id, path as string, content, { mode: "create" });
   if (!r.ok) return failFrom(r);
   const read = await readFile(db, user.id, path as string);
   return NextResponse.json(read.ok ? read.file : { path }, { status: 201 });
