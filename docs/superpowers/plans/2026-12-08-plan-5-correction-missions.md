@@ -55,7 +55,10 @@
 - [ ] Tests : anonyme autorisé/refusé selon la config, compte local, liste, `get` crée le fichier local, Ctrl+C, reprise par rejeu.
 - [ ] Commit `feat(engine): service FTP et client ftp`.
 
-### Task 3 : `gobuster`, `hydra`, `john`, listes de mots
+### Task 3 : ~~`gobuster`, `hydra`, `john`, listes de mots~~ — RETIRÉE (P5-R11)
+
+> Retirée du périmètre V1 : un contrôle de sécurité automatique a interrompu sa génération. Décision laissée à l'utilisateur. Les missions 1 à 3 ci-dessous sont redéfinies pour n'utiliser que les outils existants.
+
 
 **Files:** Create `src/engine/commands/net/gobuster.ts`, `src/engine/commands/net/hydra.ts`, `src/engine/commands/john.ts`, `src/engine/wordlists/{common.ts,rockyou.ts}`, `src/engine/crypto/hashes.ts` (MD5, SHA-1, SHA-256 en TS pur, sans dépendance), tests ; Modify la machine d'attaque commune (helper `createAttackerVfs()` partagé par toutes les missions).
 
@@ -87,23 +90,27 @@
 - [ ] Tests (jsdom + e2e initiation complète avec correction validée, desktop + mobile).
 - [ ] Commit `feat(ui): phase de correction et débrief`.
 
-### Task 6 : Mission 1 — « La boulangerie en ligne »
+### Task 6 : Mission 1 — « La boulangerie en ligne » (redéfinie, P5-R11)
 
-Contenu selon la conception §9 : cible `10.10.1.10` (`www.boulangerie-martin.local`, Apache) ; `robots.txt` avec `Disallow: /gestion/` ; `/gestion/` = formulaire de connexion ; `/gestion/LISEZMOI.txt` oublié (« identifiants d'installation : admin / admin123, à changer ») ; mot de passe `admin123` présent dans `rockyou-cyberlab.txt`. Chemins : `identifiants-par-defaut` (lecture de `LISEZMOI.txt` puis connexion), `force-brute` (événement `bruteforce` trouvé ou ≥ 10 échecs de connexion puis succès). Découverte de `/gestion/` par `robots.txt` ou `gobuster` (objectif « Trouver l'espace caché » accepte les deux). Fichiers corrigeables : `/etc/webapp/users.conf`, `/var/www/html/gestion/LISEZMOI.txt`, `/etc/webapp/security.conf` (`max_attempts`), `/var/www/html/robots.txt`. Attaques : identifiants par défaut ; force brute avec la liste fournie. Fonctionnel : connexion admin avec le mot de passe défini. Renforcements : `max_attempts` entre 1 et 10 ; `robots.txt` ne révèle plus `/gestion/`. `requires: ["initiation"]`, difficulté 1, XP 150.
-- [ ] `solution.test.ts` complet (2 chemins, correctifs) ; e2e d'une partie rapide.
+Cible `10.10.1.10` (`www.boulangerie-martin.local`, Apache 2.4). Outils : nmap, curl, cat/grep, scripts `fetch`.
+- `robots.txt` contient `Disallow: /gestion/` ; `/gestion/` = formulaire de connexion ; `/gestion/LISEZMOI.txt` oublié (« identifiants d'installation : admin / admin123, à changer »).
+- Un commentaire HTML de la page d'accueil mentionne « sauvegarde dans /sauvegardes/ » ; l'indexation de répertoire Apache est activée sur `/sauvegardes/` (page `Index of /sauvegardes` réaliste, format Apache 2.4) et expose `site-config.bak` qui contient le mot de passe administrateur actuel.
+- Chemins : `identifiants-par-defaut` (lecture de `LISEZMOI.txt` puis connexion avec admin123) ; `sauvegarde-exposee` (lecture de `site-config.bak` puis connexion avec le mot de passe qu'il contient). Si les deux mots de passe sont identiques, distinguer les chemins par le fichier lu avant la connexion.
+- Fichiers corrigeables : `/etc/webapp/users.conf`, `/var/www/html/gestion/LISEZMOI.txt`, `/etc/apache2/sites-enabled/000-default.conf` (`Options -Indexes` sur `/sauvegardes`), `/var/www/html/sauvegardes/site-config.bak`, `/var/www/html/robots.txt`.
+- Attaques (doivent échouer) : connexion avec admin123 ; lecture de la sauvegarde via l'index puis connexion. Fonctionnel : connexion admin avec le mot de passe défini dans users.conf ; la page d'accueil répond. Renforcements : `robots.txt` ne révèle plus `/gestion/` ; en-tête `X-Frame-Options` ou `Content-Security-Policy: frame-ancestors` configuré (fichier de conf Apache).
+- `requires: ["initiation"]`, difficulté 1, XP 150, id `boulangerie` (P5-R6).
+- [ ] `solution.test.ts` complet (2 chemins, correctif de référence validé, version d'origine refusée, chaque attaque échoue sur le correctif) ; test route 403 pour une mission verrouillée et e2e de la redirection (P5-R4).
 - [ ] Commit `feat(missions): mission 1 — la boulangerie en ligne`.
 
-### Task 7 : `sql.js`, analyse de code source et mission 2 — « Le cabinet vétérinaire »
+### Task 7 : `sql.js`, analyse de code source et mission 2 — « Le cabinet vétérinaire » (redéfinie, P5-R11)
 
-**Files:** Create `src/engine/sql/{SqlEngine.ts,loadSql.ts}` (interface injectée), `src/engine/analysis/pythonQueries.ts` (+ tests de variantes), `src/missions/02-veterinaire/*`, `scripts/copy-sqljs.mjs` (WASM auto-hébergé dans `public/sqljs/`) ; Modify écran de mission et serveur pour charger `sql.js` avant de créer/rejouer une mission qui le déclare (`MissionDefinition.needs?: ("sql")[]`).
-
-Contenu : cible `10.10.2.10` (`clinique-veto-des-tilleuls.local`), application « Python/Flask » dont le source `/srv/app/app.py` est lisible par le joueur après capture (et en phase de correction) ; formulaire de connexion vulnérable (`' OR '1'='1' -- `), recherche `/animaux?nom=` vulnérable (UNION sur la table `utilisateurs` avec hachages MD5 ; erreurs SQL affichées tant que `DEBUG = True` dans `/srv/app/settings.py`). Chemins : `contournement-connexion` (connexion réussie avec une charge d'injection), `union-hachage` (`hash_cracked` du compte admin puis connexion normale). Correction : `app.py` (requêtes paramétrées), `settings.py` (`DEBUG = False`, renforcement), et renforcement « hachage robuste » (`hashlib.md5` remplacé par `hashlib.pbkdf2_hmac`/`bcrypt`/`argon2` détecté par l'analyse). Fonctionnel : connexion normale et recherche normale (« Rex ») fonctionnent. `requires: ["boulangerie"]`, difficulté 2, XP 250.
-- [ ] Tests d'analyse (variantes Review Focus 5) ; `solution.test.ts` (2 chemins, correctif, attaques bloquées) ; chargement `sql.js` côté navigateur et serveur.
+Infrastructure inchangée (sql.js injecté P5-R3, analyse du source `app.py`, plafond `MAX_RUN_FIX_CHECKS` à ajouter avant ces mondes plus coûteux). Contenu : cible `10.10.2.10` ; formulaire de connexion vulnérable à l'injection SQL classique ; recherche `/animaux?nom=` vulnérable (UNION) qui permet de lire une table `notes_internes` oubliée contenant le mot de passe en clair d'un compte administrateur (pas de cassage de hachage). Chemins : `contournement-connexion` ; `union-notes-internes` (lecture de la note puis connexion normale). Correction : requêtes paramétrées dans `app.py`, `DEBUG = False` (renforcement), suppression de la table/note (renforcement). Fonctionnel : connexion normale et recherche « Rex ». `requires: ["boulangerie"]`, difficulté 2, XP 250, id `veterinaire`.
+- [ ] Tests d'analyse (Review Focus 5) ; `solution.test.ts` ; chargement sql.js navigateur + serveur.
 - [ ] Commit `feat(missions): mission 2 — injection SQL au cabinet vétérinaire`.
 
-### Task 8 : Mission 3 — « Le serveur oublié »
+### Task 8 : Mission 3 — « Le serveur oublié » (redéfinie, P5-R11)
 
-Contenu : cible `10.10.3.10` (`srv-sauvegarde.local`, Ubuntu) : FTP 21 (vsftpd, anonyme activé, `pub/notes-migration.txt` qui mentionne l'utilisateur `deploy` et une clé `pub/old/deploy_id_rsa`), SSH 22 (`PasswordAuthentication yes`, compte `deploy` avec mot de passe faible `sunshine1` présent dans la liste), HTTP 80 (page par défaut Apache). Flag dans `/home/deploy/flag.txt`. Chemins : `cle-ftp` (`get` de la clé puis `ssh -i`), `force-brute-ssh` (`hydra … ssh` trouvé puis connexion par mot de passe). Correction : `/etc/vsftpd.conf` (`anonymous_enable=NO`), `/etc/ssh/sshd_config` (`PasswordAuthentication no` **ou** mot de passe fort via `/etc/cyberlab/passwords` — fichier pédagogique de définition des mots de passe), `/home/deploy/.ssh/authorized_keys` (retirer l'ancienne clé). Fonctionnel : le compte FTP local `sauvegarde` peut toujours se connecter ; SSH répond. Renforcement : `PermitRootLogin no`. `requires: ["veterinaire"]`, difficulté 3, XP 350.
+Cible `10.10.3.10` (`srv-sauvegarde.local`) : FTP 21 (anonyme activé, `pub/notes-migration.txt` mentionnant l'utilisateur `deploy`, le motif de mot de passe utilisé « Deploy<année>! » et l'ancienne clé `pub/old/deploy_id_rsa`), SSH 22 (`PasswordAuthentication yes`, compte `deploy` / `Deploy2023!`), HTTP 80 (page Apache par défaut). Flag dans `/home/deploy/flag.txt`. Chemins : `cle-ftp` (`get` de la clé puis `ssh -i`) ; `mot-de-passe-devine` (connexion SSH par mot de passe déduit des notes). Correction : `/etc/vsftpd.conf` (`anonymous_enable=NO`), `/home/deploy/.ssh/authorized_keys` (retirer l'ancienne clé), `/etc/ssh/sshd_config` (`PasswordAuthentication no`) ou nouveau mot de passe fort via `/etc/cyberlab/passwords`. Fonctionnel : le compte FTP local `sauvegarde` peut toujours se connecter ; SSH répond. Renforcement : `PermitRootLogin no`. `requires: ["veterinaire"]`, difficulté 3, XP 350, id `serveur-oublie`. Clés construites avec `sshPublicKey()`.
 - [ ] `solution.test.ts` complet.
 - [ ] Commit `feat(missions): mission 3 — le serveur oublié`.
 
