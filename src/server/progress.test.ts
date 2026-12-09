@@ -2,16 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
 import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
-import { MAX_ACTIONS, MAX_RUN_BODY_BYTES } from "@/lib/limits";
+import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
 import { missionProgress, missionRuns, user } from "./db/schema";
 import {
+  ACTION_MAX_BYTES,
   clearRun,
   getDashboard,
   getRun,
   MAX_FOREIGN_ACTION_BYTES,
+  MAX_RUN_BODY_BYTES,
   ReplayBudgetError,
   RunActionsSchema,
   saveRun,
@@ -214,6 +216,18 @@ describe("RunActionsSchema : actions script", () => {
     const n = Math.floor(MAX_RUN_SCRIPT_CHARS / JSON.stringify(heavy).length);
     expect(ok(Array.from({ length: n }, () => heavy))).toBe(true);
     expect(ok(Array.from({ length: n + 1 }, () => heavy))).toBe(false);
+  });
+
+  it("MAX_RUN_BODY_BYTES déduit du poids maximal déclaré par chaque type ; chaque action la plus lourde tient dans le sien", () => {
+    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "hint", "script"]);
+    expect(MAX_RUN_BODY_BYTES).toBe(
+      MAX_ACTIONS * ACTION_MAX_BYTES.cmd.perAction + ACTION_MAX_BYTES.script.perRun + 1024,
+    );
+    const worstCmd = JSON.stringify(cmd("\u0001".repeat(MAX_COMMAND_LENGTH))) + ",";
+    expect(Buffer.byteLength(worstCmd)).toBeLessThanOrEqual(ACTION_MAX_BYTES.cmd.perAction);
+    expect(Buffer.byteLength(JSON.stringify(hint) + ",")).toBeLessThanOrEqual(ACTION_MAX_BYTES.hint.perAction);
+    // Une action de type inconnu (au plafond) tient aussi dans le poids d'une action.
+    expect(MAX_FOREIGN_ACTION_BYTES + 1).toBeLessThanOrEqual(ACTION_MAX_BYTES.cmd.perAction);
   });
 
   it("le pire corps valide tient dans MAX_RUN_BODY_BYTES", () => {

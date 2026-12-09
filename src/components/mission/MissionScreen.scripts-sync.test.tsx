@@ -12,6 +12,7 @@ const shared = vi.hoisted(() => ({
   runners: [] as {
     current: { opts: RunOptions; resolve: (r: { exitCode: number }) => void } | null;
     disposed: boolean;
+    finish(exitCode: number): void;
   }[],
 }));
 
@@ -53,12 +54,15 @@ const getRoot: NetCall = { kind: "http", host: "10.10.0.10", port: 80, method: "
 
 let failPuts = false;
 const puts: { ok: boolean; actions: RunAction[] }[] = [];
+/** Réponse imposée aux DELETE (Recommencer) ; `null` : 204. */
+let deleteResponse: (() => Promise<Response>) | null = null;
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
   const url = String(input);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   if (url === "/api/files") return json({ files: [{ path: "exemples/requete_http.js", language: "js" }] });
   if (url.startsWith("/api/files/")) return json({ path: "exemples/requete_http.js", language: "js", content: "// js" });
+  if (init.method === "DELETE") return deleteResponse ? deleteResponse() : new Response(null, { status: 204 });
   if (init.method === "PUT") {
     const { actions } = JSON.parse(init.body as string) as { actions: RunAction[] };
     puts.push({ ok: !failPuts, actions });
@@ -74,6 +78,7 @@ beforeEach(() => {
   shared.runners.length = 0;
   puts.length = 0;
   failPuts = false;
+  deleteResponse = null;
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -146,5 +151,54 @@ describe("MissionScreen — script interrompu par la sortie de l'écran", () => 
     view.rerender(<View mode="visible" />);
     await act(async () => {});
     expect(puts).toHaveLength(count);
+  });
+});
+
+describe("MissionScreen — sauvegarde pendant un script", () => {
+  it("les événements d'un script en cours n'envoient rien ; l'action part à la fin du script", async () => {
+    render(<View mode="visible" />);
+    const runner = await startScript();
+    act(() => {
+      runner.current!.opts.network!(getRoot);
+    });
+    await act(async () => {});
+    // Journal inchangé (l'action du script n'est ajoutée qu'à la fin) : aucun envoi.
+    expect(puts).toEqual([]);
+    await act(async () => runner.finish(0));
+    await waitFor(() => expect(savedScripts()).toHaveLength(1));
+    expect(puts).toHaveLength(1);
+    expect(savedScripts()[0].actions.at(-1)).toMatchObject({ type: "script", calls: [getRoot, getRoot], exitCode: 0 });
+  });
+
+  it("« Demander un indice » est désactivé pendant un script, avec la raison", async () => {
+    render(<View mode="visible" />);
+    const button = screen.getByRole("button", { name: "Demander un indice" });
+    expect(button).toBeEnabled();
+    const runner = await startScript();
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(
+      "Indice indisponible pendant l'exécution d'un script — attends sa fin ou arrête-le (Ctrl+C).",
+    );
+    await act(async () => runner.finish(0));
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button).not.toHaveAccessibleDescription();
+  });
+
+  it("Recommencer en échec pendant un script : l'action du script, terminée entre-temps, est sauvegardée", async () => {
+    const user = userEvent.setup();
+    render(<View mode="visible" />);
+    const runner = await startScript();
+    let rejectDelete!: (e: Error) => void;
+    deleteResponse = () => new Promise<Response>((_, reject) => (rejectDelete = reject));
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === "DELETE")).toBe(true));
+    // Le script se termine pendant la suppression : la sauvegarde est suspendue, rien ne part.
+    await act(async () => runner.finish(0));
+    expect(savedScripts()).toEqual([]);
+    await act(async () => rejectDelete(new TypeError("réseau")));
+    expect(await screen.findByText(/Impossible de recommencer/)).toBeInTheDocument();
+    await waitFor(() => expect(savedScripts()).toHaveLength(1));
+    expect(savedScripts()[0].actions.at(-1)).toMatchObject({ type: "script", calls: [getRoot], exitCode: 0 });
   });
 });

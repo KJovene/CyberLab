@@ -67,6 +67,8 @@ export function MissionScreen({ missionId, initialActions = [], unreadable = fal
   );
 }
 
+const HINT_DURING_SCRIPT = "Indice indisponible pendant l'exécution d'un script — attends sa fin ou arrête-le (Ctrl+C).";
+
 const RESTART_FAILED = "Impossible de recommencer — vérifie ta connexion et réessaie.";
 
 /**
@@ -308,6 +310,8 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
               <HintPanel
                 hint={hint}
                 canHint={!!current}
+                // Pendant un script, le moteur refuse l'indice (ordre du rejeu) : le bouton le dit.
+                unavailable={scripts.busy ? HINT_DURING_SCRIPT : null}
                 onHint={() => {
                   const h = run.requestHint();
                   setHintState(h && current ? { ...h, objectiveId: current.id } : null);

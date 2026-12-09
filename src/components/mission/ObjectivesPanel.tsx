@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 
@@ -49,15 +50,23 @@ export function ObjectivesPanel({ objectives }: { objectives: ObjectiveView[] })
 interface HintProps {
   hint: HintView | null;
   canHint: boolean;
+  /** Raison pour laquelle l'indice est momentanément indisponible (affichée et liée au bouton). */
+  unavailable?: string | null;
   onHint: () => void;
 }
 
-export function HintPanel({ hint, canHint, onHint }: HintProps) {
+export function HintPanel({ hint, canHint, unavailable = null, onHint }: HintProps) {
+  const reasonId = useId();
   return (
     <section aria-label="Indice">
-      <Button onClick={onHint} disabled={!canHint}>
+      <Button onClick={onHint} disabled={!canHint || unavailable !== null} aria-describedby={unavailable ? reasonId : undefined}>
         Demander un indice
       </Button>
+      {unavailable && (
+        <p id={reasonId} className="mt-2 text-sm text-brume">
+          {unavailable}
+        </p>
+      )}
       {hint && (
         <p
           role="status"

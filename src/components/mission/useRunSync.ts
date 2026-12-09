@@ -32,10 +32,13 @@ export function useRunSync(run: MissionRun, missionId: string) {
       c.dirty = false;
       const actions = [...run.actions()];
       if (actions.length === 0) return;
+      const json = JSON.stringify(actions);
+      // Journal inchangé depuis le dernier envoi réussi (événements d'un script en cours, dont l'action
+      // n'est ajoutée qu'à la fin) : rien à envoyer.
+      if (json === saved.current) return;
       setState({ status: "saving" });
       let next: SyncState;
       try {
-        const json = JSON.stringify(actions);
         const res = await fetch(url, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -68,18 +71,23 @@ export function useRunSync(run: MissionRun, missionId: string) {
     }
   }, [run, url]);
 
-  const kick = useCallback(() => {
-    const c = ctl.current;
-    if (c.stopped) return;
-    if (c.busy) {
-      c.dirty = true;
-      return;
-    }
-    const p = loop().finally(() => {
-      c.busy = null;
-    });
-    c.busy = p;
-  }, [loop]);
+  const kick = useCallback(
+    function kickLoop() {
+      const c = ctl.current;
+      if (c.stopped) return;
+      if (c.busy) {
+        c.dirty = true;
+        return;
+      }
+      const p = loop().finally(() => {
+        c.busy = null;
+        // Changement signalé après la dernière lecture du journal par la boucle (juste avant sa fin) : il repart.
+        if (c.dirty) kickLoop();
+      });
+      c.busy = p;
+    },
+    [loop],
+  );
 
   useEffect(() => {
     const current = JSON.stringify(run.actions());
@@ -95,16 +103,24 @@ export function useRunSync(run: MissionRun, missionId: string) {
     const c = ctl.current;
     c.stopped = true;
     await c.busy;
+    let failure: SyncState;
     try {
       const res = await fetch(url, { method: "DELETE" });
       if (res.ok) return true;
-      setState(res.status === 401 ? { status: "expired" } : { status: "error", message: RESTART_FAILED });
+      failure = res.status === 401 ? { status: "expired" } : { status: "error", message: RESTART_FAILED };
     } catch {
-      setState({ status: "error", message: RESTART_FAILED });
+      failure = { status: "error", message: RESTART_FAILED };
     }
     c.stopped = false;
+    // Ce qui a changé pendant l'attente (fin d'un script, commande) n'a pas pu partir : envoyé d'abord,
+    // puis l'échec de « Recommencer » est affiché (il ne doit pas être remplacé par « Sauvegardé »).
+    if (JSON.stringify(run.actions()) !== saved.current) {
+      kick();
+      while (c.busy) await c.busy;
+    }
+    setState(failure);
     return false;
-  }, [url]);
+  }, [run, url, kick]);
 
   return { ...state, restart };
 }

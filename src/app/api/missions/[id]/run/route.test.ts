@@ -23,7 +23,7 @@ vi.mock("@/server/db/client", async (orig) => ({
   getDb: () => t.db,
 }));
 
-import { MAX_RUN_BODY_BYTES as MAX_BODY_BYTES } from "@/lib/limits";
+import { MAX_RUN_BODY_BYTES as MAX_BODY_BYTES } from "@/server/progress";
 import { DELETE, GET, PUT } from "./route";
 
 const SOLUTION = [

@@ -33,6 +33,8 @@ export { ReplayBudgetError } from "../shell/budget";
 import { ReplayBudgetError } from "../shell/budget";
 
 type ScriptAction = Extract<RunAction, { type: "script" }>;
+/** Action journalisée par une entrée du joueur (le script a son propre chemin : `endScript`). */
+type PlayerAction = Exclude<RunAction, ScriptAction>;
 
 /** Script en cours : appels déjà enregistrés et taille de leur JSON. */
 type ActiveScript = { lang: ScriptLang; file: string; calls: NetCall[]; callChars: number };
@@ -113,23 +115,41 @@ export class MissionRun implements GameHooks {
   execute(line: string): ExecOutput {
     const prompt = this.session.prompt();
     const outer = this.depth === 0;
-    // Les appels d'un script émettent leurs événements au fil de l'eau, son action n'est journalisée
-    // qu'à la fin : une commande intercalée serait rejouée avant eux.
-    if (outer && this.script !== null && line.trim() !== "") {
-      return { stdout: "", stderr: SCRIPT_RUNNING_MESSAGE, exitCode: 1, clear: false };
-    }
+    // Ligne vide : ni action ni journal (permise même pendant un script).
+    if (line.trim() === "") return this.nested(() => this.session.execute(line));
+    return this.journaled(
+      () => {
+        const output = this.session.execute(line);
+        if (outer && this.keepTranscript) this.record({ prompt, line, output });
+        return { result: output, action: { type: "cmd", line } };
+      },
+      () => ({ stdout: "", stderr: SCRIPT_RUNNING_MESSAGE, exitCode: 1, clear: false }),
+    );
+  }
+
+  /** Exécute `fn` comme une étape interne (une commande appelée par une autre n'est pas journalisée). */
+  private nested<T>(fn: () => T): T {
     this.depth++;
-    let output: ExecOutput;
     try {
-      output = this.session.execute(line);
+      return fn();
     } finally {
       this.depth--;
     }
-    if (outer && line.trim() !== "") {
-      this.log.push({ type: "cmd", line });
-      if (this.keepTranscript) this.record({ prompt, line, output });
-    }
-    return output;
+  }
+
+  /**
+   * Point de passage unique de toute action du joueur journalisée (commande, indice, et celles à venir) :
+   * pendant un script, elle est refusée sans effet ni journal (`refused`) — les appels d'un script émettent
+   * leurs événements au fil de l'eau mais son action n'est journalisée qu'à la fin : une action intercalée
+   * serait rejouée avant eux. Sinon `perform` s'exécute ; l'action renvoyée est journalisée si l'entrée
+   * vient du joueur (pas d'une commande appelée par une autre).
+   */
+  private journaled<T>(perform: () => { result: T; action: PlayerAction | null }, refused: () => T): T {
+    const outer = this.depth === 0;
+    if (outer && this.script !== null) return refused();
+    const { result, action } = this.nested(perform);
+    if (outer && action) this.log.push(action);
+    return result;
   }
 
   private record(entry: TranscriptEntry): void {
@@ -274,11 +294,13 @@ export class MissionRun implements GameHooks {
   }
 
   requestHint(): { objectiveLabel: string; level: number; text: string } | null {
-    // Pendant un script : refusé, pour que le rejeu garde l'ordre de la partie (voir `execute`).
-    if (this.depth === 0 && this.script !== null) return null;
-    const result = this.giveHint();
-    if (result && this.depth === 0) this.log.push({ type: "hint" });
-    return result;
+    return this.journaled(
+      () => {
+        const result = this.giveHint();
+        return { result, action: result ? { type: "hint" } : null };
+      },
+      () => null,
+    );
   }
 
   private giveHint(): { objectiveLabel: string; level: number; text: string } | null {

@@ -54,6 +54,36 @@ const ACTION_SCHEMAS = {
 
 type ActionSchema = (typeof ACTION_SCHEMAS)[RunActionType];
 
+/**
+ * Poids maximal de chaque type connu dans le corps d'une sauvegarde (octets UTF-8 de son JSON, virgule
+ * comprise), déclaré à côté de son schéma : `perAction` borne chaque action du type, `perRun` l'ensemble
+ * des actions du type dans une partie. Le type mappé impose une entrée à tout type ajouté au moteur ;
+ * `MAX_RUN_BODY_BYTES` en est déduit.
+ */
+export const ACTION_MAX_BYTES = {
+  // `{"type":"cmd","line":"…"}` : une unité UTF-16 pèse au pire 6 octets en JSON (contrôle échappé en
+  // `\u00XX` ; un caractère non ASCII pèse au plus 3 octets par unité), plus l'enveloppe.
+  cmd: { perAction: MAX_COMMAND_LENGTH * 6 + 64 },
+  hint: { perAction: 64 },
+  // JSON cumulé des actions `script` d'une partie : `MAX_RUN_SCRIPT_CHARS` unités, 3 octets au plus chacune.
+  script: { perRun: 3 * MAX_RUN_SCRIPT_CHARS },
+} satisfies { [K in RunActionType]: { perAction: number } | { perRun: number } };
+
+/** Enveloppe du corps (`{"actions":[…]}`), avec de la marge. */
+const RUN_BODY_ENVELOPE_BYTES = 1024;
+
+const maxBytes = Object.values(ACTION_MAX_BYTES) as ({ perAction: number } | { perRun: number })[];
+
+/**
+ * Plafond du corps d'une sauvegarde, en octets : `MAX_ACTIONS` actions au poids de la plus lourde
+ * (`perAction`, ou une action de type inconnu), plus les plafonds `perRun`, plus l'enveloppe.
+ * Les limites par action et par partie restent vérifiées par le schéma.
+ */
+export const MAX_RUN_BODY_BYTES =
+  MAX_ACTIONS * Math.max(MAX_FOREIGN_ACTION_BYTES + 1, ...maxBytes.map((b) => ("perAction" in b ? b.perAction : 0))) +
+  maxBytes.reduce((n, b) => n + ("perRun" in b ? b.perRun : 0), 0) +
+  RUN_BODY_ENVELOPE_BYTES;
+
 const KNOWN_TYPES: ReadonlySet<string> = new Set(Object.keys(ACTION_SCHEMAS));
 
 // Construit depuis ACTION_SCHEMAS : un type ajouté au moteur ne peut pas manquer à l'union.

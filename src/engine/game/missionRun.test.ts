@@ -508,6 +508,17 @@ describe("scripts", () => {
     expect(r.actions()).toEqual(run.actions());
   });
 
+  it("pendant un script, une ligne vide reste sans effet (ni refus ni journal) ; une commande imbriquée n'est pas journalisée", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("js", "scan.js");
+    expect(run.execute("   ")).toMatchObject({ exitCode: 0, stderr: "" });
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    // « hint » (commande) demande l'indice de l'intérieur : une seule action journalisée, la commande.
+    run.execute("hint");
+    expect(run.actions().map((a) => a.type)).toEqual(["script", "cmd"]);
+    expect(run.hintsUsed()).toBe(1);
+  });
+
   it("pendant un script, un indice demandé n'est pas journalisé (ordre du rejeu identique)", () => {
     const run = new MissionRun(netDef);
     run.beginScript("python", "a.py");
