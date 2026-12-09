@@ -2,6 +2,7 @@ import { createHttpService } from "../../engine/services/http";
 import { readText } from "../../engine/world/readText";
 import type { Host, World } from "../../engine/world/types";
 import { Vfs } from "../../engine/world/vfs";
+import { parseAccounts } from "../shared/fixKit";
 import {
   APACHE_CONF,
   APACHE_CONF_PATH,
@@ -31,24 +32,9 @@ import {
 
 const HTML = { "Content-Type": "text/html; charset=UTF-8" };
 
-/**
- * Comptes de `users.conf` : une ligne `utilisateur:mot de passe` par compte, espaces autour retirés ;
- * lignes vides, commentaires (`#`) et lignes sans « : » ou sans utilisateur ignorés. Un mot de passe
- * vide désactive le compte.
- */
-export function parseUsers(conf: string): { user: string; pass: string }[] {
-  return conf.split("\n").flatMap((raw) => {
-    const line = raw.trim();
-    if (line.startsWith("#")) return [];
-    const i = line.indexOf(":");
-    const user = i > 0 ? line.slice(0, i).trim() : "";
-    return user === "" ? [] : [{ user, pass: line.slice(i + 1).trim() }];
-  });
-}
-
 /** Un compte au mot de passe vide est désactivé : il ne permet aucune connexion. */
 function checkCredentials(host: Host, user: string, pass: string): boolean {
-  return pass !== "" && parseUsers(readText(host, USERS_PATH) ?? "").some((a) => a.user === user && a.pass === pass);
+  return pass !== "" && parseAccounts(readText(host, USERS_PATH) ?? "").some((a) => a.user === user && a.pass === pass);
 }
 
 export function createBoulangerieWorld(clock: () => Date): World {

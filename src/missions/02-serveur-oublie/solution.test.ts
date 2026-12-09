@@ -292,6 +292,8 @@ describe("correction du serveur oublié", () => {
       ["Sauvegarde2024!", "contient « sauvegarde »"],
       ["$auv3garde-Bureau-77!", "contient « sauvegarde »"],
       ["Srv-Falaise-Tram-7!", "contient « srv »"],
+      ["5auvegarde-Bureau-77!", "contient « sauvegarde »"],
+      ["5rv-Falaise-Tram-7!", "contient « srv »"],
       ["Falaise-Tram-2024!", "contient une année"],
       ["Orbite#1987-Falaise", "contient une année"],
       ["azerty123", "trop facile à deviner"],

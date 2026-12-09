@@ -99,10 +99,10 @@ test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ 
   await editor(BACKUP).fill("");
   await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
   await expect(panel.getByRole("status")).toContainText("Correction validée");
-  await expect(panel.getByText(/\+75 XP/)).toBeVisible();
+  await expect(panel.getByText(/\+90 XP : 75 pour la correction, 15 pour le renforcement/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
-  // Accueil : 150 XP de base + 75 de correction.
+  // Accueil : 150 XP de base + 75 de correction + 15 de renforcement (nouveau mot de passe robuste).
   await page.getByRole("link", { name: "← Missions" }).click();
-  await expect(card(page, "La boulangerie en ligne").getByText("225 XP", { exact: true })).toBeVisible();
+  await expect(card(page, "La boulangerie en ligne").getByText("240 XP", { exact: true })).toBeVisible();
 });

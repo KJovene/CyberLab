@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { missions } from "./index";
+import { checkFix, fixOriginals } from "../engine/game/fix";
+import { getMission, missions } from "./index";
 
 describe("registre des missions", () => {
   it.each(missions.map((m) => [m.id, m] as const))("%s a un périmètre non vide", (_id, m) => {
@@ -22,5 +23,27 @@ describe("registre des missions", () => {
     for (const p of m.paths) expect(c!.attacks.some((a) => a.category === p.category), p.id).toBe(true);
     const ids = [...c!.attacks, ...c!.functional, ...c!.hardening].map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it.each(missions.map((m) => [m.id, m] as const))("%s : chaque mission exigée existe et la précède", (_id, m) => {
+    for (const id of m.requires ?? []) {
+      const req = getMission(id);
+      expect(req, id).toBeDefined();
+      expect(req!.order, id).toBeLessThan(m.order);
+    }
+  });
+
+  it.each(missions.map((m) => [m.id, m] as const))("%s : le correctif de référence passe chaque attaque, test fonctionnel et renforcement", (_id, m) => {
+    const r = checkFix(m, m.correction!.reference);
+    expect(r.validated).toBe(true);
+    for (const t of [...r.attacks, ...r.functional, ...r.hardening]) expect(t.passed, `${t.id} : ${t.detail ?? ""}`).toBe(true);
+  });
+
+  it.each(missions.map((m) => [m.id, m] as const))("%s : avec les fichiers d'origine, chaque attaque passe encore", (_id, m) => {
+    for (const edits of [[], fixOriginals(m)]) {
+      const r = checkFix(m, edits);
+      expect(r.validated).toBe(false);
+      for (const a of r.attacks) expect(a.passed, a.id).toBe(false);
+    }
   });
 });

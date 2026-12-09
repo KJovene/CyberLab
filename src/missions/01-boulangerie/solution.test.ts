@@ -155,7 +155,7 @@ describe("correction de la boulangerie", () => {
       expect(r.validated).toBe(false);
       expect(passed(r.attacks)).toEqual([false, false, false, false, false]);
       expect(passed(r.functional)).toEqual([true, true]);
-      expect(passed(r.hardening)).toEqual([false, false]);
+      expect(passed(r.hardening)).toEqual([false, false, false]);
     }
   });
 
@@ -164,7 +164,7 @@ describe("correction de la boulangerie", () => {
     expect(r.validated).toBe(true);
     for (const a of r.attacks) expect(a.passed, a.label).toBe(true);
     expect(passed(r.functional)).toEqual([true, true]);
-    expect(passed(r.hardening)).toEqual([true, true]);
+    expect(passed(r.hardening)).toEqual([true, true, true]);
     expect(ref(README)).toBe("");
     expect(ref(BACKUP)).toBe("");
     expect(ref(USERS)).not.toMatch(/admin123|Chouquette1987/);
@@ -172,10 +172,33 @@ describe("correction de la boulangerie", () => {
     expect(ref(ROBOTS)).not.toContain("/gestion");
   });
 
-  it("correction minimale : validée sans renforcement", () => {
+  it("correction minimale : validée, seul le renforcement des mots de passe (nouveau mot de passe robuste)", () => {
     const r = checkFix(def, MINIMAL);
     expect(r.validated).toBe(true);
-    expect(passed(r.hardening)).toEqual([false, false]);
+    expect(passed(r.hardening)).toEqual([false, false, true]);
+  });
+
+  it("renforcement « mots de passe robustes » : ni la boulangerie, ni le patron, ni le compte, ni une année, même déguisés", () => {
+    for (const users of [
+      "martin:martin\n",
+      "martin:1234\n",
+      "martin:Chouquette1988\n",
+      "martin:Ch0uqu3tte-Velo-Lagune!\n",
+      "martin:M4rt1n-Velo-Lagune-29!\n",
+      "martin:Velo-Lagune-Orage-2025!\n",
+      "martin:Gestion-Velo-Lagune-29!\n",
+      "martin:Boulangerie-Velo-29!\n",
+      "martin:Velo-Lagune-Orage-29!\nadmin:admin-Velo-Lagune-29!\n",
+    ]) {
+      const r = checkFix(def, withEdits(edit(USERS, users)));
+      expect(r.validated, users).toBe(true);
+      expect(result(r, "mots-de-passe-robustes"), users).toMatchObject({ passed: false, category: "Mots de passe" });
+    }
+    expect(result(checkFix(def, withEdits(edit(USERS, "martin:1234\n"))), "mots-de-passe-robustes").detail).toBe(
+      "Mot de passe de martin : moins de 12 caractères.",
+    );
+    // Compte désactivé (mot de passe vide) : ignoré.
+    expect(result(checkFix(def, withEdits(edit(USERS, "admin:\nmartin:Velo-Lagune-Orage-29!\n"))), "mots-de-passe-robustes").passed).toBe(true);
   });
 
   it("mots de passe changés seulement : les fichiers exposés et la liste restent", () => {
@@ -277,16 +300,16 @@ describe("correction de la boulangerie", () => {
 
   it("renforcements : robots.txt discret, en-tête anti-clickjacking valable sur l'accueil et sur /gestion/", () => {
     const hardening = (...edits: FixEdit[]) => passed(checkFix(def, withEdits(...edits)).hardening);
-    expect(hardening(edit(ROBOTS, ""))).toEqual([true, false]);
-    expect(hardening(edit(ROBOTS, "User-agent: *\nDisallow: /GESTION/\n"))).toEqual([false, false]);
+    expect(hardening(edit(ROBOTS, ""))).toEqual([true, false, true]);
+    expect(hardening(edit(ROBOTS, "User-agent: *\nDisallow: /GESTION/\n"))).toEqual([false, false, true]);
     const site = (extra: string) => edit(SITE, NO_INDEXES.replace("</VirtualHost>", `${extra}\n</VirtualHost>`));
-    expect(hardening(site('Header set X-Frame-Options "DENY"'))).toEqual([false, true]);
-    expect(hardening(site("Header always set x-frame-options sameorigin"))).toEqual([false, true]);
-    expect(hardening(site("Header set Content-Security-Policy \"default-src 'self'; frame-ancestors 'none'\""))).toEqual([false, true]);
-    expect(hardening(site('Header set Content-Security-Policy "frame-ancestors *"'))).toEqual([false, false]);
-    expect(hardening(site('Header set X-Frame-Options "ALLOWALL"'))).toEqual([false, false]);
+    expect(hardening(site('Header set X-Frame-Options "DENY"'))).toEqual([false, true, true]);
+    expect(hardening(site("Header always set x-frame-options sameorigin"))).toEqual([false, true, true]);
+    expect(hardening(site("Header set Content-Security-Policy \"default-src 'self'; frame-ancestors 'none'\""))).toEqual([false, true, true]);
+    expect(hardening(site('Header set Content-Security-Policy "frame-ancestors *"'))).toEqual([false, false, true]);
+    expect(hardening(site('Header set X-Frame-Options "ALLOWALL"'))).toEqual([false, false, true]);
     // Seulement sur /gestion/ : l'accueil reste affichable dans un cadre.
-    expect(hardening(site('<Directory /var/www/html/gestion>\nHeader set X-Frame-Options DENY\n</Directory>'))).toEqual([false, false]);
+    expect(hardening(site('<Directory /var/www/html/gestion>\nHeader set X-Frame-Options DENY\n</Directory>'))).toEqual([false, false, true]);
   });
 
   it("joue un chemin, puis corrige : phase « fixed », rejouée à l'identique", () => {
@@ -299,7 +322,7 @@ describe("correction de la boulangerie", () => {
     for (const e of correction.reference) expect(run.editFix(e.host, e.path, e.content)).toEqual({ ok: true });
     expect(run.checkFix().validated).toBe(true);
     expect(run.phase()).toBe("fixed");
-    expect(run.fixState()).toMatchObject({ validated: true, revealedBeforeValidation: false, hardening: 2 });
+    expect(run.fixState()).toMatchObject({ validated: true, revealedBeforeValidation: false, hardening: 3 });
     // La correction ne change pas le monde de la partie : l'ancien identifiant y fonctionne encore.
     expect(run.execute(login("admin", "admin123")).stdout).toContain(FLAG);
     const restored = MissionRun.restore(def, run.actions(), { clock: () => new Date("2026-01-01T00:00:00Z"), keepTranscript: false });

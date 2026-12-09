@@ -220,7 +220,7 @@ Fais le tour du serveur. Les dossiers « pub » (public) contiennent souvent ce 
 
   connexion: `Tu as les notes. Quitte ftp avec bye pour retrouver ton terminal, puis lis-les avec cat : le prestataire y cite un compte, la règle de son mot de passe et une vieille clé SSH.
 
-SSH (port 22) ouvre un terminal sur le serveur. Il accepte deux façons de prouver qui tu es : un mot de passe, ou une clé privée, un fichier secret qui remplace le mot de passe (ssh -i fichier). Deux chemins, donc : appliquer la règle du mot de passe, ou récupérer la clé oubliée dans pub/old/ avec get, puis t'en servir. Le compte deploy fait partie de ton périmètre autorisé.
+SSH (port 22) ouvre un terminal sur le serveur. Il accepte deux façons de prouver qui tu es : un mot de passe, ou une clé privée, un fichier secret qui remplace le mot de passe (ssh -i fichier). Deux chemins, donc : appliquer la règle du mot de passe, ou récupérer la clé oubliée dans pub/old/ avec get, puis t'en servir. Sur une vraie machine, ssh refuse une clé privée que d'autres peuvent lire (« UNPROTECTED PRIVATE KEY FILE! ») : on la protège d'abord avec chmod 600 deploy_id_ed25519 (inutile ici, CyberLab ne simule pas les droits des fichiers). Le compte deploy fait partie de ton périmètre autorisé.
 
 À la première connexion, ssh affiche l'empreinte du serveur et demande si tu lui fais confiance : réponds yes.`,
 

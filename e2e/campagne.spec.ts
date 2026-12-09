@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { anonymousTest as test, expect } from "./fixtures";
 import { card, goTab, run, type } from "./helpers";
 
-// XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75 ;
-// serveur oublié 250 + 125 correction + 25 renforcement. Total 785 : Analyste (400), Pentesteur à 800.
-const TOTAL_XP = 160 + 225 + 400;
+// XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75
+// correction + 15 renforcement (mot de passe robuste) ; serveur oublié 250 + 125 correction + 25 renforcement.
+// Total 800 : Pentesteur (800), Expert à 1500.
+const TOTAL_XP = 160 + 240 + 400;
 
 test("campagne complète : initiation, boulangerie, serveur oublié, reprise distante", async ({ page }) => {
   test.slow();
@@ -91,9 +92,9 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await fix.editor("/var/www/html/gestion/LISEZMOI.txt").fill("");
   await fix.open(/site-config\.bak/);
   await fix.editor("/var/www/html/sauvegardes/site-config.bak").fill("");
-  await fix.validate(/\+75 XP/);
+  await fix.validate(/\+90 XP/);
   await home();
-  await expect(card(page, "La boulangerie en ligne").getByText("225 XP", { exact: true })).toBeVisible();
+  await expect(card(page, "La boulangerie en ligne").getByText("240 XP", { exact: true })).toBeVisible();
 
   // 3. Serveur oublié : jusqu'à la session ssh, puis rechargement.
   await expect(card(page, "Le serveur oublié").getByText(/Réussis d'abord/)).toHaveCount(0);
@@ -137,8 +138,8 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   }
   await expect(card(page, "Le serveur oublié").getByText("400 XP", { exact: true })).toBeVisible();
   await expect(page.getByText(`${TOTAL_XP} XP`, { exact: true })).toBeVisible();
-  await expect(page.getByText("Analyste", { exact: true })).toBeVisible();
-  await expect(page.getByText("Encore 15 XP pour devenir Pentesteur")).toBeVisible();
+  await expect(page.getByText("Pentesteur", { exact: true })).toBeVisible();
+  await expect(page.getByText("Encore 700 XP pour devenir Expert")).toBeVisible();
 
   expect(errors.filter((e) => /hydrat/i.test(e)), "erreurs d'hydratation").toEqual([]);
 });

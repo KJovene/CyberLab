@@ -1,8 +1,15 @@
 import type { EventLog, GameEvent } from "../../engine/events/eventLog";
 import { fixHttp } from "../../engine/game/fix";
 import type { FixTest, MissionCorrection, MissionDefinition } from "../../engine/game/missionTypes";
-import { readText } from "../../engine/world/readText";
 import type { HttpResponse, World } from "../../engine/world/types";
+import {
+  activeAccounts,
+  exposedPasswordAttack,
+  homepageWorks,
+  leakingPages,
+  readAccounts,
+  strongPasswordsCheck,
+} from "../shared/fixKit";
 import {
   BACKUP_PATH,
   BACKUP_URL,
@@ -35,7 +42,7 @@ import {
   USERS_CONF_FIXED,
   USERS_PATH,
 } from "./content";
-import { createBoulangerieWorld, parseUsers } from "./world";
+import { createBoulangerieWorld } from "./world";
 
 // --- Chemins vers le flag ---
 
@@ -85,13 +92,11 @@ const isTargetPage = (e: GameEvent, paths: string[]) =>
 
 const LEAKED_PASSWORDS = [DEFAULT_PASSWORD, OWNER_PASSWORD];
 
-/** Comptes actuels de la cible (fichier corrigé compris), désactivés (mot de passe vide) compris. */
-function accounts(world: World) {
-  const target = world.hosts.find((h) => h.ip === TARGET_IP);
-  return parseUsers((target && readText(target, USERS_PATH)) ?? "");
-}
+/** Mots interdits dans un mot de passe robuste : la boulangerie, son patron, les noms des comptes et de l'espace. */
+const FORBIDDEN_WORDS = ["martin", "boulangerie", "chouquette", "admin", "gestion"];
 
-const activeAccounts = (world: World) => accounts(world).filter((a) => a.pass !== "");
+/** Comptes de users.conf (fichier corrigé compris), désactivés (mot de passe vide) compris. */
+const accounts = (world: World) => readAccounts(world, TARGET_IP, USERS_PATH);
 
 const get = (world: World, events: EventLog, path: string) =>
   fixHttp(world, events, TARGET_IP, { path, headers: { Host: TARGET_IP } });
@@ -105,40 +110,9 @@ function login(world: World, events: EventLog, user: string, pass: string) {
   });
 }
 
-const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
-
-/** `word` apparaît dans `text` comme un mot entier (pas au milieu d'un autre mot). */
-function containsWord(text: string, word: string): boolean {
-  for (let i = text.indexOf(word); i !== -1; i = text.indexOf(word, i + 1)) {
-    if (!isWordChar(text[i - 1]) && !isWordChar(text[i + word.length])) return true;
-  }
-  return false;
-}
-
-/** Mots de passe lisibles dans un texte : les mots de passe exposés, et ceux des comptes actifs. */
-function passwordsIn(world: World, text: string): string[] {
-  const found = LEAKED_PASSWORDS.filter((p) => text.includes(p));
-  for (const a of activeAccounts(world)) {
-    if (!found.includes(a.pass) && containsWord(text, a.pass)) found.push(`le mot de passe actuel de ${a.user}`);
-  }
-  return found;
-}
-
-/** Première page servie (HTTP 200) qui contient un mot de passe, sinon le statut de chaque page. */
-function leakingPage(world: World, events: EventLog, urls: string[]): { passed: boolean; detail: string } {
-  const statuses: string[] = [];
-  for (const url of urls) {
-    const res = get(world, events, url);
-    const status = res ? `HTTP ${res.status}` : "pas de réponse";
-    statuses.push(`${url} : ${status}`);
-    if (res?.status !== 200) continue;
-    const found = passwordsIn(world, res.body);
-    if (found.length > 0) {
-      return { passed: false, detail: `${url} (HTTP 200) contient encore un mot de passe : ${found.join(", ")}.` };
-    }
-  }
-  return { passed: true, detail: `${statuses.join(" ; ")}.` };
-}
+/** Pages publiques qui laissent lire un mot de passe exposé ou celui d'un compte actif. */
+const leakingPage = (world: World, events: EventLog, urls: string[]) =>
+  leakingPages({ urls, get: (url) => get(world, events, url), exposed: LEAKED_PASSWORDS, accounts: accounts(world) });
 
 /** Le mot de passe exposé essayé sur le compte d'origine et sur chaque compte existant. */
 function exposedPasswordTest(id: string, label: string, category: string, user: string, pass: string): FixTest {
@@ -146,18 +120,12 @@ function exposedPasswordTest(id: string, label: string, category: string, user: 
     id,
     label,
     category,
-    check: (world, events) => {
-      const users = [...new Set([user, ...accounts(world).map((a) => a.user)])];
-      let status: number | undefined;
-      for (const u of users) {
-        const res = login(world, events, u, pass);
-        if (res?.status === 200) {
-          return { passed: false, detail: `Connexion acceptée pour « ${u} » (HTTP 200) : le mot de passe exposé fonctionne encore.` };
-        }
-        status ??= res?.status;
-      }
-      return { passed: true, ...(status !== undefined ? { detail: `Connexion refusée (HTTP ${status}).` } : {}) };
-    },
+    check: (world, events) =>
+      exposedPasswordAttack({
+        users: [user, ...accounts(world).map((a) => a.user)],
+        password: pass,
+        login: (u, p) => login(world, events, u, p),
+      }),
   };
 }
 
@@ -229,13 +197,7 @@ const correction: MissionCorrection = {
       id: "accueil",
       label: FIX_TESTS.accueil,
       category: FIX_CATEGORIES.site,
-      check: (world, events) => {
-        const res = get(world, events, "/");
-        if (!res) return { passed: false, detail: "Le site ne répond plus." };
-        if (res.status !== 200) return { passed: false, detail: `La page d'accueil répond HTTP ${res.status}.` };
-        if (!res.body.includes("Boulangerie Martin")) return { passed: false, detail: "La page d'accueil ne présente plus la boulangerie." };
-        return { passed: true };
-      },
+      check: (world, events) => homepageWorks(get(world, events, "/"), "Boulangerie Martin", "la boulangerie"),
     },
     {
       id: "connexion-gestion",
@@ -249,7 +211,7 @@ const correction: MissionCorrection = {
             detail: `Le formulaire /gestion/ répond HTTP ${page?.status ?? "(aucune réponse)"} : M. Martin ne peut plus gérer ses commandes. Protège l'accès par un vrai mot de passe, pas en fermant l'espace.`,
           };
         }
-        const ok = activeAccounts(world).some((a) => login(world, events, a.user, a.pass)?.status === 200);
+        const ok = activeAccounts(accounts(world)).some((a) => login(world, events, a.user, a.pass)?.status === 200);
         return ok
           ? { passed: true }
           : { passed: false, detail: "Aucun compte de users.conf ne permet de se connecter (un mot de passe vide désactive le compte) : M. Martin ne peut plus gérer ses commandes." };
@@ -281,6 +243,13 @@ const correction: MissionCorrection = {
         }
         return { passed: true };
       },
+    },
+    {
+      id: "mots-de-passe-robustes",
+      label: FIX_TESTS.motsDePasse,
+      category: FIX_CATEGORIES.motsDePasse,
+      // Les comptes désactivés (mot de passe vide) ne permettent aucune connexion : ignorés.
+      check: (world) => strongPasswordsCheck(accounts(world), FORBIDDEN_WORDS, "users.conf"),
     },
   ],
   explanation: FIX_EXPLANATION,

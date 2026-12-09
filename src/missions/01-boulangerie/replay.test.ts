@@ -96,7 +96,7 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReturnType<ty
     check: (s) => {
       expect(s.paths).toEqual(["sauvegarde-exposee"]);
       expect(s.phase).toBe("fixed");
-      expect(s.fix).toMatchObject({ validated: true, hardening: 2 });
+      expect(s.fix).toMatchObject({ validated: true, hardening: 3 });
     },
   },
 };

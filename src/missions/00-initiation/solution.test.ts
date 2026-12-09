@@ -176,6 +176,34 @@ describe("correction de l'initiation", () => {
     }
   });
 
+  it("ligne commentée (#) dans users.conf : ce n'est pas un compte (ni pour le serveur, ni pour la vérification)", () => {
+    const content = "# webadmin:Pixel2024!\nwebadmin:Lanterne-Corail-58!\n";
+    const r = checkFix(def, [index(noComment), users(content)]);
+    expect(r.validated).toBe(true);
+    expect(passed(r.attacks)).toEqual([true, true]);
+    expect(passed(r.hardening)).toEqual([true]);
+    // Le serveur ignore la ligne commentée : « # webadmin » n'est pas un compte.
+    const world = def.createWorld(clock);
+    world.hosts[1].vfs.write(USERS, content);
+    const status = (body: string) =>
+      fixHttp(world, new EventLog(), "10.10.0.10", {
+        method: "POST",
+        path: "/login",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      })?.status;
+    expect(status("user=%23%20webadmin&pass=Pixel2024%21")).toBe(401);
+    expect(status("user=webadmin&pass=Pixel2024%21")).toBe(401);
+  });
+
+  it("renforcement : ni le nom de l'entreprise (studio, pixel), ni le compte, ni une année, même déguisés", () => {
+    for (const weak of ["Studio-Lanterne-58!", "5tud10-Lanterne-58!", "P1xel-Lanterne-58!", "Lanterne-Corail-2024!", "WebAdmin-Lanterne-58!"]) {
+      const r = checkFix(def, [index(noComment), users(`webadmin:${weak}\n`)]);
+      expect(r.validated, weak).toBe(true);
+      expect(passed(r.hardening), weak).toEqual([false]);
+    }
+  });
+
   it("renforcement : tous les comptes doivent avoir un mot de passe robuste", () => {
     const r = checkFix(def, [index(noComment), users(`${STRONG}stagiaire:soleil\n`)]);
     expect(r.validated).toBe(true);

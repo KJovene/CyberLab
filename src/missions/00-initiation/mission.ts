@@ -1,8 +1,8 @@
 import type { EventLog } from "../../engine/events/eventLog";
 import { fixHttp } from "../../engine/game/fix";
 import type { MissionCorrection, MissionDefinition } from "../../engine/game/missionTypes";
-import { readText } from "../../engine/world/readText";
 import type { World } from "../../engine/world/types";
+import { activeAccounts, exposedPasswordAttack, homepageWorks, leakingPages, readAccounts, strongPasswordsCheck } from "../shared/fixKit";
 import {
   BRIEFING,
   DEBRIEF,
@@ -26,16 +26,13 @@ import {
   USERS_CONF_FIXED,
   USERS_PATH,
 } from "./content";
-import { createInitiationWorld, parseUsers } from "./world";
+import { createInitiationWorld } from "./world";
 
-/** Comptes actuels de la cible (fichier corrigé compris), désactivés (mot de passe vide) compris. */
-function accounts(world: World) {
-  const target = world.hosts.find((h) => h.ip === TARGET_IP);
-  return parseUsers((target && readText(target, USERS_PATH)) ?? "");
-}
+/** Mots interdits dans un mot de passe robuste : le nom de l'entreprise et celui du compte (règle P5-R13). */
+const FORBIDDEN_WORDS = ["studio", "pixel", "webadmin", "admin"];
 
-/** Comptes actifs : un mot de passe vide désactive le compte (aucune connexion possible). */
-const activeAccounts = (world: World) => accounts(world).filter((a) => a.pass !== "");
+/** Comptes de users.conf (fichier corrigé compris), désactivés (mot de passe vide) compris. */
+const accounts = (world: World) => readAccounts(world, TARGET_IP, USERS_PATH);
 
 /** Connexion à l'espace d'administration, par le formulaire comme un visiteur (`curl -d`). */
 function login(world: World, events: EventLog, user: string, pass: string) {
@@ -47,16 +44,7 @@ function login(world: World, events: EventLog, user: string, pass: string) {
   });
 }
 
-/** Raison pour laquelle un mot de passe n'est pas robuste, sinon `null` (règle P5-R13). */
-function weakness(pass: string): string | null {
-  if ([...pass].length < 12) return "moins de 12 caractères";
-  if (!/\p{L}/u.test(pass)) return "aucune lettre";
-  if (!/\p{N}/u.test(pass)) return "aucun chiffre";
-  if (!/[^\p{L}\p{N}\s]/u.test(pass)) return "aucun symbole";
-  const lower = pass.toLowerCase();
-  for (const word of ["pixel", "admin"]) if (lower.includes(word)) return `contient « ${word} »`;
-  return null;
-}
+const home = (world: World, events: EventLog) => fixHttp(world, events, TARGET_IP, { path: "/" });
 
 const correction: MissionCorrection = {
   files: [
@@ -70,14 +58,8 @@ const correction: MissionCorrection = {
       id: "commentaire",
       label: FIX_TESTS.commentaire,
       category: PATH_CATEGORY,
-      check: (world, events) => {
-        const res = fixHttp(world, events, TARGET_IP, { path: "/" });
-        if (!res || res.status !== 200) return { passed: true };
-        const leaked = res.body.includes(TEST_PASSWORD) || activeAccounts(world).some((a) => res.body.includes(a.pass));
-        return leaked
-          ? { passed: false, detail: "Le code de la page contient encore un mot de passe de l'espace d'administration." }
-          : { passed: true };
-      },
+      check: (world, events) =>
+        leakingPages({ urls: ["/"], get: () => home(world, events), exposed: [TEST_PASSWORD], accounts: accounts(world) }),
     },
     {
       // Le mot de passe exposé est essayé sur le compte du commentaire et sur chaque compte existant
@@ -85,18 +67,12 @@ const correction: MissionCorrection = {
       id: "compte-expose",
       label: FIX_TESTS.compteExpose,
       category: PATH_CATEGORY,
-      check: (world, events) => {
-        const users = [...new Set([TEST_USER, ...accounts(world).map((a) => a.user)])];
-        let status: number | undefined;
-        for (const user of users) {
-          const res = login(world, events, user, TEST_PASSWORD);
-          if (res?.status === 200) {
-            return { passed: false, detail: `Connexion acceptée pour « ${user} » (HTTP 200) : le mot de passe exposé fonctionne encore.` };
-          }
-          status ??= res?.status;
-        }
-        return { passed: true, ...(status !== undefined ? { detail: `Connexion refusée (HTTP ${status}).` } : {}) };
-      },
+      check: (world, events) =>
+        exposedPasswordAttack({
+          users: [TEST_USER, ...accounts(world).map((a) => a.user)],
+          password: TEST_PASSWORD,
+          login: (user, pass) => login(world, events, user, pass),
+        }),
     },
   ],
   functional: [
@@ -104,20 +80,14 @@ const correction: MissionCorrection = {
       id: "accueil",
       label: FIX_TESTS.accueil,
       category: FIX_CATEGORIES.site,
-      check: (world, events) => {
-        const res = fixHttp(world, events, TARGET_IP, { path: "/" });
-        if (!res) return { passed: false, detail: "Le site ne répond plus." };
-        if (res.status !== 200) return { passed: false, detail: `La page d'accueil répond HTTP ${res.status}.` };
-        if (!res.body.includes("Studio Pixel")) return { passed: false, detail: "La page d'accueil ne présente plus Studio Pixel." };
-        return { passed: true };
-      },
+      check: (world, events) => homepageWorks(home(world, events), "Studio Pixel", "Studio Pixel"),
     },
     {
       id: "connexion-admin",
       label: FIX_TESTS.connexionAdmin,
       category: FIX_CATEGORIES.admin,
       check: (world, events) => {
-        const ok = activeAccounts(world).some((a) => login(world, events, a.user, a.pass)?.status === 200);
+        const ok = activeAccounts(accounts(world)).some((a) => login(world, events, a.user, a.pass)?.status === 200);
         return ok
           ? { passed: true }
           : { passed: false, detail: "Aucun compte de users.conf ne permet de se connecter (un mot de passe vide désactive le compte) : Studio Pixel ne peut plus administrer son site." };
@@ -130,15 +100,7 @@ const correction: MissionCorrection = {
       label: FIX_TESTS.motDePasseRobuste,
       category: FIX_CATEGORIES.motsDePasse,
       // Les comptes désactivés (mot de passe vide) ne permettent aucune connexion : ignorés.
-      check: (world) => {
-        const list = activeAccounts(world);
-        if (list.length === 0) return { passed: false, detail: "Aucun compte actif dans users.conf." };
-        for (const a of list) {
-          const why = weakness(a.pass);
-          if (why !== null) return { passed: false, detail: `Mot de passe de ${a.user} : ${why}.` };
-        }
-        return { passed: true };
-      },
+      check: (world) => strongPasswordsCheck(accounts(world), FORBIDDEN_WORDS, "users.conf"),
     },
   ],
   explanation: FIX_EXPLANATION,

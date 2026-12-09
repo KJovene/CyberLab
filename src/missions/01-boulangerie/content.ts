@@ -226,7 +226,7 @@ export const GUIDES = {
 
 Tu connais déjà nmap : il frappe à chaque porte (port) pour voir lesquelles s'ouvrent. Avec l'option -sV, il essaie aussi de reconnaître le logiciel qui répond et sa version : une information précieuse pour la suite.`,
 
-  visiter: `Le port 80 est ouvert : c'est le site de la boulangerie, servi par Apache, le serveur web le plus répandu au monde.
+  visiter: `Le port 80 est ouvert : c'est le site de la boulangerie, servi par Apache, l'un des serveurs web les plus répandus au monde.
 
 Affiche sa page d'accueil avec curl et lis tout le code, commentaires compris (entre <!-- et -->). Tu peux utiliser l'adresse IP ou le nom www.boulangerie-martin.local : ton fichier /etc/hosts fait le lien entre les deux.`,
 
@@ -307,6 +307,7 @@ LES BONNES PRATIQUES
 - Désactiver la liste des fichiers d'Apache (Options -Indexes) : sous Ubuntu, elle est active par défaut.
 - Ne pas compter sur robots.txt pour cacher une page : une page sensible se protège par une vraie authentification.
 - Un mot de passe qui a été exposé est grillé : on le change, même si on a retiré le fichier.
+- Un nouveau mot de passe doit être robuste : M. Martin avait choisi Chouquette1987, une pâtisserie et une année, exactement ce qu'un attaquant essaie en premier.
 
 LA SUITE
 Deux chemins mènent au flag : si tu n'en as trouvé qu'un, rejoue la mission pour trouver l'autre (bonus d'XP). Puis passe à la correction : tu modifies les fichiers du serveur et CyberLab rejoue les deux attaques pour vérifier qu'elles ne marchent plus.`;
@@ -362,6 +363,7 @@ export const FIX_TESTS = {
   gestion: "L'espace de gestion s'affiche et un compte de users.conf permet de s'y connecter",
   robots: "robots.txt ne signale plus l'espace de gestion",
   clickjacking: "Le site interdit son affichage dans un cadre d'un autre site (X-Frame-Options ou CSP frame-ancestors)",
+  motsDePasse: "Mots de passe robustes : 12 caractères ou plus, lettres, chiffres et symbole, sans martin, boulangerie, chouquette, admin, gestion ni une année",
 };
 
 export const FIX_CATEGORIES = {
@@ -369,12 +371,13 @@ export const FIX_CATEGORIES = {
   gestion: "Espace de gestion",
   discretion: "Discrétion",
   entetes: "En-têtes de sécurité",
+  motsDePasse: "Mots de passe",
 };
 
 export const FIX_EXPLANATION = `Deux fuites, et pour chacune il faut fermer l'accès ET changer ce qui a été exposé.
 
 1. Les notes d'installation : supprime /gestion/LISEZMOI.txt (vide le fichier : un fichier vide est supprimé du serveur). Le compte d'installation admin / admin123 ne sert plus : supprime sa ligne de users.conf (ou désactive-le avec un mot de passe vide, s'il reste un autre compte).
 2. La sauvegarde : supprime /sauvegardes/site-config.bak, et désactive la liste des fichiers d'Apache avec « Options -Indexes ». Attention : sous Ubuntu, apache2.conf active Indexes pour tout /var/www/ ; retirer la section de Julien ne suffit pas, il faut l'interdire explicitement. Le mot de passe de martin a été lu dans la sauvegarde : il est grillé, change-le.
-3. En bonus : robots.txt n'a pas à nommer l'espace de gestion (il n'empêche personne d'y aller), et les en-têtes X-Frame-Options / Content-Security-Policy « frame-ancestors » empêchent un autre site d'afficher le tien dans un cadre invisible pour piéger les clics (clickjacking).
+3. En bonus : robots.txt n'a pas à nommer l'espace de gestion (il n'empêche personne d'y aller), et les en-têtes X-Frame-Options / Content-Security-Policy « frame-ancestors » empêchent un autre site d'afficher le tien dans un cadre invisible pour piéger les clics (clickjacking). Et le nouveau mot de passe de martin doit être robuste : 12 caractères ou plus, lettres, chiffres et symbole, sans « martin », « boulangerie », « chouquette », « admin » ni « gestion » (même déguisés), et sans année.
 
 Dans une vraie entreprise, on vérifierait aussi dans les journaux d'Apache (access.log) si quelqu'un a déjà téléchargé la sauvegarde ou utilisé ces comptes.`;

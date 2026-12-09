@@ -221,7 +221,7 @@ export const FIX_TESTS = {
   compteExpose: `Se connecter avec le mot de passe exposé (${TEST_PASSWORD}), quel que soit le compte`,
   accueil: "La page d'accueil du site s'affiche",
   connexionAdmin: "Un compte de l'espace d'administration permet toujours de se connecter",
-  motDePasseRobuste: "Mot de passe robuste : 12 caractères ou plus, lettres, chiffres et symbole, sans « pixel » ni « admin »",
+  motDePasseRobuste: "Mot de passe robuste : 12 caractères ou plus, lettres, chiffres et symbole, sans le nom de l'entreprise (studio, pixel), celui du compte (admin) ni une année",
 };
 
 export const FIX_CATEGORIES = {
@@ -235,4 +235,4 @@ export const FIX_EXPLANATION = `Deux gestes ferment cette faille, et il faut les
 1. Retirer le commentaire de la page d'accueil (index.html). Un secret n'a rien à faire dans du code envoyé au navigateur : tout visiteur peut le lire.
 2. Changer le mot de passe exposé (users.conf). Il a pu être lu par n'importe qui depuis la mise en ligne du site : même une fois le commentaire retiré, quelqu'un a pu le noter. Un mot de passe exposé est un mot de passe grillé.
 
-Le compte webadmin sert vraiment à administrer le site : on le garde, avec un nouveau mot de passe robuste (12 caractères ou plus, lettres, chiffres et symboles, sans le nom de l'entreprise ni celui du compte). Dans une vraie entreprise, on supprimerait aussi les comptes de test et on vérifierait dans les journaux du serveur si l'ancien mot de passe a été utilisé.`;
+Le compte webadmin sert vraiment à administrer le site : on le garde, avec un nouveau mot de passe robuste (12 caractères ou plus, lettres, chiffres et symboles, sans le nom de l'entreprise ni celui du compte, même déguisés, et sans année). Dans une vraie entreprise, on supprimerait aussi les comptes de test et on vérifierait dans les journaux du serveur si l'ancien mot de passe a été utilisé.`;

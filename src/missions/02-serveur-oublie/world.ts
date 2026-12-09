@@ -4,6 +4,7 @@ import { createSshService } from "../../engine/services/ssh";
 import { readText } from "../../engine/world/readText";
 import type { Account, Host, World } from "../../engine/world/types";
 import { Vfs } from "../../engine/world/vfs";
+import { parseAccounts } from "../shared/fixKit";
 import {
   ARCHIVES_INDEX,
   ATTACKER_IP,
@@ -32,20 +33,12 @@ import {
 } from "./content";
 
 /**
- * Comptes de `/etc/cyberlab/passwords` : une ligne `utilisateur:mot de passe` par compte, espaces autour
- * retirés ; lignes vides, commentaires (`#`) et lignes sans « : » ou sans utilisateur ignorés. Un mot de
- * passe vide verrouille le compte (sshd et vsftpd refusent un mot de passe vide).
+ * Comptes de `/etc/cyberlab/passwords` (format commun : `parseAccounts`). Un mot de passe vide verrouille
+ * le compte (sshd et vsftpd refusent un mot de passe vide).
  */
 export function parsePasswords(text: string): Account[] {
-  return text.split("\n").flatMap((raw) => {
-    const line = raw.trim();
-    if (line.startsWith("#")) return [];
-    const i = line.indexOf(":");
-    const user = i > 0 ? line.slice(0, i).trim() : "";
-    return user === "" ? [] : [{ user, password: line.slice(i + 1).trim() }];
-  });
+  return parseAccounts(text).map((a) => ({ user: a.user, password: a.pass }));
 }
-
 
 export function createServeurOublieWorld(clock: () => Date): World {
   const attacker: Host = {

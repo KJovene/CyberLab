@@ -6,6 +6,7 @@ import { findAccount, sshAuthMethods, sshdConfig, sshKeyLogin, sshPasswordLogin 
 import { ReplayBudgetError } from "../../engine/shell/budget";
 import { readText } from "../../engine/world/readText";
 import type { Host, World } from "../../engine/world/types";
+import { passwordWeakness } from "../shared/fixKit";
 import {
   AUTHORIZED_KEYS_FIXED,
   AUTHORIZED_KEYS_PATH,
@@ -149,32 +150,18 @@ const GUESSES = [
   ...Array.from({ length: 8 }, (_, i) => 2019 + i).flatMap((y) => [`Deploy${y}!`, `Deploy${y}`, `deploy${y}!`, `deploy${y}`]),
 ];
 
-/** Mot de passe solide : au moins 12 caractères, avec lettres, chiffres et symbole. */
-const isStrong = (p: string) => p.length >= 12 && /\p{L}/u.test(p) && /\d/.test(p) && /[^\p{L}\d]/u.test(p);
-
-const LEET: Record<string, string> = { "0": "o", "3": "e", "4": "a", $: "s", "@": "a" };
 /** Mots qu'un attaquant tire du serveur lui-même (règle des notes, nom du serveur, compte du NAS). */
 const SERVER_WORDS = ["deploy", "sauvegarde", "srv"];
-const YEAR = /(?<!\d)(?:19|20)\d\d(?!\d)/;
 
-/** Formes « déguisées » d'un mot de passe : sans majuscules ni accents, chiffres-lettres remis en lettres. */
-function plainForms(p: string): string[] {
-  const base = p
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[034$@]/g, (c) => LEET[c]);
-  return [base.replace(/1/g, "i"), base.replace(/1/g, "l")];
-}
-
-/** Pourquoi un mot de passe se devine, ou `null`. */
+/** Pourquoi un mot de passe se devine, ou `null` (règles communes : `passwordWeakness`). */
 function guessable(p: string): string | null {
-  const forms = plainForms(p);
-  const word = SERVER_WORDS.find((w) => forms.some((f) => f.includes(w)));
-  if (word) return `contient « ${word} » (même déguisé : majuscules, accents, 0 pour o, 3 pour e…), un mot que le serveur lui-même souffle à l'attaquant`;
-  if (YEAR.test(p)) return "contient une année : la règle des notes (un mot + l'année) se devine";
-  if (!isStrong(p)) return "est trop facile à deviner : au moins 12 caractères, avec des lettres, des chiffres et un symbole";
-  return null;
+  const why = passwordWeakness(p, SERVER_WORDS);
+  if (why === null) return null;
+  if (why.kind === "word") {
+    return `contient « ${why.word} » (même déguisé : majuscules, accents, 0 pour o, 3 pour e…), un mot que le serveur lui-même souffle à l'attaquant`;
+  }
+  if (why.kind === "year") return "contient une année : la règle des notes (un mot + l'année) se devine";
+  return "est trop facile à deviner : au moins 12 caractères, avec des lettres, des chiffres et un symbole";
 }
 
 const anonymousFtp: FixTest = {

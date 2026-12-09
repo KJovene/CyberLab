@@ -2,6 +2,7 @@ import { createHttpService } from "../../engine/services/http";
 import { readText } from "../../engine/world/readText";
 import type { Host, World } from "../../engine/world/types";
 import { Vfs } from "../../engine/world/vfs";
+import { parseAccounts } from "../shared/fixKit";
 import {
   ATTACKER_IP,
   HOSTS_FILE,
@@ -18,22 +19,9 @@ import {
 
 const HTML = { "Content-Type": "text/html; charset=UTF-8" };
 
-/**
- * Comptes de `users.conf`, une ligne `utilisateur:mot de passe` chacun (le mot de passe est lu sans les
- * espaces qui l'entourent ; une ligne sans « : » ou sans utilisateur est ignorée ; un mot de passe vide
- * désactive le compte).
- */
-export function parseUsers(conf: string): { user: string; pass: string }[] {
-  return conf.split("\n").flatMap((line) => {
-    const i = line.indexOf(":");
-    return i > 0 ? [{ user: line.slice(0, i), pass: line.slice(i + 1).trim() }] : [];
-  });
-}
-
-/** Un compte au mot de passe vide est désactivé : il ne permet aucune connexion. */
+/** Un compte au mot de passe vide est désactivé : il ne permet aucune connexion (fichier absent : aucun compte). */
 function checkCredentials(host: Host, user: string, pass: string): boolean {
-  // Fichier absent : aucun compte.
-  return pass !== "" && parseUsers(readText(host, USERS_PATH) ?? "").some((a) => a.user === user && a.pass === pass);
+  return pass !== "" && parseAccounts(readText(host, USERS_PATH) ?? "").some((a) => a.user === user && a.pass === pass);
 }
 
 export function createInitiationWorld(clock: () => Date): World {
