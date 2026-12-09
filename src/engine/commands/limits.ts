@@ -1,8 +1,8 @@
 import { ReplayBudgetError } from "../shell/budget";
+import { MAX_OUTPUT } from "../limits";
 import type { CommandContext } from "./types";
 
-/** Sortie maximale d'une commande (caractères). */
-export const MAX_OUTPUT = 1024 * 1024;
+export { MAX_OUTPUT };
 /** Entrée maximale lue par une commande (fichiers cumulés). */
 export const MAX_INPUT = MAX_OUTPUT;
 /** Nombre maximal de fichiers/chemins passés à une commande. */

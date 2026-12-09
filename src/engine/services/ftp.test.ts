@@ -83,7 +83,8 @@ describe("listing, cd, retrieve", () => {
       "-rw-r--r--    1 ftp      ftp           412 Dec 01 10:12 notes.txt",
       "drwxr-xr-x    2 ftp      ftp          4096 Dec 01 10:12 pub",
     ]);
-    expect(ftpList(h, anon, "/", undefined, true, now)![0]).toContain(" .cache");
+    const all = ftpList(h, anon, "/", undefined, true, now)!;
+    expect(all.map((l) => l.split(" ").pop())).toEqual([".", "..", ".cache", "notes.txt", "pub"]);
     expect(ftpList(h, anon, "/", "notes.txt", false, now)).toHaveLength(1);
     expect(ftpList(h, anon, "/", "nope", false, now)).toBeNull();
   });

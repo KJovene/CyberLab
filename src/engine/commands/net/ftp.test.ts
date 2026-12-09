@@ -100,7 +100,7 @@ describe("ftp : connexion", () => {
     const s = session("anon_root=/nulle/part\n");
     s.execute("ftp 10.10.0.40");
     s.execute("ftp");
-    expect(s.execute("x").stdout).toBe("500 OOPS: vsftpd: cannot change directory:/nulle/part\nftp: Login failed\n");
+    expect(s.execute("x").stdout).toBe("500 OOPS: cannot change directory:/nulle/part\nLogin failed.\n421 Service not available, remote server has closed connection\n");
     expect(s.execute("ls").stdout).toBe("Not connected.\n");
     expect(s.execute("bye")).toMatchObject({ stdout: "" });
     expect(s.inMode()).toBe(false);
@@ -170,6 +170,26 @@ describe("ftp : commandes", () => {
     expect(s.execute("quit").stdout).toBe("221 Goodbye.\n");
     // De retour au shell : le fichier est lisible depuis kali.
     expect(s.execute("cat notes.txt").stdout).toBe(FTP_NOTES);
+  });
+
+  it("get : écrase un fichier local existant", () => {
+    const s = anon();
+    s.world.attacker.vfs.write("/home/recrue/notes.txt", "ancien contenu");
+    expect(s.execute("get notes.txt").stdout).toContain("226 Transfer complete.");
+    expect(s.world.attacker.vfs.read("/home/recrue/notes.txt")).toBe(FTP_NOTES);
+  });
+
+  it("ls : listing tronqué à MAX_OUTPUT, ls -a montre . et ..", () => {
+    const s = anon();
+    expect(s.execute("ls -a").stdout).toMatch(/drwxr-xr-x    2 ftp      ftp          4096 Dec 08 13:32 \.\n.*\.\.\n/);
+    const big = s.world.hosts[2].vfs;
+    big.mkdirp("/srv/ftp/gros");
+    // Beaucoup d'entrées (la capacité d'un hôte est de 4 Mio : fichiers vides).
+    for (let i = 0; i < 20000; i++) big.write(`/srv/ftp/gros/${"f".repeat(60)}${String(i).padStart(6, "0")}`, "");
+    const out = s.execute("ls gros").stdout;
+    expect(out.length).toBeLessThan(1024 * 1024 + 4096);
+    expect(out.split("\n").length).toBeGreaterThan(5000);
+    expect(out).toContain("sortie tronquée");
   });
 
   it("get : fichier inexistant, dossier, sans argument", () => {
@@ -242,23 +262,37 @@ describe("ftp : commandes", () => {
 });
 
 describe("ftp : Ctrl+C", () => {
-  it("pendant le nom ou le mot de passe : retour à ftp> non connecté ; au prompt ftp> : rien", () => {
-    const s = session();
+  it("pendant la connexion lancée par `ftp <hôte>` : ftp se termine", () => {
+    for (const stepsBefore of [[], ["anonymous"]]) {
+      const s = session();
+      s.execute("ftp 10.10.0.40");
+      for (const l of stepsBefore) s.execute(l);
+      const r = s.interrupt();
+      expect(r.masked).toBeUndefined();
+      expect(s.inMode()).toBe(false);
+      expect(s.prompt()).toBe("recrue@kali:~$ ");
+      expect(s.events.some((e) => e.type === "login_success")).toBe(false);
+    }
+  });
+
+  it("pendant une connexion lancée par `user` : retour à ftp> ; au prompt ftp> : rien", () => {
+    const s = session("anonymous_enable=NO\n");
     s.execute("ftp 10.10.0.40");
+    s.execute("anonymous");
+    expect(s.prompt()).toBe("ftp> ");
+    s.execute("user anonymous");
+    s.execute("user bob");
     s.interrupt();
     expect(s.prompt()).toBe("ftp> ");
-    expect(s.execute("ls").stdout).toBe("530 Please login with USER and PASS.\n");
-    s.execute("user anonymous");
+    s.execute("user admin");
     expect(s.inputMasked()).toBe(true);
     const r = s.interrupt();
     expect(r.masked).toBeUndefined();
     expect(s.prompt()).toBe("ftp> ");
-    expect(s.inputMasked()).toBe(false);
     s.interrupt();
     expect(s.inMode()).toBe(true);
     s.execute("bye");
     expect(s.prompt()).toBe("recrue@kali:~$ ");
-    expect(s.events.some((e) => e.type === "login_success")).toBe(false);
   });
 });
 

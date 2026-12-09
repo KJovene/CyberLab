@@ -82,8 +82,10 @@ interface Client {
 
 type Stage = "name" | "password" | "cmd";
 
-function ftpMode(c: Client): ShellMode {
+function ftpMode(c: Client, owner: ShellSession): ShellMode {
   let stage: Stage = "name";
+  /** La connexion en cours vient de `ftp <hôte>` (et non de `user` à l'invite ftp>). */
+  let initialLogin = true;
 
   const namePrompt = () => `Name (${c.label}:${c.localUser}): `;
 
@@ -113,7 +115,7 @@ function ftpMode(c: Client): ShellMode {
     if (c.target.vfs.stat(ftpRealPath(id, id.start)) !== "dir") {
       // vsftpd : impossible d'entrer dans le dossier de départ → coupe la connexion.
       c.closed = true;
-      return modeOutput(lines(`500 OOPS: vsftpd: cannot change directory:${ftpRealPath(id, id.start)}`, LOGIN_FAILED));
+      return modeOutput(lines(`500 OOPS: cannot change directory:${ftpRealPath(id, id.start)}`, "Login failed.", "421 Service not available, remote server has closed connection"));
     }
     c.identity = id;
     c.cwd = id.start;
@@ -196,6 +198,7 @@ function ftpMode(c: Client): ShellMode {
       case "user":
         if (c.closed) return modeOutput("Not connected.\n");
         if (c.identity) return modeOutput("(CyberLab) pour changer de compte, quitte (bye) puis reconnecte-toi.\n");
+        initialLogin = false;
         if (args.length === 0) {
           stage = "name";
           return modeOutput();
@@ -252,12 +255,17 @@ function ftpMode(c: Client): ShellMode {
       if (stage === "password") return sendPassword(session, line);
       return command(line, session);
     },
-    // Ctrl+C pendant la saisie du nom ou du mot de passe : retour à `ftp>` (non connecté), comme le vrai
-    // client. Au prompt `ftp>` : rien, le client reste ouvert (on le quitte avec bye).
+    // Ctrl+C pendant la connexion lancée par `ftp <hôte>` : ftp se termine. Pendant une connexion lancée
+    // par `user` : retour à `ftp>`. Au prompt `ftp>` : rien (on quitte avec bye).
     onInterrupt() {
       if (stage !== "cmd") {
         stage = "cmd";
         c.pending = undefined;
+        // Connexion en cours depuis la ligne de commande : ftp se termine (P5-R10).
+        if (initialLogin) {
+          owner.popMode();
+          return modeOutput();
+        }
       }
       return modeOutput();
     },
@@ -276,7 +284,7 @@ const ftp: Command = {
     "",
     "Après la connexion, ftp te pose des questions : « Name » (ton nom d'utilisateur ; Entrée pour",
     "garder le tien) puis « Password: » (rien ne s'affiche pendant que tu le tapes). L'invite devient",
-    "« ftp> » ; Ctrl+C pendant la saisie du nom ou du mot de passe y ramène, « bye » ferme ftp.",
+    "« ftp> » ; Ctrl+C pendant cette connexion initiale quitte ftp (retour à ton terminal) ; après « user », il ramène à « ftp> ». « bye » ferme ftp.",
     "",
     "Commandes disponibles à l'invite ftp> :",
     "  ls [-a] [dossier]   liste le dossier distant (dir est identique)",
@@ -325,7 +333,7 @@ const ftp: Command = {
       };
     }
     const client: Client = { target: conn.host, origin: host, label, localUser: session.user, cwd: "/", closed: false };
-    session.pushMode(ftpMode(client));
+    session.pushMode(ftpMode(client, session));
     return { stdout: lines(`Connected to ${label}.`, ftpBanner(conn.service)), exitCode: 0 };
   },
 };

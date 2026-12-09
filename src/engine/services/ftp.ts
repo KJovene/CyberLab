@@ -1,6 +1,6 @@
-import { MAX_OUTPUT } from "../commands/limits";
+import { MAX_OUTPUT } from "../limits";
 import type { Host, Service } from "../world/types";
-import { VfsError } from "../world/vfs";
+import { readText } from "../world/readText";
 
 /**
  * Service FTP simulé (vsftpd) : configuration lue dans `/etc/vsftpd.conf` de l'hôte, comptes de
@@ -35,19 +35,10 @@ export function ftpBanner(service: Pick<Service, "version">): string {
 
 const BOOL: Record<string, boolean> = { yes: true, true: true, 1: true, no: false, false: false, 0: false };
 
-function readFile(host: Host, path: string): string | null {
-  try {
-    return host.vfs.read(path);
-  } catch (e) {
-    if (e instanceof VfsError) return null;
-    throw e;
-  }
-}
-
 /** Configuration de vsftpd (voir l'en-tête du fichier pour les défauts et les lignes invalides). */
 export function ftpdConfig(host: Host): FtpConfig {
   const cfg: FtpConfig = { anonymousEnable: true, anonRoot: DEFAULT_ANON_ROOT, localEnable: false };
-  const text = readFile(host, VSFTPD_CONF_PATH);
+  const text = readText(host, VSFTPD_CONF_PATH);
   if (text === null) return cfg;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
@@ -157,6 +148,9 @@ export function ftpList(host: Host, id: FtpIdentity, cwd: string, path: string |
   if (kind === "file") return [line(real, real.slice(real.lastIndexOf("/") + 1))];
   const lines: string[] = [];
   let size = 0;
+  if (all) {
+    lines.push(line(real, "."), line(real === "/" ? "/" : host.vfs.resolve("/", `${real}/..`, "~"), ".."));
+  }
   for (const name of host.vfs.list(real)) {
     if (!all && name.startsWith(".")) continue;
     const l = line(real === "/" ? `/${name}` : `${real}/${name}`, name);

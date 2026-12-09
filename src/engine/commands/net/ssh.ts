@@ -14,6 +14,7 @@ import {
 import { modeOutput, type ShellMode } from "../../shell/modes";
 import type { ExecOutput, ShellSession } from "../../shell/session";
 import type { Host } from "../../world/types";
+import { readText } from "../../world/readText";
 import { VfsError } from "../../world/vfs";
 import { unsupportedOption } from "../fs";
 import type { Command, CommandResult } from "../types";
@@ -64,15 +65,6 @@ const toOutput = (o: Out): ExecOutput => modeOutput(o.stdout, o.stderr.join("\n"
 
 /** Nom de l'hôte dans `known_hosts` (`[hôte]:port` hors du port 22). */
 const knownHostName = (a: Attempt) => (a.port === 22 ? a.label : `[${a.label}]:${a.port}`);
-
-function readText(host: Host, path: string): string | null {
-  try {
-    return host.vfs.read(path);
-  } catch (e) {
-    if (e instanceof VfsError) return null;
-    throw e;
-  }
-}
 
 function knownHostsPath(a: Attempt): string {
   return `${a.originHome}/.ssh/known_hosts`;

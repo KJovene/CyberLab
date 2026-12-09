@@ -1,5 +1,5 @@
 import type { Account, Host, Service } from "../world/types";
-import { VfsError } from "../world/vfs";
+import { readText } from "../world/readText";
 
 /**
  * Service SSH simulé (sshd d'OpenSSH) : configuration lue dans le système de fichiers de l'hôte, comptes
@@ -33,15 +33,6 @@ const ROOT: Record<string, PermitRootLogin> = {
   no: "no",
 };
 
-function readFile(host: Host, path: string): string | null {
-  try {
-    return host.vfs.read(path);
-  } catch (e) {
-    if (e instanceof VfsError) return null;
-    throw e;
-  }
-}
-
 /**
  * Configuration de sshd (valeurs par défaut d'OpenSSH sans fichier). Comme sshd : mots-clés insensibles
  * à la casse, `#` commente, la première valeur lue l'emporte, la section globale s'arrête au premier
@@ -56,7 +47,7 @@ export function sshdConfig(host: Host): SshdConfig {
     permitRootLogin: "prohibit-password",
     permitEmptyPasswords: false,
   };
-  const text = readFile(host, SSHD_CONFIG_PATH);
+  const text = readText(host, SSHD_CONFIG_PATH);
   if (text === null) return cfg;
   const seen = new Set<string>();
   for (const raw of text.split("\n")) {
@@ -120,7 +111,7 @@ export function sshKeyLogin(host: Host, user: string, privateKey: string): boole
   if (!account) return false;
   if (account.user === "root" && (cfg.permitRootLogin === "no" || cfg.permitRootLogin === "forced-commands-only")) return false;
   const pub = sshPublicKey(privateKey);
-  const authorized = readFile(host, `${accountHome(account)}/.ssh/authorized_keys`);
+  const authorized = readText(host, `${accountHome(account)}/.ssh/authorized_keys`);
   if (pub === null || authorized === null) return false;
   return authorized.split("\n").some((line) => {
     if (line.trim().startsWith("#")) return false;
@@ -200,7 +191,7 @@ const UBUNTU: Record<string, { release: string; kernel: string }> = {
 
 /** Message d'accueil après connexion : `/etc/motd` s'il existe, sinon celui d'Ubuntu (court), sinon rien. */
 export function sshMotd(host: Host): string {
-  const motd = readFile(host, "/etc/motd");
+  const motd = readText(host, "/etc/motd");
   if (motd !== null) return motd;
   const m = /Ubuntu (\d+\.\d+)/.exec(host.os);
   if (!m) return "";
