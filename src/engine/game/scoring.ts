@@ -18,11 +18,26 @@ export function runBaseXp(base: number, hintsUsed: number): number {
   return Math.round(base * Math.max(0.5, 1 - 0.1 * hintsUsed));
 }
 
-/** XP d'une mission : meilleure partie + 25 % de la base par chemin supplémentaire. */
-export function missionXp(input: { base: number; bestBaseXp: number; pathsFound: number; fixValidated: boolean }): number {
+/**
+ * XP d'une mission : meilleure partie + 25 % de la base par chemin supplémentaire ; correction validée :
+ * + 50 % de la base (25 % si le correctif de référence a été affiché avant la validation) et + 10 % de la
+ * base par renforcement validé (meilleur nombre). Sans correction validée, aucun renforcement ne compte.
+ */
+export function missionXp(input: {
+  base: number;
+  bestBaseXp: number;
+  pathsFound: number;
+  fixValidated: boolean;
+  fixRevealedBeforeValidation: boolean;
+  hardeningCount: number;
+}): number {
   const extraPaths = Math.max(0, input.pathsFound - 1);
-  // Bonus de correction : 0 pour l'instant (plan 5), `fixValidated` conservé pour la suite.
-  return input.bestBaseXp + extraPaths * Math.round(0.25 * input.base);
+  let xp = input.bestBaseXp + extraPaths * Math.round(0.25 * input.base);
+  if (input.fixValidated) {
+    xp += Math.round((input.fixRevealedBeforeValidation ? 0.25 : 0.5) * input.base);
+    xp += Math.max(0, input.hardeningCount) * Math.round(0.1 * input.base);
+  }
+  return xp;
 }
 
 export function rankFor(totalXp: number): { current: Rank; next: Rank | null; progress: number } {

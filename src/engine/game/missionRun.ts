@@ -15,9 +15,12 @@ import {
   type NetCall,
   type NetResult,
 } from "../net/types";
-import type { MissionDefinition, MissionPhase } from "./missionTypes";
+import { checkFix as runFixCheck, FIX_REFUSED, fixOriginals, type FixReport } from "./fix";
+import type { FixEdit, FixFile, MissionDefinition, MissionPhase } from "./missionTypes";
 import {
   asRunAction,
+  MAX_FIX_CONTENT_BYTES,
+  MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_TRANSCRIPT_ENTRIES,
   scriptCommandLine,
@@ -27,6 +30,7 @@ import {
   type SavedAction,
   type ScriptLang,
   type TranscriptEntry,
+  utf8Bytes,
 } from "./runActions";
 
 export { ReplayBudgetError } from "../shell/budget";
@@ -57,6 +61,26 @@ const limit = (message: string): NetResult => ({ ok: false, error: "limit", mess
 const exitStatus = (code: number) => (Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1);
 
 /** Taille du JSON d'une action `script` sans appels ni sortie (code de sortie à 3 chiffres au pire). */
+/** État de la phase de correction d'une partie. */
+export interface FixState {
+  /** Une vérification a validé la correction (acquis pour la partie). */
+  validated: boolean;
+  /** Le correctif de référence a été affiché. */
+  revealed: boolean;
+  /** … avant la première validation (bonus de correction divisé par deux). */
+  revealedBeforeValidation: boolean;
+  /** Meilleur nombre de renforcements passés lors d'une vérification validée. */
+  hardening: number;
+  lastReport: FixReport | null;
+}
+
+/** Fichier corrigeable et son contenu actuel (dernière modification, sinon contenu d'origine). */
+export type FixFileState = FixFile & { content: string; edited: boolean };
+
+export type FixActionResult = { ok: true } | { ok: false; message: string };
+
+const fixKey = (host: string, path: string) => `${host}\n${path}`;
+
 function scriptSkeletonChars(lang: ScriptLang, file: string): number {
   return JSON.stringify({ type: "script", lang, file, calls: [], stdout: "", stderr: "", exitCode: 255 } satisfies ScriptAction)
     .length;
@@ -76,14 +100,26 @@ export class MissionRun implements GameHooks {
   private runCalls = 0;
   /** Taille cumulée du JSON des actions `script` du journal. */
   private scriptChars = 0;
-  /** Abonnés de `subscribe` : prévenus à chaque événement et à la fin d'un script. */
+  /** Abonnés de `subscribe` : prévenus à chaque événement, à la fin d'un script et à chaque action de correction. */
   private readonly listeners = new Set<() => void>();
+  private readonly shouldStop?: () => boolean;
+
+  /** Phase de correction : dernière version de chaque fichier modifié (ordre de première modification). */
+  private readonly edits = new Map<string, FixEdit>();
+  /** Taille cumulée du JSON des actions `fix-edit` du journal. */
+  private fixChars = 0;
+  private fix: Omit<FixState, "lastReport"> = { validated: false, revealed: false, revealedBeforeValidation: false, hardening: 0 };
+  private lastReport: FixReport | null = null;
+  /** Modifications vérifiées par `lastReport` : une vérification sans changement réutilise le rapport. */
+  private lastCheckedEdits: string | null = null;
+  private originals: Map<string, string> | null = null;
 
   constructor(
     private readonly def: MissionDefinition,
     opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
   ) {
     this.keepTranscript = opts.keepTranscript ?? true;
+    this.shouldStop = opts.shouldStop;
     const clock = opts.clock ?? (() => new Date());
     this.events = new EventLog();
     this.session = new ShellSession({
@@ -96,7 +132,8 @@ export class MissionRun implements GameHooks {
   }
 
   phase(): MissionPhase {
-    return this.events.some((e) => e.type === "flag_submitted" && e.correct) ? "captured" : "attack";
+    if (!this.events.some((e) => e.type === "flag_submitted" && e.correct)) return "attack";
+    return this.fix.validated ? "fixed" : "captured";
   }
 
   objectives(): { id: string; label: string; done: boolean; current: boolean; guide?: string }[] {
@@ -259,6 +296,10 @@ export class MissionRun implements GameHooks {
       this.record({ prompt: this.session.prompt(), line: scriptCommandLine(action.lang, action.file), output: { stdout, stderr, exitCode, clear: false } });
     }
     // Aucun événement n'accompagne l'ajout de l'action : les abonnés (sauvegarde, affichage) sont prévenus ici.
+    this.notify();
+  }
+
+  private notify(): void {
     for (const fn of [...this.listeners]) fn();
   }
 
@@ -292,7 +333,7 @@ export class MissionRun implements GameHooks {
 
   progress(): { done: number; total: number; captured: boolean } {
     const o = this.objectives();
-    return { done: o.filter((x) => x.done).length, total: o.length, captured: this.phase() === "captured" };
+    return { done: o.filter((x) => x.done).length, total: o.length, captured: this.phase() !== "attack" };
   }
 
   /**
@@ -324,6 +365,16 @@ export class MissionRun implements GameHooks {
           break;
         case "script":
           run.replayScript(known, opts.shouldStop);
+          break;
+        // Une action de correction refusée (avant la capture…) est écartée du journal, sans effet.
+        case "fix-edit":
+          run.editFix(known.host, known.path, known.content);
+          break;
+        case "fix-check":
+          run.checkFix();
+          break;
+        case "fix-reveal":
+          run.revealFix();
           break;
         default:
           assertNever(known);
@@ -359,7 +410,128 @@ export class MissionRun implements GameHooks {
     return { objectiveLabel: def.label, level, text: def.hints[level - 1] };
   }
 
-  /** Prévient `fn` à chaque événement du monde et à la fin de chaque script (action journalisée). */
+  // --- Phase de correction ---
+
+  /** Raison pour laquelle la phase de correction est fermée, sinon `null`. */
+  private fixClosed(): string | null {
+    if (!this.def.correction) return FIX_REFUSED.noCorrection;
+    if (this.phase() === "attack") return FIX_REFUSED.notCaptured;
+    return null;
+  }
+
+  /**
+   * Action de correction : refusée sans effet ni journal pendant un script (`journaled`), sans correction
+   * ou avant la capture. Les abonnés sont prévenus quand l'action est journalisée (aucun événement ne
+   * l'accompagne).
+   */
+  private fixAction<T>(perform: () => { result: T; action: PlayerAction | null }, refused: (message: string) => T): T {
+    let logged = false;
+    const result = this.journaled(
+      () => {
+        const closed = this.fixClosed();
+        if (closed !== null) return { result: refused(closed), action: null };
+        const r = perform();
+        logged = r.action !== null && this.depth === 1;
+        return r;
+      },
+      () => refused(FIX_REFUSED.scriptRunning),
+    );
+    if (logged) this.notify();
+    return result;
+  }
+
+  private originalContent(host: string, path: string): string {
+    this.originals ??= new Map(fixOriginals(this.def).map((f) => [fixKey(f.host, f.path), f.content]));
+    return this.originals.get(fixKey(host, path)) ?? "";
+  }
+
+  /** Fichiers corrigeables de la mission, avec leur contenu actuel (vide sans phase de correction). */
+  fixFiles(): FixFileState[] {
+    return (this.def.correction?.files ?? []).map((f) => {
+      const edit = this.edits.get(fixKey(f.host, f.path));
+      return { ...f, content: edit ? edit.content : this.originalContent(f.host, f.path), edited: edit !== undefined };
+    });
+  }
+
+  /** Dernière version de chaque fichier modifié. */
+  fixEdits(): FixEdit[] {
+    return [...this.edits.values()];
+  }
+
+  /**
+   * Nouveau contenu d'un fichier corrigeable (journalisé `fix-edit`). Refusé : fichier hors de
+   * `correction.files`, plus de 100 000 octets, journal des corrections plein. Sans changement : accepté,
+   * rien n'est journalisé.
+   */
+  editFix(host: string, path: string, content: string): FixActionResult {
+    return this.fixAction<FixActionResult>(
+      () => {
+        const refuse = (message: string) => ({ result: { ok: false as const, message }, action: null });
+        if (!this.def.correction!.files.some((f) => f.host === host && f.path === path)) return refuse(FIX_REFUSED.notEditable);
+        if (utf8Bytes(content) > MAX_FIX_CONTENT_BYTES) return refuse(FIX_REFUSED.tooLarge);
+        const current = this.edits.get(fixKey(host, path))?.content ?? this.originalContent(host, path);
+        if (content === current) return { result: { ok: true }, action: null };
+        const action = { type: "fix-edit" as const, host, path, content };
+        const size = JSON.stringify(action).length;
+        if (this.fixChars + size > MAX_RUN_FIX_CHARS) return refuse(FIX_REFUSED.logFull);
+        this.fixChars += size;
+        this.edits.set(fixKey(host, path), { host, path, content });
+        return { result: { ok: true }, action };
+      },
+      (message) => ({ ok: false, message }),
+    );
+  }
+
+  /**
+   * Vérifie la correction actuelle (journalisé `fix-check`, rejoué par le serveur) : `checkFix` sur un
+   * monde neuf. Une correction validée l'est pour toute la partie (phase `fixed`) ; les renforcements
+   * comptés sont le meilleur nombre obtenu par une vérification validée. Refusée (rapport vide avec
+   * `refused`) sans correction, avant la capture ou pendant un script.
+   */
+  checkFix(): FixReport {
+    return this.fixAction<FixReport>(
+      () => {
+        const edits = this.fixEdits();
+        const key = JSON.stringify(edits);
+        // Rapport déterministe : sans modification depuis la dernière vérification, il est réutilisé.
+        const report =
+          this.lastReport !== null && key === this.lastCheckedEdits
+            ? this.lastReport
+            : runFixCheck(this.def, edits, { shouldStop: this.shouldStop });
+        this.lastReport = report;
+        this.lastCheckedEdits = key;
+        if (report.validated) {
+          this.fix.validated = true;
+          this.fix.hardening = Math.max(this.fix.hardening, report.hardening.filter((r) => r.passed).length);
+        }
+        return { result: report, action: { type: "fix-check" } };
+      },
+      (refused) => ({ validated: false, attacks: [], functional: [], hardening: [], refused }),
+    );
+  }
+
+  /**
+   * Affiche le correctif de référence (journalisé `fix-reveal` la première fois). Avant la validation,
+   * le bonus de correction sera divisé par deux.
+   */
+  revealFix(): { ok: true; reference: FixEdit[] } | { ok: false; message: string } {
+    return this.fixAction<{ ok: true; reference: FixEdit[] } | { ok: false; message: string }>(
+      () => {
+        const reference = this.def.correction!.reference.map((r) => ({ ...r }));
+        if (this.fix.revealed) return { result: { ok: true, reference }, action: null };
+        this.fix.revealed = true;
+        this.fix.revealedBeforeValidation = !this.fix.validated;
+        return { result: { ok: true, reference }, action: { type: "fix-reveal" } };
+      },
+      (message) => ({ ok: false, message }),
+    );
+  }
+
+  fixState(): FixState {
+    return { ...this.fix, lastReport: this.lastReport };
+  }
+
+  /** Prévient `fn` à chaque événement du monde, à la fin de chaque script et à chaque action de correction journalisée. */
   subscribe(fn: () => void): () => void {
     const listener = () => fn();
     this.listeners.add(listener);

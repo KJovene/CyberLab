@@ -5,6 +5,10 @@ import { isUnlocked, missionXp, rankFor, runBaseXp } from "@/engine/game/scoring
 import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import {
+  MAX_FIX_CONTENT_BYTES,
+  MAX_FIX_HOST_LENGTH,
+  MAX_FIX_PATH_LENGTH,
+  MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_SCRIPT_OUTPUT,
   MAX_SCRIPT_PATH_LENGTH,
@@ -12,6 +16,7 @@ import {
   type RunAction,
   type RunActionType,
   type SavedAction,
+  utf8Bytes,
 } from "@/engine/game/runActions";
 import { isValidNetCall, MAX_RUN_SCRIPT_CALLS, MAX_SCRIPT_CALLS, type NetCall } from "@/engine/net/types";
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
@@ -39,6 +44,18 @@ const ACTION_SCHEMAS = {
   hint: z.object({ type: z.literal("hint") }),
   // Ctrl+C pendant un programme interactif (ssh…), rejoué par `session.interrupt()`.
   interrupt: z.object({ type: z.literal("interrupt") }),
+  // Phase de correction : le moteur n'accepte que les fichiers déclarés par la mission (les autres sont
+  // écartés au rejeu) ; la vérification rejoue des tests TypeScript, jamais de code du joueur.
+  "fix-edit": z
+    .object({
+      type: z.literal("fix-edit"),
+      host: z.string().max(MAX_FIX_HOST_LENGTH),
+      path: z.string().max(MAX_FIX_PATH_LENGTH),
+      content: z.string().max(MAX_FIX_CONTENT_BYTES),
+    })
+    .refine((a) => utf8Bytes(a.content) <= MAX_FIX_CONTENT_BYTES, "fichier trop volumineux"),
+  "fix-check": z.object({ type: z.literal("fix-check") }),
+  "fix-reveal": z.object({ type: z.literal("fix-reveal") }),
   // Appels réseau rejoués par le moteur (le code du script n'est jamais envoyé ni exécuté ici).
   script: z
     .object({
@@ -68,6 +85,10 @@ export const ACTION_MAX_BYTES = {
   cmd: { perAction: MAX_COMMAND_LENGTH * 6 + 64 },
   hint: { perAction: 64 },
   interrupt: { perAction: 64 },
+  // JSON cumulé des actions `fix-edit` d'une partie : `MAX_RUN_FIX_CHARS` unités, 3 octets au plus chacune.
+  "fix-edit": { perRun: 3 * MAX_RUN_FIX_CHARS },
+  "fix-check": { perAction: 64 },
+  "fix-reveal": { perAction: 64 },
   // JSON cumulé des actions `script` d'une partie : `MAX_RUN_SCRIPT_CHARS` unités, 3 octets au plus chacune.
   script: { perRun: 3 * MAX_RUN_SCRIPT_CHARS },
 } satisfies { [K in RunActionType]: { perAction: number } | { perRun: number } };
@@ -106,11 +127,13 @@ const ForeignActionSchema = z
 
 type ScriptAction = Extract<RunAction, { type: "script" }>;
 const isScript = (a: SavedAction): a is ScriptAction => a.type === "script";
+const jsonChars = (actions: readonly SavedAction[], type: RunActionType) =>
+  actions.filter((a) => a.type === type).reduce((n, a) => n + JSON.stringify(a).length, 0);
 
 /**
  * Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur).
- * Pour toute la partie : au plus `MAX_RUN_SCRIPT_CALLS` appels réseau et `MAX_RUN_SCRIPT_CHARS`
- * caractères de JSON d'actions `script` (mêmes bornes que `MissionRun`).
+ * Pour toute la partie : au plus `MAX_RUN_SCRIPT_CALLS` appels réseau, `MAX_RUN_SCRIPT_CHARS`
+ * caractères de JSON d'actions `script` et `MAX_RUN_FIX_CHARS` d'actions `fix-edit` (mêmes bornes que `MissionRun`).
  */
 export const RunActionsSchema = z
   .array(z.union([RunActionSchema, ForeignActionSchema]))
@@ -119,10 +142,10 @@ export const RunActionsSchema = z
     (actions) => actions.filter(isScript).reduce((n, a) => n + a.calls.length, 0) <= MAX_RUN_SCRIPT_CALLS,
     `au plus ${MAX_RUN_SCRIPT_CALLS} appels réseau par partie`,
   )
-  .refine(
-    (actions) => actions.filter(isScript).reduce((n, a) => n + JSON.stringify(a).length, 0) <= MAX_RUN_SCRIPT_CHARS,
-    "journal des scripts trop volumineux",
-  ) satisfies z.ZodType<SavedAction[]>;
+  .refine((actions) => jsonChars(actions, "script") <= MAX_RUN_SCRIPT_CHARS, "journal des scripts trop volumineux")
+  .refine((actions) => jsonChars(actions, "fix-edit") <= MAX_RUN_FIX_CHARS, "journal des corrections trop volumineux") satisfies z.ZodType<
+  SavedAction[]
+>;
 
 /** Version du format de `mission_runs.actions` écrite par ce code. */
 export const RUN_SCHEMA_VERSION = 1;
@@ -170,14 +193,41 @@ function parseList(json: string): string[] {
 
 type ProgressRow = typeof missionProgress.$inferSelect;
 
+/** XP acquise sur une mission ; seuls les chemins encore définis par la mission comptent. */
 function xpOf(def: MissionDefinition, row: ProgressRow | undefined): number {
   if (!row) return 0;
+  const known = new Set(def.paths.map((p) => p.id));
   return missionXp({
     base: def.xp,
     bestBaseXp: row.bestBaseXp,
-    pathsFound: parseList(row.pathsFound).length,
-    fixValidated: false,
+    pathsFound: parseList(row.pathsFound).filter((id) => known.has(id)).length,
+    fixValidated: row.fixValidated,
+    fixRevealedBeforeValidation: row.fixRevealedBeforeValidation,
+    hardeningCount: row.hardeningCount,
   });
+}
+
+/**
+ * Correction retenue : une correction validée l'est pour toujours ; une validation sans référence vue
+ * remplace une validation avec ; les renforcements gardent le meilleur nombre.
+ */
+function mergeFix(
+  row: ProgressRow | undefined,
+  run: { validated: boolean; revealedBeforeValidation: boolean; hardening: number },
+): Pick<ProgressRow, "fixValidated" | "fixRevealedBeforeValidation" | "hardeningCount"> {
+  const before = {
+    fixValidated: row?.fixValidated ?? false,
+    fixRevealedBeforeValidation: row?.fixRevealedBeforeValidation ?? false,
+    hardeningCount: row?.hardeningCount ?? 0,
+  };
+  if (!run.validated) return before;
+  return {
+    fixValidated: true,
+    fixRevealedBeforeValidation: before.fixValidated
+      ? before.fixRevealedBeforeValidation && run.revealedBeforeValidation
+      : run.revealedBeforeValidation,
+    hardeningCount: Math.max(before.hardeningCount, run.hardening),
+  };
 }
 
 /** Missions réussies au moins une fois par l'utilisateur. */
@@ -212,6 +262,7 @@ export async function saveRun(
   const { done, total, captured } = run.progress();
   const hintsUsed = run.hintsUsed();
   const paths = run.pathsAchieved();
+  const fix = run.fixState();
 
   return db.transaction((tx) => {
     const existing = tx
@@ -241,9 +292,10 @@ export async function saveRun(
     if (captured) {
       const bestBaseXp = Math.max(row?.bestBaseXp ?? 0, runBaseXp(def.xp, hintsUsed));
       const pathsFound = JSON.stringify([...new Set([...parseList(row?.pathsFound ?? "[]"), ...paths])]);
+      const set = { bestBaseXp, pathsFound, ...mergeFix(row, fix) };
       tx.insert(missionProgress)
-        .values({ userId, missionId, firstCompletedAt: now, bestBaseXp, pathsFound })
-        .onConflictDoUpdate({ target: [missionProgress.userId, missionProgress.missionId], set: { bestBaseXp, pathsFound } })
+        .values({ userId, missionId, firstCompletedAt: now, ...set })
+        .onConflictDoUpdate({ target: [missionProgress.userId, missionProgress.missionId], set })
         .run();
       row = tx
         .select()

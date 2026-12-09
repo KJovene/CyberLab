@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
+import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
+import { FIX_SECRET, FIX_TARGET, GOOD_FIX, makeFixMission, REFERENCE_FIX, SITE_CONF } from "@/engine/testing/fixMission";
 import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
@@ -220,10 +221,13 @@ describe("RunActionsSchema : actions script", () => {
   });
 
   it("MAX_RUN_BODY_BYTES déduit du poids maximal déclaré par chaque type ; chaque action la plus lourde tient dans le sien", () => {
-    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "hint", "interrupt", "script"]);
+    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "fix-check", "fix-edit", "fix-reveal", "hint", "interrupt", "script"]);
     expect(MAX_RUN_BODY_BYTES).toBe(
-      MAX_ACTIONS * ACTION_MAX_BYTES.cmd.perAction + ACTION_MAX_BYTES.script.perRun + 1024,
+      MAX_ACTIONS * ACTION_MAX_BYTES.cmd.perAction + ACTION_MAX_BYTES.script.perRun + ACTION_MAX_BYTES["fix-edit"].perRun + 1024,
     );
+    for (const type of ["fix-check", "fix-reveal"] as const) {
+      expect(Buffer.byteLength(JSON.stringify({ type }) + ","), type).toBeLessThanOrEqual(ACTION_MAX_BYTES[type].perAction);
+    }
     const worstCmd = JSON.stringify(cmd("\u0001".repeat(MAX_COMMAND_LENGTH))) + ",";
     expect(Buffer.byteLength(worstCmd)).toBeLessThanOrEqual(ACTION_MAX_BYTES.cmd.perAction);
     expect(Buffer.byteLength(JSON.stringify(hint) + ",")).toBeLessThanOrEqual(ACTION_MAX_BYTES.hint.perAction);
@@ -281,6 +285,102 @@ describe("saveRun : actions script", () => {
     await expect(saveRun(t.db, A, "initiation", actions, NOW, missions, 100)).rejects.toThrow(ReplayBudgetError);
     now.mockRestore();
     expect(checks).toBeLessThan(200);
+  });
+});
+
+describe("RunActionsSchema : actions de correction", () => {
+  const edit = (over: Record<string, unknown> = {}) => ({ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content: GOOD_FIX, ...over });
+  const ok = (actions: unknown[]) => RunActionsSchema.safeParse(actions).success;
+
+  it("accepte fix-edit, fix-check, fix-reveal bien formés, tels quels", () => {
+    const actions = [edit(), { type: "fix-check" }, { type: "fix-reveal" }];
+    const parsed = RunActionsSchema.safeParse(actions);
+    expect(parsed.success && parsed.data).toEqual(actions);
+  });
+
+  it("limites : contenu de 100 000 octets UTF-8, hôte, chemin, champs", () => {
+    expect(ok([edit({ content: "x".repeat(MAX_FIX_CONTENT_BYTES) })])).toBe(true);
+    expect(ok([edit({ content: "x".repeat(MAX_FIX_CONTENT_BYTES + 1) })])).toBe(false);
+    expect(ok([edit({ content: "é".repeat(MAX_FIX_CONTENT_BYTES / 2 + 1) })])).toBe(false);
+    expect(ok([edit({ host: "h".repeat(256) })])).toBe(false);
+    expect(ok([edit({ path: "/" + "p".repeat(1024) })])).toBe(false);
+    expect(ok([edit({ content: undefined })])).toBe(false);
+    expect(ok([{ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF }])).toBe(false);
+    expect(ok([{ type: "fix-check", extra: 1 }])).toBe(true); // champ en trop ignoré (zod)
+  });
+
+  it("taille cumulée des fix-edit bornée par MAX_RUN_FIX_CHARS ; le pire corps tient dans MAX_RUN_BODY_BYTES", () => {
+    const big = edit({ content: "x".repeat(MAX_FIX_CONTENT_BYTES) });
+    const n = Math.floor(MAX_RUN_FIX_CHARS / JSON.stringify(big).length);
+    expect(ok(Array.from({ length: n }, () => big))).toBe(true);
+    expect(ok(Array.from({ length: n + 1 }, () => big))).toBe(false);
+    // Caractères de 3 octets : 33 333 par fichier (99 999 octets).
+    const heavy = edit({ content: "€".repeat(MAX_FIX_CONTENT_BYTES / 3) });
+    const m = Math.floor(MAX_RUN_FIX_CHARS / JSON.stringify(heavy).length);
+    const actions = Array.from({ length: m }, () => heavy);
+    expect(ok(actions)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(actions))).toBeLessThanOrEqual(ACTION_MAX_BYTES["fix-edit"].perRun);
+  });
+});
+
+describe("saveRun : phase de correction", () => {
+  const def = makeFixMission();
+  const list = [def];
+  const CAPTURE: RunAction[] = [cmd(`curl http://${FIX_TARGET}/secret.txt`), cmd(`submit ${FIX_SECRET}`)];
+  const fixEdit = (content: string): RunAction => ({ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content });
+  const check: RunAction = { type: "fix-check" };
+  const reveal: RunAction = { type: "fix-reveal" };
+  const save = (actions: RunAction[]) => saveRun(t.db, A, def.id, actions, NOW, list);
+
+  it("capture seule : XP de base, aucune correction enregistrée", async () => {
+    expect(await save(CAPTURE)).toMatchObject({ captured: true, xpEarned: 100 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: false, fixRevealedBeforeValidation: false, hardeningCount: 0 });
+  });
+
+  it("correction refusée : pas de bonus", async () => {
+    expect(await save([...CAPTURE, fixEdit("deny /\n"), check])).toMatchObject({ xpEarned: 100 });
+    expect(progressRow(A)?.fixValidated).toBe(false);
+  });
+
+  it("correction validée : +50 % ; renforcement : +10 %", async () => {
+    expect(await save([...CAPTURE, fixEdit(GOOD_FIX), check])).toMatchObject({ captured: true, xpEarned: 150 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: false, hardeningCount: 0 });
+    expect(await save([...CAPTURE, fixEdit(REFERENCE_FIX), check])).toMatchObject({ xpEarned: 160 });
+    expect(progressRow(A)?.hardeningCount).toBe(1);
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(160);
+  });
+
+  it("référence affichée avant la validation : bonus divisé par deux", async () => {
+    expect(await save([...CAPTURE, reveal, fixEdit(REFERENCE_FIX), check])).toMatchObject({ xpEarned: 135 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: true, hardeningCount: 1 });
+  });
+
+  it("meilleur résultat conservé d'une partie à l'autre", async () => {
+    await save([...CAPTURE, fixEdit(REFERENCE_FIX), check]);
+    // Partie suivante : référence vue avant, renforcement absent → rien n'est perdu.
+    expect(await save([...CAPTURE, reveal, fixEdit(GOOD_FIX), check])).toMatchObject({ xpEarned: 160 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: false, hardeningCount: 1 });
+    // Partie recommencée sans correction : rien n'est perdu non plus.
+    expect(await save(CAPTURE)).toMatchObject({ xpEarned: 160 });
+  });
+
+  it("une validation avec référence vue améliore une progression sans correction, puis une validation propre la remplace", async () => {
+    await save([...CAPTURE, reveal, fixEdit(GOOD_FIX), check]);
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: true });
+    await save([...CAPTURE, fixEdit(GOOD_FIX), check]);
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: false });
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(150);
+  });
+
+  it("le serveur recalcule tout par rejeu : une vérification avant capture est sans effet", async () => {
+    expect(await save([fixEdit(GOOD_FIX), check, ...CAPTURE])).toMatchObject({ captured: true, xpEarned: 100 });
+    expect(progressRow(A)?.fixValidated).toBe(false);
+  });
+
+  it("XP : seuls les chemins encore définis par la mission comptent", async () => {
+    await save(CAPTURE);
+    t.db.update(missionProgress).set({ pathsFound: '["lecture-directe","chemin-retire","autre"]' }).run();
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(100);
   });
 });
 

@@ -112,7 +112,12 @@ export const missionProgress = sqliteTable(
     bestBaseXp: integer("best_base_xp").notNull().default(0),
     /** Identifiants des chemins trouvés (union de toutes les parties), en JSON. */
     pathsFound: text("paths_found").notNull().default("[]"),
+    /** Une correction a été validée (union de toutes les parties). */
     fixValidated: integer("fix_validated", { mode: "boolean" }).notNull().default(false),
+    /** Le correctif de référence avait été affiché avant la validation retenue (meilleure validation gardée). */
+    fixRevealedBeforeValidation: integer("fix_revealed_before_validation", { mode: "boolean" }).notNull().default(false),
+    /** Meilleur nombre de renforcements validés. */
+    hardeningCount: integer("hardening_count").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.userId, t.missionId] })],
 );

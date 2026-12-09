@@ -14,11 +14,18 @@ export type ScriptLang = "python" | "js";
  *
  * `interrupt` : Ctrl+C pendant qu'un programme interactif attend une saisie (`password:` de ssh…).
  * Les lignes lues par ce programme sont des actions `cmd` ordinaires (mot de passe compris, fictif).
+ *
+ * Phase de correction (après la capture) : `fix-edit` (nouveau contenu d'un fichier corrigeable de la
+ * cible, ≤ `MAX_FIX_CONTENT_BYTES`), `fix-check` (vérification de la correction, rejouée par le serveur :
+ * tests TypeScript déterministes, aucun code du joueur), `fix-reveal` (affichage du correctif de référence).
  */
 export type RunAction =
   | { type: "cmd"; line: string }
   | { type: "hint" }
   | { type: "interrupt" }
+  | { type: "fix-edit"; host: string; path: string; content: string }
+  | { type: "fix-check" }
+  | { type: "fix-reveal" }
   | {
       type: "script";
       lang: ScriptLang;
@@ -52,6 +59,22 @@ export const SCRIPT_OUTPUT_TRUNCATED = "\n[sortie tronquée]\n";
  */
 export const MAX_RUN_SCRIPT_CHARS = 2_000_000;
 
+/** Contenu d'un fichier corrigé : 100 000 octets UTF-8 au plus. */
+export const MAX_FIX_CONTENT_BYTES = 100_000;
+/** Bornes de l'hôte et du chemin d'une action `fix-edit` (seuls les fichiers déclarés par la mission sont acceptés). */
+export const MAX_FIX_HOST_LENGTH = 255;
+export const MAX_FIX_PATH_LENGTH = 1024;
+/**
+ * Taille cumulée des actions `fix-edit` d'une partie (longueur de leur JSON) : borne le corps d'une
+ * sauvegarde (`MAX_RUN_BODY_BYTES`). Au-delà, les modifications sont refusées.
+ */
+export const MAX_RUN_FIX_CHARS = 1_000_000;
+
+/** Taille en octets UTF-8 d'une chaîne (un substitut isolé compte 3 octets, comme U+FFFD). */
+export function utf8Bytes(s: string): number {
+  return new TextEncoder().encode(s).length;
+}
+
 /** Chemin d'un fichier de script : ≤ 120 caractères `[A-Za-z0-9_./-]`, relatif, sans `..`, segment `.` ni segment vide. */
 export const MAX_SCRIPT_PATH_LENGTH = 120;
 const SCRIPT_PATH = /^[A-Za-z0-9_.\/-]+$/;
@@ -79,6 +102,12 @@ const READERS: { [K in RunActionType]: (a: Record<string, unknown>) => Extract<R
   cmd: (a) => (typeof a.line === "string" ? { type: "cmd", line: a.line } : null),
   hint: () => ({ type: "hint" }),
   interrupt: () => ({ type: "interrupt" }),
+  "fix-edit": (a) =>
+    typeof a.host === "string" && typeof a.path === "string" && typeof a.content === "string"
+      ? { type: "fix-edit", host: a.host, path: a.path, content: a.content }
+      : null,
+  "fix-check": () => ({ type: "fix-check" }),
+  "fix-reveal": () => ({ type: "fix-reveal" }),
   script: (a) =>
     (a.lang === "python" || a.lang === "js") &&
     typeof a.file === "string" &&

@@ -1,4 +1,4 @@
-import type { GameEvent } from "../events/eventLog";
+import type { EventLog, GameEvent } from "../events/eventLog";
 import type { World } from "../world/types";
 
 export type Domain = "bases" | "web" | "reseau";
@@ -48,6 +48,59 @@ export interface MissionDefinition {
   debrief: string;
   /** L'horloge n'alimente que l'affichage : aucun événement ne doit en dépendre. */
   createWorld: (clock: () => Date) => World;
+  /**
+   * Phase de correction (après la capture). Facultative pour l'instant : une mission sans `correction`
+   * n'a pas de phase de correction (les actions `fix-*` y sont refusées, sans bonus possible).
+   * Toutes les missions livrées en auront une (l'initiation reçoit la sienne avec l'interface).
+   */
+  correction?: MissionCorrection;
 }
 
-export type MissionPhase = "attack" | "captured";
+/** Langage d'un fichier corrigeable (coloration de l'éditeur). */
+export type FixLanguage = "text" | "ini" | "html" | "python";
+
+/** Fichier de la cible que le joueur peut modifier pendant la correction. */
+export interface FixFile {
+  /** Adresse IP de l'hôte (`Host.ip`). */
+  host: string;
+  path: string;
+  label: string;
+  language: FixLanguage;
+}
+
+/** Contenu d'un fichier de la cible : modification du joueur ou correctif de référence. */
+export interface FixEdit {
+  host: string;
+  path: string;
+  content: string;
+}
+
+/**
+ * Test d'une correction, exécuté sur un monde neuf (horloge fixe) où les fichiers modifiés ont été écrits.
+ * `passed` = le comportement attendu est observé : attaque bloquée, service fonctionnel, renforcement présent.
+ * Il passe par les services simulés (`fixHttp`, `connect`, `sendHttp`…), comme le joueur ; il ne doit
+ * dépendre ni de l'horloge ni d'autre chose que du monde (déterministe : rejoué par le serveur).
+ */
+export interface FixTest {
+  id: string;
+  label: string;
+  /** Catégorie affichée au joueur (pour une attaque : celle du chemin qu'elle rejoue). */
+  category: string;
+  check: (world: World, events: EventLog) => { passed: boolean; detail?: string };
+}
+
+export interface MissionCorrection {
+  /** Seuls ces fichiers peuvent être modifiés ; toute autre modification est ignorée. */
+  files: FixFile[];
+  /** Une attaque par chemin vers le flag (y compris ceux que le joueur n'a pas trouvés). */
+  attacks: FixTest[];
+  /** Le service doit rester utilisable par ses utilisateurs légitimes. */
+  functional: FixTest[];
+  /** Renforcements facultatifs (bonus d'XP, comptés seulement avec une correction validée). */
+  hardening: FixTest[];
+  explanation: string;
+  reference: FixEdit[];
+}
+
+/** `fixed` : la correction a été validée (après la capture). */
+export type MissionPhase = "attack" | "captured" | "fixed";

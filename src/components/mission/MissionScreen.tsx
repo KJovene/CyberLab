@@ -221,7 +221,8 @@ function MissionView({ missionId, hydrated, initialActions, onReplay }: ViewProp
   };
 
   const objectives = run.objectives();
-  const captured = run.phase() === "captured";
+  // Phase « fixed » (correction validée) : affichée comme une capture (l'interface de correction viendra ensuite).
+  const captured = run.phase() !== "attack";
   const current = objectives.find((o) => o.current);
   // Un indice n'est montré que tant que son objectif est l'objectif courant.
   const hint = hintState && hintState.objectiveId === current?.id ? hintState : null;

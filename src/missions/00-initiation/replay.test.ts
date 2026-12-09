@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fixHttp } from "../../engine/game/fix";
 import { MissionRun } from "../../engine/game/missionRun";
 import type { MissionDefinition } from "../../engine/game/missionTypes";
 import { createFtpService } from "../../engine/services/ftp";
@@ -62,6 +63,52 @@ const ftpDef: MissionDefinition = {
   },
 };
 
+/**
+ * Initiation avec une correction de test (la vraie arrive avec l'interface) : l'identifiant exposé ne doit
+ * plus fonctionner, la page d'accueil doit répondre. Le détail du test fonctionnel reprend l'en-tête
+ * `Date` : il prouve que la vérification tourne à horloge fixe, quelle que soit celle de la partie.
+ */
+const USERS = "/etc/webapp/users.conf";
+const fixDef: MissionDefinition = {
+  ...def,
+  correction: {
+    files: [
+      { host: "10.10.0.10", path: USERS, label: "Comptes", language: "text" },
+      { host: "10.10.0.10", path: "/var/www/html/index.html", label: "Accueil", language: "html" },
+    ],
+    attacks: [
+      {
+        id: "identifiants-exposes",
+        label: "Connexion avec webadmin / Pixel2024!",
+        category: "Identifiants exposés",
+        check: (world, events) => {
+          const res = fixHttp(world, events, "10.10.0.10", {
+            method: "POST",
+            path: "/login",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "user=webadmin&pass=Pixel2024%21",
+          });
+          return { passed: res?.status !== 200 };
+        },
+      },
+    ],
+    functional: [
+      {
+        id: "accueil",
+        label: "La page d'accueil répond",
+        category: "Site web",
+        check: (world, events) => {
+          const res = fixHttp(world, events, "10.10.0.10", { path: "/" });
+          return { passed: res?.status === 200, detail: res?.headers.Date };
+        },
+      },
+    ],
+    hardening: [],
+    explanation: "e",
+    reference: [{ host: "10.10.0.10", path: USERS, content: "webadmin:Un-Mot-De-Passe-Long-2026\n" }],
+  },
+};
+
 // Seules les dates affichées (bannière nmap, en-tête HTTP Date, ls -l) peuvent différer d'une horloge à l'autre.
 const DATES = [
   /\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/g,
@@ -97,6 +144,9 @@ function snapshot(run: MissionRun, scrubDates: boolean) {
     prompt: run.session.prompt(),
     host: run.session.currentHost.ip,
     masked: run.session.inputMasked(),
+    phase: run.phase(),
+    fix: run.fixState(),
+    fixEdits: run.fixEdits(),
     vfs,
   };
 }
@@ -265,6 +315,34 @@ const SCENARIOS: Record<
       expect(s.vfs["10.10.0.2"]["/home/recrue/copie.txt"]).toBe("rapport\n");
       // Dernière ligne : mot de passe de depot demandé, saisie masquée.
       expect(s).toMatchObject({ host: "10.10.0.2", prompt: "Password: ", masked: true });
+    },
+  },
+  "phase de correction : modifications, vérifications, révélation (horloge fixe de la vérification)": {
+    mission: fixDef,
+    actions: [
+      { type: "fix-check" }, // avant la capture : écartée
+      cmd("curl http://10.10.0.10/"),
+      cmd('curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login'),
+      cmd("submit CYBERLAB{premier_contact_reussi}"),
+      { type: "fix-check" },
+      { type: "fix-edit", host: "10.10.0.10", path: "/var/www/html/index.html", content: "<h1>Studio Pixel</h1>\n" },
+      { type: "fix-check" }, // identifiant toujours valable : refusée
+      { type: "fix-reveal" },
+      { type: "fix-edit", host: "10.10.0.10", path: USERS, content: "webadmin:Un-Mot-De-Passe-Long-2026\n" },
+      { type: "fix-edit", host: "10.10.0.10", path: "/etc/passwd", content: "" }, // hors liste : écartée
+      { type: "fix-check" },
+      cmd('curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login'),
+    ],
+    scrubDates: true,
+    check: (s) => {
+      expect(s.phase).toBe("fixed");
+      expect(s.fix).toMatchObject({ validated: true, revealed: true, revealedBeforeValidation: true, hardening: 0 });
+      expect(s.fix.lastReport?.functional[0]).toMatchObject({ passed: true, detail: "Thu, 01 Jan 2026 00:00:00 GMT" });
+      expect(s.actions.map((a) => a.type)).toEqual([
+        "cmd", "cmd", "cmd", "fix-check", "fix-edit", "fix-check", "fix-reveal", "fix-edit", "fix-check", "cmd",
+      ]);
+      // La correction ne modifie pas le monde de la partie : l'ancien identifiant y fonctionne encore.
+      expect(s.events.filter((e) => e.type === "login_success")).toHaveLength(2);
     },
   },
   "redirections près des plafonds (taille de fichier et capacité de l'hôte)": {

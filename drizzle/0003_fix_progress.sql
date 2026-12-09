@@ -1,0 +1,2 @@
+ALTER TABLE `mission_progress` ADD `fix_revealed_before_validation` integer DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE `mission_progress` ADD `hardening_count` integer DEFAULT 0 NOT NULL;
