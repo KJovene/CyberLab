@@ -48,3 +48,6 @@ playwright-report/
 *.tsbuildinfo
 next-env.d.ts
 .vitest/
+
+# Pyodide (copié depuis node_modules par scripts/copy-pyodide.mjs)
+/public/pyodide/

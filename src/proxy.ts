@@ -35,6 +35,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Tout sauf les fichiers statiques de Next et les fichiers publics à extension.
-  matcher: ["/((?!_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|txt|xml)$).*)"],
+  // Tout sauf les fichiers statiques de Next, Pyodide (public/pyodide/) et les fichiers publics à extension.
+  matcher: ["/((?!_next/static|_next/image|pyodide/|favicon\\.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|txt|xml)$).*)"],
 };
