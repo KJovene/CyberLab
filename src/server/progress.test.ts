@@ -186,7 +186,7 @@ describe("RunActionsSchema : actions script", () => {
     expect(ok([script({ stdout: "x".repeat(20_000) })])).toBe(true);
     expect(ok([script({ stdout: "x".repeat(20_001) })])).toBe(false);
     expect(ok([script({ stderr: "x".repeat(20_001) })])).toBe(false);
-    for (const file of ["../x.py", "/x.py", "a/../b.py", "x.txt", "", "a".repeat(118) + ".py", "a b.py"]) {
+    for (const file of ["../x.py", "/x.py", "a/../b.py", "./a.py", "a/./b.py", "x.txt", "", "a".repeat(118) + ".py", "a b.py"]) {
       expect(ok([script({ file })]), file).toBe(false);
     }
     expect(ok([script({ file: "x.js" })])).toBe(false); // extension ≠ langage
@@ -343,5 +343,33 @@ describe("getDashboard", () => {
     await clearRun(t.db, A, "initiation");
     d = await getDashboard(t.db, A, list);
     expect(d.missions[0]).toMatchObject({ state: "terminee", run: null });
+  });
+});
+
+describe("script sauvegardé puis relu", () => {
+  it("la partie relue (getRun) et re-sauvegardée donne les mêmes objectifs", async () => {
+    const actions = RunActionsSchema.parse([
+      cmd("cat mission.txt"),
+      {
+        type: "script",
+        lang: "js",
+        file: "exemples/requete_http.js",
+        calls: [
+          { kind: "tcp", host: "10.10.0.10", port: 80 },
+          { kind: "http", host: "10.10.0.10", port: 80, method: "GET", path: "/", headers: { Host: "10.10.0.10" }, body: "" },
+        ],
+        stdout: "Statut : 200\n",
+        stderr: "",
+        exitCode: 0,
+      },
+    ]);
+    const first = await saveRun(t.db, A, "initiation", actions, NOW);
+    const run = await getRun(t.db, A, "initiation");
+    expect(run?.readable).toBe(true);
+    if (!run?.readable) return;
+    expect(run.actions).toEqual(actions);
+    const again = await saveRun(t.db, A, "initiation", run.actions, NOW);
+    expect(again).toEqual(first);
+    expect(first.done).toBeGreaterThan(1);
   });
 });

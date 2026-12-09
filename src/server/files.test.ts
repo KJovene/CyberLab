@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MAX_FILE_BYTES, MAX_FILES_PER_USER } from "@/lib/limits";
+import { createTestDb } from "./db/client";
+import { user, userFiles } from "./db/schema";
+import { deleteFile, listFiles, readFile, renameFile, validatePath, writeFile } from "./files";
+
+let t: ReturnType<typeof createTestDb>;
+const A = "user-a";
+const B = "user-b";
+
+beforeEach(() => {
+  t = createTestDb();
+  for (const id of [A, B]) t.db.insert(user).values({ id, name: id, email: `${id}@x.fr`, username: id }).run();
+});
+afterEach(() => t.close());
+
+/** Bibliothèque sans exemples (marque la graine puis vide). */
+async function emptied(uid: string) {
+  for (const f of await listFiles(t.db, uid)) await deleteFile(t.db, uid, f.path);
+}
+
+describe("validatePath", () => {
+  it("accepte les chemins valides et donne le langage", () => {
+    expect(validatePath("a.py")).toEqual({ ok: true, language: "python" });
+    expect(validatePath("dossier/sous-dossier/mon_script.js")).toEqual({ ok: true, language: "js" });
+    expect(validatePath("a".repeat(117) + ".py").ok).toBe(true);
+  });
+
+  it.each([
+    ["../x.py"],
+    ["/x.py"],
+    ["a.txt"],
+    [""],
+    ["a".repeat(118) + ".py"],
+    ["a/../b.py"],
+    ["./a.py"],
+    ["a/./b.py"],
+    ["a//b.py"],
+    ["a/"],
+    [".py"],
+    ["a b.py"],
+    ["é.py"],
+    ["a\\b.py"],
+    ["a.PY"],
+  ])("refuse %j", (p) => {
+    expect(validatePath(p).ok).toBe(false);
+  });
+
+  it("refuse un non-texte", () => {
+    expect(validatePath(undefined).ok).toBe(false);
+    expect(validatePath(12).ok).toBe(false);
+  });
+});
+
+describe("bibliothèque", () => {
+  it("crée les deux exemples à la première lecture, une seule fois", async () => {
+    const list = await listFiles(t.db, A);
+    expect(list.map((f) => f.path)).toEqual(["exemples/bonjour.py", "exemples/requete_http.js"]);
+    expect(list.map((f) => f.language)).toEqual(["python", "js"]);
+    expect((await listFiles(t.db, A)).length).toBe(2);
+    const py = await readFile(t.db, A, "exemples/bonjour.py");
+    expect(py.ok && py.file.content).toContain("input(");
+    const js = await readFile(t.db, A, "exemples/requete_http.js");
+    expect(js.ok && js.file.content).toContain("fetch(");
+    expect(js.ok && js.file.content).toContain("http://10.10.0.10/");
+  });
+
+  it("ne recrée pas les exemples supprimés", async () => {
+    await listFiles(t.db, A);
+    await deleteFile(t.db, A, "exemples/bonjour.py");
+    expect((await listFiles(t.db, A)).map((f) => f.path)).toEqual(["exemples/requete_http.js"]);
+    await emptied(A);
+    expect(await listFiles(t.db, A)).toEqual([]);
+  });
+
+  it("n'ajoute pas d'exemples à une bibliothèque déjà utilisée", async () => {
+    await writeFile(t.db, A, "mon.py", "print(1)");
+    expect((await listFiles(t.db, A)).map((f) => f.path)).toEqual(["mon.py"]);
+  });
+
+  it("création, lecture, liste triée avec taille, remplacement", async () => {
+    await emptied(A);
+    expect(await writeFile(t.db, A, "b.py", "é")).toEqual({ ok: true, created: true });
+    await writeFile(t.db, A, "a.js", "x");
+    expect(await writeFile(t.db, A, "b.py", "print(2)")).toEqual({ ok: true, created: false });
+    const list = await listFiles(t.db, A);
+    expect(list.map((f) => [f.path, f.language, f.size])).toEqual([
+      ["a.js", "js", 1],
+      ["b.py", "python", 8],
+    ]);
+    const r = await readFile(t.db, A, "b.py");
+    expect(r.ok && r.file.content).toBe("print(2)");
+  });
+
+  it("taille en octets UTF-8 : 100 Ko accepté, 100 001 octets refusé", async () => {
+    expect((await writeFile(t.db, A, "ok.py", "a".repeat(MAX_FILE_BYTES))).ok).toBe(true);
+    const r = await writeFile(t.db, A, "gros.py", "a".repeat(MAX_FILE_BYTES + 1));
+    expect(r).toMatchObject({ ok: false, code: "too_large" });
+    // 50 001 caractères de 2 octets
+    expect(await writeFile(t.db, A, "gros.py", "é".repeat(MAX_FILE_BYTES / 2 + 1))).toMatchObject({ code: "too_large" });
+    expect((await readFile(t.db, A, "gros.py")).ok).toBe(false);
+  });
+
+  it("201e fichier refusé (conflit), le remplacement d'un existant reste permis", async () => {
+    await emptied(A);
+    for (let i = 0; i < MAX_FILES_PER_USER; i++) expect((await writeFile(t.db, A, `f${i}.py`, "")).ok).toBe(true);
+    expect(await writeFile(t.db, A, "de-trop.py", "")).toMatchObject({ ok: false, code: "conflict" });
+    expect((await writeFile(t.db, A, "f0.py", "x")).ok).toBe(true);
+    // Un autre compte n'est pas touché par la limite
+    expect((await writeFile(t.db, B, "a.py", "")).ok).toBe(true);
+  });
+
+  it("mode create refuse un chemin existant", async () => {
+    await writeFile(t.db, A, "a.py", "1");
+    expect(await writeFile(t.db, A, "a.py", "2", "create")).toMatchObject({ code: "conflict" });
+    const r = await readFile(t.db, A, "a.py");
+    expect(r.ok && r.file.content).toBe("1");
+  });
+
+  it("chemins invalides refusés partout", async () => {
+    expect(await writeFile(t.db, A, "../x.py", "")).toMatchObject({ code: "invalid" });
+    expect(await readFile(t.db, A, "/x.py")).toMatchObject({ code: "invalid" });
+    expect(await deleteFile(t.db, A, "a.txt")).toMatchObject({ code: "invalid" });
+    await writeFile(t.db, A, "a.py", "");
+    expect(await renameFile(t.db, A, "a.py", "a/../b.py")).toMatchObject({ code: "invalid" });
+    expect(await renameFile(t.db, A, "./a.py", "b.py")).toMatchObject({ code: "invalid" });
+  });
+
+  it("renommage : déplace, met à jour le langage, refuse un chemin pris ou un fichier absent", async () => {
+    await writeFile(t.db, A, "a.py", "contenu");
+    await writeFile(t.db, A, "b.py", "autre");
+    expect(await renameFile(t.db, A, "a.py", "b.py")).toMatchObject({ ok: false, code: "conflict" });
+    expect(await renameFile(t.db, A, "zzz.py", "c.py")).toMatchObject({ code: "not_found" });
+    expect(await renameFile(t.db, A, "a.py", "dir/a.js")).toEqual({ ok: true, path: "dir/a.js" });
+    expect(await readFile(t.db, A, "a.py")).toMatchObject({ code: "not_found" });
+    const r = await readFile(t.db, A, "dir/a.js");
+    expect(r.ok && [r.file.content, r.file.language]).toEqual(["contenu", "js"]);
+    const b = await readFile(t.db, A, "b.py");
+    expect(b.ok && b.file.content).toBe("autre");
+  });
+
+  it("suppression : 404 ensuite", async () => {
+    await writeFile(t.db, A, "a.py", "");
+    expect((await deleteFile(t.db, A, "a.py")).ok).toBe(true);
+    expect(await deleteFile(t.db, A, "a.py")).toMatchObject({ code: "not_found" });
+  });
+
+  it("l'utilisateur B ne lit, ne liste, ne modifie ni ne supprime les fichiers de A", async () => {
+    await emptied(A);
+    await writeFile(t.db, A, "secret.py", "mot de passe");
+    await emptied(B);
+    expect(await listFiles(t.db, B)).toEqual([]);
+    expect(await readFile(t.db, B, "secret.py")).toMatchObject({ code: "not_found" });
+    expect(await deleteFile(t.db, B, "secret.py")).toMatchObject({ code: "not_found" });
+    expect(await renameFile(t.db, B, "secret.py", "pris.py")).toMatchObject({ code: "not_found" });
+    // B écrit le même chemin : sa propre copie, A intact
+    await writeFile(t.db, B, "secret.py", "à moi");
+    const a = await readFile(t.db, A, "secret.py");
+    expect(a.ok && a.file.content).toBe("mot de passe");
+  });
+
+  it("les fichiers disparaissent avec le compte", async () => {
+    await writeFile(t.db, A, "a.py", "");
+    t.client.prepare("delete from user where id = ?").run(A);
+    expect(t.db.select().from(userFiles).all()).toEqual([]);
+  });
+});

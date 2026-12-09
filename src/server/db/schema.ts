@@ -116,3 +116,28 @@ export const missionProgress = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.missionId] })],
 );
+
+// --- Bibliothèque de scripts (Atelier) ---
+
+/** Script du joueur (jamais exécuté côté serveur). Clé `(userId, path)`. */
+export const userFiles = sqliteTable(
+  "user_files",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    content: text("content").notNull().default(""),
+    language: text("language", { enum: ["python", "js"] }).notNull(),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.path] })],
+);
+
+/** Marque les comptes dont la bibliothèque a reçu ses exemples (jamais recréés après suppression). */
+export const userLibraryState = sqliteTable("user_library_state", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  examplesSeededAt: integer("examples_seeded_at", { mode: "timestamp_ms" }).notNull(),
+});

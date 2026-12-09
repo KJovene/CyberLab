@@ -48,7 +48,7 @@ export const SCRIPT_OUTPUT_TRUNCATED = "\n[sortie tronquée]\n";
  */
 export const MAX_RUN_SCRIPT_CHARS = 2_000_000;
 
-/** Chemin d'un fichier de script : ≤ 120 caractères `[A-Za-z0-9_./-]`, relatif, sans `..` ni segment vide. */
+/** Chemin d'un fichier de script : ≤ 120 caractères `[A-Za-z0-9_./-]`, relatif, sans `..`, segment `.` ni segment vide. */
 export const MAX_SCRIPT_PATH_LENGTH = 120;
 const SCRIPT_PATH = /^[A-Za-z0-9_.\/-]+$/;
 const EXTENSIONS: Record<string, ScriptLang> = { py: "python", js: "js" };
@@ -56,7 +56,7 @@ const EXTENSIONS: Record<string, ScriptLang> = { py: "python", js: "js" };
 /** Langage d'un chemin de script valide (d'après son extension), sinon `null`. */
 export function scriptPathLang(path: string): ScriptLang | null {
   if (path.length === 0 || path.length > MAX_SCRIPT_PATH_LENGTH || !SCRIPT_PATH.test(path)) return null;
-  if (path.startsWith("/") || path.includes("..") || path.split("/").some((s) => s === "")) return null;
+  if (path.startsWith("/") || path.includes("..") || path.split("/").some((s) => s === "" || s === ".")) return null;
   // Un nom avant l'extension : « a.py », pas « .py ».
   const dot = path.lastIndexOf(".");
   if (dot <= path.lastIndexOf("/") + 1) return null;
