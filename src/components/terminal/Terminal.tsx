@@ -34,22 +34,32 @@ export function TerminalView({
   // Suit le bas du journal : à chaque nouvelle ligne, et quand la zone se redimensionne
   // (ex. les suggestions apparaissent) — seulement si l'utilisateur y était déjà.
   const atBottom = useRef(true);
+  /**
+   * Position où le journal vient d'être recollé en bas. L'événement `scroll` de ce recollage est livré
+   * plus tard, parfois après un nouveau rétrécissement pas encore traité (les suggestions apparaissent
+   * en deux temps) : mesuré alors, le journal semblerait décollé. Ce défilement-là n'est pas celui du joueur.
+   */
+  const stuckAt = useRef<number | null>(null);
+  const stick = (el: HTMLDivElement) => {
+    el.scrollTop = el.scrollHeight;
+    stuckAt.current = el.scrollTop;
+    atBottom.current = true;
+  };
   const onLogScroll = () => {
     const el = logRef.current;
-    if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
+    if (!el) return;
+    if (stuckAt.current !== null && Math.abs(el.scrollTop - stuckAt.current) < 1) return;
+    stuckAt.current = null;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
   };
   useEffect(() => {
-    const el = logRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-      atBottom.current = true;
-    }
+    if (logRef.current) stick(logRef.current);
   }, [t.lines]);
   useEffect(() => {
     const el = logRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      if (atBottom.current) el.scrollTop = el.scrollHeight;
+      if (atBottom.current) stick(el);
     });
     ro.observe(el);
     return () => ro.disconnect();

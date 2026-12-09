@@ -1,5 +1,5 @@
-import type { EventLog, GameEvent } from "../../engine/events/eventLog";
-import { fixHttp } from "../../engine/game/fix";
+import { EventLog, type GameEvent } from "../../engine/events/eventLog";
+import { FIX_CLOCK, fixHttp } from "../../engine/game/fix";
 import type { FixTest, MissionCorrection, MissionDefinition } from "../../engine/game/missionTypes";
 import type { HttpResponse, World } from "../../engine/world/types";
 import {
@@ -8,6 +8,7 @@ import {
   homepageWorks,
   leakingPages,
   readAccounts,
+  startingPages,
   strongPasswordsCheck,
 } from "../shared/fixKit";
 import {
@@ -110,9 +111,21 @@ function login(world: World, events: EventLog, user: string, pass: string) {
   });
 }
 
+/** Pages du site d'origine : référence des mots de passe courts (voir `secretsIn`). */
+const originalPage = startingPages(
+  () => createBoulangerieWorld(FIX_CLOCK),
+  (world, url) => get(world, new EventLog(), url),
+);
+
 /** Pages publiques qui laissent lire un mot de passe exposé ou celui d'un compte actif. */
 const leakingPage = (world: World, events: EventLog, urls: string[]) =>
-  leakingPages({ urls, get: (url) => get(world, events, url), exposed: LEAKED_PASSWORDS, accounts: accounts(world) });
+  leakingPages({
+    urls,
+    get: (url) => get(world, events, url),
+    exposed: LEAKED_PASSWORDS,
+    accounts: accounts(world),
+    original: originalPage,
+  });
 
 /** Le mot de passe exposé essayé sur le compte d'origine et sur chaque compte existant. */
 function exposedPasswordTest(id: string, label: string, category: string, user: string, pass: string): FixTest {

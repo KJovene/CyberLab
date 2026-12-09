@@ -1,8 +1,16 @@
-import type { EventLog } from "../../engine/events/eventLog";
-import { fixHttp } from "../../engine/game/fix";
+import { EventLog } from "../../engine/events/eventLog";
+import { FIX_CLOCK, fixHttp } from "../../engine/game/fix";
 import type { MissionCorrection, MissionDefinition } from "../../engine/game/missionTypes";
 import type { World } from "../../engine/world/types";
-import { activeAccounts, exposedPasswordAttack, homepageWorks, leakingPages, readAccounts, strongPasswordsCheck } from "../shared/fixKit";
+import {
+  activeAccounts,
+  exposedPasswordAttack,
+  homepageWorks,
+  leakingPages,
+  readAccounts,
+  startingPages,
+  strongPasswordsCheck,
+} from "../shared/fixKit";
 import {
   BRIEFING,
   DEBRIEF,
@@ -46,6 +54,12 @@ function login(world: World, events: EventLog, user: string, pass: string) {
 
 const home = (world: World, events: EventLog) => fixHttp(world, events, TARGET_IP, { path: "/" });
 
+/** Page d'accueil d'origine : référence des mots de passe courts (voir `secretsIn`). */
+const originalPage = startingPages(
+  () => createInitiationWorld(FIX_CLOCK),
+  (world) => home(world, new EventLog()),
+);
+
 const correction: MissionCorrection = {
   files: [
     { host: TARGET_IP, path: INDEX_PATH, label: FIX_FILE_LABELS.index, language: "html" },
@@ -59,7 +73,13 @@ const correction: MissionCorrection = {
       label: FIX_TESTS.commentaire,
       category: PATH_CATEGORY,
       check: (world, events) =>
-        leakingPages({ urls: ["/"], get: () => home(world, events), exposed: [TEST_PASSWORD], accounts: accounts(world) }),
+        leakingPages({
+          urls: ["/"],
+          get: () => home(world, events),
+          exposed: [TEST_PASSWORD],
+          accounts: accounts(world),
+          original: originalPage,
+        }),
     },
     {
       // Le mot de passe exposé est essayé sur le compte du commentaire et sur chaque compte existant

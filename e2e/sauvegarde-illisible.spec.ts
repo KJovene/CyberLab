@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { expect, test } from "./fixtures";
+import { goTab, missionReady, run } from "./helpers";
 
 const E2E_DB = "./data/e2e.db";
 const CORRUPT = '[{"type":"cmd","line":"cat mission.txt"},';
@@ -43,7 +44,7 @@ test("sauvegarde illisible : état d'erreur, jamais écrasée d'office, Recommen
   storeCorruptRun(account.email);
 
   await page.goto("/missions/initiation");
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "initiation");
   await expect(page.getByText("Cette partie sauvegardée n'a pas pu être relue.")).toBeVisible();
   await expect(page.getByLabel("Commande")).toHaveCount(0);
   const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
@@ -54,11 +55,8 @@ test("sauvegarde illisible : état d'erreur, jamais écrasée d'office, Recommen
   await page.getByRole("button", { name: "Recommencer" }).click();
   await page.getByRole("button", { name: "Oui, recommencer" }).click();
   await expect(page.getByText("Cette partie sauvegardée n'a pas pu être relue.")).toBeHidden();
-  const terminalTab = page.getByRole("tab", { name: "Terminal" });
-  if (await terminalTab.isVisible()) await terminalTab.click();
-  const input = page.getByLabel("Commande");
-  await input.fill("whoami");
-  await input.press("Enter");
+  await goTab(page, "Terminal");
+  await run(page, "whoami");
   await expect.poll(() => storedActions(account.email)).toBe('[{"type":"cmd","line":"whoami"}]');
   // Seule erreur attendue : le journal serveur de la relecture (relayé par `next dev`).
   expect(errors.filter((e) => !e.includes("[cyberlab] Partie sauvegardée illisible"))).toEqual([]);

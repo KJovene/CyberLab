@@ -1,42 +1,16 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-
-const INITIATION = [
-  "cat mission.txt",
-  "nmap 10.10.0.10",
-  "curl http://10.10.0.10/",
-  'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
-  "submit CYBERLAB{premier_contact_reussi}",
-].map((line) => ({ type: "cmd", line }));
-
-const card = (page: Page, title: string) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
+import { card, expectLocked, goTab, INITIATION_SOLUTION, run, saveRun, startMission } from "./helpers";
 
 /** Réussit l'initiation par l'API de sauvegarde (le serveur rejoue les commandes). */
 async function completeInitiation(page: Page) {
-  const res = await page.request.put("/api/missions/initiation/run", { data: { actions: INITIATION } });
-  expect(res.ok(), `initiation : ${res.status()}`).toBe(true);
+  const res = await saveRun(page, "initiation", INITIATION_SOLUTION);
   expect(await res.json()).toMatchObject({ captured: true });
-}
-
-// Sur mobile (< 1024 px), un seul panneau est visible : on bascule d'onglet.
-async function goTab(page: Page, name: "Mission" | "Terminal" | "Objectifs" | "Correction") {
-  const tab = page.getByRole("tab", { name });
-  if (await tab.isVisible()) await tab.click();
-}
-
-async function run(page: Page, command: string) {
-  const input = page.getByLabel("Commande");
-  await input.fill(command);
-  await input.press("Enter");
-  await expect(input).toHaveValue("");
 }
 
 test("mission 1 verrouillée tant que l'initiation n'est pas réussie : carte et redirection", async ({ page }) => {
   await page.goto("/");
-  const locked = card(page, "La boulangerie en ligne");
-  await expect(locked.getByText("Réussis d'abord : Premier contact")).toBeVisible();
-  await expect(locked.getByRole("link")).toHaveCount(0);
+  await expectLocked(page, "La boulangerie en ligne", "Premier contact");
 
   // Adresse tapée directement : retour à l'accueil.
   await page.goto("/missions/boulangerie");
@@ -61,9 +35,7 @@ const BACKUP = "/var/www/html/sauvegardes/site-config.bak";
 test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ page }) => {
   await completeInitiation(page);
   await page.goto("/");
-  await card(page, "La boulangerie en ligne").getByRole("link", { name: "Commencer" }).click();
-  await expect(page).toHaveURL(/\/missions\/boulangerie$/);
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await startMission(page, "La boulangerie en ligne", "boulangerie");
 
   await goTab(page, "Terminal");
   await run(page, "curl http://10.10.1.10/");

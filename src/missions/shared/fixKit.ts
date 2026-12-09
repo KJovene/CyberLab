@@ -137,60 +137,88 @@ export function exposedPasswordAttack(opts: {
   return { passed: true, ...(status !== undefined ? { detail: `Connexion refusée (HTTP ${status}).` } : {}) };
 }
 
-/** En dessous, le mot de passe d'un compte n'est pas cherché dans les pages (trop de faux positifs). */
+/**
+ * En dessous, le mot de passe d'un compte peut être un mot présent par hasard dans une page : seules
+ * comptent ses occurrences au-delà de celles de la page d'origine (voir `secretsIn`).
+ */
 export const MIN_LEAK_LENGTH = 8;
 
 const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 
 /**
- * `secret` apparaît dans `text` comme un mot entier : une extrémité faite d'une lettre ou d'un chiffre ne
- * touche pas une autre lettre ou un autre chiffre (comme `\b`).
+ * Occurrences de `secret` dans `text` comme un mot entier : une extrémité faite d'une lettre ou d'un
+ * chiffre ne touche pas une autre lettre ou un autre chiffre (comme `\b`).
  */
-export function containsWord(text: string, secret: string): boolean {
-  if (secret === "") return false;
+function countWord(text: string, secret: string): number {
+  if (secret === "") return 0;
   const startsWord = isWordChar(secret[0]);
   const endsWord = isWordChar(secret[secret.length - 1]);
+  let n = 0;
   for (let i = text.indexOf(secret); i !== -1; i = text.indexOf(secret, i + 1)) {
     const before = startsWord && isWordChar(text[i - 1]);
     const after = endsWord && isWordChar(text[i + secret.length]);
-    if (!before && !after) return true;
+    if (!before && !after) n++;
   }
-  return false;
+  return n;
 }
+
+/** `secret` apparaît dans `text` comme un mot entier (voir `countWord`). */
+export const containsWord = (text: string, secret: string): boolean => countWord(text, secret) > 0;
 
 /**
  * Secrets lisibles dans un texte (tout le corps d'une page) : chaque mot de passe exposé (n'importe où),
- * et le mot de passe actuel de chaque compte actif, cherché comme un mot entier s'il fait au moins
- * `MIN_LEAK_LENGTH` caractères.
+ * et le mot de passe actuel de chaque compte actif, cherché comme un mot entier. Un mot de passe de moins
+ * de `MIN_LEAK_LENGTH` caractères ne compte que s'il apparaît plus souvent que dans `original`, le corps
+ * d'origine de la même page (aucun faux positif sur un mot déjà présent, mais un mot de passe court
+ * recopié dans la page est une fuite).
  */
-export function secretsIn(text: string, exposed: readonly string[], accounts: readonly ParsedAccount[]): string[] {
+export function secretsIn(text: string, exposed: readonly string[], accounts: readonly ParsedAccount[], original = ""): string[] {
   const found = exposed.filter((p) => p !== "" && text.includes(p));
   for (const a of activeAccounts(accounts)) {
-    if (exposed.includes(a.pass) || [...a.pass].length < MIN_LEAK_LENGTH) continue;
-    if (containsWord(text, a.pass)) found.push(`le mot de passe actuel de ${a.user}`);
+    if (exposed.includes(a.pass)) continue;
+    const already = [...a.pass].length < MIN_LEAK_LENGTH ? countWord(original, a.pass) : 0;
+    if (countWord(text, a.pass) > already) found.push(`le mot de passe actuel de ${a.user}`);
   }
   return found;
 }
 
 /**
  * Pages publiques demandées une à une : échoue (fuite) sur la première servie en HTTP 200 qui contient un
- * secret (`secretsIn`), sinon réussit avec le statut de chaque page.
+ * secret (`secretsIn`), sinon réussit avec le statut de chaque page. `original` : la page servie à la
+ * même adresse dans le monde de départ (son corps, si HTTP 200, est la référence des mots de passe courts).
  */
 export function leakingPages(opts: {
   urls: readonly string[];
   get: (url: string) => HttpResponse | null;
   exposed: readonly string[];
   accounts: readonly ParsedAccount[];
+  original?: (url: string) => HttpResponse | null;
 }): FixOutcome {
   const statuses: string[] = [];
   for (const url of opts.urls) {
     const res = opts.get(url);
     statuses.push(`${url} : ${res ? `HTTP ${res.status}` : "pas de réponse"}`);
     if (res?.status !== 200) continue;
-    const found = secretsIn(res.body, opts.exposed, opts.accounts);
+    const start = opts.original?.(url);
+    const found = secretsIn(res.body, opts.exposed, opts.accounts, start?.status === 200 ? start.body : "");
     if (found.length > 0) return { passed: false, detail: `${url} (HTTP 200) contient encore un mot de passe : ${found.join(", ")}.` };
   }
   return { passed: true, detail: `${statuses.join(" ; ")}.` };
+}
+
+/**
+ * Pages du monde de départ d'une mission (`createWorld` : un monde neuf, sans correction), demandées par
+ * `get` une fois par adresse puis gardées : la référence `original` de `leakingPages`.
+ */
+export function startingPages(
+  createWorld: () => World,
+  get: (world: World, url: string) => HttpResponse | null,
+): (url: string) => HttpResponse | null {
+  const cache = new Map<string, HttpResponse | null>();
+  return (url) => {
+    if (!cache.has(url)) cache.set(url, get(createWorld(), url));
+    return cache.get(url)!;
+  };
 }
 
 /** Test fonctionnel de la page d'accueil : elle répond HTTP 200 et présente toujours `mustContain`. */

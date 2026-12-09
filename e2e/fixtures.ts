@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { test as base, expect, type Page } from "@playwright/test";
+import { newAccount } from "./helpers";
 
 export { expect };
 
@@ -36,8 +36,7 @@ export const anonymousTest = base.extend({
  */
 export const test = anonymousTest.extend<{ account: Account }>({
   account: async ({}, provide) => {
-    const id = randomUUID().replaceAll("-", "").slice(0, 12);
-    await provide({ username: `e2e_${id}`, email: `e2e-${id}@example.test`, password: `mot-de-passe-${id}` });
+    await provide(newAccount());
   },
   page: async ({ page, account, baseURL }, provide) => {
     const res = await page.request.post("/api/auth/sign-up/email", {

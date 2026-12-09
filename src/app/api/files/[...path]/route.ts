@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
-import { deleteFile, readFile, renameFile, validatePath, writeFile } from "@/server/files";
+import { deleteFile, readFile, renameFile, validatePath, writeFile, type FileData } from "@/server/files";
 import { getCurrentUser } from "@/server/session";
 import { baseVersion, fail, failFrom, readJsonBody } from "../helpers";
 
@@ -14,7 +14,7 @@ async function target(ctx: Ctx, refresh: boolean) {
   const joined = path.join("/");
   const v = validatePath(joined);
   if (!v.ok) return { response: fail(v.error, 400) };
-  return { user, path: joined };
+  return { user, path: joined, language: v.language };
 }
 
 export async function GET(_request: Request, ctx: Ctx) {
@@ -37,11 +37,11 @@ export async function PUT(request: Request, ctx: Ctx) {
   if ("response" in parsed) return parsed.response;
   const { content } = parsed.body;
   if (typeof content !== "string") return fail("Le champ « content » doit être du texte.", 400);
-  const db = getDb();
-  const r = await writeFile(db, t.user.id, t.path, content, { mode: "update", base: version.base });
+  const r = await writeFile(getDb(), t.user.id, t.path, content, { mode: "update", base: version.base });
   if (!r.ok) return failFrom(r);
-  const read = await readFile(db, t.user.id, t.path);
-  return NextResponse.json(read.ok ? read.file : { path: t.path, updatedAt: r.updatedAt });
+  // Version produite par cette écriture (une relecture pourrait voir une écriture faite juste après).
+  const file: FileData = { path: t.path, language: t.language, content, updatedAt: r.updatedAt };
+  return NextResponse.json(file);
 }
 
 /** Renomme : `{ "to": "nouveau/chemin.py" }` (`If-Match` : comme PUT ; la version est conservée). */

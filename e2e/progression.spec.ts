@@ -1,27 +1,6 @@
-import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { anonymousTest as test, expect } from "./fixtures";
-
-const SOLUTION = [
-  "cat mission.txt",
-  "nmap 10.10.0.10",
-  "curl http://10.10.0.10/",
-  'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
-  "submit CYBERLAB{premier_contact_reussi}",
-];
-
-// Sur mobile (< 1024 px), un seul panneau est visible : on bascule d'onglet.
-async function goTab(page: Page, name: "Mission" | "Terminal" | "Objectifs") {
-  const tab = page.getByRole("tab", { name });
-  if (await tab.isVisible()) await tab.click();
-}
-
-async function run(page: Page, command: string) {
-  const input = page.getByLabel("Commande");
-  await input.fill(command);
-  await input.press("Enter");
-  await expect(input).toHaveValue("");
-}
+import { card as missionCard, goTab, INITIATION_SOLUTION as SOLUTION, missionReady, newAccount, run, signUp } from "./helpers";
 
 /** Le bouton est désactivé tant que la page n'est pas hydratée. */
 async function signOut(page: Page) {
@@ -31,28 +10,10 @@ async function signOut(page: Page) {
   await expect(page).toHaveURL(/\/connexion/);
 }
 
-async function signUp(page: Page, a: { username: string; email: string; password: string }) {
-  await page.goto("/inscription");
-  const form = page.locator("form").filter({ has: page.getByLabel("Pseudo") });
-  await expect(form.getByRole("button", { name: "Créer mon compte" })).toBeEnabled();
-  await form.getByLabel("Pseudo").fill(a.username);
-  await form.getByLabel("E-mail").fill(a.email);
-  await form.getByLabel("Mot de passe", { exact: true }).fill(a.password);
-  await form.getByLabel("Confirmation du mot de passe").fill(a.password);
-  await form.getByRole("button", { name: "Créer mon compte" }).click();
-  await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
-}
-
-const newAccount = () => {
-  const id = randomUUID().replaceAll("-", "").slice(0, 12);
-  return { username: `e2e_${id}`, email: `e2e-${id}@example.test`, password: `mot-de-passe-${id}` };
-};
-
-const card = (page: Page) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) });
+const card = (page: Page) => missionCard(page, "Premier contact");
 
 async function waitForMission(page: Page) {
-  await expect(page).toHaveURL(/\/missions\/initiation$/);
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "initiation");
 }
 
 test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, rejouer", async ({ page }) => {
@@ -62,8 +23,7 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   });
   page.on("pageerror", (e) => errors.push(e.message));
 
-  const id = randomUUID().replaceAll("-", "").slice(0, 12);
-  const account = { username: `e2e_${id}`, email: `e2e-${id}@example.test`, password: `mot-de-passe-${id}` };
+  const account = newAccount();
 
   // Sans session : redirection vers la connexion.
   await page.goto("/");
@@ -81,9 +41,9 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await form.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText(account.username)).toBeVisible();
-  await expect(page.getByText("Recrue", { exact: true })).toBeVisible();
-  await expect(page.getByText("0 XP", { exact: true })).toBeVisible();
+  await expect(page.getByText(account.username).locator("visible=true")).toBeVisible();
+  await expect(page.getByText("Recrue", { exact: true }).locator("visible=true")).toBeVisible();
+  await expect(page.getByText("0 XP", { exact: true }).locator("visible=true")).toBeVisible();
   await expect(card(page).getByRole("link", { name: "Commencer" })).toBeVisible();
 
   // Deux commandes, retour aux missions : la carte indique la progression.
@@ -106,7 +66,7 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
     await expect(page.locator('li[data-done="true"]')).toHaveCount(2);
     if (i === 0) {
       await page.reload();
-      await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+      await waitForMission(page);
     }
   }
 
@@ -132,7 +92,7 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await expect(card(page).getByText(/✓ Terminée le \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
   await expect(card(page).getByText("100 XP", { exact: true })).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "67");
-  await expect(page.getByText("Encore 50 XP pour devenir Apprenti")).toBeVisible();
+  await expect(page.getByText("Encore 50 XP pour devenir Apprenti").locator("visible=true")).toBeVisible();
 
   // Revoir : la partie capturée avec son bandeau.
   await card(page).getByRole("link", { name: "Revoir" }).click();

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { goTab, missionReady, run } from "./helpers";
 
 async function expectNoHorizontalScroll(page: Page, where: string) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -15,14 +16,9 @@ test("accueil : pas de défilement horizontal", async ({ page }, info) => {
 
 test("mission : pas de défilement de page, capture", async ({ page }, info) => {
   await page.goto("/missions/initiation");
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
-  const tab = page.getByRole("tab", { name: "Terminal" });
-  if (await tab.isVisible()) await tab.click();
-
-  const input = page.getByLabel("Commande");
-  await input.fill("nmap 10.10.0.10");
-  await input.press("Enter");
-  await expect(input).toHaveValue("");
+  await missionReady(page, "initiation");
+  await goTab(page, "Terminal");
+  await run(page, "nmap 10.10.0.10");
   await expect(page.getByRole("log")).toContainText("open");
 
   await expectNoHorizontalScroll(page, "la mission");
@@ -71,7 +67,7 @@ test("mission : onglet Code, pas de défilement de page, onglets tactiles, captu
   // Téléphone : la plus petite largeur visée (375 px).
   if (info.project.name === "mobile") await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/missions/initiation");
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "initiation");
   const tab = page.getByRole("tab", { name: "Code" });
   if (await tab.isVisible()) await tab.click();
   else await page.getByRole("button", { name: "Code", exact: true }).click();

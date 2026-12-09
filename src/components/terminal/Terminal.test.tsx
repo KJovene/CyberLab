@@ -192,6 +192,52 @@ describe("Terminal", () => {
     }
   });
 
+  it("l'événement scroll d'un recollage, reçu après un nouveau rétrécissement, ne décolle pas le journal", async () => {
+    let trigger: () => void = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          trigger = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { user, input } = setup();
+      await user.type(input, "ls{Enter}");
+      const log = screen.getByRole("log");
+      // Défilement borné comme dans un navigateur : 0 ≤ scrollTop ≤ scrollHeight − clientHeight.
+      let top = 0;
+      let height = 302;
+      Object.defineProperty(log, "scrollHeight", { configurable: true, value: 884 });
+      Object.defineProperty(log, "clientHeight", { configurable: true, get: () => height });
+      Object.defineProperty(log, "scrollTop", {
+        configurable: true,
+        get: () => top,
+        set: (v: number) => {
+          top = Math.max(0, Math.min(v, 884 - height));
+        },
+      });
+      trigger();
+      expect(top).toBe(582);
+      // Les suggestions finissent d'apparaître avant que l'événement scroll du recollage soit livré.
+      height = 249;
+      fireEvent.scroll(log);
+      trigger();
+      expect(top).toBe(635);
+      // Le joueur remonte lui-même : le journal ne le ramène plus en bas.
+      top = 100;
+      fireEvent.scroll(log);
+      height = 302;
+      trigger();
+      expect(top).toBe(100);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("la KeyBar est affichée sur écran tactile et ignore les pointeurs secondaires", () => {
     const { input } = setup();
     expect(screen.getByRole("toolbar")).toHaveClass("coarse:flex");

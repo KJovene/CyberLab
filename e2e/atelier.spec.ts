@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, hideNextDevOverlay, test } from "./fixtures";
+import { startMission } from "./helpers";
 
 /** Premier chargement de Pyodide (≈ 14 Mo depuis le serveur de dev, contexte de navigateur neuf). */
 const PYTHON_LOAD_TIMEOUT = 60_000;
@@ -175,10 +176,8 @@ test.describe("Atelier : même fichier ouvert ailleurs", () => {
 
     // Mission « Premier contact », onglet Code : le même fichier est modifié et enregistré.
     await page.getByRole("link", { name: "Accueil" }).click();
-    await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByRole("link", { name: "Commencer" }).click();
-    await expect(page).toHaveURL(/\/missions\/initiation$/);
     // L'Atelier reste monté (masqué) : seul l'écran affiché compte.
-    await expect(page.locator("[data-hydrated=true]:visible")).toBeVisible();
+    await startMission(page, "Premier contact", "initiation");
     const codeTab = page.getByRole("tab", { name: "Code" });
     if (await codeTab.isVisible()) await codeTab.click();
     else await page.getByRole("button", { name: "Code", exact: true }).click();

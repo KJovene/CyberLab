@@ -1,6 +1,17 @@
-import { randomUUID } from "node:crypto";
 import { anonymousTest as test, expect } from "./fixtures";
-import { card, goTab, run, type } from "./helpers";
+import {
+  card,
+  expectLocked,
+  goTab,
+  INITIATION_SOLUTION,
+  missionReady,
+  newAccount,
+  run,
+  runSaved,
+  signUp,
+  startMission,
+  type,
+} from "./helpers";
 
 // XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75
 // correction + 15 renforcement (mot de passe robuste) ; serveur oublié 250 + 125 correction + 25 renforcement.
@@ -15,25 +26,13 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   });
   page.on("pageerror", (e) => errors.push(e.message));
 
-  const id = randomUUID().replaceAll("-", "").slice(0, 12);
-  const account = { username: `e2e_${id}`, email: `e2e-${id}@example.test`, password: `mot-de-passe-${id}` };
-  await page.goto("/inscription");
-  const form = page.locator("form").filter({ has: page.getByLabel("Pseudo") });
-  await expect(form.getByRole("button", { name: "Créer mon compte" })).toBeEnabled();
-  await form.getByLabel("Pseudo").fill(account.username);
-  await form.getByLabel("E-mail").fill(account.email);
-  await form.getByLabel("Mot de passe", { exact: true }).fill(account.password);
-  await form.getByLabel("Confirmation du mot de passe").fill(account.password);
-  await form.getByRole("button", { name: "Créer mon compte" }).click();
-  await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
-  await expect(page.getByText("0 XP", { exact: true })).toBeVisible();
-  await expect(card(page, "La boulangerie en ligne").getByText("Réussis d'abord : Premier contact")).toBeVisible();
+  await signUp(page, newAccount());
+  await expect(page.getByText("0 XP", { exact: true }).locator("visible=true")).toBeVisible();
+  await expectLocked(page, "La boulangerie en ligne", "Premier contact");
+  await expectLocked(page, "Le serveur oublié", "La boulangerie en ligne");
 
   const open = async (title: string, slug: string) => {
-    await card(page, title).getByRole("link", { name: "Commencer" }).click();
-    await expect(page).toHaveURL(new RegExp(`/missions/${slug}$`));
-    // Next garde les pages précédentes (masquées) en cache : seule la page visible compte.
-    await expect(page.locator("[data-hydrated=true]:visible")).toHaveCount(1);
+    await startMission(page, title, slug);
     await goTab(page, "Terminal");
   };
   const fixPanel = async () => {
@@ -60,13 +59,7 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
 
   // 1. Initiation + correction.
   await open("Premier contact", "initiation");
-  for (const c of [
-    "cat mission.txt",
-    "nmap 10.10.0.10",
-    "curl http://10.10.0.10/",
-    'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
-    "submit CYBERLAB{premier_contact_reussi}",
-  ]) await run(page, c);
+  for (const c of INITIATION_SOLUTION) await run(page, c);
   let fix = await fixPanel();
   await fix.editor("/var/www/html/index.html").fill("<!DOCTYPE html>\n<h1>Studio Pixel</h1>\n");
   await fix.open(/users\.conf/);
@@ -75,8 +68,9 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await home();
   await expect(card(page, "Premier contact").getByText("160 XP", { exact: true })).toBeVisible();
 
-  // 2. Boulangerie débloquée.
+  // 2. Boulangerie débloquée ; le serveur oublié attend encore la boulangerie.
   await expect(card(page, "La boulangerie en ligne").getByText(/Réussis d'abord/)).toHaveCount(0);
+  await expectLocked(page, "Le serveur oublié", "La boulangerie en ligne");
   await open("La boulangerie en ligne", "boulangerie");
   await run(page, "curl http://10.10.1.10/sauvegardes/");
   await run(page, "curl http://10.10.1.10/sauvegardes/site-config.bak");
@@ -96,7 +90,7 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await home();
   await expect(card(page, "La boulangerie en ligne").getByText("240 XP", { exact: true })).toBeVisible();
 
-  // 3. Serveur oublié : jusqu'à la session ssh, puis rechargement.
+  // 3. Serveur oublié débloqué : jusqu'à la session ssh, puis rechargement.
   await expect(card(page, "Le serveur oublié").getByText(/Réussis d'abord/)).toHaveCount(0);
   await open("Le serveur oublié", "serveur-oublie");
   const log = page.getByRole("log");
@@ -107,14 +101,18 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await type(page, "Réponse demandée : ftp>", "get pub/old/deploy_id_ed25519");
   await type(page, "Réponse demandée : ftp>", "bye");
   await type(page, "Commande", "ssh -i deploy_id_ed25519 deploy@10.10.3.10");
+  // Rechargement seulement une fois la partie enregistrée jusqu'à la dernière réponse (« yes »).
+  const saved = runSaved(page, "serveur-oublie", "yes");
   await type(page, "Réponse demandée : Are you sure you want to continue connecting (yes/no/[fingerprint])?", "yes");
   await expect(log).toContainText("Welcome to Ubuntu 20.04.6 LTS");
-  await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
+  await saved;
 
   await page.reload();
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "serveur-oublie");
   await goTab(page, "Terminal");
-  await expect(page.getByLabel("Commande").locator("xpath=preceding-sibling::span")).toHaveText("deploy@srv-sauvegarde:~$");
+  await expect(page.getByLabel("Commande", { exact: true }).locator("visible=true").locator("xpath=preceding-sibling::span")).toHaveText(
+    "deploy@srv-sauvegarde:~$",
+  );
   await type(page, "Commande", "cat flag.txt");
   await expect(log).toContainText("CYBERLAB{cle_sous_le_paillasson}");
   await type(page, "Commande", "submit CYBERLAB{cle_sous_le_paillasson}");
@@ -137,9 +135,9 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
     await expect(card(page, title).getByText(/✓ Terminée/)).toBeVisible();
   }
   await expect(card(page, "Le serveur oublié").getByText("400 XP", { exact: true })).toBeVisible();
-  await expect(page.getByText(`${TOTAL_XP} XP`, { exact: true })).toBeVisible();
-  await expect(page.getByText("Pentesteur", { exact: true })).toBeVisible();
-  await expect(page.getByText("Encore 700 XP pour devenir Expert")).toBeVisible();
+  await expect(page.getByText(`${TOTAL_XP} XP`, { exact: true }).locator("visible=true")).toBeVisible();
+  await expect(page.getByText("Pentesteur", { exact: true }).locator("visible=true")).toBeVisible();
+  await expect(page.getByText("Encore 700 XP pour devenir Expert").locator("visible=true")).toBeVisible();
 
   expect(errors.filter((e) => /hydrat/i.test(e)), "erreurs d'hydratation").toEqual([]);
 });

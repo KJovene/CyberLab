@@ -256,6 +256,26 @@ describe("correction de la boulangerie", () => {
     expect(checkFix(def, withEdits(edit(README, "Installation faite par Julien.\n"))).validated).toBe(true);
   });
 
+  it("nouveau mot de passe court (moins de 8 caractères) écrit dans LISEZMOI.txt ou robots.txt : refusée", () => {
+    const users = edit(USERS, "martin:Pain7!x\n");
+    expect(checkFix(def, withEdits(users)).validated).toBe(true);
+    for (const leak of [edit(README, "Nouveau mot de passe : Pain7!x\n"), edit(ROBOTS, `${original(ROBOTS)}# martin:Pain7!x\n`)]) {
+      const r = checkFix(def, withEdits(users, leak));
+      expect(r.validated, leak.content).toBe(false);
+      expect(result(r, "lisezmoi"), leak.content).toMatchObject({ passed: false });
+      expect(result(r, "lisezmoi").detail).toContain("le mot de passe actuel de martin");
+    }
+  });
+
+  it("mot de passe court déjà présent dans le fichier d'origine : pas de fuite, sauf s'il y est ajouté", () => {
+    // « Julien » figure déjà dans LISEZMOI.txt d'origine (gardé, mots de passe retirés).
+    const users = edit(USERS, "martin:Julien\n");
+    const kept = edit(README, original(README).replace("admin / admin123", "(changés)"));
+    expect(result(checkFix(def, withEdits(users, kept)), "lisezmoi").passed).toBe(true);
+    const added = edit(README, `${kept.content}Nouveau mot de passe de martin : Julien\n`);
+    expect(result(checkFix(def, withEdits(users, added)), "lisezmoi").passed).toBe(false);
+  });
+
   it("mots de passe exposés réutilisés sous un autre nom de compte : refusée", () => {
     for (const users of ["patron:Chouquette1987\n", "gerant:admin123\n", " martin : Chouquette1987 \n", "martin:Velo-Lagune-Orage-29!\nadmin:admin123\n"]) {
       const r = checkFix(def, withEdits(edit(USERS, users)));

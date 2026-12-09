@@ -1,50 +1,18 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-
-const cmd = (line: string) => ({ type: "cmd", line });
+import { card, goTab, INITIATION_SOLUTION, saveRun, startMission, type } from "./helpers";
 
 /** Parties réussies des missions précédentes, sauvegardées par l'API (le serveur rejoue les commandes). */
-const PREREQUISITES: [string, ReturnType<typeof cmd>[]][] = [
-  [
-    "initiation",
-    [
-      "cat mission.txt",
-      "nmap 10.10.0.10",
-      "curl http://10.10.0.10/",
-      'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
-      "submit CYBERLAB{premier_contact_reussi}",
-    ].map(cmd),
-  ],
+const PREREQUISITES: [string, string[]][] = [
+  ["initiation", INITIATION_SOLUTION],
   [
     "boulangerie",
     [
       "curl http://10.10.1.10/gestion/LISEZMOI.txt",
       'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',
       "submit CYBERLAB{fournil_grand_ouvert}",
-    ].map(cmd),
+    ],
   ],
 ];
-
-const card = (page: Page, title: string) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
-
-// Sur mobile (< 1024 px), un seul panneau est visible : on bascule d'onglet.
-async function goTab(page: Page, name: "Mission" | "Terminal") {
-  const tab = page.getByRole("tab", { name });
-  if (await tab.isVisible()) await tab.click();
-}
-
-/**
- * Tape une ligne dans le terminal. Hors programme interactif, le champ s'appelle « Commande » ; pendant
- * ftp ou ssh, il porte la question posée (« Réponse demandée : … » ou « Mot de passe demandé : … »).
- */
-async function type(page: Page, label: string, line: string) {
-  const input = page.getByLabel(label, { exact: true });
-  await input.fill(line);
-  await input.press("Enter");
-  // Le champ change de nom quand la question change : on le retrouve par son rôle dans le terminal.
-  await expect(page.getByLabel(/^(Commande$|Réponse demandée : |Mot de passe demandé : )/)).toHaveValue("");
-}
 
 const VSFTPD = "/etc/vsftpd.conf";
 const KEYS = "/home/deploy/.ssh/authorized_keys";
@@ -52,14 +20,9 @@ const SSHD = "/etc/ssh/sshd_config";
 const PASSWORDS = "/etc/cyberlab/passwords";
 
 test("mission 2 par la clé oubliée dans le FTP anonyme, puis correction validée", async ({ page }) => {
-  for (const [id, actions] of PREREQUISITES) {
-    const res = await page.request.put(`/api/missions/${id}/run`, { data: { actions } });
-    expect(res.ok(), `${id} : ${res.status()}`).toBe(true);
-  }
+  for (const [id, lines] of PREREQUISITES) await saveRun(page, id, lines);
   await page.goto("/");
-  await card(page, "Le serveur oublié").getByRole("link", { name: "Commencer" }).click();
-  await expect(page).toHaveURL(/\/missions\/serveur-oublie$/);
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await startMission(page, "Le serveur oublié", "serveur-oublie");
 
   await goTab(page, "Terminal");
   const log = page.getByRole("log");

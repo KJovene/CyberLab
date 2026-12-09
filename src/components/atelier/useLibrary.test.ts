@@ -344,6 +344,56 @@ describe("useLibrary", () => {
       expect(server.files.get(BONJOUR)).toBe("print(4)");
     });
 
+    it("sauvegarde de sortie refusée (409, 404) alors que la page reste ouverte : conflit affiché, rien de perdu", async () => {
+      for (const [change, conflict] of [
+        ["version de la mission", "stale"],
+        [null, "missing"],
+      ] as const) {
+        const { result, unmount } = await loaded();
+        server.external(BONJOUR, change);
+        act(() => result.current.edit("ma version"));
+        leave("pagehide");
+        expect(server.calls.at(-1)).toMatchObject({ method: "PUT", keepalive: true, body: { content: "ma version" } });
+        await waitFor(() => expect(result.current.conflict).toBe(conflict));
+        expect(result.current.save.state).toBe("error");
+        expect(result.current.current?.content).toBe("ma version");
+        expect(result.current.unsaved).toEqual([BONJOUR]);
+        // Plus rien ne part sans le choix du joueur ; la fermeture avertit.
+        const sent = server.calls.length;
+        expect(leave("beforeunload").defaultPrevented).toBe(true);
+        expect(server.calls).toHaveLength(sent);
+        unmount();
+        server.external(BONJOUR, 'print("Bonjour")\n');
+      }
+    });
+
+    it("sauvegarde de sortie en échec passager : erreur affichée, nouvel essai au retour du réseau", async () => {
+      const { result } = await loaded();
+      server.failNext.PUT = { status: 503, error: "Indisponible." };
+      act(() => result.current.edit("print(5)"));
+      leave("pagehide");
+      await waitFor(() => expect(result.current.save).toEqual({ state: "error", message: "Indisponible. Tes modifications restent dans l'éditeur." }));
+      expect(result.current.unsaved).toEqual([BONJOUR]);
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+      await waitFor(() => expect(result.current.save.state).toBe("saved"));
+      expect(server.files.get(BONJOUR)).toBe("print(5)");
+    });
+
+    it("brouillon refusé par une sauvegarde de sortie : signalé avec le message du serveur", async () => {
+      const { result } = await loaded();
+      server.failNext.PUT = { status: 503, error: "Indisponible.", persist: true };
+      act(() => result.current.edit("a = 1"));
+      await act(() => result.current.open(JS));
+      server.failNext.PUT = { status: 409, error: "Limite atteinte." };
+      leave("pagehide");
+      expect(server.calls.at(-1)).toMatchObject({ method: "PUT", keepalive: true, body: { content: "a = 1" } });
+      await waitFor(() => expect(result.current.unsavedErrors).toEqual({ [BONJOUR]: "Limite atteinte." }));
+      expect(result.current.unsaved).toEqual([BONJOUR]);
+      expect(leave("beforeunload").defaultPrevented).toBe(true);
+    });
+
     it("brouillon renvoyé après la prochaine requête réussie", async () => {
       const { result } = await loaded();
       server.failNext.PUT = { status: 503, error: "Indisponible." };

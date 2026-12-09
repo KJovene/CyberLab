@@ -168,6 +168,23 @@ describe("correction de l'initiation", () => {
     expect(checkFix(def, [index(leaked), users(STRONG)]).attacks.find((a) => a.id === "commentaire")!.passed).toBe(false);
   });
 
+  it("nouveau mot de passe court (moins de 8 caractères) recopié dans le commentaire : la fuite reste", () => {
+    const leaked = originalIndex.replace("webadmin / Pixel2024!", "webadmin:Abc12!x");
+    const r = checkFix(def, [index(leaked), users("webadmin:Abc12!x\n")]);
+    expect(r.validated).toBe(false);
+    expect(r.attacks.find((a) => a.id === "commentaire")).toMatchObject({ passed: false });
+    expect(r.attacks.find((a) => a.id === "commentaire")!.detail).toContain("le mot de passe actuel de webadmin");
+  });
+
+  it("mot de passe court déjà présent dans la page d'origine : pas de fuite, sauf s'il y est ajouté", () => {
+    // « Pixel » figure déjà dans le titre et l'en-tête de la page d'origine.
+    const r = checkFix(def, [index(noComment), users("webadmin:Pixel\n")]);
+    expect(r.attacks.find((a) => a.id === "commentaire")!.passed).toBe(true);
+    expect(r.validated).toBe(true);
+    const added = noComment.replace("</footer>", "<p hidden>Pixel</p></footer>");
+    expect(checkFix(def, [index(added), users("webadmin:Pixel\n")]).attacks.find((a) => a.id === "commentaire")!.passed).toBe(false);
+  });
+
   it("bonne correction avec un mot de passe faible : validée, sans renforcement", () => {
     for (const weak of ["webadmin:Court-1!", "webadmin:SansSymbole2026", "webadmin:sans-chiffre-ici!", "webadmin:Super-Pixel-2026!", "webadmin:ADMIN-du-site-26"]) {
       const r = checkFix(def, [index(noComment), users(`${weak}\n`)]);

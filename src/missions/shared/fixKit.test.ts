@@ -125,9 +125,23 @@ describe("secretsIn / leakingPages", () => {
     expect(secretsIn("<p hidden>Velo-Lagune-Orage-29!</p>", [], accounts)).toEqual(["le mot de passe actuel de martin"]);
   });
 
-  it("ignore les mots de passe de compte de moins de 8 caractères (faux positifs)", () => {
-    expect(secretsIn("abc abc abc", [], accounts)).toEqual([]);
-    expect(secretsIn("mot : Soleil12", [], accounts)).toEqual(["le mot de passe actuel de moyen"]);
+  it("mot de passe court (moins de 8 caractères) : seulement les occurrences au-delà de celles du corps d'origine", () => {
+    // Recopié dans la page : refusé, même court.
+    expect(secretsIn("<!-- compte de test : webadmin:Abc12!x -->", [], parseAccounts("webadmin:Abc12!x"))).toEqual([
+      "le mot de passe actuel de webadmin",
+    ]);
+    expect(secretsIn("Nouveau mot de passe : Pain7!x\n", [], parseAccounts("martin:Pain7!x"), "Notes d'installation\n")).toEqual([
+      "le mot de passe actuel de martin",
+    ]);
+    // Déjà présent autant de fois dans la page d'origine : un mot présent par hasard, pas une fuite.
+    expect(secretsIn("abc abc abc", [], accounts, "abc abc abc")).toEqual([]);
+    expect(secretsIn("abc", [], accounts, "abc abc abc")).toEqual([]);
+    expect(secretsIn("<h1>Studio Pixel</h1>", [], parseAccounts("webadmin:Pixel"), "<title>Studio Pixel</title><h1>Studio Pixel</h1>")).toEqual([]);
+    // Une occurrence de plus que dans l'origine : fuite.
+    expect(secretsIn("abc abc abc abc", [], accounts, "abc abc abc")).toEqual(["le mot de passe actuel de court"]);
+    expect(secretsIn("abcd xabc", [], accounts)).toEqual([]);
+    // 8 caractères ou plus : toute occurrence compte, même déjà présente à l'origine.
+    expect(secretsIn("mot : Soleil12", [], accounts, "mot : Soleil12")).toEqual(["le mot de passe actuel de moyen"]);
   });
 
   it("première page en HTTP 200 qui fuit ; sinon le statut de chaque page", () => {
@@ -145,6 +159,24 @@ describe("secretsIn / leakingPages", () => {
       passed: true,
       detail: "/a : HTTP 404 ; /b : HTTP 200 ; /d : pas de réponse.",
     });
+  });
+
+  it("mots de passe courts comparés à la page d'origine servie à la même adresse (HTTP 200 seulement)", () => {
+    const short = parseAccounts("martin:Pain7!x\nbob:Pain\n");
+    const pages: Record<string, HttpResponse> = { "/robots.txt": page(200, "Pain Pain7!x"), "/notes.txt": page(200, "Pain") };
+    const start: Record<string, HttpResponse> = { "/robots.txt": page(200, "Pain"), "/notes.txt": page(404, "Pain") };
+    const get = (url: string) => pages[url] ?? null;
+    const original = (url: string) => start[url] ?? null;
+    expect(leakingPages({ urls: ["/robots.txt"], get, exposed: [], accounts: short, original })).toEqual({
+      passed: false,
+      detail: "/robots.txt (HTTP 200) contient encore un mot de passe : le mot de passe actuel de martin.",
+    });
+    // Une page d'origine en erreur ne sert aucun mot : « Pain » ajouté à /notes.txt est une fuite.
+    expect(leakingPages({ urls: ["/notes.txt"], get, exposed: [], accounts: short, original }).passed).toBe(false);
+    pages["/robots.txt"] = page(200, "Pain");
+    expect(leakingPages({ urls: ["/robots.txt"], get, exposed: [], accounts: short, original }).passed).toBe(true);
+    // Sans page d'origine : toute occurrence compte.
+    expect(leakingPages({ urls: ["/robots.txt"], get, exposed: [], accounts: short }).passed).toBe(false);
   });
 });
 

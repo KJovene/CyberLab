@@ -1,32 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-
-const SOLUTION = [
-  "cat mission.txt",
-  "nmap 10.10.0.10",
-  "curl http://10.10.0.10/",
-  'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
-  "submit CYBERLAB{premier_contact_reussi}",
-];
+import { card, expectNoPageScroll, goTab, INITIATION_SOLUTION as SOLUTION, missionReady, run, startMission } from "./helpers";
 
 async function openMission(page: Page) {
   await page.goto("/");
-  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByRole("link", { name: "Commencer" }).click();
-  await expect(page).toHaveURL(/\/missions\/initiation$/);
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
-}
-
-// Sur mobile (< 1024 px), un seul panneau est visible : on bascule d'onglet.
-async function goTab(page: Page, name: "Mission" | "Terminal" | "Objectifs" | "Correction") {
-  const tab = page.getByRole("tab", { name });
-  if (await tab.isVisible()) await tab.click();
-}
-
-async function run(page: Page, command: string) {
-  const input = page.getByLabel("Commande");
-  await input.fill(command);
-  await input.press("Enter");
-  await expect(input).toHaveValue("");
+  await startMission(page, "Premier contact", "initiation");
 }
 
 test("mission d'initiation de bout en bout", async ({ page }) => {
@@ -84,7 +62,7 @@ test("barre de touches mobile : flèche haut rappelle la commande", async ({ pag
   await goTab(page, "Terminal");
   await run(page, "cat mission.txt");
   await page.getByRole("button", { name: "Historique précédent" }).click();
-  await expect(page.getByLabel("Commande")).toHaveValue("cat mission.txt");
+  await expect(page.getByLabel("Commande", { exact: true }).locator("visible=true")).toHaveValue("cat mission.txt");
 });
 
 test("mobile : le journal reste collé en bas quand les suggestions apparaissent", async ({ page, isMobile }) => {
@@ -92,7 +70,7 @@ test("mobile : le journal reste collé en bas quand les suggestions apparaissent
   await openMission(page);
   await goTab(page, "Terminal");
   await run(page, "cat mission.txt");
-  const input = page.getByLabel("Commande");
+  const input = page.getByLabel("Commande", { exact: true }).locator("visible=true");
   await input.fill("c");
   await input.press("Tab");
   await expect(page.getByRole("group", { name: "Suggestions" })).toBeVisible();
@@ -112,7 +90,7 @@ test("reprise après rechargement, puis Recommencer", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
   await page.reload();
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "initiation");
   await goTab(page, "Terminal");
   await expect(page.getByRole("log")).toContainText("80/tcp");
   await goTab(page, "Objectifs");
@@ -135,23 +113,13 @@ test("reprise après rechargement, puis Recommencer", async ({ page }) => {
   await expect(page.locator('li[data-done="true"]')).toHaveCount(0);
 
   await page.reload();
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "initiation");
   await goTab(page, "Terminal");
   await expect(page.getByRole("log").locator("div")).toHaveCount(0);
 });
 
 const INDEX = "/var/www/html/index.html";
 const USERS = "/etc/webapp/users.conf";
-
-/** Aucun défilement de la page elle-même (seuls les panneaux défilent). */
-async function expectNoPageScroll(page: Page) {
-  const overflow = await page.evaluate(() => ({
-    x: document.documentElement.scrollWidth - window.innerWidth,
-    y: document.documentElement.scrollHeight - window.innerHeight,
-  }));
-  expect(overflow.x).toBeLessThanOrEqual(0);
-  expect(overflow.y).toBeLessThanOrEqual(1);
-}
 
 test("phase de correction : rapport, correction validée, reprise et XP", async ({ page }, info) => {
   await openMission(page);
@@ -192,7 +160,7 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
 
   // Reprise : la correction et le dernier rapport sont restaurés.
   await page.reload();
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "initiation");
   await goTab(page, "Correction");
   await expect(panel.getByText("Faille corrigée", { exact: true })).toBeVisible();
   await expect(editor(INDEX)).not.toContainText("Pixel2024!");
@@ -205,5 +173,5 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
 
   // Accueil : 100 XP de base + 50 de correction + 10 de renforcement.
   await page.getByRole("link", { name: "← Missions" }).click();
-  await expect(page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByText("160 XP", { exact: true })).toBeVisible();
+  await expect(card(page, "Premier contact").getByText("160 XP", { exact: true })).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
-import { listFiles, readFile, validatePath, writeFile } from "@/server/files";
+import { listFiles, validatePath, writeFile, type FileData } from "@/server/files";
 import { getCurrentUser } from "@/server/session";
 import { fail, failFrom, readJsonBody } from "./helpers";
 
@@ -20,9 +20,9 @@ export async function POST(request: Request) {
   const v = validatePath(path);
   if (!v.ok) return fail(v.error, 400);
   if (typeof content !== "string") return fail("Le contenu doit être du texte.", 400);
-  const db = getDb();
-  const r = await writeFile(db, user.id, path as string, content, { mode: "create" });
+  const r = await writeFile(getDb(), user.id, path as string, content, { mode: "create" });
   if (!r.ok) return failFrom(r);
-  const read = await readFile(db, user.id, path as string);
-  return NextResponse.json(read.ok ? read.file : { path }, { status: 201 });
+  // Version produite par cette écriture (une relecture pourrait voir une écriture faite juste après).
+  const file: FileData = { path: path as string, language: v.language, content, updatedAt: r.updatedAt };
+  return NextResponse.json(file, { status: 201 });
 }

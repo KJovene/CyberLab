@@ -278,6 +278,27 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
     }
   }, [markSaved, setDraft]);
 
+  /**
+   * Échec de l'enregistrement de `content` pour `path` (normal, ou `keepalive` alors que la page est
+   * restée ouverte). Fichier affiché : conflit (le contenu reste dans l'éditeur, rien ne part avant le
+   * choix du joueur) ou erreur affichée (nouvel essai au retour du réseau, sauf contenu refusé).
+   * Brouillon de ce contenu : signalé avec le message du serveur, sauf échec passager (renvoyé plus tard).
+   */
+  const saveFailed = useCallback(
+    (path: string, content: string, failure: Failure) => {
+      const now = currentRef.current;
+      if (now?.path === path) {
+        if (failure.kind === "conflict") show({ ...now, conflict: failure.conflict, refused: null });
+        else now.refused = failure.kind === "refused" ? failure.message : null;
+        setSave({ state: "error", message: failure.message + KEPT });
+        return;
+      }
+      const draft = drafts.current.get(path);
+      if (failure.kind !== "retry" && draft?.content === content && !draft.refused) setDraft(path, { ...draft, refused: failure.message });
+    },
+    [setDraft, show],
+  );
+
   /** Enregistre le fichier ouvert s'il a changé (à appeler depuis la file) ; jamais pendant un conflit. */
   const saveCurrent = useCallback(async (): Promise<boolean> => {
     const cur = currentRef.current;
@@ -292,16 +313,9 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
       if (drafts.current.size > 0) void enqueue(retryDrafts);
       return true;
     }
-    const failure = await failureOf(res);
-    const now = currentRef.current;
-    if (now?.path === path) {
-      // Conflit : le contenu reste dans l'éditeur, rien ne part avant le choix du joueur.
-      if (failure.kind === "conflict") show({ ...now, conflict: failure.conflict, refused: null });
-      else now.refused = failure.kind === "refused" ? failure.message : null;
-      setSave({ state: "error", message: failure.message + KEPT });
-    }
+    saveFailed(path, content, await failureOf(res));
     return false;
-  }, [enqueue, markSaved, retryDrafts, show]);
+  }, [enqueue, markSaved, retryDrafts, saveFailed]);
 
   const flush = useCallback((): Promise<boolean> => {
     clearTimer();
@@ -662,16 +676,19 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
       budget -= size;
       exitSending.current.set(path, content);
       sends.push(
+        // Page restée ouverte (onglet masqué puis repris…) : la réponse est traitée comme celle d'un
+        // enregistrement normal (conflit affiché, brouillon refusé signalé, nouvel essai), jamais ignorée.
         put(path, content, base, true).then(async (res) => {
           if (exitSending.current.get(path) === content) exitSending.current.delete(path);
           if (res?.ok) markSaved(path, content, await versionOf(res));
+          else saveFailed(path, content, await failureOf(res));
         }),
       );
     }
     // Dans la file : les requêtes suivantes partent après celles-ci.
     if (sends.length > 0) void enqueue(() => Promise.all(sends));
     return complete;
-  }, [enqueue, markSaved]);
+  }, [enqueue, markSaved, saveFailed]);
 
   const armed = currentDirty || draftViews.some((d) => d.pending);
 

@@ -10,8 +10,23 @@ vi.mock("@/server/db/client", async (orig) => ({
   ...(await orig<typeof import("@/server/db/client")>()),
   getDb: () => t.db,
 }));
+/** Écriture faite ailleurs juste avant la prochaine lecture d'un fichier (course entre écriture et relecture). */
+let beforeRead: (() => Promise<unknown>) | null = null;
+vi.mock("@/server/files", async (orig) => {
+  const actual = await orig<typeof import("@/server/files")>();
+  return {
+    ...actual,
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      const hook = beforeRead;
+      beforeRead = null;
+      await hook?.();
+      return actual.readFile(...args);
+    },
+  };
+});
 
 import { MAX_FILE_BYTES } from "@/lib/limits";
+import { writeFile } from "@/server/files";
 import { GET, POST } from "./route";
 import * as one from "./[...path]/route";
 
@@ -31,7 +46,10 @@ beforeEach(() => {
   for (const u of Object.values(ID)) t.db.insert(user).values({ id: u.id, name: u.id, email: u.email, username: u.username }).run();
   current = ID.A;
 });
-afterEach(() => t.close());
+afterEach(() => {
+  beforeRead = null;
+  t.close();
+});
 
 describe("/api/files", () => {
   it("401 sans session sur toutes les routes", async () => {
@@ -175,6 +193,33 @@ describe("/api/files", () => {
     expect((await one.DELETE(req("DELETE", undefined, false, `"${v2}"`), ctx("b.py"))).status).toBe(204);
     expect((await put(["b.py"], { content: "x" }, v2)).status).toBe(404);
     expect((await one.GET(req("GET"), ctx("b.py"))).status).toBe(404);
+  });
+
+  it("POST et PUT renvoient la version produite par leur écriture, même si le fichier change juste après", async () => {
+    const elsewhere = (content: string) => () => writeFile(t.db, ID.A.id, "a.py", content);
+    beforeRead = elsewhere("ailleurs 1");
+    const c = await post({ path: "a.py", content: "v1" });
+    expect(c.status).toBe(201);
+    const created = await c.json();
+    expect(created).toMatchObject({ path: "a.py", language: "python", content: "v1" });
+    await beforeRead?.();
+    beforeRead = null;
+    // La version renvoyée est celle de « v1 » : une écriture fondée sur elle est périmée.
+    expect((await put(["a.py"], { content: "x" }, created.updatedAt)).status).toBe(409);
+
+    const current = (await (await one.GET(req("GET"), ctx("a.py"))).json()).updatedAt;
+    beforeRead = elsewhere("ailleurs 2");
+    const u = await put(["a.py"], { content: "v2" }, current);
+    expect(u.status).toBe(200);
+    const updated = await u.json();
+    expect(updated).toMatchObject({ path: "a.py", language: "python", content: "v2" });
+    expect(Date.parse(updated.updatedAt)).toBeGreaterThan(Date.parse(current));
+    await beforeRead?.();
+    beforeRead = null;
+    const latest = await (await one.GET(req("GET"), ctx("a.py"))).json();
+    expect(latest.content).toBe("ailleurs 2");
+    expect(updated.updatedAt).not.toBe(latest.updatedAt);
+    expect((await put(["a.py"], { content: "y" }, updated.updatedAt)).status).toBe(409);
   });
 
   it("P3-I1 : GET sans effet de bord sur les fichiers (hors graine unique des exemples)", async () => {

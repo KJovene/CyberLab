@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { expectNoPageScroll, missionReady, startMission } from "./helpers";
 
 /** Premier chargement de Pyodide (≈ 14 Mo depuis le serveur de dev, contexte de navigateur neuf). */
 const PYTHON_LOAD_TIMEOUT = 60_000;
@@ -7,9 +8,7 @@ const VISITER = "Afficher la page d'accueil du site";
 
 async function openMission(page: Page) {
   await page.goto("/");
-  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Premier contact" }) }).getByRole("link", { name: "Commencer" }).click();
-  await expect(page).toHaveURL(/\/missions\/initiation$/);
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await startMission(page, "Premier contact", "initiation");
 }
 
 /** Mobile : onglet ; ordinateur : bascule Terminal/Code (ou rien pour Mission/Objectifs, toujours visibles). */
@@ -32,21 +31,13 @@ async function openFile(page: Page, path: string) {
 }
 
 const log = (page: Page) => page.getByRole("log");
-const command = (page: Page) => page.getByLabel("Commande");
+const command = (page: Page) => page.getByLabel("Commande", { exact: true }).locator("visible=true");
 
 async function type(page: Page, line: string) {
   await command(page).fill(line);
   await command(page).press("Enter");
 }
 
-async function expectNoPageScroll(page: Page, where: string) {
-  const overflow = await page.evaluate(() => ({
-    x: document.documentElement.scrollWidth - window.innerWidth,
-    y: document.documentElement.scrollHeight - window.innerHeight,
-  }));
-  expect(overflow.x, `défilement horizontal : ${where}`).toBeLessThanOrEqual(0);
-  expect(overflow.y, `défilement vertical : ${where}`).toBeLessThanOrEqual(1);
-}
 
 test("scripts dans la mission : onglet Code, terminal, reprise, erreurs, Ctrl+C", async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -89,7 +80,7 @@ test("scripts dans la mission : onglet Code, terminal, reprise, erreurs, Ctrl+C"
 
   // Reprise : la sortie des scripts (rejouée depuis l'action, sans exécuter de code) et l'objectif.
   await page.reload();
-  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  await missionReady(page, "initiation");
   await go(page, "Terminal");
   await expect(log(page)).toContainText("node exemples/requete_http.js");
   await expect(log(page).getByText("Statut : 200")).toHaveCount(2);
