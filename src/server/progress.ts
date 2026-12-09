@@ -4,7 +4,7 @@ import { z } from "zod";
 import { isUnlocked, missionXp, rankFor, runBaseXp } from "@/engine/game/scoring";
 import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
-import type { RunAction } from "@/engine/game/runActions";
+import type { RunAction, RunActionType, SavedAction } from "@/engine/game/runActions";
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
@@ -17,15 +17,39 @@ export const REPLAY_BUDGET_MS = 3000;
 
 export { MAX_ACTIONS, MAX_COMMAND_LENGTH };
 
+/** Taille maximale (octets UTF-8 du JSON) d'une action de type inconnu acceptée et conservée telle quelle. */
+export const MAX_FOREIGN_ACTION_BYTES = 2048;
+const MAX_ACTION_TYPE_LENGTH = 64;
+
+/**
+ * Schéma de chaque type connu, avec ses limites. Le type mappé impose un schéma par membre de
+ * `RunAction` (un type ajouté au moteur sans schéma ne compile pas) et la forme exacte de chacun.
+ */
+const ACTION_SCHEMAS = {
+  cmd: z.object({ type: z.literal("cmd"), line: z.string().max(MAX_COMMAND_LENGTH) }),
+  hint: z.object({ type: z.literal("hint") }),
+} satisfies { [K in RunActionType]: z.ZodType<Extract<RunAction, { type: K }>> };
+
+const KNOWN_TYPES: ReadonlySet<string> = new Set(Object.keys(ACTION_SCHEMAS));
+
+export const RunActionSchema = z.discriminatedUnion("type", [ACTION_SCHEMAS.cmd, ACTION_SCHEMAS.hint]) satisfies z.ZodType<RunAction>;
+
+/**
+ * Action d'un type inconnu de cette version (envoyée par un client plus récent, ou relue d'une
+ * sauvegarde) : conservée telle quelle, sans effet au rejeu, dans une limite de taille.
+ */
+const ForeignActionSchema = z
+  .looseObject({ type: z.string().min(1).max(MAX_ACTION_TYPE_LENGTH) })
+  .refine((a) => !KNOWN_TYPES.has(a.type), "type connu mal formé")
+  .refine((a) => Buffer.byteLength(JSON.stringify(a)) <= MAX_FOREIGN_ACTION_BYTES, "action trop volumineuse");
+
 /** Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur). */
 export const RunActionsSchema = z
-  .array(
-    z.discriminatedUnion("type", [
-      z.object({ type: z.literal("cmd"), line: z.string().max(MAX_COMMAND_LENGTH) }),
-      z.object({ type: z.literal("hint") }),
-    ]),
-  )
-  .max(MAX_ACTIONS);
+  .array(z.union([RunActionSchema, ForeignActionSchema]))
+  .max(MAX_ACTIONS) satisfies z.ZodType<SavedAction[]>;
+
+/** Version du format de `mission_runs.actions` écrite par ce code. */
+export const RUN_SCHEMA_VERSION = 1;
 
 export type SavedRunState = {
   done: number;
@@ -95,7 +119,7 @@ export async function saveRun(
   db: Db,
   userId: string,
   missionId: string,
-  actions: RunAction[],
+  actions: readonly SavedAction[],
   now: Date,
   list: readonly MissionDefinition[] = registry,
   budgetMs: number = REPLAY_BUDGET_MS,
@@ -121,6 +145,7 @@ export async function saveRun(
       .get();
     const values = {
       actions: JSON.stringify(actions),
+      schemaVersion: RUN_SCHEMA_VERSION,
       done,
       total,
       captured,
@@ -154,27 +179,46 @@ export async function saveRun(
   });
 }
 
-export async function getRun(
-  db: Db,
-  userId: string,
-  missionId: string,
-): Promise<{ actions: RunAction[]; startedAt: string } | null> {
+/** Partie sauvegardée ; `readable: false` si elle ne peut pas être relue (elle n'est alors jamais écrasée d'office). */
+export type SavedRun =
+  | { readable: true; actions: SavedAction[]; startedAt: string }
+  | { readable: false; startedAt: string };
+
+const isTypedObject = (x: unknown): x is SavedAction =>
+  typeof x === "object" && x !== null && !Array.isArray(x) && typeof (x as { type?: unknown }).type === "string";
+
+/**
+ * Relecture tolérante : chaque élément `{ type, ... }` est gardé tel quel (type inconnu ou commande
+ * plus longue que la limite actuelle compris) ; le moteur rejoue les actions connues et ignore les autres.
+ * `null` si le JSON, sa forme ou sa version sont illisibles.
+ */
+export function parseStoredActions(json: string, schemaVersion: number): SavedAction[] | null {
+  if (schemaVersion !== RUN_SCHEMA_VERSION) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  return Array.isArray(value) && value.every(isTypedObject) ? value : null;
+}
+
+export async function getRun(db: Db, userId: string, missionId: string): Promise<SavedRun | null> {
   const row = db
     .select()
     .from(missionRuns)
     .where(and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId)))
     .get();
   if (!row) return null;
-  const parsed = RunActionsSchema.safeParse(safeJson(row.actions));
-  return { actions: parsed.success ? parsed.data : [], startedAt: row.startedAt.toISOString() };
-}
-
-function safeJson(s: string): unknown {
-  try {
-    return JSON.parse(s);
-  } catch {
-    return null;
+  const startedAt = row.startedAt.toISOString();
+  const actions = parseStoredActions(row.actions, row.schemaVersion);
+  if (actions === null) {
+    console.error(
+      `[cyberlab] Partie sauvegardée illisible (mission ${missionId}, utilisateur ${userId}, format v${row.schemaVersion}).`,
+    );
+    return { readable: false, startedAt };
   }
+  return { readable: true, actions, startedAt };
 }
 
 /** Supprime la partie en cours ; la progression acquise est conservée. Idempotent. */

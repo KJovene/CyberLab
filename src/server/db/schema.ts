@@ -86,8 +86,10 @@ export const missionRuns = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     missionId: text("mission_id").notNull(),
-    /** `RunAction[]` sérialisé en JSON. */
+    /** `SavedAction[]` sérialisé en JSON (format décrit par `schemaVersion`). */
     actions: text("actions").notNull().default("[]"),
+    /** Version du format de `actions` (1 : liste d'objets `{ type, ... }`). */
+    schemaVersion: integer("schema_version").notNull().default(1),
     done: integer("done").notNull().default(0),
     total: integer("total").notNull().default(0),
     captured: integer("captured", { mode: "boolean" }).notNull().default(false),

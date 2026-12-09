@@ -6,7 +6,13 @@ import { user } from "@/server/db/schema";
 let t: ReturnType<typeof createTestDb>;
 let current: { id: string; username: string; email: string } | null;
 
-vi.mock("@/server/session", () => ({ getCurrentUser: async () => current }));
+const sessionCalls: unknown[] = [];
+vi.mock("@/server/session", () => ({
+  getCurrentUser: async (opts?: unknown) => {
+    sessionCalls.push(opts);
+    return current;
+  },
+}));
 let saveHook: (() => Promise<never>) | null = null;
 vi.mock("@/server/progress", async (orig) => {
   const mod = await orig<typeof import("@/server/progress")>();
@@ -17,6 +23,7 @@ vi.mock("@/server/db/client", async (orig) => ({
   getDb: () => t.db,
 }));
 
+import { MAX_RUN_BODY_BYTES as MAX_BODY_BYTES } from "@/lib/limits";
 import { DELETE, GET, PUT } from "./route";
 
 const SOLUTION = [
@@ -59,9 +66,44 @@ describe("/api/missions/[id]/run", () => {
     expect((await put({})).status).toBe(400);
   });
 
-  it("400 sur action inconnue ou commande trop longue", async () => {
-    expect((await put({ actions: [{ type: "rm" }] })).status).toBe(400);
+  it("400 sur action mal formée ou commande trop longue", async () => {
+    expect((await put({ actions: [{ type: "cmd" }] })).status).toBe(400);
+    expect((await put({ actions: [{ line: "ls" }] })).status).toBe(400);
+    expect((await put({ actions: ["ls"] })).status).toBe(400);
     expect((await put({ actions: [{ type: "cmd", line: "a".repeat(501) }] })).status).toBe(400);
+    expect((await put({ actions: [{ type: "futur", data: "x".repeat(3000) }] })).status).toBe(400);
+  });
+
+  it("action de type inconnu (client plus récent) : conservée telle quelle, sans effet", async () => {
+    const foreign = { type: "fix", file: "/etc/nginx.conf" };
+    const r = await put({ actions: [SOLUTION[0], foreign, SOLUTION[1]] });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ done: 2 });
+    expect((await (await GET(new Request(url()), ctx())).json()).actions).toEqual([SOLUTION[0], foreign, SOLUTION[1]]);
+  });
+
+  it("plafond du corps en octets : 2 000 commandes de 500 caractères non ASCII (même échappés) passent", async () => {
+    for (const ch of ["é", "😀", "\u0001"]) {
+      const line = ch.repeat(Math.floor(500 / ch.length));
+      const body = JSON.stringify({ actions: Array.from({ length: 2000 }, () => ({ type: "cmd", line })) });
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(MAX_BODY_BYTES);
+      saveHook = async () => {
+        throw new ReplayBudgetError();
+      };
+      // Le corps est accepté et validé : seul le rejeu (simulé) est refusé.
+      expect((await put(body, undefined, true)).status).toBe(422);
+    }
+    expect((await put("x".repeat(MAX_BODY_BYTES + 1), undefined, true)).status).toBe(413);
+  });
+
+  it("GET : partie illisible signalée, sans actions", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    t.client
+      .prepare("insert into mission_runs (user_id, mission_id, actions, started_at, updated_at) values ('u1', 'initiation', '{oups', 0, 0)")
+      .run();
+    const body = await (await GET(new Request(url()), ctx())).json();
+    expect(body).toEqual({ readable: false, startedAt: new Date(0).toISOString() });
+    spy.mockRestore();
   });
 
   it("413 au-delà de 2 000 actions ou d'un corps trop gros", async () => {
@@ -72,7 +114,15 @@ describe("/api/missions/[id]/run", () => {
       body: JSON.stringify({ actions: [] }),
     });
     expect((await PUT(big, ctx())).status).toBe(413);
-    expect((await put("x".repeat(2_000_000), undefined, true)).status).toBe(413);
+    expect((await put("x".repeat(7_000_000), undefined, true)).status).toBe(413);
+  });
+
+  it("lit la session avec prolongation (le cookie prolongé part avec la réponse)", async () => {
+    sessionCalls.length = 0;
+    await GET(new Request(url()), ctx());
+    await put({ actions: [] });
+    await DELETE(new Request(url(), { method: "DELETE" }), ctx());
+    expect(sessionCalls).toEqual([{ refresh: true }, { refresh: true }, { refresh: true }]);
   });
 
   it("404 mission inconnue", async () => {

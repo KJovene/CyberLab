@@ -4,7 +4,7 @@ import type { MissionRun } from "@/engine/game/missionRun";
 export type SyncStatus = "idle" | "saving" | "saved" | "error" | "expired";
 export type SyncState = { status: SyncStatus; message?: string };
 
-const TOO_HEAVY = "Cette partie est trop longue ou trop lourde pour être sauvegardée. Recommence-la.";
+const RETRY_LATER = "Sauvegarde momentanément impossible — nouvel essai à ta prochaine commande.";
 const TOO_LONG = "Cette partie est trop longue pour être sauvegardée. Recommence-la pour continuer à sauvegarder.";
 const INVALID = "Une commande de cette partie est invalide : la sauvegarde est suspendue. Recommence la partie pour la reprendre.";
 const RESTART_FAILED = "Impossible de recommencer — vérifie ta connexion et réessaie.";
@@ -48,7 +48,8 @@ export function useRunSync(run: MissionRun, missionId: string) {
           c.dirty = true;
           await sleep(RETRY_429_DELAY_MS);
           continue;
-        } else if (res.status === 422) next = { status: "error", message: TOO_HEAVY };
+        } // Rejeu serveur hors budget (serveur chargé) : la commande suivante renvoie toute la liste.
+        else if (res.status === 422) next = { status: "error", message: RETRY_LATER };
         else if (res.status === 413) next = { status: "error", message: TOO_LONG };
         else if (res.status === 400) next = { status: "error", message: INVALID };
         else next = { status: "error" };

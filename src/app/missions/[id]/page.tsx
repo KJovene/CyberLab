@@ -29,7 +29,15 @@ async function SavedMission({ id }: { id: string }) {
   // avec cacheComponents la page quittée reste montée ; sans cela, une instance d'un autre compte, ou d'une
   // partie effacée, serait réutilisée avec son état.
   const key = `${user.id}:${saved?.startedAt ?? randomUUID()}`;
-  return <MissionScreen key={key} missionId={id} initialActions={saved?.actions ?? []} />;
+  // Sauvegarde illisible : état d'erreur explicite (jamais écrasée d'office), voir MissionScreen.
+  return (
+    <MissionScreen
+      key={key}
+      missionId={id}
+      initialActions={saved?.readable ? saved.actions : []}
+      unreadable={saved?.readable === false}
+    />
+  );
 }
 
 export default async function MissionPage({ params }: PageProps<"/missions/[id]">) {

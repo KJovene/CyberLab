@@ -141,8 +141,10 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await expect(page.getByRole("heading", { name: "Mission accomplie" })).toBeVisible();
   await page.getByRole("link", { name: "← Missions" }).click();
 
-  // Rejouer : terminal vide ; l'accueil garde le badge et l'XP.
+  // Rejouer (confirmation en deux temps) : terminal vide ; l'accueil garde le badge et l'XP.
   await card(page).getByRole("button", { name: "Rejouer" }).click();
+  await expect(card(page).getByText("Effacer ta partie terminée et rejouer ?")).toBeVisible();
+  await card(page).getByRole("button", { name: "Oui, rejouer" }).click();
   await waitForMission(page);
   await goTab(page, "Terminal");
   await expect(page.getByRole("log").locator("div")).toHaveCount(0);

@@ -78,7 +78,7 @@ describe("MissionCard", () => {
     xp: 100,
   };
 
-  it("terminée : date, XP, Revoir et Rejouer (DELETE puis navigation)", async () => {
+  it("terminée : date, XP, Revoir et Rejouer en deux temps (DELETE puis navigation)", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch();
     render(<MissionCard mission={done} completedOn="08/12/2026" />);
@@ -87,24 +87,41 @@ describe("MissionCard", () => {
     expect(screen.getByRole("link", { name: "Revoir" }).getAttribute("href")).toBe("/missions/initiation");
     expect(screen.queryByRole("link", { name: "Reprendre" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Rejouer" }));
+    expect(screen.getByText("Effacer ta partie terminée et rejouer ?")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Oui, rejouer" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/missions/initiation"));
     expect(fetchMock).toHaveBeenCalledWith("/api/missions/initiation/run", { method: "DELETE" });
+    // La réussite et l'XP restent affichées.
+    expect(screen.getByText("✓ Terminée le 08/12/2026")).toBeInTheDocument();
+    expect(screen.getByText("100 XP")).toBeInTheDocument();
   });
 
-  it("Rejouer : un seul DELETE malgré un double clic", async () => {
+  it("Rejouer : Annuler n'efface rien", async () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch();
     render(<MissionCard mission={done} completedOn="08/12/2026" />);
-    const btn = screen.getByRole("button", { name: "Rejouer" });
-    await user.dblClick(btn);
+    await user.click(screen.getByRole("button", { name: "Rejouer" }));
+    await user.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Rejouer" })).toBeInTheDocument();
+  });
+
+  it("Rejouer : un seul DELETE malgré un double clic sur la confirmation", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch();
+    render(<MissionCard mission={done} completedOn="08/12/2026" />);
+    await user.click(screen.getByRole("button", { name: "Rejouer" }));
+    await user.dblClick(screen.getByRole("button", { name: "Oui, rejouer" }));
     await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("terminée sans partie conservée : Rejouer seulement", () => {
+  it("terminée sans partie conservée : Rejouer ouvre directement la mission (rien à effacer)", () => {
     render(<MissionCard mission={{ ...done, run: null }} completedOn="08/12/2026" />);
     expect(screen.queryByRole("link", { name: "Revoir" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Rejouer" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Rejouer" }).getAttribute("href")).toBe("/missions/initiation");
   });
 
   it("terminée avec nouvelle partie en cours : badge gardé, Reprendre / Recommencer", () => {

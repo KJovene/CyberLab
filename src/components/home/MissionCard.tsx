@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { RestartButton } from "@/components/mission/RestartButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -24,12 +24,15 @@ export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
   const router = useRouter();
   const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
+  // Garde synchrone : un double clic ne doit envoyer qu'un DELETE.
+  const inFlight = useRef(false);
   const href = `/missions/${m.id}`;
   const titleId = `mission-${m.id}-titre`;
 
   /** Efface la partie côté serveur puis ouvre la mission ; `false` si l'effacement échoue. */
   async function resetAndOpen() {
-    if (pending) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(false);
     setPending(true);
     try {
@@ -38,6 +41,7 @@ export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
     } catch {
       setError(true);
       setPending(false);
+      inFlight.current = false;
       return;
     }
     router.push(href);
@@ -93,9 +97,24 @@ export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
                     Revoir
                   </Button>
                 ) : null}
-                <Button variant="primary" onClick={resetAndOpen} disabled={pending} aria-describedby={titleId}>
-                  Rejouer
-                </Button>
+                {m.run ? (
+                  // La partie terminée conservée (« Revoir ») serait effacée : confirmation en deux temps.
+                  // La réussite et l'XP acquises restent.
+                  <RestartButton
+                    onConfirm={resetAndOpen}
+                    label="Rejouer"
+                    question="Effacer ta partie terminée et rejouer ?"
+                    confirmLabel="Oui, rejouer"
+                    variant="primary"
+                    disabled={pending}
+                    aria-describedby={titleId}
+                  />
+                ) : (
+                  // Rien à effacer : la mission s'ouvre sur une partie neuve.
+                  <Button variant="primary" href={href} aria-describedby={titleId}>
+                    Rejouer
+                  </Button>
+                )}
               </>
             ) : (
               <Button variant="primary" href={href} aria-describedby={titleId}>

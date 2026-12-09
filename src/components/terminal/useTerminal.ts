@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { applyCompletion, complete } from "@/engine/shell/complete";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionRun } from "@/engine/game/missionRun";
-import type { TranscriptEntry } from "@/engine/game/runActions";
+import { MAX_TRANSCRIPT_ENTRIES, type TranscriptEntry } from "@/engine/game/runActions";
 
-export const MAX_TERMINAL_LINES = 2000;
+/** Lignes affichées ; le transcript du moteur garde au moins autant d'entrées (une ligne ou plus chacune). */
+export const MAX_TERMINAL_LINES = MAX_TRANSCRIPT_ENTRIES;
 
 export type TerminalLine = { id: number } & (
   | { kind: "prompt"; prompt: string; text: string }

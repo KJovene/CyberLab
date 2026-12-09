@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins";
 import {
   AUTH_COOKIE_PREFIX,
@@ -125,6 +126,10 @@ export function createAuth(db: Db, options: AuthOptions = {}) {
         usernameValidator: isValidUsername,
         displayUsernameValidator: isValidUsername,
       }),
+      // Toujours en dernier : relaie vers `cookies()` de Next les Set-Cookie émis par `auth.api.*`
+      // (session prolongée par `getSession` dans un route handler). Sans lui, la session était
+      // prolongée en base mais pas dans le navigateur, qui la perdait 7 jours après la connexion.
+      nextCookies(),
     ],
     // Inutilisés en V1 ; `/update-user` permettrait de changer pseudo affiché, nom ou image.
     disabledPaths: ["/update-user", "/is-username-available", "/sign-in/username"],

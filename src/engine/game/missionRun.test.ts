@@ -4,6 +4,7 @@ import { createDefaultRegistry } from "../commands/registry";
 import { EventLog } from "../events/eventLog";
 import { ShellSession } from "../shell/session";
 import { MissionRun, ReplayBudgetError } from "./missionRun";
+import { MAX_TRANSCRIPT_ENTRIES } from "./runActions";
 import type { MissionDefinition } from "./missionTypes";
 
 const def: MissionDefinition = {
@@ -224,5 +225,62 @@ describe("restore : budget", () => {
     const run = MissionRun.restore(def, [{ type: "cmd", line: "ls" }], { keepTranscript: false });
     expect(run.transcript()).toHaveLength(0);
     expect(run.actions()).toHaveLength(1);
+  });
+});
+
+describe("restore : actions inconnues (sauvegarde d'une version plus récente)", () => {
+  it("conserve l'action inconnue telle quelle dans actions(), sans effet sur la partie", () => {
+    const foreign = { type: "fix", file: "/etc/nginx.conf", patch: { line: 3 } };
+    const saved = [{ type: "cmd", line: "nmap 10.10.0.10" }, foreign, { type: "hint" }] as const;
+    const run = MissionRun.restore(def, saved);
+    expect(run.actions()).toEqual(saved);
+    expect(JSON.parse(JSON.stringify(run.actions()))).toEqual(saved);
+    expect(run.objectives()[0].done).toBe(true);
+    expect(run.hintsUsed()).toBe(1);
+    // Une nouvelle commande s'ajoute après : une nouvelle sauvegarde ne tronque rien.
+    run.execute("whoami");
+    expect(run.actions()).toEqual([...saved, { type: "cmd", line: "whoami" }]);
+  });
+
+  it("conserve tel quel un élément de type connu mais mal formé (sans l'exécuter)", () => {
+    const broken = { type: "cmd", line: 42 };
+    const run = MissionRun.restore(def, [broken]);
+    expect(run.actions()).toEqual([broken]);
+    expect(run.session.history).toEqual([]);
+  });
+});
+
+describe("indices", () => {
+  it("un indice refusé (aucun objectif courant) n'est pas journalisé", () => {
+    const run = new MissionRun(def);
+    run.execute("nmap 10.10.0.10");
+    run.execute("submit CYBERLAB{test}");
+    const before = [...run.actions()];
+    expect(run.requestHint()).toBeNull();
+    expect(run.actions()).toEqual(before);
+    expect(MissionRun.restore(def, [...before, { type: "hint" }]).actions()).toEqual(before);
+  });
+});
+
+describe("transcript", () => {
+  it("ne garde que les entrées depuis le dernier clear", () => {
+    const run = new MissionRun(def);
+    run.execute("whoami");
+    run.execute("clear");
+    run.execute("pwd");
+    expect(run.transcript().map((e) => e.line)).toEqual(["pwd"]);
+    expect(run.actions()).toHaveLength(3);
+  });
+
+  it("est plafonné à MAX_TRANSCRIPT_ENTRIES entrées (les plus anciennes sont retirées)", () => {
+    const n = MAX_TRANSCRIPT_ENTRIES + 5;
+    const run = MissionRun.restore(
+      def,
+      Array.from({ length: n }, (_, i) => ({ type: "cmd" as const, line: `echo ${i}` })),
+    );
+    expect(run.transcript()).toHaveLength(MAX_TRANSCRIPT_ENTRIES);
+    expect(run.transcript()[0].line).toBe("echo 5");
+    expect(run.transcript().at(-1)?.line).toBe(`echo ${n - 1}`);
+    expect(run.actions()).toHaveLength(n);
   });
 });

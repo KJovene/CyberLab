@@ -3,7 +3,7 @@ import type { GameHooks } from "../commands/types";
 import { EventLog } from "../events/eventLog";
 import { ShellSession, type ExecOutput } from "../shell/session";
 import type { MissionDefinition, MissionPhase } from "./missionTypes";
-import type { RunAction, TranscriptEntry } from "./runActions";
+import { asRunAction, MAX_TRANSCRIPT_ENTRIES, type SavedAction, type TranscriptEntry } from "./runActions";
 
 export { ReplayBudgetError } from "../shell/budget";
 import { ReplayBudgetError } from "../shell/budget";
@@ -12,8 +12,9 @@ export class MissionRun implements GameHooks {
   readonly session: ShellSession;
   readonly events: EventLog;
 
-  private readonly log: RunAction[] = [];
-  private readonly entries: TranscriptEntry[] = [];
+  private readonly log: SavedAction[] = [];
+  /** Transcript depuis le dernier `clear`, limité aux `MAX_TRANSCRIPT_ENTRIES` dernières entrées. */
+  private entries: TranscriptEntry[] = [];
   private depth = 0;
   private readonly keepTranscript: boolean;
 
@@ -69,12 +70,22 @@ export class MissionRun implements GameHooks {
     }
     if (outer && line.trim() !== "") {
       this.log.push({ type: "cmd", line });
-      if (this.keepTranscript) this.entries.push({ prompt, line, output });
+      if (this.keepTranscript) this.record({ prompt, line, output });
     }
     return output;
   }
 
-  actions(): readonly RunAction[] {
+  private record(entry: TranscriptEntry): void {
+    if (entry.output.clear) {
+      this.entries = [];
+      return;
+    }
+    this.entries.push(entry);
+    if (this.entries.length > MAX_TRANSCRIPT_ENTRIES) this.entries.shift();
+  }
+
+  /** Journal à sauvegarder ; les éléments inconnus d'une sauvegarde restaurée y restent, à leur place. */
+  actions(): readonly SavedAction[] {
     return this.log;
   }
 
@@ -87,17 +98,33 @@ export class MissionRun implements GameHooks {
     return { done: o.filter((x) => x.done).length, total: o.length, captured: this.phase() === "captured" };
   }
 
-  /** Rejoue un journal d'actions sur une partie neuve ; les actions inconnues sont ignorées. */
+  /**
+   * Rejoue un journal d'actions sur une partie neuve. Les éléments inconnus ou mal formés sont
+   * conservés tels quels dans `actions()` (une nouvelle sauvegarde ne les perd pas), sans effet.
+   */
   static restore(
     def: MissionDefinition,
-    actions: readonly RunAction[],
+    actions: readonly SavedAction[],
     opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
   ): MissionRun {
     const run = new MissionRun(def, opts);
     for (const a of actions) {
       if (opts.shouldStop?.()) throw new ReplayBudgetError();
-      if (a?.type === "cmd" && typeof a.line === "string") run.execute(a.line);
-      else if (a?.type === "hint") run.requestHint();
+      const known = asRunAction(a);
+      if (known === null) {
+        run.log.push(a);
+        continue;
+      }
+      switch (known.type) {
+        case "cmd":
+          run.execute(known.line);
+          break;
+        case "hint":
+          run.requestHint();
+          break;
+        default:
+          assertNever(known);
+      }
     }
     return run;
   }
@@ -128,4 +155,8 @@ export class MissionRun implements GameHooks {
   subscribe(fn: () => void): () => void {
     return this.events.subscribe(() => fn());
   }
+}
+
+function assertNever(x: never): never {
+  throw new Error(`Action non gérée : ${JSON.stringify(x)}`);
 }

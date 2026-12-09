@@ -54,22 +54,34 @@ describe("MissionScreen — reprise et sauvegarde", () => {
     await waitFor(() => expect(screen.getByRole("status")).not.toHaveTextContent("Sauvegarde impossible"));
   });
 
-  it("401 : message d'expiration avec lien de reconnexion", async () => {
+  it("401 : lien de reconnexion dans un nouvel onglet, puis sauvegarde à la commande suivante", async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementation(() => ok(401, { error: "Connexion requise." }));
+    fetchMock.mockImplementationOnce(() => ok(401, { error: "Connexion requise." }));
     render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
     await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
-    const status = await screen.findByText(/Ta session a expiré/);
-    expect(status).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /reconnecte-toi/ }).getAttribute("href")).toBe("/connexion?retour=/missions/initiation");
+    expect(await screen.findByText(/Ta session a expiré/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /reconnecte-toi dans un nouvel onglet/ });
+    expect(link.getAttribute("target")).toBe("_blank");
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    expect(bodyOf(calls("PUT")[1]).actions).toHaveLength(4);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
   });
 
-  it("422 : message précis", async () => {
+  it("422 : sauvegarde momentanément impossible, nouvel essai à la commande suivante", async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementation(() => ok(422, { error: "Cette partie est trop lourde à vérifier." }));
+    fetchMock.mockImplementationOnce(() => ok(422, { error: "Cette partie est trop lourde à vérifier." }));
     render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
     await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
-    expect(await screen.findByText(/trop longue ou trop lourde/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Sauvegarde momentanément impossible — nouvel essai à ta prochaine commande.",
+      ),
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("Recommence");
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
   });
 
   it("une seule requête à la fois : la plus récente liste part après la première", async () => {
@@ -140,6 +152,52 @@ describe("MissionScreen — Recommencer", () => {
     await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
     expect(await screen.findByText(/Impossible de recommencer/)).toBeInTheDocument();
     expect(screen.getByRole("log")).toHaveTextContent("80/tcp");
+  });
+});
+
+describe("MissionScreen — partie sauvegardée illisible", () => {
+  it("affiche l'état d'erreur, sans terminal ni sauvegarde", async () => {
+    render(<MissionScreen missionId="initiation" unreadable />);
+    expect(screen.getByText("Cette partie sauvegardée n'a pas pu être relue.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Commande")).toBeNull();
+    expect(screen.getByRole("button", { name: "Recommencer" })).toBeInTheDocument();
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("Recommencer : DELETE, puis une partie neuve qui se sauvegarde normalement", async () => {
+    const user = userEvent.setup();
+    render(<MissionScreen missionId="initiation" unreadable />);
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    await waitFor(() => expect(calls("DELETE")).toHaveLength(1));
+    expect(calls("PUT")).toHaveLength(0);
+    await user.type(await screen.findByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    expect(bodyOf(calls("PUT")[0]).actions).toEqual([{ type: "cmd", line: "whoami" }]);
+  });
+
+  it("Recommencer en échec : l'état d'erreur reste, rien n'est écrit", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("réseau")));
+    render(<MissionScreen missionId="initiation" unreadable />);
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    expect(await screen.findByText(/Impossible de recommencer/)).toBeInTheDocument();
+    expect(screen.getByText("Cette partie sauvegardée n'a pas pu être relue.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Commande")).toBeNull();
+    expect(calls("PUT")).toHaveLength(0);
+  });
+});
+
+describe("MissionScreen — action inconnue restaurée", () => {
+  it("est renvoyée telle quelle avec la commande suivante", async () => {
+    const user = userEvent.setup();
+    const foreign = { type: "fix", file: "/etc/nginx.conf" };
+    render(<MissionScreen missionId="initiation" initialActions={[...INITIAL, foreign]} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    expect(bodyOf(calls("PUT")[0]).actions).toEqual([...INITIAL, foreign, { type: "cmd", line: "whoami" }]);
   });
 });
 

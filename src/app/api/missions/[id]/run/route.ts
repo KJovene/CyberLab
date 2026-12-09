@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
+import { MAX_RUN_BODY_BYTES as MAX_BODY_BYTES } from "@/lib/limits";
 import { getMission } from "@/missions";
 import { getDb } from "@/server/db/client";
 import { clearRun, getRun, isMissionUnlocked, MAX_ACTIONS, ReplayBudgetError, RunActionsSchema, saveRun } from "@/server/progress";
 import { getCurrentUser, type CurrentUser } from "@/server/session";
 
-/** Plafond du corps (2 000 commandes de 500 caractères + enveloppe JSON, avec marge). */
-const MAX_BODY_BYTES = 1_500_000;
 
 /** Une sauvegarde à la fois par utilisateur (le rejeu est synchrone et coûteux). */
 const inFlight = new Set<string>();
@@ -19,7 +18,8 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 type Authorized = { response: Response } | { response?: undefined; user: CurrentUser; def: MissionDefinition };
 
 async function authorize(ctx: Ctx): Promise<Authorized> {
-  const user = await getCurrentUser();
+  // Prolonge la session si besoin : le cookie prolongé part avec la réponse (sauvegarde automatique).
+  const user = await getCurrentUser({ refresh: true });
   if (!user) return { response: fail("Connexion requise.", 401) };
   const { id } = await ctx.params;
   const def = getMission(id);

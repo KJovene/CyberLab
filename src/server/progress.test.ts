@@ -1,11 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import type { RunAction } from "@/engine/game/runActions";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
-import { missionProgress, user } from "./db/schema";
-import { clearRun, getDashboard, getRun, ReplayBudgetError, RunActionsSchema, saveRun } from "./progress";
+import { missionProgress, missionRuns, user } from "./db/schema";
+import {
+  clearRun,
+  getDashboard,
+  getRun,
+  MAX_FOREIGN_ACTION_BYTES,
+  ReplayBudgetError,
+  RunActionsSchema,
+  saveRun,
+} from "./progress";
 
 let t: ReturnType<typeof createTestDb>;
 const NOW = new Date("2026-12-08T10:00:00Z");
@@ -40,8 +48,9 @@ describe("saveRun / getRun / clearRun", () => {
     const actions = SOLUTION.slice(0, 2);
     const r = await saveRun(t.db, A, "initiation", actions, NOW);
     expect(r).toMatchObject({ done: 2, total: 5, captured: false, hintsUsed: 0, xpEarned: 0 });
-    expect(await getRun(t.db, A, "initiation")).toEqual({ actions, startedAt: NOW.toISOString() });
+    expect(await getRun(t.db, A, "initiation")).toEqual({ readable: true, actions, startedAt: NOW.toISOString() });
     expect(progressRow(A)).toBeUndefined();
+    expect(t.client.prepare("select schema_version v from mission_runs").get()).toEqual({ v: 1 });
   });
 
   it("conserve la date de début lors d'une nouvelle sauvegarde", async () => {
@@ -123,10 +132,71 @@ describe("saveRun / getRun / clearRun", () => {
 describe("RunActionsSchema", () => {
   it("valide les actions et les limites", () => {
     expect(RunActionsSchema.safeParse([cmd("ls"), hint]).success).toBe(true);
-    expect(RunActionsSchema.safeParse([{ type: "autre" }]).success).toBe(false);
     expect(RunActionsSchema.safeParse([cmd("a".repeat(501))]).success).toBe(false);
     expect(RunActionsSchema.safeParse([cmd("a".repeat(500))]).success).toBe(true);
+    expect(RunActionsSchema.safeParse([cmd("é".repeat(500))]).success).toBe(true);
     expect(RunActionsSchema.safeParse(Array.from({ length: 2001 }, () => hint)).success).toBe(false);
+  });
+
+  it("type connu mal formé : refusé", () => {
+    expect(RunActionsSchema.safeParse([{ type: "cmd" }]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{ type: "cmd", line: 3 }]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{ type: 5 }]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{}]).success).toBe(false);
+    expect(RunActionsSchema.safeParse(["ls"]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([null]).success).toBe(false);
+  });
+
+  it("type inconnu (version plus récente) : accepté tel quel dans sa limite de taille", () => {
+    const foreign = { type: "fix", file: "/etc/nginx.conf", patch: { line: 3 } };
+    const ok = RunActionsSchema.safeParse([foreign]);
+    expect(ok.success && ok.data).toEqual([foreign]);
+    const big = { type: "fix", data: "x".repeat(MAX_FOREIGN_ACTION_BYTES) };
+    expect(RunActionsSchema.safeParse([big]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{ type: "x".repeat(65) }]).success).toBe(false);
+  });
+});
+
+describe("getRun : relecture tolérante", () => {
+  const store = (actions: string, schemaVersion = 1) =>
+    t.db
+      .insert(missionRuns)
+      .values({ userId: A, missionId: "initiation", actions, schemaVersion, done: 2, total: 5, startedAt: NOW, updatedAt: NOW })
+      .run();
+
+  it("action de type inconnu : conservée, puis préservée par une nouvelle sauvegarde", async () => {
+    const foreign = { type: "fix", file: "/etc/nginx.conf" };
+    store(JSON.stringify([...SOLUTION.slice(0, 2), foreign]));
+    const saved = await getRun(t.db, A, "initiation");
+    expect(saved).toEqual({ readable: true, actions: [...SOLUTION.slice(0, 2), foreign], startedAt: NOW.toISOString() });
+    if (!saved?.readable) throw new Error("illisible");
+
+    const r = await saveRun(t.db, A, "initiation", [...saved.actions, SOLUTION[2]], NOW);
+    expect(r).toMatchObject({ done: 3, total: 5 });
+    expect((await getRun(t.db, A, "initiation"))).toMatchObject({ actions: [...SOLUTION.slice(0, 2), foreign, SOLUTION[2]] });
+  });
+
+  it("commande plus longue que la limite actuelle : conservée et rejouée", async () => {
+    const long = cmd(`echo ${"a".repeat(600)}`);
+    store(JSON.stringify([SOLUTION[0], long]));
+    expect(await getRun(t.db, A, "initiation")).toMatchObject({ readable: true, actions: [SOLUTION[0], long] });
+  });
+
+  it.each([
+    ["JSON corrompu", "[{\"type\":\"cmd\",", 1],
+    ["pas une liste", '{"type":"cmd"}', 1],
+    ["élément sans type", '[{"type":"cmd","line":"ls"},{"line":"ls"}]', 1],
+    ["élément qui n'est pas un objet", '[{"type":"hint"}, 3]', 1],
+    ["version de format inconnue", "[]", 2],
+  ])("%s : partie signalée illisible (jamais vidée), erreur journalisée", async (_name, json, version) => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    store(json, version);
+    expect(await getRun(t.db, A, "initiation")).toEqual({ readable: false, startedAt: NOW.toISOString() });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String(spy.mock.calls[0][0])).toContain("initiation");
+    spy.mockRestore();
+    // La ligne n'est pas modifiée par la lecture.
+    expect(t.client.prepare("select actions from mission_runs").get()).toEqual({ actions: json });
   });
 });
 
