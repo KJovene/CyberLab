@@ -3,7 +3,7 @@
  * (`await` autorisé au premier niveau), avec un `console` dont la sortie est regroupée.
  *
  * Le principal crée un worker neuf pour chaque exécution. Comme Node, l'exécution ne se termine
- * qu'une fois les minuteurs du script écoulés (au plus `PENDING_TIMERS_LIMIT_MS`, puis avertissement) ;
+ * qu'une fois les minuteurs du script écoulés et ses requêtes réseau terminées (au plus `PENDING_TIMERS_LIMIT_MS`, puis avertissement) ;
  * une exception non rattrapée (rappel de minuteur, promesse rejetée) termine l'exécution avec le code 1.
  * « Arrêter » termine le worker (une boucle infinie JS ne peut pas être interrompue autrement).
  * N'importe ni le moteur ni le serveur : seulement le protocole et les utilitaires du runtime.
@@ -81,10 +81,13 @@ let netSeq = 0;
 /** Transmet un appel au principal (qui l'exécute sur le moteur) et attend sa réponse, sans bloquer. */
 function netRequest(call: NetCall): Promise<NetResult> {
   const seq = ++netSeq;
-  return new Promise((resolve) => {
-    pendingNet.set(seq, resolve);
-    post({ type: "net", runId: output.runId, call, seq });
-  });
+  // Suivie : comme Node attend une connexion en cours, la fin du script attend la réponse.
+  return tracker.track(
+    new Promise<NetResult>((resolve) => {
+      pendingNet.set(seq, resolve);
+      post({ type: "net", runId: output.runId, call, seq });
+    }),
+  );
 }
 
 /**
@@ -117,10 +120,14 @@ async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
     if (typeof end === "object") throw end.err;
     if (end === "limit") {
       const count = tracker.clearAll();
-      output.write(
-        "stderr",
-        `Avertissement : ${count} minuteur(s) encore actif(s) après ${PENDING_TIMERS_LIMIT_MS / 1000} s, arrêté(s).\n`,
-      );
+      const requests = tracker.pendingOperations;
+      const seconds = PENDING_TIMERS_LIMIT_MS / 1000;
+      if (count > 0) {
+        output.write("stderr", `Avertissement : ${count} minuteur(s) encore actif(s) après ${seconds} s, arrêté(s).\n`);
+      }
+      if (requests > 0) {
+        output.write("stderr", `Avertissement : ${requests} requête(s) réseau sans réponse après ${seconds} s, abandonnée(s).\n`);
+      }
     }
   } catch (err) {
     tracker.clearAll();

@@ -71,7 +71,7 @@ describe("/api/files", () => {
   it("400 : chemin invalide, JSON invalide, champs mal typés", async () => {
     expect((await post({ path: "../x.py" })).status).toBe(400);
     expect((await post({ path: "a.txt" })).status).toBe(400);
-    expect((await post({ path: "a".repeat(121) })).status).toBe(400);
+    expect((await post({ path: "a".repeat(118) + ".py" })).status).toBe(400);
     expect((await post({ path: "a.py", content: 3 })).status).toBe(400);
     expect((await post("{nope", true)).status).toBe(400);
     expect((await post([1])).status).toBe(400);
@@ -103,18 +103,34 @@ describe("/api/files", () => {
     expect(await r.json()).toEqual({ error: expect.any(String) });
   });
 
-  it("413 : contenu de 100 001 octets, corps déclaré trop gros", async () => {
-    expect((await put(["ok.py"], { content: "a".repeat(MAX_FILE_BYTES) })).status).toBe(201);
-    expect((await put(["gros.py"], { content: "a".repeat(MAX_FILE_BYTES + 1) })).status).toBe(413);
-    expect((await post({ path: "gros.py", content: "a".repeat(MAX_FILE_BYTES + 1) })).status).toBe(413);
+  it("413 : contenu de 100 001 octets (100 000 acceptés, y compris multi-octets), corps trop gros", async () => {
+    expect(MAX_FILE_BYTES).toBe(100_000);
+    expect((await put(["ok.py"], { content: "a".repeat(100_000) })).status).toBe(201);
+    expect((await put(["gros.py"], { content: "a".repeat(100_001) })).status).toBe(413);
+    expect((await post({ path: "gros.py", content: "a".repeat(100_001) })).status).toBe(413);
+    expect((await put(["accents.py"], { content: "é".repeat(50_000) })).status).toBe(201);
+    expect((await put(["accents2.py"], { content: "é".repeat(50_000) + "a" })).status).toBe(413);
+    expect((await post({ path: "accents3.py", content: "é".repeat(50_000) + "a" })).status).toBe(413);
     const huge = new Request("http://localhost/api/files", {
       method: "POST",
-      headers: { "content-length": String(10_000_000) },
+      headers: { "content-type": "application/json", "content-length": String(10_000_000) },
       body: "{}",
     });
     expect((await POST(huge)).status).toBe(413);
     const bigBody = JSON.stringify({ path: "x.py", content: "a".repeat(MAX_FILE_BYTES * 7) });
     expect((await post(bigBody, true)).status).toBe(413);
+  });
+
+  it("415 sans content-type JSON sur les routes de modification", async () => {
+    const bare = (method: string) => new Request("http://localhost/api/files", { method, body: JSON.stringify({ path: "a.py", content: "", to: "b.py" }) });
+    expect((await POST(bare("POST"))).status).toBe(415);
+    expect((await one.PUT(bare("PUT"), ctx("a.py"))).status).toBe(415);
+    expect((await one.PATCH(bare("PATCH"), ctx("a.py"))).status).toBe(415);
+    const r = await POST(
+      new Request("http://localhost/api/files", { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" }),
+    );
+    expect(r.status).toBe(415);
+    expect(await r.json()).toEqual({ error: expect.any(String) });
   });
 
   it("isolation : B ne voit, ne lit, ne modifie ni ne supprime les fichiers de A", async () => {

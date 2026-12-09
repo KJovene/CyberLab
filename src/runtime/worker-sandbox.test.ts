@@ -137,3 +137,32 @@ describe("TimerTracker", () => {
     expect(done).toBe(true);
   });
 });
+
+describe("TimerTracker : opérations suivies (requêtes réseau)", () => {
+  const tracker = () =>
+    new TimerTracker(
+      { setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {} },
+      () => {},
+    );
+
+  it("whenIdle attend la fin de l'opération, réussie ou non", async () => {
+    const t = tracker();
+    let finish!: (v: string) => void;
+    const result = t.track(new Promise<string>((r) => (finish = r)));
+    let idle = false;
+    void t.whenIdle().then(() => (idle = true));
+    await Promise.resolve();
+    expect(idle).toBe(false);
+    expect(t.pendingOperations).toBe(1);
+    finish("ok");
+    expect(await result).toBe("ok");
+    await t.whenIdle();
+    expect(idle).toBe(true);
+    expect(t.pendingOperations).toBe(0);
+
+    const failing = t.track(Promise.reject(new Error("x")));
+    await expect(failing).rejects.toThrow("x");
+    await t.whenIdle();
+    expect(t.pendingOperations).toBe(0);
+  });
+});

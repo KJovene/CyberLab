@@ -110,11 +110,28 @@ describe("/api/missions/[id]/run", () => {
     expect((await put({ actions: Array.from({ length: 2001 }, () => ({ type: "hint" })) })).status).toBe(413);
     const big = new Request(url(), {
       method: "PUT",
-      headers: { "content-length": "99999999" },
+      headers: { "content-type": "application/json", "content-length": "99999999" },
       body: JSON.stringify({ actions: [] }),
     });
     expect((await PUT(big, ctx())).status).toBe(413);
     expect((await put("x".repeat(MAX_BODY_BYTES + 1), undefined, true)).status).toBe(413);
+  });
+
+  it("415 sans content-type JSON ; 413 sur un corps sans longueur annoncée qui dépasse le plafond", async () => {
+    const bare = new Request(url(), { method: "PUT", body: JSON.stringify({ actions: [] }) });
+    expect((await PUT(bare, ctx())).status).toBe(415);
+    const chunk = new TextEncoder().encode("x".repeat(1_000_000));
+    let sent = 0;
+    const body = new ReadableStream({
+      pull(c) {
+        sent++;
+        c.enqueue(chunk);
+      },
+    });
+    const chunked = new Request(url(), { method: "PUT", headers: { "content-type": "application/json" }, body, duplex: "half" } as RequestInit);
+    expect((await PUT(chunked, ctx())).status).toBe(413);
+    // Lecture arrêtée au plafond : pas tout le flux.
+    expect(sent).toBeLessThan(Math.ceil(MAX_BODY_BYTES / 1_000_000) + 8);
   });
 
   it("lit la session avec prolongation (le cookie prolongé part avec la réponse)", async () => {
@@ -186,8 +203,12 @@ describe("/api/missions/[id]/run", () => {
   });
 
   it("400 JSON si la lecture du corps échoue (client interrompu)", async () => {
-    const req = new Request(url(), { method: "PUT", body: "{}" });
-    vi.spyOn(req, "text").mockRejectedValue(new Error("aborted"));
+    const body = new ReadableStream({
+      pull(c) {
+        c.error(new Error("aborted"));
+      },
+    });
+    const req = new Request(url(), { method: "PUT", headers: { "content-type": "application/json" }, body, duplex: "half" } as RequestInit);
     const r = await PUT(req, ctx());
     expect(r.status).toBe(400);
     expect(await r.json()).toEqual({ error: expect.any(String) });

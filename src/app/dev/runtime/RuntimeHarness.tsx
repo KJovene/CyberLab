@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
+import { MissionRun } from "@/engine/game/missionRun";
+import { initiation } from "@/missions/00-initiation/mission";
 import { CodeRunner, isCodeRunnerSupported, type RunnerStatus } from "@/runtime/CodeRunner";
 import type { Lang } from "@/runtime/protocol";
 
@@ -28,6 +30,8 @@ export function RuntimeHarness() {
   const [finished, setFinished] = useState(0);
   const [prompt, setPrompt] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
+  /** Réseau de la mission « initiation » (test) au lieu de l'Atelier hors réseau. */
+  const [missionNet, setMissionNet] = useState(false);
 
   useEffect(() => {
     // Effet (pas de rendu serveur) ; détruit quand la page est masquée ou quittée.
@@ -46,11 +50,14 @@ export function RuntimeHarness() {
     setOutput("");
     setExitCode(null);
     const append = (text: string) => setOutput((o) => o + text);
+    const file = lang === "python" ? "main.py" : "main.js";
+    const mission = missionNet ? new MissionRun(initiation) : null;
+    mission?.beginScript(lang, file);
     const { exitCode } = await runner.run({
       lang,
       code,
-      file: lang === "python" ? "main.py" : "main.js",
-      network: null,
+      file,
+      network: mission ? (call) => mission.netCall(call) : null,
       onStdout: append,
       onStderr: append,
       onInputRequest: (p) =>
@@ -60,6 +67,7 @@ export function RuntimeHarness() {
           setPrompt(p);
         }),
     });
+    mission?.endScript({ stdout: "", stderr: "", exitCode });
     inputRef.current = null;
     setPrompt(null);
     setExitCode(exitCode);
@@ -90,6 +98,10 @@ export function RuntimeHarness() {
           <option value="python">Python</option>
           <option value="js">JavaScript</option>
         </select>
+      </label>
+      <label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" checked={missionNet} onChange={(e) => setMissionNet(e.target.checked)} className="size-5" />
+        <span className="text-brume">Réseau de la mission (initiation)</span>
       </label>
       <label className="grid gap-1">
         <span className="text-brume">Code</span>

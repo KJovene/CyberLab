@@ -92,13 +92,21 @@ describe("bibliothèque", () => {
     expect(r.ok && r.file.content).toBe("print(2)");
   });
 
-  it("taille en octets UTF-8 : 100 Ko accepté, 100 001 octets refusé", async () => {
-    expect((await writeFile(t.db, A, "ok.py", "a".repeat(MAX_FILE_BYTES))).ok).toBe(true);
-    const r = await writeFile(t.db, A, "gros.py", "a".repeat(MAX_FILE_BYTES + 1));
-    expect(r).toMatchObject({ ok: false, code: "too_large" });
-    // 50 001 caractères de 2 octets
-    expect(await writeFile(t.db, A, "gros.py", "é".repeat(MAX_FILE_BYTES / 2 + 1))).toMatchObject({ code: "too_large" });
+  it("taille en octets UTF-8 : 100 000 octets acceptés, 100 001 octets refusés", async () => {
+    expect(MAX_FILE_BYTES).toBe(100_000);
+    expect((await writeFile(t.db, A, "ok.py", "a".repeat(100_000))).ok).toBe(true);
+    expect(await writeFile(t.db, A, "gros.py", "a".repeat(100_001))).toMatchObject({ ok: false, code: "too_large" });
+    // Multi-octets : 50 000 « é » (2 octets) = 100 000 octets ; un octet de plus est refusé.
+    expect((await writeFile(t.db, A, "accents.py", "é".repeat(50_000))).ok).toBe(true);
+    expect(await writeFile(t.db, A, "accents2.py", "é".repeat(50_000) + "a")).toMatchObject({ code: "too_large" });
+    // 100 000 caractères mais 200 000 octets
+    expect(await writeFile(t.db, A, "accents3.py", "é".repeat(100_000))).toMatchObject({ code: "too_large" });
+    expect(Buffer.byteLength("é".repeat(50_000) + "a")).toBe(100_001);
     expect((await readFile(t.db, A, "gros.py")).ok).toBe(false);
+    // Un remplacement trop gros ne touche pas l'existant
+    expect(await writeFile(t.db, A, "ok.py", "a".repeat(100_001))).toMatchObject({ code: "too_large" });
+    const r = await readFile(t.db, A, "ok.py");
+    expect(r.ok && r.file.content.length).toBe(100_000);
   });
 
   it("201e fichier refusé (conflit), le remplacement d'un existant reste permis", async () => {

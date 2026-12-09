@@ -159,6 +159,33 @@ test.describe("bac à sable des workers", () => {
   });
 });
 
+test.describe("réseau simulé en mission (JavaScript)", () => {
+  test("une requête non attendue termine avant la fin du script ; l'exemple affiche son statut", async ({ page }) => {
+    await openHarness(page);
+    await page.getByLabel("Réseau de la mission (initiation)").check();
+
+    // Chaîne de promesses sans await : comme Node, le script attend la réponse.
+    const chain = await runToEnd(page, "JavaScript", "fetch('http://10.10.0.10/').then((r) => console.log('statut', r.status))", 0);
+    expect(chain).toBe("statut 200\n");
+
+    // Forme de l'exemple de la bibliothèque (await de premier niveau).
+    const example = [
+      'const reponse = await fetch("http://10.10.0.10/");',
+      'console.log("Statut :", reponse.status);',
+      "const page = await reponse.text();",
+      'console.log(page.split("\\n").slice(0, 5).join("\\n"));',
+    ].join("\n");
+    const out = await runToEnd(page, "JavaScript", example, 0);
+    expect(out).toContain("Statut : 200");
+    expect(out.split("\n").length).toBeGreaterThan(2);
+
+    // Hors mission : erreur claire, pas de blocage.
+    await page.getByLabel("Réseau de la mission (initiation)").uncheck();
+    const offline = await runToEnd(page, "JavaScript", "fetch('http://10.10.0.10/').then((r) => console.log(r.status), (e) => console.log('échec'))", 0);
+    expect(offline).toBe("échec\n");
+  });
+});
+
 test.describe("isolation entre exécutions", () => {
   test("JavaScript : minuteurs attendus ou signalés, rien ne fuit dans l'exécution suivante", async ({ page }) => {
     await openHarness(page);

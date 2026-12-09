@@ -34,7 +34,7 @@ export function validatePath(path: unknown): { ok: true; language: FileLang } | 
   return { ok: true, language };
 }
 
-const tooLarge = () => err("too_large", `Fichier trop volumineux (${MAX_FILE_BYTES / 1024} Ko au maximum).`);
+const tooLarge = () => err("too_large", `Fichier trop volumineux (${MAX_FILE_BYTES / 1000} Ko au maximum).`);
 
 /** Exemples créés à la première lecture d'une bibliothèque vide. */
 export const EXAMPLE_FILES: readonly { path: string; content: string }[] = [
@@ -59,17 +59,14 @@ print("Ravi de te rencontrer,", nom)
 // ce script affichera une erreur réseau ; lance-le depuis le terminal d'une mission
 // (par exemple « node exemples/requete_http.js ») pour voir la vraie réponse.
 
-async function main() {
-  // fetch() est la version simulée : elle ne sort jamais vers Internet.
-  const reponse = await fetch("http://10.10.0.10/");
-  console.log("Statut :", reponse.status);
+// fetch() est la version simulée : elle ne sort jamais vers Internet.
+// « await » au premier niveau : le script attend la réponse avant de continuer.
+const reponse = await fetch("http://10.10.0.10/");
+console.log("Statut :", reponse.status);
 
-  // On affiche les 5 premières lignes de la page.
-  const page = await reponse.text();
-  console.log(page.split("\\n").slice(0, 5).join("\\n"));
-}
-
-main().catch((e) => console.log("Erreur :", String(e)));
+// On affiche les 5 premières lignes de la page.
+const page = await reponse.text();
+console.log(page.split("\\n").slice(0, 5).join("\\n"));
 `,
   },
 ];

@@ -4,6 +4,7 @@ import { MAX_RUN_BODY_BYTES as MAX_BODY_BYTES } from "@/lib/limits";
 import { getMission } from "@/missions";
 import { getDb } from "@/server/db/client";
 import { clearRun, getRun, isMissionUnlocked, MAX_ACTIONS, ReplayBudgetError, RunActionsSchema, saveRun } from "@/server/progress";
+import { jsonError, readJsonBody } from "@/server/http/readJsonBody";
 import { getCurrentUser, type CurrentUser } from "@/server/session";
 
 
@@ -12,7 +13,7 @@ const inFlight = new Set<string>();
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+const fail = jsonError;
 
 /** Session + mission + déblocage ; chaque requête est limitée à l'utilisateur de la session. */
 type Authorized = { response: Response } | { response?: undefined; user: CurrentUser; def: MissionDefinition };
@@ -44,19 +45,9 @@ export async function PUT(request: Request, ctx: Ctx) {
   if (inFlight.has(auth.user.id)) return fail("Une sauvegarde est déjà en cours.", 429);
   inFlight.add(auth.user.id);
   try {
-    const tooBig = () => fail("Requête trop volumineuse.", 413);
-    const declared = Number(request.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return tooBig();
-    const text = await request.text().catch(() => null);
-    if (text === null) return fail("Requête interrompue ou illisible.", 400);
-    if (Buffer.byteLength(text) > MAX_BODY_BYTES) return tooBig();
-
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return fail("Corps de requête invalide (JSON attendu).", 400);
-    }
+    const read = await readJsonBody(request, MAX_BODY_BYTES);
+    if ("response" in read) return read.response;
+    const body = read.body;
     const raw = typeof body === "object" && body !== null ? (body as { actions?: unknown }).actions : undefined;
     if (!Array.isArray(raw)) return fail("Le champ « actions » doit être une liste.", 400);
     if (raw.length > MAX_ACTIONS) return fail(`Trop d'actions (${MAX_ACTIONS} au maximum).`, 413);

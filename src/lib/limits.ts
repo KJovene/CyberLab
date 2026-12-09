@@ -14,5 +14,5 @@ export const MAX_COMMAND_LENGTH = 500;
 export const MAX_RUN_BODY_BYTES = MAX_ACTIONS * (MAX_COMMAND_LENGTH * 6 + 64) + 3 * MAX_RUN_SCRIPT_CHARS + 1024;
 
 /** Bibliothèque de scripts du joueur (serveur et éditeur). */
-export const MAX_FILE_BYTES = 100 * 1024;
+export const MAX_FILE_BYTES = 100_000;
 export const MAX_FILES_PER_USER = 200;
