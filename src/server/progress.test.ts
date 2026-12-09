@@ -379,6 +379,17 @@ describe("saveRun : phase de correction", () => {
     expect(progressRow(A)?.fixValidated).toBe(false);
   });
 
+  it("XP : renforcements enregistrés limités à ceux que la mission définit encore", async () => {
+    await save([...CAPTURE, fixEdit(REFERENCE_FIX), check]);
+    // La mission n'a qu'un renforcement : un nombre plus grand (mission modifiée, ligne altérée) est borné.
+    t.db.update(missionProgress).set({ hardeningCount: 7 }).run();
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(160);
+    expect(await save([...CAPTURE, fixEdit(REFERENCE_FIX), check])).toMatchObject({ xpEarned: 160 });
+    // Sans aucun renforcement défini : aucun bonus de renforcement.
+    const bare: MissionDefinition = { ...def, correction: { ...def.correction!, hardening: [] } };
+    expect((await getDashboard(t.db, A, [bare])).totalXp).toBe(150);
+  });
+
   it("XP : seuls les chemins encore définis par la mission comptent", async () => {
     await save(CAPTURE);
     t.db.update(missionProgress).set({ pathsFound: '["lecture-directe","chemin-retire","autre"]' }).run();

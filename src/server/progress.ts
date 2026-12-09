@@ -199,7 +199,10 @@ function knownPaths(def: MissionDefinition, row: ProgressRow | undefined): strin
   return row ? parseList(row.pathsFound).filter((id) => known.has(id)) : [];
 }
 
-/** XP acquise sur une mission ; seuls les chemins encore définis par la mission comptent. */
+/**
+ * XP acquise sur une mission ; seuls les chemins encore définis par la mission comptent, et les
+ * renforcements sont bornés au nombre que la mission définit.
+ */
 function xpOf(def: MissionDefinition, row: ProgressRow | undefined): number {
   if (!row) return 0;
   return missionXp({
@@ -208,7 +211,7 @@ function xpOf(def: MissionDefinition, row: ProgressRow | undefined): number {
     pathsFound: knownPaths(def, row).length,
     fixValidated: row.fixValidated,
     fixRevealedBeforeValidation: row.fixRevealedBeforeValidation,
-    hardeningCount: row.hardeningCount,
+    hardeningCount: Math.min(row.hardeningCount, def.correction?.hardening.length ?? 0),
   });
 }
 
