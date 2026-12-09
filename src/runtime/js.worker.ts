@@ -8,8 +8,9 @@
  * « Arrêter » termine le worker (une boucle infinie JS ne peut pas être interrompue autrement).
  * N'importe ni le moteur ni le serveur : seulement le protocole et les utilitaires du runtime.
  */
-import { OutputBatcher, type Stream } from "./output-batcher";
-import type { MainToWorker, WorkerToMain } from "./protocol";
+import { RunOutput, type Stream } from "./output-batcher";
+import type { MainToWorker, NetCall, NetResult, WorkerToMain } from "./protocol";
+import { createSimulatedFetch } from "./sim-fetch";
 import { scrubGlobals, TimerTracker } from "./worker-sandbox";
 
 /** Attente maximale des minuteurs encore actifs une fois le script terminé. */
@@ -30,8 +31,8 @@ const native = {
   clearInterval: clearInterval.bind(globalThis),
 };
 
-let runId = 0;
-const batcher = new OutputBatcher((stream, text) => post({ type: stream, runId, text }), {
+/** Sortie de l'exécution en cours (ou dernière) : chaque message porte le numéro de son exécution. */
+const output = new RunOutput(post, {
   setTimer: native.setTimeout,
   clearTimer: (t) => native.clearTimeout(t as number),
 });
@@ -59,7 +60,7 @@ function format(value: unknown): string {
 }
 
 function makeConsole() {
-  const writer = (stream: Stream) => (...args: unknown[]) => batcher.write(stream, `${args.map(format).join(" ")}\n`);
+  const writer = (stream: Stream) => (...args: unknown[]) => output.write(stream, `${args.map(format).join(" ")}\n`);
   return {
     log: writer("stdout"),
     info: writer("stdout"),
@@ -73,24 +74,37 @@ function makeConsole() {
 let failWith: ((err: unknown) => void) | null = null;
 const tracker = new TimerTracker(native, (err) => failWith?.(err));
 
+/** Requêtes réseau en attente de leur `net-result`, par numéro. */
+const pendingNet = new Map<number, (result: NetResult) => void>();
+let netSeq = 0;
+
+/** Transmet un appel au principal (qui l'exécute sur le moteur) et attend sa réponse, sans bloquer. */
+function netRequest(call: NetCall): Promise<NetResult> {
+  const seq = ++netSeq;
+  return new Promise((resolve) => {
+    pendingNet.set(seq, resolve);
+    post({ type: "net", runId: output.runId, call, seq });
+  });
+}
+
 /**
- * Variables fournies au script (paramètres de la fonction). Tâche 2 : le `fetch` simulé (relié au
- * réseau de la mission) s'ajoute ici, le `fetch` natif étant retiré de l'objet global.
+ * Variables fournies au script (paramètres de la fonction) : `console`, et `fetch` relié au réseau
+ * simulé de la mission (le `fetch` natif est retiré de l'objet global ; hors mission, il échoue).
  */
-function sandboxGlobals(): Record<string, unknown> {
-  return { console: makeConsole() };
+function sandboxGlobals(network: boolean): Record<string, unknown> {
+  return { console: makeConsole(), fetch: createSimulatedFetch(network ? netRequest : null) };
 }
 
 async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
-  runId = msg.runId;
+  output.begin(msg.runId);
   let exitCode = 0;
   const failure = new Promise<unknown>((resolve) => (failWith = resolve));
   const report = (err: unknown) => {
-    batcher.write("stderr", `${errorText(err)}\n`);
+    output.write("stderr", `${errorText(err)}\n`);
     exitCode = 1;
   };
   try {
-    const globals = sandboxGlobals();
+    const globals = sandboxGlobals(msg.network);
     const fn = new AsyncFunction(...Object.keys(globals), `${msg.code}\n//# sourceURL=${encodeURI(msg.file)}`);
     const outcome = await Promise.race([
       fn(...Object.values(globals)).then(() => ({ failed: false as const })),
@@ -103,7 +117,7 @@ async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
     if (typeof end === "object") throw end.err;
     if (end === "limit") {
       const count = tracker.clearAll();
-      batcher.write(
+      output.write(
         "stderr",
         `Avertissement : ${count} minuteur(s) encore actif(s) après ${PENDING_TIMERS_LIMIT_MS / 1000} s, arrêté(s).\n`,
       );
@@ -115,8 +129,8 @@ async function run(msg: Extract<MainToWorker, { type: "run" }>): Promise<void> {
   failWith = null;
   // Laisse passer les dernières microtâches (promesses résolues sans être attendues) avant de conclure.
   await new Promise((resolve) => native.setTimeout(resolve, 0));
-  batcher.flush();
-  post({ type: "done", runId, exitCode });
+  output.flush();
+  post({ type: "done", runId: output.runId, exitCode });
 }
 
 scope.addEventListener("unhandledrejection", (e) => {
@@ -135,4 +149,9 @@ scope.addEventListener("message", (e) => {
     scrubGlobals(globalThis);
     post({ type: "ready" });
   } else if (msg.type === "run") void run(msg);
+  else if (msg.type === "net-result" && msg.runId === output.runId) {
+    const resolve = pendingNet.get(msg.seq);
+    pendingNet.delete(msg.seq);
+    resolve?.(msg.result);
+  }
 });

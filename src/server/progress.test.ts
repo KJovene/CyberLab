@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import type { RunAction } from "@/engine/game/runActions";
+import { MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
+import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
+import { MAX_ACTIONS, MAX_RUN_BODY_BYTES } from "@/lib/limits";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
@@ -154,6 +156,115 @@ describe("RunActionsSchema", () => {
     const big = { type: "fix", data: "x".repeat(MAX_FOREIGN_ACTION_BYTES) };
     expect(RunActionsSchema.safeParse([big]).success).toBe(false);
     expect(RunActionsSchema.safeParse([{ type: "x".repeat(65) }]).success).toBe(false);
+  });
+});
+
+describe("RunActionsSchema : actions script", () => {
+  const tcp = (port: number): NetCall => ({ kind: "tcp", host: "10.10.0.10", port });
+  const script = (over: Record<string, unknown> = {}) => ({
+    type: "script",
+    lang: "python",
+    file: "outils/scan.py",
+    calls: [tcp(80)],
+    stdout: "80 ouvert\n",
+    stderr: "",
+    exitCode: 0,
+    ...over,
+  });
+  const ok = (actions: unknown[]) => RunActionsSchema.safeParse(actions).success;
+
+  it("accepte une action script bien formée, telle quelle", () => {
+    const parsed = RunActionsSchema.safeParse([script()]);
+    expect(parsed.success && parsed.data).toEqual([script()]);
+    expect(ok([script({ lang: "js", file: "a.js" })])).toBe(true);
+    expect(ok([script({ calls: [{ kind: "dns", host: "web01" }] })])).toBe(true);
+  });
+
+  it("limites : 500 appels, sorties de 20 000 caractères, chemin et langage", () => {
+    expect(ok([script({ calls: Array.from({ length: 500 }, () => tcp(22)) })])).toBe(true);
+    expect(ok([script({ calls: Array.from({ length: 501 }, () => tcp(22)) })])).toBe(false);
+    expect(ok([script({ stdout: "x".repeat(20_000) })])).toBe(true);
+    expect(ok([script({ stdout: "x".repeat(20_001) })])).toBe(false);
+    expect(ok([script({ stderr: "x".repeat(20_001) })])).toBe(false);
+    for (const file of ["../x.py", "/x.py", "a/../b.py", "x.txt", "", "a".repeat(118) + ".py", "a b.py"]) {
+      expect(ok([script({ file })]), file).toBe(false);
+    }
+    expect(ok([script({ file: "x.js" })])).toBe(false); // extension ≠ langage
+    expect(ok([script({ lang: "ruby" })])).toBe(false);
+    expect(ok([script({ exitCode: 1.5 })])).toBe(false);
+    expect(ok([script({ exitCode: 256 })])).toBe(false);
+  });
+
+  it("appels invalides : forme, port, champ en plus, taille", () => {
+    expect(ok([script({ calls: [{ kind: "ftp", host: "h", port: 21 }] })])).toBe(false);
+    expect(ok([script({ calls: [tcp(0)] })])).toBe(false);
+    expect(ok([script({ calls: [{ ...tcp(22), extra: 1 }] })])).toBe(false);
+    const big: NetCall = { kind: "tcp", host: "h", port: 80, send: "x".repeat(MAX_NET_CALL_CHARS) };
+    expect(ok([script({ calls: [big] })])).toBe(false);
+  });
+
+  it("au plus 5 000 appels enregistrés dans une partie", () => {
+    const full = script({ calls: Array.from({ length: 500 }, () => tcp(22)) });
+    expect(ok(Array.from({ length: 10 }, () => full))).toBe(true);
+    expect(ok([...Array.from({ length: 10 }, () => full), script()])).toBe(false);
+  });
+
+  it("taille cumulée des actions script bornée par MAX_RUN_SCRIPT_CHARS", () => {
+    const heavy = script({ stdout: "x".repeat(20_000), stderr: "y".repeat(20_000), calls: [] });
+    const n = Math.floor(MAX_RUN_SCRIPT_CHARS / JSON.stringify(heavy).length);
+    expect(ok(Array.from({ length: n }, () => heavy))).toBe(true);
+    expect(ok(Array.from({ length: n + 1 }, () => heavy))).toBe(false);
+  });
+
+  it("le pire corps valide tient dans MAX_RUN_BODY_BYTES", () => {
+    // Commandes au plafond (caractères échappés en \u00XX) et journal des scripts plein de caractères de 3 octets.
+    const cmds = Array.from({ length: MAX_ACTIONS - 60 }, () => cmd("\u0001".repeat(500)));
+    const heavy = script({ stdout: "é".repeat(20_000), stderr: "€".repeat(20_000), calls: [] });
+    const n = Math.floor(MAX_RUN_SCRIPT_CHARS / JSON.stringify(heavy).length);
+    const actions = [...cmds, ...Array.from({ length: n }, () => heavy)];
+    expect(ok(actions)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify({ actions }))).toBeLessThanOrEqual(MAX_RUN_BODY_BYTES);
+  });
+});
+
+describe("saveRun : actions script", () => {
+  it("rejoue les appels enregistrés (sans code) : mêmes objectifs que la partie", async () => {
+    const http = (method: string, path: string, body = ""): NetCall => ({
+      kind: "http",
+      host: "10.10.0.10",
+      port: 80,
+      method,
+      path,
+      headers: { Host: "10.10.0.10", "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    const actions = [
+      cmd("cat mission.txt"),
+      {
+        type: "script",
+        lang: "python",
+        file: "attaque.py",
+        calls: [{ kind: "tcp", host: "10.10.0.10", port: 80 }, http("GET", "/"), http("POST", "/login", "user=webadmin&pass=Pixel2024!")],
+        stdout: "",
+        stderr: "",
+        exitCode: 0,
+      },
+    ] as const;
+    const parsed = RunActionsSchema.parse(actions);
+    const r = await saveRun(t.db, A, "initiation", parsed, NOW);
+    expect(r).toMatchObject({ done: 4, total: 5, captured: false });
+  });
+
+  it("le délai de rejeu s'applique entre les appels d'un script", async () => {
+    const calls = Array.from({ length: 500 }, () => ({ kind: "tcp" as const, host: "10.10.0.10", port: 22 }));
+    const actions = Array.from({ length: 10 }, () => ({ type: "script" as const, lang: "python" as const, file: "a.py", calls, stdout: "", stderr: "", exitCode: 0 }));
+    let checks = 0;
+    const now = vi.spyOn(Date, "now");
+    const t0 = 1_000_000;
+    now.mockImplementation(() => t0 + checks++);
+    await expect(saveRun(t.db, A, "initiation", actions, NOW, missions, 100)).rejects.toThrow(ReplayBudgetError);
+    now.mockRestore();
+    expect(checks).toBeLessThan(200);
   });
 });
 

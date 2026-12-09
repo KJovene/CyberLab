@@ -1,28 +1,28 @@
 /**
  * Messages échangés entre le thread principal et les workers d'exécution (Python, JS).
- * Partagé par les deux côtés : types, constantes et validation des messages,
- * jamais de code du moteur ni du serveur.
+ * Partagé par les deux côtés : types, constantes et validation des messages. Du moteur, seul le module
+ * sans dépendance des appels réseau (`engine/net/types`) ; rien du serveur.
  */
+import { isNetCall, type NetCall, type NetResult } from "../engine/net/types";
+
+export type { NetCall, NetResult };
 
 export type Lang = "python" | "js";
 
-export type NetCall =
-  | { kind: "http"; host: string; port: number; method: string; path: string; headers: Record<string, string>; body: string }
-  | { kind: "tcp"; host: string; port: number; send?: string };
-
-export type NetResult =
-  | { ok: true; status?: number; headers?: Record<string, string>; body?: string; banner?: string }
-  | { ok: false; error: "refused" | "unreachable" | "unresolved" | "limit"; message: string };
-
-/** Principal → worker. `init` transmet les tampons partagés (canal synchrone, interruption). */
+/**
+ * Principal → worker. `init` transmet les tampons partagés (canal synchrone, interruption).
+ * `net-result` : réponse à une requête `net` du worker JS (asynchrone, sans canal synchrone).
+ */
 export type MainToWorker =
   | { type: "init"; sync: SharedArrayBuffer; interrupt: SharedArrayBuffer }
-  | { type: "run"; runId: number; lang: Lang; code: string; file: string; network: boolean };
+  | { type: "run"; runId: number; lang: Lang; code: string; file: string; network: boolean }
+  | { type: "net-result"; runId: number; seq: number; result: NetResult };
 
 /**
  * Worker → principal. `runId` : exécution d'origine (le principal ignore les messages d'une autre).
  * `input-request` et `net` sont des requêtes du canal synchrone : le worker attend la réponse
- * (`Atomics.wait`) ; `seq` identifie la requête.
+ * (`Atomics.wait`) ; `seq` identifie la requête. Exception : `net` du worker JS, auquel le principal
+ * répond par un message `net-result` portant le même `seq`.
  * `done.error` : échec du lanceur lui-même (chargement, `runId` 0), pas une exception du script.
  */
 export type WorkerToMain =
@@ -45,20 +45,6 @@ type Obj = Record<string, unknown>;
 
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null;
 const isInt = (v: unknown): v is number => Number.isInteger(v);
-const isStringRecord = (v: unknown) => isObj(v) && Object.values(v).every((x) => typeof x === "string");
-
-function isNetCall(v: unknown): v is NetCall {
-  if (!isObj(v) || typeof v.host !== "string" || !isInt(v.port)) return false;
-  if (v.kind === "http") {
-    return (
-      typeof v.method === "string" &&
-      typeof v.path === "string" &&
-      isStringRecord(v.headers) &&
-      typeof v.body === "string"
-    );
-  }
-  return v.kind === "tcp" && (v.send === undefined || typeof v.send === "string");
-}
 
 /**
  * Vrai si `data` est un message worker → principal bien formé. Le principal ignore tout le reste :

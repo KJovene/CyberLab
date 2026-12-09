@@ -2,11 +2,53 @@ import { createDefaultRegistry } from "../commands/registry";
 import type { GameHooks } from "../commands/types";
 import { EventLog } from "../events/eventLog";
 import { ShellSession, type ExecOutput } from "../shell/session";
+import { performNetCall } from "../net/netCalls";
+import {
+  INVALID_CALL_MESSAGE,
+  isNetCall,
+  isValidNetCall,
+  MAX_RUN_SCRIPT_CALLS,
+  MAX_SCRIPT_CALLS,
+  normalizeNetCall,
+  RUN_CALL_LIMIT_MESSAGE,
+  SCRIPT_CALL_LIMIT_MESSAGE,
+  type NetCall,
+  type NetResult,
+} from "../net/types";
 import type { MissionDefinition, MissionPhase } from "./missionTypes";
-import { asRunAction, MAX_TRANSCRIPT_ENTRIES, type SavedAction, type TranscriptEntry } from "./runActions";
+import {
+  asRunAction,
+  MAX_RUN_SCRIPT_CHARS,
+  MAX_TRANSCRIPT_ENTRIES,
+  scriptCommandLine,
+  scriptPathLang,
+  truncateScriptOutput,
+  type RunAction,
+  type SavedAction,
+  type ScriptLang,
+  type TranscriptEntry,
+} from "./runActions";
 
 export { ReplayBudgetError } from "../shell/budget";
 import { ReplayBudgetError } from "../shell/budget";
+
+type ScriptAction = Extract<RunAction, { type: "script" }>;
+
+/** Script en cours : appels déjà enregistrés et taille de leur JSON. */
+type ActiveScript = { lang: ScriptLang; file: string; calls: NetCall[]; callChars: number };
+
+const RUN_SIZE_MESSAGE = "CyberLab : journal des scripts de la partie plein (recommence la mission pour repartir de zéro)";
+
+const limit = (message: string): NetResult => ({ ok: false, error: "limit", message });
+
+/** Code de sortie enregistrable (0 à 255). */
+const exitStatus = (code: number) => (Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1);
+
+/** Taille du JSON d'une action `script` sans appels ni sortie (code de sortie à 3 chiffres au pire). */
+function scriptSkeletonChars(lang: ScriptLang, file: string): number {
+  return JSON.stringify({ type: "script", lang, file, calls: [], stdout: "", stderr: "", exitCode: 255 } satisfies ScriptAction)
+    .length;
+}
 
 export class MissionRun implements GameHooks {
   readonly session: ShellSession;
@@ -17,6 +59,11 @@ export class MissionRun implements GameHooks {
   private entries: TranscriptEntry[] = [];
   private depth = 0;
   private readonly keepTranscript: boolean;
+  private script: ActiveScript | null = null;
+  /** Appels réseau des actions `script` du journal (sans le script en cours). */
+  private runCalls = 0;
+  /** Taille cumulée du JSON des actions `script` du journal. */
+  private scriptChars = 0;
 
   constructor(
     private readonly def: MissionDefinition,
@@ -84,6 +131,77 @@ export class MissionRun implements GameHooks {
     if (this.entries.length > MAX_TRANSCRIPT_ENTRIES) this.entries.shift();
   }
 
+  /**
+   * Début d'un script du joueur lancé pendant la mission (un seul à la fois). `file` : chemin valide
+   * de la bibliothèque, d'extension conforme au langage.
+   */
+  beginScript(lang: ScriptLang, file: string): void {
+    if (this.script) throw new Error("Un script est déjà en cours.");
+    if (scriptPathLang(file) !== lang) throw new Error(`Chemin de script invalide : ${file}`);
+    this.script = { lang, file, calls: [], callChars: 0 };
+  }
+
+  /**
+   * Appel réseau du script en cours : exécuté sur le monde et enregistré pour le rejeu. Refusé
+   * (`limit`, sans effet ni enregistrement) au-delà de 500 appels par script, de 5 000 par partie,
+   * de la taille du journal, ou si l'appel est invalide ou trop gros.
+   */
+  netCall(call: NetCall): NetResult {
+    const script = this.script;
+    if (!script) throw new Error("Aucun script en cours.");
+    if (script.calls.length >= MAX_SCRIPT_CALLS) return limit(SCRIPT_CALL_LIMIT_MESSAGE);
+    if (this.runCalls + script.calls.length >= MAX_RUN_SCRIPT_CALLS) return limit(RUN_CALL_LIMIT_MESSAGE);
+    if (!isNetCall(call)) return limit(INVALID_CALL_MESSAGE);
+    const recorded = normalizeNetCall(call);
+    if (!isValidNetCall(recorded)) return limit(INVALID_CALL_MESSAGE);
+    // +1 : la virgule qui le sépare du précédent dans la liste.
+    const size = JSON.stringify(recorded).length + 1;
+    const total = this.scriptChars + scriptSkeletonChars(script.lang, script.file) + script.callChars + size;
+    if (total > MAX_RUN_SCRIPT_CHARS) return limit(RUN_SIZE_MESSAGE);
+    script.calls.push(recorded);
+    script.callChars += size;
+    return performNetCall(this.session.world, this.events, recorded);
+  }
+
+  /**
+   * Fin du script en cours : ajoute l'action `script` (sortie tronquée) au journal et une entrée
+   * `python <fichier>` (ou `node <fichier>`) au transcript.
+   */
+  endScript(result: { stdout: string; stderr: string; exitCode: number }): void {
+    const script = this.script;
+    if (!script) throw new Error("Aucun script en cours.");
+    this.script = null;
+    const exitCode = exitStatus(result.exitCode);
+    const base: ScriptAction = { type: "script", lang: script.lang, file: script.file, calls: script.calls, stdout: "", stderr: "", exitCode };
+    const room = MAX_RUN_SCRIPT_CHARS - this.scriptChars - JSON.stringify(base).length;
+    const { stdout, stderr } = fitOutputs(result.stdout, result.stderr, Math.max(room, 0));
+    const action: ScriptAction = { ...base, stdout, stderr };
+    // Journal plein : seul un script sans appel peut ne pas y tenir, il n'a alors aucun effet à rejouer.
+    if (room >= 0) this.logScript(action);
+    if (this.keepTranscript) {
+      this.record({ prompt: this.session.prompt(), line: scriptCommandLine(action.lang, action.file), output: { stdout, stderr, exitCode, clear: false } });
+    }
+  }
+
+  private logScript(action: ScriptAction): void {
+    this.log.push(action);
+    this.runCalls += action.calls.length;
+    this.scriptChars += JSON.stringify(action).length;
+  }
+
+  /** Rejoue les appels réseau enregistrés d'un script (jamais son code). */
+  private replayScript(action: ScriptAction, shouldStop?: () => boolean): void {
+    for (const call of action.calls) {
+      if (shouldStop?.()) throw new ReplayBudgetError();
+      performNetCall(this.session.world, this.events, call);
+    }
+    this.logScript(action);
+    if (this.keepTranscript) {
+      const { stdout, stderr, exitCode } = action;
+      this.record({ prompt: this.session.prompt(), line: scriptCommandLine(action.lang, action.file), output: { stdout, stderr, exitCode, clear: false } });
+    }
+  }
+
   /** Journal à sauvegarder ; les éléments inconnus d'une sauvegarde restaurée y restent, à leur place. */
   actions(): readonly SavedAction[] {
     return this.log;
@@ -122,6 +240,9 @@ export class MissionRun implements GameHooks {
         case "hint":
           run.requestHint();
           break;
+        case "script":
+          run.replayScript(known, opts.shouldStop);
+          break;
         default:
           assertNever(known);
       }
@@ -159,4 +280,24 @@ export class MissionRun implements GameHooks {
 
 function assertNever(x: never): never {
   throw new Error(`Action non gérée : ${JSON.stringify(x)}`);
+}
+
+/**
+ * Sorties d'un script tronquées à `MAX_SCRIPT_OUTPUT` chacune, et dont le JSON tient ensemble dans
+ * `room` caractères en plus des deux chaînes vides : le flux le plus court garde ce qu'il peut, l'autre
+ * prend le reste.
+ */
+function fitOutputs(stdout: string, stderr: string, room: number): { stdout: string; stderr: string } {
+  const extra = (t: string) => JSON.stringify(t).length - 2;
+  let out = truncateScriptOutput(stdout);
+  let err = truncateScriptOutput(stderr);
+  if (extra(out) + extra(err) <= room) return { stdout: out, stderr: err };
+  const half = Math.floor(room / 2);
+  if (extra(err) <= half) out = truncateScriptOutput(stdout, room - extra(err) + 2);
+  else if (extra(out) <= half) err = truncateScriptOutput(stderr, room - extra(out) + 2);
+  else {
+    out = truncateScriptOutput(stdout, half + 2);
+    err = truncateScriptOutput(stderr, room - extra(out) + 2);
+  }
+  return { stdout: out, stderr: err };
 }

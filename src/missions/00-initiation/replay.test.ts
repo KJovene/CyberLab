@@ -96,6 +96,39 @@ const SCENARIOS: Record<string, { actions: RunAction[]; scrubDates?: boolean; ch
       expect(home["/home/recrue/dec.txt"]).toContain("80/tcp");
     },
   },
+  "script réseau (appels enregistrés rejoués, jamais le code)": {
+    actions: [
+      cmd("cat mission.txt"),
+      {
+        type: "script",
+        lang: "python",
+        file: "attaque.py",
+        calls: [
+          { kind: "dns", host: "web01.studiopixel.local" },
+          { kind: "tcp", host: "10.10.0.10", port: 22 },
+          { kind: "tcp", host: "10.10.0.10", port: 80 },
+          { kind: "tcp", host: "10.10.0.10", port: 80, send: "GET / HTTP/1.1\r\nHost: 10.10.0.10\r\n\r\n" },
+          {
+            kind: "http",
+            host: "10.10.0.10",
+            port: 80,
+            method: "POST",
+            path: "/login",
+            headers: { Host: "10.10.0.10", "Content-Type": "application/x-www-form-urlencoded" },
+            body: "user=webadmin&pass=Pixel2024%21",
+          },
+        ],
+        stdout: "22 ouvert\n80 ouvert\n",
+        stderr: "",
+        exitCode: 0,
+      },
+      cmd("submit CYBERLAB{premier_contact_reussi}"),
+    ],
+    check: (s) => {
+      expect(s.progress).toEqual({ done: 5, total: 5, captured: true });
+      expect(s.paths).toEqual(["commentaire-html"]);
+    },
+  },
   "redirections près des plafonds (taille de fichier et capacité de l'hôte)": {
     actions: [
       cmd(`echo ${"x".repeat(480)} > a`),

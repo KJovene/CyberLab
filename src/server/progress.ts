@@ -4,7 +4,16 @@ import { z } from "zod";
 import { isUnlocked, missionXp, rankFor, runBaseXp } from "@/engine/game/scoring";
 import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
-import type { RunAction, RunActionType, SavedAction } from "@/engine/game/runActions";
+import {
+  MAX_RUN_SCRIPT_CHARS,
+  MAX_SCRIPT_OUTPUT,
+  MAX_SCRIPT_PATH_LENGTH,
+  scriptPathLang,
+  type RunAction,
+  type RunActionType,
+  type SavedAction,
+} from "@/engine/game/runActions";
+import { isValidNetCall, MAX_RUN_SCRIPT_CALLS, MAX_SCRIPT_CALLS, type NetCall } from "@/engine/net/types";
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
@@ -28,11 +37,30 @@ const MAX_ACTION_TYPE_LENGTH = 64;
 const ACTION_SCHEMAS = {
   cmd: z.object({ type: z.literal("cmd"), line: z.string().max(MAX_COMMAND_LENGTH) }),
   hint: z.object({ type: z.literal("hint") }),
+  // Appels réseau rejoués par le moteur (le code du script n'est jamais envoyé ni exécuté ici).
+  script: z
+    .object({
+      type: z.literal("script"),
+      lang: z.enum(["python", "js"]),
+      file: z.string().max(MAX_SCRIPT_PATH_LENGTH),
+      // Même règle que le moteur avant d'enregistrer un appel : forme exacte, port, taille.
+      calls: z.array(z.custom<NetCall>(isValidNetCall, "appel réseau invalide")).max(MAX_SCRIPT_CALLS),
+      stdout: z.string().max(MAX_SCRIPT_OUTPUT),
+      stderr: z.string().max(MAX_SCRIPT_OUTPUT),
+      exitCode: z.number().int().min(0).max(255),
+    })
+    .refine((a) => scriptPathLang(a.file) === a.lang, "chemin de script invalide"),
 } satisfies { [K in RunActionType]: z.ZodType<Extract<RunAction, { type: K }>> };
+
+type ActionSchema = (typeof ACTION_SCHEMAS)[RunActionType];
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set(Object.keys(ACTION_SCHEMAS));
 
-export const RunActionSchema = z.discriminatedUnion("type", [ACTION_SCHEMAS.cmd, ACTION_SCHEMAS.hint]) satisfies z.ZodType<RunAction>;
+// Construit depuis ACTION_SCHEMAS : un type ajouté au moteur ne peut pas manquer à l'union.
+export const RunActionSchema = z.discriminatedUnion(
+  "type",
+  Object.values(ACTION_SCHEMAS) as [ActionSchema, ...ActionSchema[]],
+) satisfies z.ZodType<RunAction>;
 
 /**
  * Action d'un type inconnu de cette version (envoyée par un client plus récent, ou relue d'une
@@ -43,10 +71,25 @@ const ForeignActionSchema = z
   .refine((a) => !KNOWN_TYPES.has(a.type), "type connu mal formé")
   .refine((a) => Buffer.byteLength(JSON.stringify(a)) <= MAX_FOREIGN_ACTION_BYTES, "action trop volumineuse");
 
-/** Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur). */
+type ScriptAction = Extract<RunAction, { type: "script" }>;
+const isScript = (a: SavedAction): a is ScriptAction => a.type === "script";
+
+/**
+ * Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur).
+ * Pour toute la partie : au plus `MAX_RUN_SCRIPT_CALLS` appels réseau et `MAX_RUN_SCRIPT_CHARS`
+ * caractères de JSON d'actions `script` (mêmes bornes que `MissionRun`).
+ */
 export const RunActionsSchema = z
   .array(z.union([RunActionSchema, ForeignActionSchema]))
-  .max(MAX_ACTIONS) satisfies z.ZodType<SavedAction[]>;
+  .max(MAX_ACTIONS)
+  .refine(
+    (actions) => actions.filter(isScript).reduce((n, a) => n + a.calls.length, 0) <= MAX_RUN_SCRIPT_CALLS,
+    `au plus ${MAX_RUN_SCRIPT_CALLS} appels réseau par partie`,
+  )
+  .refine(
+    (actions) => actions.filter(isScript).reduce((n, a) => n + JSON.stringify(a).length, 0) <= MAX_RUN_SCRIPT_CHARS,
+    "journal des scripts trop volumineux",
+  ) satisfies z.ZodType<SavedAction[]>;
 
 /** Version du format de `mission_runs.actions` écrite par ce code. */
 export const RUN_SCHEMA_VERSION = 1;

@@ -176,6 +176,31 @@ describe("CodeRunner", () => {
     await offline;
   });
 
+  it("JS : répond aux appels réseau par un message net-result (sans canal synchrone)", async () => {
+    const { runner, workers } = setup();
+    const network = vi.fn(() => ({ ok: true as const, status: 200, body: "salut" }));
+    const done = runner.run(opts({ lang: "js", network }));
+    const [w] = workers;
+    w.emit({ type: "ready" });
+    const call = { kind: "http" as const, host: "10.10.0.10", port: 80, method: "GET", path: "/", headers: {}, body: "" };
+    w.emit({ type: "net", call, seq: 7 });
+    await flush();
+    expect(network).toHaveBeenCalledWith(call);
+    expect(w.sent.at(-1)).toEqual({ type: "net-result", runId: w.runId, seq: 7, result: { ok: true, status: 200, body: "salut" } });
+    // Le canal synchrone n'est pas utilisé (aucune réponse écrite : longueur nulle).
+    expect(new Int32Array(w.init.sync, 0, 4)[1]).toBe(0);
+
+    // Gestionnaire en erreur : réponse d'échec plutôt qu'une promesse jamais résolue côté worker.
+    network.mockImplementationOnce(() => {
+      throw new Error("boum");
+    });
+    w.emit({ type: "net", call, seq: 8 });
+    await flush();
+    expect(w.sent.at(-1)).toMatchObject({ type: "net-result", seq: 8, result: { ok: false, message: "boum" } });
+    w.emit({ type: "done", exitCode: 0 });
+    await done;
+  });
+
   it("Arrêter : interrompt Python (SIGINT), réveille une attente de saisie, sans tuer le worker s'il rend la main", async () => {
     vi.useFakeTimers();
     const { runner, workers } = setup();

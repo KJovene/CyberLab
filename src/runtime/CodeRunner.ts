@@ -194,7 +194,10 @@ export class CodeRunner {
     // Toujours répondre au canal synchrone (erreur si l'exécution est finie) : sinon un rappel
     // tardif qui appelle input() laisserait le worker bloqué pour toujours.
     if (msg.type === "input-request" || msg.type === "net") {
-      slot.serve(msg.seq, msg);
+      // Le worker JS attend sa réponse de façon asynchrone (message `net-result`), sans `Atomics.wait`.
+      if (slot.lang === "js") {
+        if (msg.type === "net") this.answerNet(slot, msg);
+      } else slot.serve(msg.seq, msg);
       return;
     }
     const run = this.current;
@@ -233,6 +236,24 @@ export class CodeRunner {
     }
     if (msg.type === "net") return run.opts.network ? run.opts.network(msg.call) : OFFLINE;
     throw new Error(`Requête inconnue : ${msg.type}`);
+  }
+
+  /** Répond toujours (échec compris) : sinon la promesse de `fetch` resterait en attente côté worker. */
+  private answerNet(slot: Slot, msg: Extract<WorkerToMain, { type: "net" }>): void {
+    this.handleSyncRequest(slot, msg)
+      .then(
+        (value) => value as NetResult,
+        (err: unknown): NetResult => ({
+          ok: false,
+          error: "unreachable",
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      )
+      .then((result) => {
+        if (this.slots[slot.lang] === slot) {
+          slot.worker.postMessage({ type: "net-result", runId: msg.runId, seq: msg.seq, result });
+        }
+      });
   }
 
   private kill(slot: Slot): void {

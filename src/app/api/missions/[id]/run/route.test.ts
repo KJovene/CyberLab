@@ -114,7 +114,7 @@ describe("/api/missions/[id]/run", () => {
       body: JSON.stringify({ actions: [] }),
     });
     expect((await PUT(big, ctx())).status).toBe(413);
-    expect((await put("x".repeat(7_000_000), undefined, true)).status).toBe(413);
+    expect((await put("x".repeat(MAX_BODY_BYTES + 1), undefined, true)).status).toBe(413);
   });
 
   it("lit la session avec prolongation (le cookie prolongé part avec la réponse)", async () => {

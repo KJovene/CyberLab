@@ -4,7 +4,8 @@ import { createDefaultRegistry } from "../commands/registry";
 import { EventLog } from "../events/eventLog";
 import { ShellSession } from "../shell/session";
 import { MissionRun, ReplayBudgetError } from "./missionRun";
-import { MAX_TRANSCRIPT_ENTRIES } from "./runActions";
+import { MAX_RUN_SCRIPT_CHARS, MAX_SCRIPT_OUTPUT, MAX_TRANSCRIPT_ENTRIES } from "./runActions";
+import { MAX_NET_CALL_CHARS, type NetCall } from "../net/types";
 import type { MissionDefinition } from "./missionTypes";
 
 const def: MissionDefinition = {
@@ -282,5 +283,180 @@ describe("transcript", () => {
     expect(run.transcript()[0].line).toBe("echo 5");
     expect(run.transcript().at(-1)?.line).toBe(`echo ${n - 1}`);
     expect(run.actions()).toHaveLength(n);
+  });
+});
+
+describe("scripts", () => {
+  const netDef: MissionDefinition = {
+    ...def,
+    objectives: [
+      {
+        id: "scanner",
+        label: "scanner",
+        isDone: (ev) => ev.some((e) => e.type === "port_discovered" && e.host === "10.10.0.10" && e.port === 80),
+        hints: ["h1", "h2", "h3"],
+      },
+      {
+        id: "visiter",
+        label: "visiter",
+        isDone: (ev) => ev.some((e) => e.type === "http_request" && e.path === "/" && e.status === 200),
+        hints: ["v1", "v2", "v3"],
+      },
+    ],
+  };
+  const tcp80: NetCall = { kind: "tcp", host: "10.10.0.10", port: 80 };
+  const getRoot: NetCall = {
+    kind: "http",
+    host: "10.10.0.10",
+    port: 80,
+    method: "GET",
+    path: "/",
+    headers: { Host: "10.10.0.10" },
+    body: "",
+  };
+
+  function scripted() {
+    const run = new MissionRun(netDef);
+    run.beginScript("python", "scan.py");
+    expect(run.netCall(tcp80)).toEqual({ ok: true });
+    expect(run.netCall(getRoot)).toMatchObject({ ok: true, status: 200 });
+    run.endScript({ stdout: "80 ouvert\n", stderr: "", exitCode: 0 });
+    return run;
+  }
+
+  it("beginScript + deux netCall + endScript : objectifs faits, action script enregistrée", () => {
+    const run = scripted();
+    expect(run.objectives().map((o) => o.done)).toEqual([true, true]);
+    expect(run.actions()).toEqual([
+      { type: "script", lang: "python", file: "scan.py", calls: [tcp80, getRoot], stdout: "80 ouvert\n", stderr: "", exitCode: 0 },
+    ]);
+    expect(run.transcript()).toEqual([
+      {
+        prompt: "recrue@kali:~$ ",
+        line: "python scan.py",
+        output: { stdout: "80 ouvert\n", stderr: "", exitCode: 0, clear: false },
+      },
+    ]);
+  });
+
+  it("restore reproduit les objectifs en rejouant les appels, sans exécuter de code", () => {
+    const run = scripted();
+    const saved = JSON.parse(JSON.stringify(run.actions()));
+    const r = MissionRun.restore(netDef, saved);
+    expect(r.objectives()).toEqual(run.objectives());
+    expect(r.events.all()).toEqual(run.events.all());
+    expect(r.actions()).toEqual(run.actions());
+    expect(r.transcript()).toEqual(run.transcript());
+  });
+
+  it("un script JS apparaît comme « node <fichier> »", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("js", "outils/scan.js");
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    expect(run.transcript()[0].line).toBe("node outils/scan.js");
+    expect(run.actions()[0]).toMatchObject({ type: "script", lang: "js", calls: [] });
+  });
+
+  it("le 501e appel d'un script renvoie limit, sans être enregistré", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("python", "spam.py");
+    for (let i = 0; i < 500; i++) expect(run.netCall({ kind: "tcp", host: "10.10.0.10", port: 22 }).ok).toBe(true);
+    const r = run.netCall(tcp80);
+    expect(r).toEqual({ ok: false, error: "limit", message: "CyberLab : limite de 500 requêtes par script" });
+    expect(run.objectives()[0].done).toBe(false);
+    run.endScript({ stdout: "", stderr: "", exitCode: 1 });
+    expect((run.actions()[0] as { calls: unknown[] }).calls).toHaveLength(500);
+    // Le script suivant repart de zéro.
+    run.beginScript("python", "spam.py");
+    expect(run.netCall(tcp80)).toEqual({ ok: true });
+  });
+
+  it("au plus 5 000 appels enregistrés par partie, y compris après restauration", () => {
+    const run = new MissionRun(netDef);
+    for (let s = 0; s < 10; s++) {
+      run.beginScript("python", "spam.py");
+      for (let i = 0; i < 500; i++) run.netCall({ kind: "tcp", host: "10.10.0.10", port: 22 });
+      run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    }
+    const r = MissionRun.restore(netDef, run.actions());
+    for (const m of [run, r]) {
+      m.beginScript("python", "encore.py");
+      expect(m.netCall(tcp80)).toMatchObject({ ok: false, error: "limit" });
+      m.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    }
+  });
+
+  it("un appel invalide ou trop gros est refusé sans être enregistré", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("python", "x.py");
+    expect(run.netCall({ ...getRoot, body: "x".repeat(10_000) })).toMatchObject({ ok: false, error: "limit" });
+    expect(run.netCall({ kind: "tcp", host: "10.10.0.10", port: 0 })).toMatchObject({ ok: false, error: "limit" });
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    expect(run.actions()[0]).toMatchObject({ calls: [] });
+    expect(run.events.all()).toEqual([]);
+  });
+
+  it("n'enregistre que les champs connus d'un appel", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("python", "x.py");
+    run.netCall({ ...tcp80, extra: "ignoré" } as NetCall);
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    expect(run.actions()[0]).toMatchObject({ calls: [tcp80] });
+  });
+
+  it("sortie de 30 000 caractères tronquée avec [sortie tronquée]", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("python", "bavard.py");
+    run.endScript({ stdout: "a".repeat(30_000), stderr: "e".repeat(30_000), exitCode: 0 });
+    const action = run.actions()[0] as { stdout: string; stderr: string };
+    for (const text of [action.stdout, action.stderr]) {
+      expect(text.length).toBeLessThanOrEqual(MAX_SCRIPT_OUTPUT);
+      expect(text.endsWith("[sortie tronquée]\n")).toBe(true);
+    }
+    expect(run.transcript()[0].output.stdout).toBe(action.stdout);
+  });
+
+  it("le journal des scripts reste sous MAX_RUN_SCRIPT_CHARS (sorties réduites, puis appels refusés)", () => {
+    const run = new MissionRun(netDef);
+    const bigCall: NetCall = { ...getRoot, method: "POST", body: "x".repeat(MAX_NET_CALL_CHARS - 200) };
+    let refused = false;
+    for (let s = 0; s < 400 && !refused; s++) {
+      run.beginScript("python", "gros.py");
+      for (let i = 0; i < 10 && !refused; i++) refused = !run.netCall(bigCall).ok;
+      run.endScript({ stdout: "\u0001".repeat(30_000), stderr: "é".repeat(30_000), exitCode: 0 });
+    }
+    expect(refused).toBe(true);
+    const total = run
+      .actions()
+      .filter((a) => a.type === "script")
+      .reduce((n, a) => n + JSON.stringify(a).length, 0);
+    expect(total).toBeLessThanOrEqual(MAX_RUN_SCRIPT_CHARS);
+  });
+
+  it("chemin de fichier invalide, script imbriqué ou appel hors script : erreur de programmation", () => {
+    const run = new MissionRun(netDef);
+    expect(() => run.netCall(tcp80)).toThrow();
+    expect(() => run.beginScript("python", "../x.py")).toThrow();
+    expect(() => run.beginScript("python", "x.js")).toThrow();
+    expect(() => run.endScript({ stdout: "", stderr: "", exitCode: 0 })).toThrow();
+    run.beginScript("python", "a.py");
+    expect(() => run.beginScript("python", "b.py")).toThrow();
+  });
+
+  it("restore : shouldStop vérifié entre les appels d'un script", () => {
+    const run = new MissionRun(netDef);
+    run.beginScript("python", "scan.py");
+    for (let i = 0; i < 5; i++) run.netCall(tcp80);
+    run.endScript({ stdout: "", stderr: "", exitCode: 0 });
+    let checks = 0;
+    expect(() => MissionRun.restore(netDef, run.actions(), { shouldStop: () => ++checks > 3 })).toThrow(ReplayBudgetError);
+    expect(checks).toBe(4);
+  });
+
+  it("restore : action script mal formée conservée telle quelle, sans effet", () => {
+    const broken = { type: "script", lang: "python", file: "x.py", calls: [{ kind: "ftp" }], stdout: "", stderr: "", exitCode: 0 };
+    const r = MissionRun.restore(netDef, [broken]);
+    expect(r.actions()).toEqual([broken]);
+    expect(r.events.all()).toEqual([]);
   });
 });

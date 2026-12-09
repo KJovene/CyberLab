@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OutputBatcher } from "./output-batcher";
+import { OutputBatcher, RunOutput } from "./output-batcher";
 
 function setup() {
   let now = 0;
@@ -83,5 +83,34 @@ describe("OutputBatcher", () => {
     ]);
     batcher.flush();
     expect(sent).toHaveLength(2);
+  });
+});
+
+describe("RunOutput", () => {
+  it("chaque texte part avec le numéro de l'exécution pendant laquelle il a été écrit", () => {
+    let now = 0;
+    const sent: { type: string; runId: number; text: string }[] = [];
+    const out = new RunOutput((msg) => sent.push(msg), {
+      intervalMs: 50,
+      now: () => now,
+      setTimer: () => 0,
+      clearTimer: () => {},
+    });
+    out.begin(1);
+    out.write("stdout", "a");
+    out.write("stdout", "b"); // regroupé, pas encore envoyé
+    out.write("stderr", "tardif"); // par ex. rappel d'un minuteur, avant l'exécution suivante
+    now = 10;
+    out.begin(2);
+    out.write("stdout", "c");
+    now = 100;
+    out.flush();
+    expect(sent).toEqual([
+      { type: "stdout", runId: 1, text: "a" },
+      { type: "stdout", runId: 1, text: "b" },
+      { type: "stderr", runId: 1, text: "tardif" },
+      { type: "stdout", runId: 2, text: "c" },
+    ]);
+    expect(out.runId).toBe(2);
   });
 });

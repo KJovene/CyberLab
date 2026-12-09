@@ -1,6 +1,5 @@
-import { isIpv4, resolveHost } from "../../world/network";
-import { parseQuery, parseUrl, reasonPhrase, urlScheme } from "../../services/http";
-import type { HttpRequest, HttpResponse } from "../../world/types";
+import { connect, formatResponseHead, sendHttp } from "../../net/netCalls";
+import { parseUrl, urlScheme } from "../../services/http";
 import { unsupportedOption } from "../fs";
 import type { Command, CommandResult } from "../types";
 
@@ -73,12 +72,6 @@ function setHeader(h: Record<string, string>, name: string, value: string): void
   h[name] = value;
 }
 
-function formatHead(res: HttpResponse): string {
-  let s = `HTTP/1.1 ${res.status} ${res.reason ?? reasonPhrase(res.status)}\r\n`;
-  for (const [k, v] of Object.entries(res.headers)) s += `${k}: ${v}\r\n`;
-  return s + "\r\n";
-}
-
 const curl: Command = {
   name: "curl",
   summary: "Envoie une requête HTTP et affiche la réponse.",
@@ -138,10 +131,9 @@ const curl: Command = {
       const url = parseUrl(rawUrl);
       if (!url) return fail(3, "(3) URL rejected: Bad hostname");
 
-      const target = resolveHost(world, url.host);
-      if (!target && !isIpv4(url.host)) return fail(6, `(6) Could not resolve host: ${url.host}`);
-      const service = target?.up ? target.services.find((s) => s.port === url.port) : undefined;
-      if (!target || !service?.handleHttp) {
+      const conn = connect(world, url.host, url.port);
+      if (!conn.ok && conn.error === "unresolved") return fail(6, `(6) Could not resolve host: ${url.host}`);
+      if (!conn.ok || !conn.service.handleHttp) {
         return fail(7, `(7) Failed to connect to ${url.host} port ${url.port} after 0 ms: Couldn't connect to server`);
       }
 
@@ -155,21 +147,15 @@ const curl: Command = {
         setHeader(headers, "Content-Type", "application/x-www-form-urlencoded");
       }
       for (const [k, v] of o.headers) setHeader(headers, k, v);
-      const isForm = /^application\/x-www-form-urlencoded/i.test(
-        Object.entries(headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "",
-      );
-      const req: HttpRequest = {
+      const res = sendHttp(world, events, conn.host, conn.service, {
         method,
         path: url.path,
         query: url.query,
         headers,
         body,
-        form: isForm ? parseQuery(body) : {},
-      };
-      const res = service.handleHttp(req, { host: target, world, emit: (e) => events.emit(e) });
-      events.emit({ type: "http_request", host: target.ip, port: url.port, method, path: url.path, status: res.status });
+      });
 
-      if (o.head || o.include) out += formatHead(res);
+      if (o.head || o.include) out += formatResponseHead(res);
       const location = Object.entries(res.headers).find(([k]) => k.toLowerCase() === "location")?.[1];
       const followed = o.follow && REDIRECTS.has(res.status) && location !== undefined;
       // Comme le vrai curl, le corps d'une redirection suivie est ignoré.

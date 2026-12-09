@@ -58,3 +58,37 @@ export class OutputBatcher {
     if (stderr) this.send("stderr", stderr);
   }
 }
+
+/** Message de sortie d'un worker, marqué du numéro de son exécution. */
+export type OutputMessage = { type: Stream; runId: number; text: string };
+
+/**
+ * Sortie d'un worker sur plusieurs exécutions : chaque texte part avec le numéro de l'exécution en
+ * cours au moment où il a été écrit. `begin` envoie d'abord ce qui reste (avec l'ancien numéro, que le
+ * principal ignore) : une écriture tardive ne se retrouve jamais dans l'exécution suivante.
+ */
+export class RunOutput {
+  private current = 0;
+  private readonly batcher: OutputBatcher;
+
+  constructor(post: (msg: OutputMessage) => void, options: Options = {}) {
+    this.batcher = new OutputBatcher((type, text) => post({ type, runId: this.current, text }), options);
+  }
+
+  get runId(): number {
+    return this.current;
+  }
+
+  begin(runId: number): void {
+    this.batcher.flush();
+    this.current = runId;
+  }
+
+  write(stream: Stream, text: string): void {
+    this.batcher.write(stream, text);
+  }
+
+  flush(): void {
+    this.batcher.flush();
+  }
+}

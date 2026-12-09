@@ -4,8 +4,8 @@
  * - `scrubGlobals` retire, de façon définitive, les API qui atteignent le vrai réseau (ou l'API
  *   authentifiée de l'appli, cookie de session compris), créent d'autres contextes ou parlent au
  *   thread principal. Le module `js` de Pyodide et `pyodide.http` passent par le même objet global :
- *   un seul nettoyage les couvre aussi. Le réseau simulé (tâche 2) est injecté explicitement
- *   (paramètre de la fonction JS, module Python enregistré), jamais par ces API.
+ *   un seul nettoyage les couvre aussi. Le réseau simulé est injecté explicitement (`fetch`,
+ *   paramètre de la fonction JS), jamais par ces API ; `navigator.storage.getDirectory` (OPFS) est retiré aussi.
  * - `TimerTracker` suit les minuteurs créés par le script, pour attendre leur fin (JS) ou les annuler
  *   à la fin de l'exécution (Python), sans qu'un rappel tardif écrive dans l'exécution suivante.
  */
@@ -29,21 +29,32 @@ export const BLOCKED_GLOBALS = [
 
 const BLOCKED: PropertyDescriptor = { value: undefined, writable: false, configurable: false, enumerable: false };
 
-/**
- * Remplace chaque nom par `undefined`, non modifiable et non configurable, sur l'objet global et sur
- * chaque prototype de sa chaîne (sinon `Object.getPrototypeOf(self).fetch` le rendrait). À appeler
- * après avoir gardé les références dont le worker a besoin (`postMessage` lié, minuteurs).
- */
-export function scrubGlobals(global: object, names: readonly string[] = BLOCKED_GLOBALS): void {
-  for (let o: object | null = global; o !== null && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
+/** Méthodes de `navigator.storage` retirées : `getDirectory` ouvre le système de fichiers de l'origine (OPFS). */
+export const BLOCKED_STORAGE_METHODS = ["getDirectory"] as const;
+
+/** Remplace chaque nom par `undefined` (non modifiable, non configurable) sur `target` et sa chaîne de prototypes. */
+function scrub(target: object, names: readonly string[]): void {
+  for (let o: object | null = target; o !== null && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
     for (const name of names) {
       const own = Object.getOwnPropertyDescriptor(o, name);
       if (own?.configurable) Object.defineProperty(o, name, BLOCKED);
     }
   }
   for (const name of names) {
-    if (!Object.getOwnPropertyDescriptor(global, name)) Object.defineProperty(global, name, BLOCKED);
+    if (!Object.getOwnPropertyDescriptor(target, name)) Object.defineProperty(target, name, BLOCKED);
   }
+}
+
+/**
+ * Remplace chaque nom par `undefined`, non modifiable et non configurable, sur l'objet global et sur
+ * chaque prototype de sa chaîne (sinon `Object.getPrototypeOf(self).fetch` le rendrait) ; de même pour
+ * `navigator.storage.getDirectory`. À appeler après avoir gardé les références dont le worker a besoin
+ * (`postMessage` lié, minuteurs).
+ */
+export function scrubGlobals(global: object, names: readonly string[] = BLOCKED_GLOBALS): void {
+  const storage = (global as { navigator?: { storage?: unknown } }).navigator?.storage;
+  if (typeof storage === "object" && storage !== null) scrub(storage, BLOCKED_STORAGE_METHODS);
+  scrub(global, names);
 }
 
 type NativeTimers = {

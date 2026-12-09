@@ -40,6 +40,30 @@ describe("scrubGlobals", () => {
   });
 });
 
+describe("scrubGlobals : stockage du navigateur", () => {
+  it("retire navigator.storage.getDirectory (OPFS), sur l'objet et son prototype", () => {
+    class StorageManager {
+      getDirectory() {
+        return "opfs";
+      }
+      estimate() {
+        return "ok";
+      }
+    }
+    const storage = new StorageManager() as StorageManager & Record<string, unknown>;
+    const scope = { navigator: { storage } } as Record<string, unknown>;
+    scrubGlobals(scope);
+    expect(storage.getDirectory).toBeUndefined();
+    expect(StorageManager.prototype.getDirectory).toBeUndefined();
+    expect(storage.estimate()).toBe("ok");
+    expect(() => {
+      storage.getDirectory = () => "contourné";
+    }).toThrow(TypeError);
+    // Sans navigator.storage : rien à faire.
+    expect(() => scrubGlobals({})).not.toThrow();
+  });
+});
+
 describe("TimerTracker", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
