@@ -469,7 +469,10 @@ export class ShellSession {
 
   /** Shell où `mode` a été ouvert. */
   private modeFrame(mode: ShellMode): HostFrame {
-    return this.modeFrames.get(mode) ?? this.frame;
+    const frame = this.modeFrames.get(mode);
+    // Un mode empilé sans `pushMode` n'a pas de shell : jamais celui du dessus par défaut (P7-R18).
+    if (!frame) throw new UnboundShellError();
+    return frame;
   }
 
   /** Traitement d'une ligne ou d'un Ctrl+C : lectures d'identité liées, erreur de liaison refusée. */
@@ -480,6 +483,8 @@ export class ShellSession {
     } catch (e) {
       if (!(e instanceof UnboundShellError) || this.strictBinding) throw e;
       console.error(e);
+      // Programme interactif en cause : retiré, comme pour une erreur interne (le joueur n'est pas bloqué).
+      this.popMode();
       return refused();
     } finally {
       this.executing--;

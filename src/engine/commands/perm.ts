@@ -859,6 +859,9 @@ const sudo: Command = {
     if (shell !== null && command.length > 0) {
       return fail(`(CyberLab) « sudo -${shell === "login" ? "i" : "s"} commande » n'est pas simulé : tape « sudo ${command.join(" ")} ».`, 2);
     }
+    // Un nouveau shell (sudo -i, sudo -s) ne s'ouvre que seul sur sa ligne, même sans mot de passe
+    // (Ruling P7-R19) : une ligne garde une seule identité du début à la fin.
+    if (shell !== null && !ctx.interactive) return fail(aloneOnLine("sudo", `sudo -${shell === "login" ? "i" : "s"}`));
 
     const me = session.cred;
     const targetCred = credFor(host, target);

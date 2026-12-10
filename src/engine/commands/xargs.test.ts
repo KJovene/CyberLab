@@ -87,7 +87,7 @@ describe("xargs : droits, commandes interactives, imbrication", () => {
     expect(a.execute("echo /srv/f | xargs rm").stderr).toBe("rm: cannot remove '/srv/f': Permission denied");
   });
 
-  it("commandes interactives refusées (comme find -exec) ; un shell ouvert par sudo -i se referme aussitôt", () => {
+  it("commandes interactives refusées (comme find -exec) ; sudo -i refusé même sans mot de passe (P7-R19)", () => {
     const s = makeSession();
     const r = s.execute("echo 10.10.0.10 | xargs ssh");
     expect(r.stderr).toContain("(CyberLab) tape « ssh » seule sur sa ligne");
@@ -96,7 +96,7 @@ describe("xargs : droits, commandes interactives, imbrication", () => {
     expect(s.inMode()).toBe(false);
     const n = makeAccountsSession("recrue ALL=(ALL) NOPASSWD: ALL\n");
     expect(n.execute("echo | xargs -r sudo -i").exitCode).toBe(0);
-    expect(n.execute("printf '' | xargs sudo -i").exitCode).toBe(0);
+    expect(n.execute("printf '' | xargs sudo -i")).toMatchObject({ stderr: expect.stringContaining("(CyberLab) tape « sudo » seule sur sa ligne"), exitCode: 123 });
     expect(out(n, "whoami")).toBe("recrue\n");
     expect(n.prompt()).toBe("recrue@kali:~$ ");
     expect(out(n, "echo id | xargs sudo")).toBe("uid=0(root) gid=0(root) groups=0(root)\n");

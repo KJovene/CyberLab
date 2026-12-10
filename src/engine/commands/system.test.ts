@@ -910,6 +910,51 @@ describe("P7-R18 : toute commande tourne liée à un shell choisi explicitement"
     expect(f.prompt()).toBe("recrue@kali:~$ ");
   });
 
+  it("P7-R19 : sudo -i/-s, su et ssh ouvrent un shell seulement seuls sur leur ligne (une identité par ligne)", () => {
+    const s = sudoSetup();
+    s.execute("cd /tmp");
+    s.execute("sudo true");
+    s.execute("S3cret!");
+    const depth = s.shellDepth;
+    const lines: [string, string, string][] = [
+      ['sudo -s; echo "USER=$USER" ~ $(whoami)', "sudo -s", "USER=admin /home/admin admin\n"],
+      ["sudo -i; echo $USER $(pwd)", "sudo -i", "admin /tmp\n"],
+      ["sudo -i; X=1; export Y=2; cd /etc", "sudo -i", ""],
+      ["sudo -i && touch ~/where-tilde && echo > out-redir", "sudo -i", ""],
+      ["echo x | sudo -s", "sudo -s", ""],
+      ["sudo -u deploy -i > /dev/null", "sudo -i", ""],
+    ];
+    for (const [line, form, stdout] of lines) {
+      const r = s.execute(line);
+      expect(r.stderr, line).toBe(`(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « ${form} ».`);
+      expect(r.stdout, line).toBe(stdout);
+      expect(s.shellDepth, line).toBe(depth);
+      expect(s.prompt(), line).toMatch(/^admin@web01:/);
+    }
+    for (const p of ["/root/where-tilde", "/tmp/out-redir", "/home/admin/where-tilde"]) expect(s.world.hosts[1].vfs.lstat(p), p).toBeNull();
+    s.execute("cd /tmp");
+    expect(s.execute("echo $X; pwd").stdout).toBe("1\n/tmp\n");
+    // Seul sur sa ligne : accepté.
+    s.execute("sudo -i");
+    expect(s.prompt()).toBe("root@web01:~# ");
+    // root : su sans mot de passe, mais seul sur sa ligne lui aussi.
+    expect(s.execute("su admin; whoami")).toMatchObject({ stdout: "root\n", stderr: expect.stringContaining("seule sur sa ligne") });
+    expect(s.prompt()).toBe("root@web01:~# ");
+  });
+
+  it("P7-R19 : avec NOPASSWD, sudo d'une commande reste possible dans une liste ; sudo -i non", () => {
+    const w = makeSshWorld(sshPublicKey(TEST_PRIVATE_KEY)!, () => T0);
+    w.hosts[1].vfs.write("/etc/sudoers", "admin ALL=(ALL) NOPASSWD: ALL\n");
+    const s = makeSession(w);
+    for (const l of ["ssh admin@10.10.0.10", "yes", "S3cret!"]) s.execute(l);
+    expect(s.execute("sudo id -un; whoami").stdout).toBe("root\nadmin\n");
+    expect(s.execute("sudo -i; whoami")).toMatchObject({ stdout: "admin\n", stderr: expect.stringContaining("seule sur sa ligne") });
+    expect(s.execute("printf '' | xargs sudo -s").stderr).toContain("seule sur sa ligne");
+    expect(s.prompt()).toBe("admin@web01:~$ ");
+    s.execute("sudo -i");
+    expect(s.prompt()).toBe("root@web01:~# ");
+  });
+
   it("identité lue hors de tout shell lié pendant une ligne : erreur interne en test, refus en production", () => {
     const strict = makeSession(sysWorld());
     const bad = {
@@ -927,6 +972,24 @@ describe("P7-R18 : toute commande tourne liée à un shell choisi explicitement"
     const r = prod.execute("x");
     expect(r).toMatchObject({ stdout: "", exitCode: 1 });
     expect(r.stderr).toContain("(CyberLab)");
+    // Le programme interactif est retiré : le joueur retrouve son invite.
+    expect(prod.inMode()).toBe(false);
+    expect(prod.prompt()).toBe("recrue@kali:~$ ");
+    const stuck = { ...bad, handle: (_l: string, sess: ShellSession) => ((sess as unknown as { bound: unknown[] }).bound.length = 0, modeOutput(sess.cred.user)) };
+    prod.pushMode(stuck);
+    expect(prod.execute("x").stderr).toContain("(CyberLab)");
+    expect(prod.inMode()).toBe(false);
+    prod.pushMode({ ...stuck, onInterrupt: () => ((prod as unknown as { bound: unknown[] }).bound.length = 0, modeOutput(prod.cred.user)) });
+    const i = prod.interrupt();
+    expect(i.stderr).toContain("(CyberLab)");
+    expect(prod.inMode()).toBe(false);
+  });
+
+  it("un mode sans shell connu (jamais ouvert par pushMode) est une erreur interne", () => {
+    const strict = makeSession(sysWorld());
+    const modes = (strict as unknown as { modes: unknown[] }).modes;
+    modes.push({ prompt: () => "> ", handle: () => modeOutput("x") });
+    expect(() => strict.execute("x")).toThrow(UnboundShellError);
   });
 });
 
