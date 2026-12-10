@@ -36,6 +36,7 @@ import { tags as t } from "@lezer/highlight";
 import type { FixLanguage } from "@/engine/game/missionTypes";
 import type { ScriptLang } from "@/engine/game/runActions";
 import { colors, tint } from "@/components/ui/tokens";
+import { DEFAULT_THEME, isThemeId, themes } from "@/lib/themes";
 
 /** Langage d'un fichier ouvert dans l'éditeur : script du joueur ou fichier de la cible (correction). */
 export type EditorLanguage = ScriptLang | FixLanguage;
@@ -65,8 +66,17 @@ const theme = EditorView.theme(
     "&.cm-focused .cm-matchingBracket": { backgroundColor: tint("sodium", 25), outline: `1px solid ${colors.sodium}` },
     "&.cm-focused .cm-nonmatchingBracket": { backgroundColor: tint("alerte", 30) },
   },
-  { dark: true },
 );
+
+/**
+ * Schéma clair ou sombre du thème actif (`data-theme` sur `<html>`) : CodeMirror s'en sert pour ses
+ * styles de base (sélection native, panneaux) et l'annonce aux extensions (`EditorView.darkTheme`).
+ */
+function activeIsDark(): boolean {
+  const id = document.documentElement.getAttribute("data-theme");
+  const theme = themes.find((t) => t.id === (isThemeId(id) ? id : DEFAULT_THEME));
+  return theme?.colorScheme !== "light";
+}
 
 /** Coloration : un seul accent (Sodium) pour les mots-clés, Signal pour les chaînes, Brume pour les commentaires. */
 const highlight = HighlightStyle.define([
@@ -284,6 +294,7 @@ export function createEditor(options: {
   const language = new Compartment();
   const label = new Compartment();
   const wrapping = new Compartment();
+  const scheme = new Compartment();
   const narrow = typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY) : null;
   const wrapFor = (isNarrow: boolean): Extension => (isNarrow || options.wrap ? EditorView.lineWrapping : []);
   let silent = false;
@@ -305,6 +316,7 @@ export function createEditor(options: {
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         syntaxHighlighting(highlight),
         theme,
+        scheme.of(EditorView.darkTheme.of(activeIsDark())),
         completionTheme,
         language.of(languageSupport(options.language)),
         keyboardAvoidance,
@@ -319,10 +331,17 @@ export function createEditor(options: {
   });
   const onWidth = (e: MediaQueryListEvent) => view.dispatch({ effects: wrapping.reconfigure(wrapFor(e.matches)) });
   narrow?.addEventListener("change", onWidth);
+  // Le joueur change de thème (Paramètres, thème du compte relu) : le schéma suit.
+  const onTheme = new MutationObserver(() => {
+    const dark = activeIsDark();
+    if (view.state.facet(EditorView.darkTheme) !== dark) view.dispatch({ effects: scheme.reconfigure(EditorView.darkTheme.of(dark)) });
+  });
+  onTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   return {
     view,
     destroy() {
       narrow?.removeEventListener("change", onWidth);
+      onTheme.disconnect();
       view.destroy();
     },
     setLanguage(lang) {

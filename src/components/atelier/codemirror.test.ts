@@ -102,6 +102,24 @@ describe("autocomplétion dans l'éditeur", () => {
   });
 });
 
+describe("schéma clair ou sombre de l'éditeur", () => {
+  afterEach(() => document.documentElement.removeAttribute("data-theme"));
+
+  it("suit le thème actif : clair à l'ouverture, puis sombre quand le joueur change de thème", async () => {
+    document.documentElement.setAttribute("data-theme", "clair");
+    const view = open("python");
+    expect(view.state.facet(EditorView.darkTheme)).toBe(false);
+    document.documentElement.setAttribute("data-theme", "noir");
+    await vi.waitFor(() => expect(view.state.facet(EditorView.darkTheme)).toBe(true));
+    document.documentElement.setAttribute("data-theme", "clair-contraste");
+    await vi.waitFor(() => expect(view.state.facet(EditorView.darkTheme)).toBe(false));
+  });
+
+  it("sans thème posé : le thème par défaut (sombre)", () => {
+    expect(open("python").state.facet(EditorView.darkTheme)).toBe(true);
+  });
+});
+
 describe("clavier virtuel : la barre de symboles ne cache pas la ligne du curseur", () => {
   const owner = {};
   afterEach(() => setKeyboardBand(owner, null));
