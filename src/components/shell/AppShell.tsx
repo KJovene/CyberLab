@@ -27,6 +27,10 @@ type Props = {
  * (la barre est dans le flux) : le contenu prend toute la place restante.
  */
 export function AppShell({ account, children }: Props) {
+  // Hors `<Suspense>` : avec `cacheComponents`, le chemin doit être connu au prérendu. C'est le cas tant
+  // que chaque route dynamique de `(app)` a un `generateStaticParams` (aujourd'hui `missions/[id]`) ; une
+  // nouvelle route dynamique sans lui ferait échouer le build (voir la doc de `usePathname`, « Cache
+  // Components », dans node_modules/next/dist/docs/app/api-reference/functions/use-pathname.md).
   const pathname = usePathname();
   // Hydratation : valeur du serveur (dépliée) ; le DOM, corrigé par le script, est gardé tel quel.
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
