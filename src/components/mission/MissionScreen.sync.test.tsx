@@ -108,6 +108,57 @@ describe("MissionScreen — reprise et sauvegarde", () => {
   });
 });
 
+const SOLUTION = [
+  "cat mission.txt",
+  "nmap 10.10.0.10",
+  "curl http://10.10.0.10/",
+  'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
+  "submit CYBERLAB{premier_contact_reussi}",
+];
+/** `{` et `[` ouvrent une touche spéciale pour user-event : doublés pour être tapés tels quels. */
+const typed = (line: string) => `${line.replace(/[{[]/g, "$&$&")}{Enter}`;
+const nextLink = () => screen.queryByRole("link", { name: /Mission suivante/ });
+
+describe("MissionScreen — « Mission suivante » après l'enregistrement de la capture", () => {
+  it("absente tant que la sauvegarde qui contient la capture n'a pas abouti", async () => {
+    const user = userEvent.setup();
+    const pending: (() => void)[] = [];
+    fetchMock.mockImplementation(() => new Promise((r) => pending.push(() => r(new Response("{}", { status: 200 })))));
+    render(<MissionScreen missionId="initiation" initialActions={[]} />);
+    for (const cmd of SOLUTION) await user.type(screen.getByLabelText("Commande"), typed(cmd));
+    expect(await screen.findByRole("region", { name: "Mission accomplie" })).toBeInTheDocument();
+    // Premier envoi (une seule commande) en cours : la capture n'est pas encore enregistrée.
+    expect(calls("PUT")).toHaveLength(1);
+    expect(nextLink()).toBeNull();
+    await act(async () => pending.shift()!());
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    expect(bodyOf(calls("PUT")[1]).actions).toHaveLength(SOLUTION.length);
+    expect(nextLink()).toBeNull();
+    await act(async () => pending.shift()!());
+    await waitFor(() => expect(nextLink()).toBeInTheDocument());
+    expect(nextLink()!.getAttribute("href")).toBe("/missions/boulangerie");
+  });
+
+  it("sauvegarde en échec : absente, puis affichée quand une sauvegarde suivante aboutit", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(() => ok(500, {}));
+    render(<MissionScreen missionId="initiation" initialActions={[]} />);
+    for (const cmd of SOLUTION) await user.type(screen.getByLabelText("Commande"), typed(cmd));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegarde impossible"));
+    expect(screen.getByRole("region", { name: "Mission accomplie" })).toBeInTheDocument();
+    expect(nextLink()).toBeNull();
+    fetchMock.mockImplementation(() => ok());
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(nextLink()).toBeInTheDocument());
+  });
+
+  it("partie capturée restaurée (déjà enregistrée) : affichée d'emblée, sans envoi", () => {
+    render(<MissionScreen missionId="initiation" initialActions={SOLUTION.map((line) => ({ type: "cmd" as const, line }))} />);
+    expect(nextLink()).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("MissionScreen — Recommencer", () => {
   it("Oui : DELETE envoyé, terminal vide", async () => {
     const user = userEvent.setup();

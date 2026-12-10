@@ -14,6 +14,12 @@ const KEEPALIVE_BUDGET_BYTES = 60_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
+ * Le journal contient la capture : flag accepté et aucun script en cours (les événements d'un script
+ * précèdent l'ajout de son action au journal, à sa fin).
+ */
+const hasCapture = (run: MissionRun) => run.phase() !== "attack" && !run.scriptRunning();
+
+/**
  * Sauvegarde automatique de la partie : après chaque événement, envoie TOUTE la liste d'actions.
  * Une requête à la fois ; si la liste change pendant l'envoi, la plus récente part ensuite.
  * `restart` attend la fin de l'envoi en cours puis supprime la sauvegarde (aucune écriture après).
@@ -22,9 +28,14 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * d'abord ce qui attend encore dans la partie (brouillons de correction), puis le journal part en
  * `keepalive` (la requête survit à la fermeture) si aucune requête n'est en cours et qu'il tient dans le
  * budget ; sinon il part dès que possible, et `beforeunload` avertit si `beforeExit` avait des brouillons.
+ *
+ * `captureSaved` : le serveur a enregistré un journal qui contient la capture du flag (partie restaurée
+ * déjà capturée, ou envoi réussi après la capture). Avant, la mission suivante peut encore y être verrouillée.
  */
 export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExit?: () => boolean } = {}) {
   const [state, setState] = useState<SyncState>({ status: "idle" });
+  // Partie restaurée : son journal est celui du serveur.
+  const [captureSaved, setCaptureSaved] = useState(() => hasCapture(run));
   const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false, exiting: false });
   /** JSON confié à une requête `keepalive` (pas de second envoi au même départ). */
   const exitSent = useRef<string | null>(null);
@@ -46,6 +57,7 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
       const actions = [...run.actions()];
       if (actions.length === 0) return;
       const json = JSON.stringify(actions);
+      const captured = hasCapture(run);
       // Journal inchangé depuis le dernier envoi réussi (événements d'un script en cours, dont l'action
       // n'est ajoutée qu'à la fin) : rien à envoyer.
       if (json === saved.current) return;
@@ -59,6 +71,7 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
         });
         if (res.ok) {
           saved.current = json;
+          if (captured) setCaptureSaved(true);
           next = { status: "saved" };
         } else if (res.status === 401) {
           setState({ status: "expired" });
@@ -134,10 +147,12 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
         return { sent: false, drafts };
       }
       exitSent.current = json;
+      const captured = hasCapture(run);
       const p = fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: true })
         .then((res) => {
           if (res.ok) {
             saved.current = json;
+            if (captured) setCaptureSaved(true);
             setState({ status: "saved" });
           }
         })
@@ -195,5 +210,5 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
     return false;
   }, [run, url, kick]);
 
-  return { ...state, restart };
+  return { ...state, captureSaved, restart };
 }

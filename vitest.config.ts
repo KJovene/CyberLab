@@ -34,7 +34,7 @@ export default defineConfig({
         test: {
           name: "components",
           environment: "jsdom",
-          include: ["src/components/**/*.test.{ts,tsx}"],
+          include: ["src/components/**/*.test.{ts,tsx}", "src/app/**/*.test.tsx"],
           setupFiles: ["./vitest.setup.ts"],
         },
       },

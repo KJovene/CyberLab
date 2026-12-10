@@ -21,7 +21,9 @@ puis applique les migrations de la base (`drizzle/`) : une base vide est créée
 
 ## Prérequis
 
-- Un serveur Linux **x64 ou arm64** avec Coolify 4 installé et fonctionnel. Pour le build de l'image,
+- Un serveur Linux **x64 ou arm64** avec Coolify 4 installé et fonctionnel, et **Docker Engine 25 ou
+  plus récent** (`docker version` sur le serveur ; Coolify installe une version récente) : le contrôle de
+  santé de l'image utilise l'option `--start-interval`, apparue avec Docker 25. Pour le build de l'image,
   prévois au moins **2 Go de mémoire** (ou de la mémoire d'échange) ; à l'exécution, quelques centaines
   de Mo suffisent.
 - Un nom de domaine (ou sous-domaine) dont l'enregistrement DNS `A` (et `AAAA` si ton serveur a de
@@ -78,8 +80,10 @@ Les intitulés peuvent varier légèrement selon ta version de Coolify.
 6. **Contrôle de santé : laisse celui de Coolify désactivé.** Le contrôle de Coolify (*Healthcheck*)
    lance `curl` ou `wget` **dans** le conteneur ; l'image (Debian slim) n'a ni l'un ni l'autre : le
    contrôle échouerait toujours et chaque déploiement serait bloqué. L'image déclare déjà son propre
-   `HEALTHCHECK` Docker : `node` interroge `/api/health` toutes les 30 s, et Docker (donc Coolify)
-   affiche l'état `healthy` / `unhealthy` du conteneur. La route répond `{"ok":true}` sans session ni
+   `HEALTHCHECK` Docker : `node` interroge `/api/health` toutes les 2 s pendant les 30 premières
+   secondes, puis toutes les 30 s, et Docker (donc Coolify) affiche l'état `healthy` / `unhealthy` du
+   conteneur. Traefik n'envoie le trafic qu'à un conteneur `healthy` : un nouveau déploiement reçoit
+   les visiteurs quelques secondes après son démarrage. La route répond `{"ok":true}` sans session ni
    base de données. Si tu veux un jour le contrôle de Coolify, ajoute d'abord `wget` à l'étape
    d'exécution du `Dockerfile` (`apt-get install -y --no-install-recommends wget`), puis règle-le
    sur le chemin `/api/health`, port `3000`.
@@ -103,11 +107,16 @@ Le port n'écoute que sur `127.0.0.1` : place devant un proxy HTTPS qui **rempla
    Attendu : `HTTP/2 200`, et les en-têtes `cross-origin-opener-policy: same-origin`,
    `cross-origin-embedder-policy: require-corp`, `x-content-type-options: nosniff`,
    `x-frame-options: DENY`, `referrer-policy: same-origin`,
-   `content-security-policy: frame-ancestors 'none'`.
+   `content-security-policy: frame-ancestors 'none'` et `strict-transport-security: max-age=31536000`.
+   Ce dernier (HSTS) oblige les navigateurs à n'utiliser que HTTPS pour ce domaine pendant un an : garde
+   le site en HTTPS. Il ne couvre pas les autres sous-domaines (ni `includeSubDomains` ni `preload`).
 2. **Politique des workers** : ouvre le site, puis dans les outils de développement (onglet Réseau)
    un fichier `/_next/static/chunks/….js` : son en-tête `content-security-policy` doit contenir
    `script-src https://cyberlab.example/_next/static/ https://cyberlab.example/pyodide/`. Une autre
-   origine (ou `'self'`) signifie que `BETTER_AUTH_URL` ne correspond pas au domaine.
+   origine (ou `'self'`) signifie que `BETTER_AUTH_URL` ne correspond pas au domaine. Si elle était
+   fausse quand le site a été ouvert la première fois, corrige-la puis redéploie (nouveau build) : les
+   navigateurs gardent ces fichiers en cache un an, **avec** leur politique ; dans chaque navigateur qui
+   a ouvert le site entre-temps, efface aussi les données du site (un simple rechargement ne suffit pas).
 3. **Isolation cross-origin** : dans la console du navigateur, `crossOriginIsolated` doit valoir
    `true` (nécessaire à `input()` en Python et au bouton « Arrêter »).
 4. **Inscription et connexion** : crée un compte, déconnecte-toi, reconnecte-toi. Le cookie de
@@ -118,7 +127,11 @@ Le port n'écoute que sur `127.0.0.1` : place devant un proxy HTTPS qui **rempla
    14 Mo, ensuite mis en cache).
 6. **Clavier iOS** : en touchant le terminal ou l'éditeur, la page ne doit pas zoomer, le clavier ne
    doit ni mettre de majuscule automatique ni corriger les commandes, et la barre de symboles doit
-   rester utilisable au-dessus du clavier.
+   rester utilisable au-dessus du clavier. Teste aussi une **invite de mot de passe** du terminal
+   (`ssh` ou `ftp` d'une mission, par exemple « Le serveur oublié ») : les caractères tapés sont
+   masqués et le mot de passe de la mission se tape normalement. Si Safari propose un « mot de passe
+   fort » ou d'enregistrer le mot de passe, et que cela gêne la saisie, note-le pour le signaler : ce
+   champ ne devrait jamais déclencher le gestionnaire de mots de passe.
 7. **Gestionnaire de mots de passe** (`autoComplete`) : sur la page d'inscription, le champ mot de
    passe doit proposer un mot de passe fort (`new-password`) ; sur la page de connexion, le
    gestionnaire doit remplir le pseudo ou l'e-mail et le mot de passe enregistrés (`current-password`).

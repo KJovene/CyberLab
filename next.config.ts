@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { SECURITY_HEADERS, workerScriptCsp } from "./src/lib/security-headers";
+import { securityHeaders, workerScriptCsp } from "./src/lib/security-headers";
 import { PYODIDE_PATH } from "./src/runtime/pyodide-path";
 
 /**
@@ -30,7 +30,8 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      { source: "/:path*", headers: [...CROSS_ORIGIN_ISOLATION, ...SECURITY_HEADERS] },
+      // HSTS compris au build de production (Strict-Transport-Security, voir security-headers.ts).
+      { source: "/:path*", headers: [...CROSS_ORIGIN_ISOLATION, ...securityHeaders(process.env.NODE_ENV)] },
       // Les workers (Turbopack) démarrent depuis /_next/static/chunks/. Politique de repli ('self') :
       // `src/proxy.ts` la remplace à l'exécution par celle qui restreint les chemins à l'origine de
       // `BETTER_AUTH_URL` (lue au démarrage du serveur, pas au build : l'image Docker est configurée après).

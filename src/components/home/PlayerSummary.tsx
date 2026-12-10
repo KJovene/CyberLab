@@ -1,6 +1,7 @@
 import type { rankFor } from "@/engine/game/scoring";
 
 const DONE = "Toutes les missions terminées";
+const MORE = "D'autres missions arriveront.";
 
 type Props = {
   username: string;
@@ -13,14 +14,26 @@ type Props = {
 };
 
 /**
- * Rang, XP totale et progression vers le rang suivant. Toutes les missions terminées et le rang suivant
- * hors de portée des missions actuelles : pas d'objectif impossible, d'autres missions arriveront.
+ * Rang, XP totale et progression vers le rang suivant. Rang suivant hors de portée des missions actuelles :
+ * pas d'objectif impossible, d'autres missions arriveront. Tant qu'il reste des missions, la barre mesure
+ * l'XP qu'elles peuvent encore rapporter ; toutes terminées, elle est pleine.
  */
 export function PlayerSummary({ username, totalXp, rank, maxXp = Infinity, allDone = false }: Props) {
   const remaining = rank.next ? rank.next.minXp - totalXp : 0;
-  const outOfReach = allDone && rank.next !== null && rank.next.minXp > maxXp;
-  // Rang suivant hors de portée : pas de progression vers lui, la barre dit que tout est fait.
-  const percent = outOfReach ? 100 : Math.round(rank.progress * 100);
+  const outOfReach = rank.next !== null && rank.next.minXp > maxXp;
+  const toEarn = Math.max(maxXp - totalXp, 0);
+  // Toutes les missions terminées : la barre dit que tout est fait.
+  const full = outOfReach && allDone;
+  // Sinon, du seuil du rang actuel à l'XP maximale des missions actuelles.
+  const span = maxXp - rank.current.minXp;
+  const percent = full
+    ? 100
+    : outOfReach
+      ? span > 0
+        ? Math.round(((totalXp - rank.current.minXp) / span) * 100)
+        : 100
+      : Math.round(rank.progress * 100);
+  const toEarnText = `Encore ${toEarn} XP à gagner dans les missions actuelles`;
   return (
     <section aria-label="Ton profil" className="rounded-panel border border-trait bg-ardoise p-4">
       <p className="text-base text-brume">{username}</p>
@@ -34,16 +47,16 @@ export function PlayerSummary({ username, totalXp, rank, maxXp = Infinity, allDo
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        aria-valuetext={outOfReach ? DONE : undefined}
+        aria-valuetext={full ? DONE : outOfReach ? toEarnText : undefined}
         className="mt-3 h-2 overflow-hidden rounded-control bg-encre"
       >
-        <div className={`h-full ${outOfReach ? "bg-signal" : "bg-sodium"}`} style={{ width: `${percent}%` }} />
+        <div className={`h-full ${full ? "bg-signal" : "bg-sodium"}`} style={{ width: `${percent}%` }} />
       </div>
       <p className="mt-2 text-sm text-brume">
         {!rank.next
           ? "Rang maximal atteint"
           : outOfReach
-            ? `${DONE}. D'autres missions arriveront.`
+            ? `${full ? DONE : toEarnText}. ${MORE}`
             : `Encore ${remaining} XP pour devenir ${rank.next.label}`}
       </p>
     </section>

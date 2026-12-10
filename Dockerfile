@@ -52,7 +52,9 @@ VOLUME ["/app/data"]
 EXPOSE 3000
 
 # Route de santé publique, sans base ni session. `node` sert de client HTTP (pas de curl dans l'image).
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+# Pendant les 30 s de démarrage, un essai toutes les 2 s (`--start-interval`, Docker Engine 25 ou plus) :
+# le conteneur passe `healthy`, donc reçoit le trafic de Traefik, quelques secondes après son lancement.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 CMD ["node", "server.js"]

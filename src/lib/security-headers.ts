@@ -14,6 +14,20 @@ export const SECURITY_HEADERS: Header[] = [
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
 ];
 
+/**
+ * HSTS : le navigateur n'utilise plus que HTTPS pour ce domaine pendant un an. Sans `includeSubDomains`
+ * ni `preload` : les autres sous-domaines du domaine parent ne sont pas forcément servis par ce site.
+ */
+export const HSTS: Header = { key: "Strict-Transport-Security", value: "max-age=31536000" };
+
+/**
+ * En-têtes de toutes les réponses : HSTS en production seulement (`NODE_ENV` du build, `production` pour
+ * `next build`) ; en développement le site est servi en `http://localhost`.
+ */
+export function securityHeaders(nodeEnv: string | undefined): Header[] {
+  return nodeEnv === "production" ? [...SECURITY_HEADERS, HSTS] : SECURITY_HEADERS;
+}
+
 /** Origine (`https://hôte[:port]`) d'une URL http(s), ou `null` si elle est absente ou invalide. */
 export function publicOrigin(url: string | undefined): string | null {
   const value = url?.trim();
