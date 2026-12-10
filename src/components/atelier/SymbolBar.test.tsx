@@ -41,14 +41,16 @@ describe("SymbolBar", () => {
     expect(onInsert).toHaveBeenCalledWith("#");
   });
 
-  it("jeu de touches selon le langage du fichier : HTML, ini et texte ; Python et JavaScript gardent le leur", () => {
+  it("jeu de touches selon le langage du fichier : HTML, configuration (ini et texte) ; Python et JavaScript gardent le leur", () => {
     const labels = () => screen.getAllByRole("button").map((b) => b.textContent);
     const { rerender } = render(<SymbolBar language="html" onInsert={() => {}} />);
     expect(labels()).toEqual(["Tab", "<", ">", "/", "=", '"', "!"]);
+    // Comptes utilisateur:mot de passe, réglages, commentaires, chemins et balises Apache (P6-R4).
+    const conf = ["Tab", ":", "=", "#", "/", "<", ">", "-", "!"];
     rerender(<SymbolBar language="ini" onInsert={() => {}} />);
-    expect(labels()).toEqual(["Tab", "=", "#", "[", "]"]);
+    expect(labels()).toEqual(conf);
     rerender(<SymbolBar language="text" onInsert={() => {}} />);
-    expect(labels()).toEqual(["Tab", "=", "#", "[", "]"]);
+    expect(labels()).toEqual(conf);
     const code = ["Tab", "(", ")", "[", "]", "{", "}", ":", "=", "'", '"', "#", "_"];
     rerender(<SymbolBar language="js" onInsert={() => {}} />);
     expect(labels()).toEqual(code);

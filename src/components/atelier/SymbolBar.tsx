@@ -37,13 +37,20 @@ const HTML_KEYS: Key[] = [
   { label: "!", aria: "Point d'exclamation", text: "!" },
 ];
 
-/** Fichiers de configuration (ini) et texte : réglages, commentaires, sections. */
+/**
+ * Fichiers de configuration (ini) et texte : comptes `utilisateur:mot de passe`, réglages, commentaires,
+ * chemins, balises Apache (`<Directory>`), options (`-Indexes`) (P6-R4).
+ */
 const CONF_KEYS: Key[] = [
   TAB,
+  { label: ":", aria: "Deux-points", text: ":" },
   { label: "=", aria: "Égal", text: "=" },
   { label: "#", aria: "Dièse (commentaire)", text: "#" },
-  { label: "[", aria: "Crochet ouvrant", text: "[" },
-  { label: "]", aria: "Crochet fermant", text: "]" },
+  { label: "/", aria: "Barre oblique", text: "/" },
+  { label: "<", aria: "Chevron ouvrant", text: "<" },
+  { label: ">", aria: "Chevron fermant", text: ">" },
+  { label: "-", aria: "Tiret", text: "-" },
+  { label: "!", aria: "Point d'exclamation", text: "!" },
 ];
 
 const KEYS: Record<EditorLanguage, Key[]> = { python: CODE_KEYS, js: CODE_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };

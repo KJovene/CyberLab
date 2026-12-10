@@ -108,8 +108,9 @@ describe("MissionScreen", () => {
     expect(merged).toHaveTextContent("LISEZMOI.txt oublié");
     // Comme le serveur : meilleure partie (150) + second chemin (38) + correction acquise (75 + 15).
     expect(xp(merged)).toHaveTextContent("278 XP");
-    // Correction déjà validée : il ne reste que deux renforcements à gagner.
-    expect(within(merged).getByRole("button", { name: "Corriger la faille (+30 XP possibles)" })).toBeInTheDocument();
+    // Correction déjà validée : à revoir ou améliorer, il ne reste que deux renforcements à gagner.
+    expect(merged).toHaveTextContent("Ta correction est déjà validée. Tu peux la revoir ou l'améliorer.");
+    expect(within(merged).getByRole("button", { name: "Revoir ma correction (+30 XP possibles)" })).toBeInTheDocument();
   });
 
   it("débrief : « Mission suivante » vers la mission débloquée par cette réussite", () => {

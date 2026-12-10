@@ -361,6 +361,7 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
                   def={def}
                   xp={progressXp(def, record)}
                   fixXp={fixXpAvailable(def, earlier, thisRun)}
+                  fixedBefore={earlier?.fixValidated ?? false}
                   next={next ? { id: next.id, title: next.title } : null}
                   pathsFound={record?.pathsFound ?? []}
                   fixed={phase === "fixed"}

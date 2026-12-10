@@ -55,7 +55,7 @@ describe("FixPanel", () => {
     const user = userEvent.setup();
     render(<Harness run={captured()} />);
     const symbols = () => within(screen.getByRole("toolbar", { name: "Symboles de code" })).getAllByRole("button").map((b) => b.textContent);
-    expect(symbols()).toEqual(["Tab", "=", "#", "[", "]"]);
+    expect(symbols()).toEqual(["Tab", ":", "=", "#", "/", "<", ">", "-", "!"]);
     await user.click(screen.getByRole("button", { name: /Page d'accueil/ }));
     expect(symbols()).toEqual(["Tab", "<", ">", "/", "=", '"', "!"]);
   });

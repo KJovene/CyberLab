@@ -18,6 +18,7 @@ type Props = {
   children?: ReactNode;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type">;
 
+/** `data-variant` : variante rendue (l'action principale d'un écran est `primary`), lisible par les tests. */
 export function Button({ variant = "secondary", href, type = "button", className = "", children, ...props }: Props) {
   const classes = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-base transition-colors disabled:opacity-50 ${variants[variant]} ${className}`;
   if (href) {
@@ -27,6 +28,7 @@ export function Button({ variant = "secondary", href, type = "button", className
       <Link
         href={href}
         className={classes}
+        data-variant={variant}
         aria-disabled={disabled || undefined}
         {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)}
       >
@@ -35,7 +37,7 @@ export function Button({ variant = "secondary", href, type = "button", className
     );
   }
   return (
-    <button type={type} className={classes} {...props}>
+    <button type={type} className={classes} data-variant={variant} {...props}>
       {children}
     </button>
   );

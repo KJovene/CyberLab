@@ -7,6 +7,9 @@ import { DebriefPanel } from "./DebriefPanel";
 
 afterEach(cleanup);
 
+/** Action principale de l'écran (variante rendue par `Button`). */
+const primary = (el: HTMLElement) => el.getAttribute("data-variant") === "primary";
+
 const base = makeFixMission();
 const def: MissionDefinition = {
   ...base,
@@ -96,7 +99,8 @@ describe("DebriefPanel", () => {
     );
     await user.click(screen.getByRole("button", { name: "Corriger la faille (+70 XP possibles)" }));
     expect(onOpen).toHaveBeenCalledOnce();
-    // Rien à gagner de plus (correction déjà acquise) : l'invitation reste, sans promesse d'XP.
+    expect(screen.getByText("Prochaine étape : corrige la faille que tu as exploitée.")).toBeInTheDocument();
+    // Rien à gagner de plus (cas limite) : l'invitation reste, sans promesse d'XP.
     rerender(<DebriefPanel def={def} xp={100} fixXp={0} pathsFound={[]} fixed={false} showReference={false} onOpenCorrection={onOpen} onReplay={() => {}} />);
     expect(screen.getByRole("button", { name: "Corriger la faille" })).toBeInTheDocument();
     // Correction validée : plus d'XP promise.
@@ -111,19 +115,41 @@ describe("DebriefPanel", () => {
     );
     const link = screen.getByRole("link", { name: "Mission suivante : La boulangerie en ligne" });
     expect(link.getAttribute("href")).toBe("/missions/boulangerie");
-    // Avant la correction, c'est elle l'action principale.
-    expect(link).not.toHaveClass("bg-sodium");
+    // Avant la correction, l'action principale est « Corriger la faille », pas la mission suivante.
+    expect(primary(screen.getByRole("button", { name: /Corriger la faille/ }))).toBe(true);
+    expect(primary(link)).toBe(false);
     rerender(<DebriefPanel def={def} xp={160} next={next} pathsFound={[]} fixed showReference onOpenCorrection={() => {}} onReplay={() => {}} />);
     // Une fois corrigée : en haut du débrief, à côté de « Faille corrigée » (une seule fois).
     const top = screen.getByText("✓ Faille corrigée.").parentElement!;
-    expect(within(top).getByRole("link", { name: /Mission suivante/ })).toHaveClass("bg-sodium");
+    expect(primary(within(top).getByRole("link", { name: /Mission suivante/ }))).toBe(true);
     expect(screen.getAllByRole("link", { name: /Mission suivante/ })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Rejouer" })).not.toHaveClass("bg-sodium");
+    expect(primary(screen.getByRole("button", { name: "Rejouer" }))).toBe(false);
     // Mission sans phase de correction : en bas, action principale.
     rerender(<DebriefPanel def={def} xp={160} next={next} pathsFound={[]} fixed={false} showReference={false} onReplay={() => {}} />);
-    expect(screen.getByRole("link", { name: /Mission suivante/ })).toHaveClass("bg-sodium");
+    expect(primary(screen.getByRole("link", { name: /Mission suivante/ }))).toBe(true);
     // Aucune mission à débloquer : pas de bouton.
     rerender(<DebriefPanel def={def} xp={160} next={null} pathsFound={[]} fixed showReference onOpenCorrection={() => {}} onReplay={() => {}} />);
     expect(screen.queryByRole("link", { name: /Mission suivante/ })).toBeNull();
+  });
+
+  it("correction déjà validée lors d'une partie précédente : la revoir ou l'améliorer", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const next = { id: "boulangerie", title: "La boulangerie en ligne" };
+    const { rerender } = render(
+      <DebriefPanel def={def} xp={160} fixXp={0} fixedBefore next={next} pathsFound={[]} fixed={false} showReference={false} onOpenCorrection={onOpen} onReplay={() => {}} />,
+    );
+    expect(screen.getByText("Ta correction est déjà validée. Tu peux la revoir ou l'améliorer.")).toBeInTheDocument();
+    expect(screen.queryByText(/Prochaine étape/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Revoir ma correction" }));
+    expect(onOpen).toHaveBeenCalledOnce();
+    // Rien d'obligatoire à faire : la mission suivante redevient l'action principale.
+    expect(primary(screen.getByRole("link", { name: /Mission suivante/ }))).toBe(true);
+    expect(primary(screen.getByRole("button", { name: "Revoir ma correction" }))).toBe(false);
+    // Des renforcements restent à gagner : l'XP possible est annoncée.
+    rerender(
+      <DebriefPanel def={def} xp={160} fixXp={20} fixedBefore next={next} pathsFound={[]} fixed={false} showReference={false} onOpenCorrection={onOpen} onReplay={() => {}} />,
+    );
+    expect(screen.getByRole("button", { name: "Revoir ma correction (+20 XP possibles)" })).toBeInTheDocument();
   });
 });

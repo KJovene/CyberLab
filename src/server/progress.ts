@@ -219,9 +219,9 @@ function progressOf(row: ProgressRow | undefined): MissionProgress | null {
 }
 
 /** Chemins trouvés enregistrés, limités à ceux que la mission définit encore. */
-function knownPaths(def: MissionDefinition, row: ProgressRow | undefined): string[] {
-  const known = new Set(def.paths.map((p) => p.id));
-  return row ? parseList(row.pathsFound).filter((id) => known.has(id)) : [];
+function knownPaths(def: MissionDefinition, p: MissionProgress | null): string[] {
+  const known = new Set(def.paths.map((x) => x.id));
+  return p ? p.pathsFound.filter((id) => known.has(id)) : [];
 }
 
 /** XP acquise sur une mission (même calcul que le débrief : `progressXp`). */
@@ -247,7 +247,7 @@ export function getProgress(db: Db, userId: string, def: MissionDefinition): Mis
     .where(and(eq(missionProgress.userId, userId), eq(missionProgress.missionId, def.id)))
     .get();
   const p = progressOf(row);
-  return p && { ...p, pathsFound: knownPaths(def, row) };
+  return p && { ...p, pathsFound: knownPaths(def, p) };
 }
 
 export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition): boolean {
@@ -387,6 +387,7 @@ export async function getDashboard(
     .map((def): DashboardMission => {
       const r = runs.get(def.id);
       const p = progress.get(def.id);
+      const record = progressOf(p);
       return {
         id: def.id,
         title: def.title,
@@ -398,8 +399,8 @@ export async function getDashboard(
         state: p ? "terminee" : r ? "en-cours" : "nouvelle",
         run: r ? { done: r.done, total: r.total, captured: r.captured } : null,
         completedAt: p ? p.firstCompletedAt.toISOString() : null,
-        xp: xpOf(def, p),
-        paths: { found: knownPaths(def, p).length, total: def.paths.length },
+        xp: progressXp(def, record),
+        paths: { found: knownPaths(def, record).length, total: def.paths.length },
         fix: def.correction ? (p?.fixValidated ? "validee" : "a-faire") : null,
       };
     });

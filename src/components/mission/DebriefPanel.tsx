@@ -48,6 +48,8 @@ type Props = {
   xp: number;
   /** XP qu'ajouterait une correction validée (`fixXpAvailable`) ; 0 : rien à gagner de plus. */
   fixXp?: number;
+  /** Correction validée lors d'une partie précédente (progression enregistrée). */
+  fixedBefore?: boolean;
   /** Mission débloquée et pas encore réussie, proposée ensuite (`nextMission`). */
   next?: { id: string; title: string } | null;
   /** Ids des chemins vers le flag trouvés pendant la partie. */
@@ -73,12 +75,14 @@ function remaining(categories: string[]): string {
  * correctif de référence une fois la correction validée ou la référence affichée, puis Mission suivante
  * et Rejouer.
  */
-export function DebriefPanel({ def, xp, fixXp = 0, next = null, pathsFound, fixed, showReference, onOpenCorrection, onReplay }: Props) {
+export function DebriefPanel({ def, xp, fixXp = 0, fixedBefore = false, next = null, pathsFound, fixed, showReference, onOpenCorrection, onReplay }: Props) {
   const found = def.paths.filter((p) => pathsFound.includes(p.id));
   const left = def.paths.filter((p) => !pathsFound.includes(p.id));
   const correction = def.correction;
   const hasFix = Boolean(correction && onOpenCorrection);
-  const toFix = hasFix && !fixed;
+  // Correction à faire : jamais validée (une correction validée avant se revoit sans être imposée).
+  const toFix = hasFix && !fixed && !fixedBefore;
+  const possible = fixXp > 0 ? ` (+${fixXp} XP possibles)` : "";
   const nextLink = (variant: "primary" | "secondary") =>
     next ? (
       <Button href={`/missions/${next.id}`} variant={variant}>
@@ -102,9 +106,13 @@ export function DebriefPanel({ def, xp, fixXp = 0, next = null, pathsFound, fixe
           </div>
         ) : (
           <div className="mb-4 rounded-control border border-sodium bg-sodium/10 p-3">
-            <p className="text-base text-papier">Prochaine étape : corrige la faille que tu as exploitée.</p>
-            <Button variant="primary" className="mt-2" onClick={onOpenCorrection}>
-              {fixXp > 0 ? `Corriger la faille (+${fixXp} XP possibles)` : "Corriger la faille"}
+            <p className="text-base text-papier">
+              {fixedBefore
+                ? "Ta correction est déjà validée. Tu peux la revoir ou l'améliorer."
+                : "Prochaine étape : corrige la faille que tu as exploitée."}
+            </p>
+            <Button variant={toFix ? "primary" : "secondary"} className="mt-2" onClick={onOpenCorrection}>
+              {fixedBefore ? `Revoir ma correction${possible}` : `Corriger la faille${possible}`}
             </Button>
           </div>
         )

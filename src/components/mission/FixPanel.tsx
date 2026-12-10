@@ -114,8 +114,8 @@ export function FixPanel({ def, run, editor, headingRef }: Props) {
           language={file.language}
           label={`Fichier ${file.path}`}
           wrap
-          // Hauteur selon l'écran (dvh) : la moitié de l'écran sur téléphone et tablette.
-          className="h-[50dvh] min-h-40 lg:h-72"
+          // Hauteur selon l'écran (dvh) : 40 % de l'écran sur téléphone et tablette (la barre de symboles reste proche avec le clavier ouvert).
+          className="h-[40dvh] min-h-40 lg:h-72"
         />
         <SymbolBar language={file.language} onInsert={(text) => code.current?.insert(text)} />
       </div>

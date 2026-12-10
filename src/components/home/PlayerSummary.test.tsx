@@ -25,13 +25,22 @@ describe("PlayerSummary", () => {
   });
   it("toutes les missions terminées et rang suivant hors de portée : d'autres missions arriveront", () => {
     // 956 XP au plus avec les missions actuelles : Expert (1500) est inatteignable.
-    render(<PlayerSummary username="zoe" totalXp={800} rank={rankFor(800)} maxXp={956} allDone />);
-    expect(screen.getByText("D'autres missions arriveront")).toBeInTheDocument();
+    render(<PlayerSummary username="zoe" totalXp={855} rank={rankFor(855)} maxXp={956} allDone />);
+    expect(screen.getByText("Toutes les missions terminées. D'autres missions arriveront.")).toBeInTheDocument();
     expect(screen.queryByText(/pour devenir Expert/)).toBeNull();
+    // Pas de progression vers un rang inatteignable : barre pleine, en Signal.
+    const bar = screen.getByRole("progressbar");
+    expect(bar.getAttribute("aria-valuenow")).toBe("100");
+    expect(bar.getAttribute("aria-valuetext")).toBe("Toutes les missions terminées");
+    expect(bar.firstElementChild).toHaveClass("bg-signal");
+    expect(bar.firstElementChild).toHaveStyle({ width: "100%" });
   });
   it("toutes terminées mais rang suivant encore atteignable (en rejouant) : objectif affiché", () => {
     render(<PlayerSummary username="zoe" totalXp={600} rank={rankFor(600)} maxXp={956} allDone />);
     expect(screen.getByText("Encore 200 XP pour devenir Pentesteur")).toBeInTheDocument();
-    expect(screen.queryByText("D'autres missions arriveront")).toBeNull();
+    expect(screen.queryByText(/D'autres missions arriveront/)).toBeNull();
+    const bar = screen.getByRole("progressbar");
+    expect(bar.getAttribute("aria-valuetext")).toBeNull();
+    expect(bar.firstElementChild).toHaveClass("bg-sodium");
   });
 });
