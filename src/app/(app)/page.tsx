@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { MissionCard } from "@/components/home/MissionCard";
 import { PlayerSummary } from "@/components/home/PlayerSummary";
 import { MenuButton } from "@/components/shell/MenuButton";
+import { Logo } from "@/components/ui/Logo";
 import { missions } from "@/missions";
 import { getDb } from "@/server/db/client";
 import { getDashboard } from "@/server/progress";
@@ -59,7 +60,9 @@ export default function Home() {
     <main className="w-full px-4 pt-3 pb-10 sm:px-6 md:pt-10 lg:px-10 lg:pb-16">
       <header className="flex items-center gap-2">
         <MenuButton className="-ml-2" />
-        <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
+        <h1>
+          <Logo size="lg" />
+        </h1>
       </header>
       <p className="mt-3 max-w-[80ch] text-base text-brume">
         Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { Logo } from "@/components/ui/Logo";
 import { CloseIcon } from "./icons";
 import { ICON_BUTTON } from "./navClasses";
 import { SidebarNav } from "./SidebarNav";
@@ -90,7 +91,9 @@ export function Drawer({ pathname, account, onClose, returnFocus }: Props) {
         className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-trait bg-ardoise pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex items-center justify-between gap-2 py-2 pr-2 pl-4">
-          <p className="font-mono text-lg font-bold text-papier">CyberLab</p>
+          <p>
+            <Logo size="sm" />
+          </p>
           <button ref={closeButton} type="button" aria-label="Fermer le menu" onClick={onClose} className={ICON_BUTTON}>
             <CloseIcon className="size-6" />
           </button>

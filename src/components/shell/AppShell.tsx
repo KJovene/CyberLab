@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { Logo, LogoMark } from "@/components/ui/Logo";
 import { Drawer } from "./Drawer";
 import { CollapseIcon } from "./icons";
 import { InlineScript } from "./InlineScript";
@@ -59,8 +60,14 @@ export function AppShell({ account, children }: Props) {
           className="group/rail sticky top-0 z-20 hidden h-dvh w-56 shrink-0 flex-col border-r border-trait bg-ardoise pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-[width] duration-150 data-reduite:w-16 md:flex"
         >
           <InlineScript html={SIDEBAR_SCRIPT} />
-          <div className="flex items-center justify-between gap-2 py-2 pr-2 pl-4 group-data-reduite/rail:justify-center group-data-reduite/rail:px-2">
-            <p className="truncate font-mono text-lg font-bold text-papier group-data-reduite/rail:hidden">CyberLab</p>
+          <div className="flex items-center justify-between gap-2 py-2 pr-2 pl-3 group-data-reduite/rail:flex-col group-data-reduite/rail:justify-center group-data-reduite/rail:gap-1 group-data-reduite/rail:px-2 group-data-reduite/rail:pt-3">
+            <p className="min-w-0 truncate group-data-reduite/rail:hidden">
+              <Logo size="sm" />
+            </p>
+            {/* Barre réduite : le symbole seul, nommé pour les lecteurs d'écran. */}
+            <p className="hidden group-data-reduite/rail:block" role="img" aria-label="CyberLab">
+              <LogoMark size={28} />
+            </p>
             <button
               type="button"
               aria-label={toggleLabel}
