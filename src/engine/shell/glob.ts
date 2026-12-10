@@ -123,36 +123,25 @@ export function compilePattern(p: PatChar[]): CompiledPattern {
   return { tokens: compile(p) };
 }
 
-/** Le motif correspond-il exactement à `chars[from..to)` ? */
-export function matchAt(p: CompiledPattern, chars: string[], from: number, to: number): boolean {
-  return matchTokens(p.tokens, chars, from, to);
+/** Étapes de comparaison restantes ; épuisées : `PatternBudgetExceeded`. */
+export interface PatternSteps {
+  left: number;
 }
 
-/**
- * Forme simple d'un motif, traitée en temps linéaire : texte sans joker (`lit`), `*texte` (`star-lit`),
- * `texte*` (`lit-star`) ; sinon `null`.
- */
-export function simplePattern(p: PatChar[]): { kind: "lit" | "star-lit" | "lit-star"; text: string } | null {
-  const isStar = (x: PatChar | undefined) => x !== undefined && !x.q && x.c === "*";
-  const text = (xs: PatChar[]) => (hasGlob(xs) ? null : xs.map((x) => x.c).join(""));
-  if (!hasGlob(p)) return { kind: "lit", text: text(p)! };
-  if (isStar(p[0])) {
-    const rest = text(p.slice(1));
-    if (rest !== null) return { kind: "star-lit", text: rest };
-  }
-  if (isStar(p[p.length - 1])) {
-    const rest = text(p.slice(0, -1));
-    if (rest !== null) return { kind: "lit-star", text: rest };
-  }
-  return null;
+export class PatternBudgetExceeded extends Error {}
+
+/** Le motif correspond-il exactement à `chars[from..to)` ? (`steps` : budget d'étapes partagé) */
+export function matchAt(p: CompiledPattern, chars: string[], from: number, to: number, steps?: PatternSteps): boolean {
+  return matchTokens(p.tokens, chars, from, to, steps);
 }
 
-function matchTokens(tokens: Token[], s: string[], from: number, to: number): boolean {
+function matchTokens(tokens: Token[], s: string[], from: number, to: number, steps?: PatternSteps): boolean {
   let ti = 0;
   let si = from;
   let starT = -1;
   let starS = from;
   while (si < to) {
+    if (steps && --steps.left < 0) throw new PatternBudgetExceeded();
     const t = tokens[ti];
     if (t && t.kind === "star") {
       starT = ti++;

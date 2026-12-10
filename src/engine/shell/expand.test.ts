@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { makeSession } from "../testing/fixtures";
 import { expandHistory } from "./expand";
-import { limitMessage, MAX_BRACE_ITEMS, MAX_EXPANDED_CHARS, MAX_LOOP_ITERATIONS, MAX_SUBSTITUTION_DEPTH } from "./limits";
+import {
+  limitMessage,
+  limitText,
+  MAX_ARITH_LINE_WORK,
+  MAX_ARITH_WORK,
+  MAX_BRACE_ITEMS,
+  MAX_EXPANDED_CHARS,
+  MAX_LOOP_ITERATIONS,
+  MAX_PATTERN_STEPS,
+  MAX_SUBSTITUTION_DEPTH,
+  MAX_WORDS_PER_COMMAND,
+} from "./limits";
 
 const out = (s: ReturnType<typeof makeSession>, line: string) => s.execute(line).stdout;
 
@@ -313,8 +324,30 @@ describe("bornes de taille et de temps du développement", () => {
     expect(fast(s, "Y=${X%%0*}; echo [$Y]").stdout).toBe("[]\n");
     expect(fast(s, "echo ${X##*[z]}")).toMatchObject({ exitCode: 1 });
     expect(s.execute("echo ${X##*[z]}").stderr).toContain("(CyberLab)");
-    s.execute("X=$(printf '%04000d' 0)");
-    expect(fast(s, "echo {1..5}${X##*[z]} > /dev/null").exitCode).toBe(0);
+    s.execute("X=$(printf '%02000d' 0)");
+    expect(fast(s, "echo {1..2}${X##*[z]} > /dev/null").exitCode).toBe(0);
+  });
+
+  it("motif quelconque long : étapes de comparaison bornées par commande, vite", () => {
+    const s = makeSession();
+    s.execute("A=a; for i in {1..11}; do A=$A$A; done; X=$A$A; P=\"*${A}[b]\"");
+    expect(s.env.get("P")).toHaveLength(2052);
+    const r = fast(s, "echo ${X##$P}");
+    expect(r).toMatchObject({
+      stdout: "",
+      stderr: limitMessage("nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une commande", MAX_PATTERN_STEPS),
+      exitCode: 1,
+    });
+    // Motif de 1 Mio sans joker : forme simple (linéaire), aucun objet par caractère.
+    s.execute("X=$(printf '%01000000d' 0)");
+    expect(fast(s, "Y=${X##$X}; echo [$Y]").stdout).toBe("[]\n");
+  });
+
+  it("découpage en très nombreux mots : arrêt dès la borne de mots", () => {
+    const s = makeSession();
+    s.execute("Y='a '; for i in {1..19}; do Y=$Y$Y; done");
+    expect(fast(s, "echo $Y > /dev/null")).toMatchObject({ stderr: limitMessage("nombre de mots d'une commande", MAX_WORDS_PER_COMMAND), exitCode: 1 });
+    expect(fast(s, "Z=$(printf '%0524288d' 0); IFS=0; echo $Z > /dev/null")).toMatchObject({ exitCode: 1 });
   });
 
   it("rejeu serveur : chaque ligne finit bien avant le budget de 3 s", async () => {
@@ -350,5 +383,27 @@ describe("$((…)) : longueur et imbrication bornées (pas d'erreur interne)", (
     expect(s.execute("echo $((X))").stderr).toContain("(CyberLab)");
     expect(out(s, `echo $((${"1+".repeat(1000)}1))`)).toBe("1001\n");
     expect(out(s, `echo $((${"(".repeat(30)}2${")".repeat(30)} ** 3))`)).toBe("8\n");
+  });
+
+  it("éventail de variables (C=B+B+…, B=A+A+…) : travail borné, < 100 ms, toute la ligne s'arrête", () => {
+    const s = makeSession();
+    s.execute("A=1; B=A; for i in {1..10}; do B=$B+$B; done; C=B; for i in {1..10}; do C=$C+$C; done");
+    expect(out(s, "echo $((B))")).toBe("1024\n");
+    const t = performance.now();
+    const r = s.execute("echo $((C+C+C+C+C+C+C+C)) $((C+C+C+C+C+C+C+C)) $((C+C+C+C+C+C+C+C)); echo jamais");
+    expect(performance.now() - t).toBeLessThan(100);
+    expect(r).toMatchObject({
+      stdout: "",
+      stderr: `bash: ${limitText("travail d'évaluation d'une expression $((…)) (caractères analysés, variables comprises)", MAX_ARITH_WORK)}`,
+      exitCode: 1,
+    });
+  });
+
+  it("travail arithmétique d'une ligne borné, compteurs usuels intacts", () => {
+    const s = makeSession();
+    expect(out(s, "n=0; for i in {1..1000}; do n=$((n + i * 2 % 7)); done; echo $n")).toBe(`${Array.from({ length: 1000 }, (_, k) => ((k + 1) * 2) % 7).reduce((a, b) => a + b, 0)}\n`);
+    s.execute("A=1; B=A; for i in {1..10}; do B=$B+$B; done");
+    const r = s.execute("for i in {1..1000}; do : $((B+B+B+B+B+B+B+B+B+B)); done");
+    expect(r).toMatchObject({ stderr: `bash: ${limitText("travail d'évaluation des expressions $((…)) d'une ligne", MAX_ARITH_LINE_WORK)}`, exitCode: 1 });
   });
 });

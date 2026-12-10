@@ -5,9 +5,12 @@
  * pas simulées : `ArithError` avec un message « (CyberLab) ».
  */
 
-import { limitText, MAX_ARITH_LENGTH, MAX_ARITH_NESTING } from "./limits";
+import { ReplayBudgetError } from "./budget";
+import { limitText, MAX_ARITH_LENGTH, MAX_ARITH_LINE_WORK, MAX_ARITH_NESTING, MAX_ARITH_WORK } from "./limits";
 
 export class ArithError extends Error {}
+/** Borne dépassée (longueur, imbrication, travail) : arrête toute la ligne. */
+export class ArithLimit extends ArithError {}
 
 type Node =
   | { k: "num"; v: bigint }
@@ -90,7 +93,7 @@ class Parser {
   }
 
   private nested<T>(fn: () => T): T {
-    if (++this.depth > MAX_ARITH_NESTING) throw new ArithError(limitText("niveau d'imbrication d'une expression $((…))", MAX_ARITH_NESTING));
+    if (++this.depth > MAX_ARITH_NESTING) throw new ArithLimit(limitText("niveau d'imbrication d'une expression $((…))", MAX_ARITH_NESTING));
     try {
       return fn();
     } finally {
@@ -192,14 +195,52 @@ function pow(base: bigint, exp: bigint): bigint {
   return result;
 }
 
-/** Évalue `expr` ; `lookup` donne la valeur d'une variable (évaluée à son tour, comme bash). */
-export function evaluate(expr: string, lookup: (name: string) => string | undefined, depth = 0): bigint {
+/** Travail partagé par toute l'évaluation d'un `$((…))` (variables comprises) et par la ligne. */
+interface Work {
+  done: number;
+  line?: { used: number };
+  shouldStop?: () => boolean;
+}
+
+function spend(work: Work, n: number): void {
+  work.done += n;
+  if (work.done > MAX_ARITH_WORK) {
+    throw new ArithLimit(limitText("travail d'évaluation d'une expression $((…)) (caractères analysés, variables comprises)", MAX_ARITH_WORK));
+  }
+  if (work.line) {
+    work.line.used += n;
+    if (work.line.used > MAX_ARITH_LINE_WORK) {
+      throw new ArithLimit(limitText("travail d'évaluation des expressions $((…)) d'une ligne", MAX_ARITH_LINE_WORK));
+    }
+  }
+}
+
+/**
+ * Évalue `expr` ; `lookup` donne la valeur d'une variable (évaluée à son tour, comme bash). Le travail
+ * (caractères analysés à tous les niveaux, variables évaluées) est borné pour l'expression (`MAX_ARITH_WORK`)
+ * et pour la ligne (`line`, `MAX_ARITH_LINE_WORK`) ; `shouldStop` est consulté à chaque variable.
+ */
+export function evaluate(
+  expr: string,
+  lookup: (name: string) => string | undefined,
+  opts: { line?: { used: number }; shouldStop?: () => boolean } = {},
+): bigint {
+  return evaluateIn(expr, lookup, 0, { done: 0, ...opts });
+}
+
+function evaluateIn(expr: string, lookup: (name: string) => string | undefined, depth: number, work: Work): bigint {
   if (depth > 16) throw new ArithError(`${expr}: expression recursion level exceeded`);
-  if (expr.length > MAX_ARITH_LENGTH) throw new ArithError(limitText("nombre de caractères d'une expression $((…))", MAX_ARITH_LENGTH));
+  if (expr.length > MAX_ARITH_LENGTH) throw new ArithLimit(limitText("nombre de caractères d'une expression $((…))", MAX_ARITH_LENGTH));
+  spend(work, expr.length + 1);
   const tree = new Parser(tokenize(expr), expr).parse();
   const value = (name: string): bigint => {
+    if (work.shouldStop?.()) throw new ReplayBudgetError();
     const v = (lookup(name) ?? "").trim();
-    return v === "" ? ZERO : evaluate(v, lookup, depth + 1);
+    if (v === "") {
+      spend(work, 1);
+      return ZERO;
+    }
+    return evaluateIn(v, lookup, depth + 1, work);
   };
   const bool = (b: boolean) => (b ? ONE : ZERO);
   const ev = (n: Node): bigint => {

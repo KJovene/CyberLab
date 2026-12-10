@@ -133,6 +133,8 @@ interface LineState {
   screen: LineOutput;
   /** Itérations de boucles déjà faites (`MAX_LOOP_ITERATIONS` pour toute la ligne). */
   iterations: number;
+  /** Travail arithmétique de la ligne (`MAX_ARITH_LINE_WORK`). */
+  arith: { used: number };
 }
 
 /** Contexte d'exécution d'une liste : sous-shell ou non, profondeur de substitution, paramètres. */
@@ -167,7 +169,7 @@ export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecO
     err: { write: (t) => (screen.add("stderr", t), null) },
   };
   const ctx: Ctx = {
-    line: { env, screen, iterations: 0 },
+    line: { env, screen, iterations: 0, arith: { used: 0 } },
     subshell: io.subshell === true,
     interactive: io.interactive === true && lone,
     depth: 0,
@@ -259,6 +261,7 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
   const session = ctx.line.env.session;
   const x = {
     budget: { used: 0 },
+    arithWork: ctx.line.arith,
     shouldStop: ctx.line.env.shouldStop,
     vars: session.env,
     lastStatus: session.lastStatus,

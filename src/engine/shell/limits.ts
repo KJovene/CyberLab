@@ -28,6 +28,20 @@ export const MAX_ARITH_LENGTH = 4096;
 /** Parenthèses et opérateurs unaires imbriqués d'une expression `$((…))`. */
 export const MAX_ARITH_NESTING = 64;
 /**
+ * Travail d'un `$((…))` : caractères analysés à tous les niveaux (la valeur d'une variable est analysée à
+ * chaque référence) plus un par variable évaluée. Une expression légitime fait au plus 4 096 caractères
+ * et cite quelques variables : 16 fois cette taille suffit ; un éventail de références (`C=B+B+…`,
+ * `B=A+A+…`) dépasse la borne en quelques millisecondes au lieu de multiplier le travail.
+ */
+export const MAX_ARITH_WORK = 65536;
+/** Même travail pour toute une ligne (une boucle de 1 000 compteurs usuels en consomme moins de 100 000). */
+export const MAX_ARITH_LINE_WORK = 1024 * 1024;
+/**
+ * Étapes de comparaison d'un motif quelconque dans `${X#…}` / `${X%…}` pour une commande (chaque
+ * position essayée peut coûter longueur × motif) ; les motifs simples sont linéaires et n'en consomment pas.
+ */
+export const MAX_PATTERN_STEPS = 16 * 1024 * 1024;
+/**
  * Ligne développée par l'historique (`!!`, `!n`) : c'est elle qui est journalisée, elle reste donc sous la
  * borne d'une ligne tapée (`MAX_COMMAND_LENGTH`, src/lib/limits.ts, vérifiée par la validation serveur).
  */
