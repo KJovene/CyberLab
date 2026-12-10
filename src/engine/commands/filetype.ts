@@ -118,7 +118,8 @@ const fileCmd: Command = {
       const a = abs(name);
       let info: NodeInfo;
       try {
-        info = vfs.inspect(a, { cred, follow });
+        vfs.checkSlash(name, a, cred);
+        info = vfs.inspect(a, { cred, follow: follow || name.endsWith("/") });
       } catch (e) {
         return `cannot open \`${name}' (${reason(e)})`;
       }

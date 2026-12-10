@@ -123,13 +123,14 @@ describe("4. P7-R7 : contrat des événements de fichiers", () => {
       `read ${H}/mission.txt`,
     ]);
     from = s.events.all().length;
+    // `ln -sf` puis `> dn` : deux file_modified identiques successifs, fusionnés (P7-R9).
     s.execute("cp -r notes n; ln -sf copie dn; touch /dev/null; echo a > dn");
-    expect(fileEvents(s, from)).toEqual([`created ${H}/n`, `read ${H}/notes/todo.txt`, `created ${H}/n/todo.txt`, `modified ${H}/dn`, `modified ${H}/dn`]);
+    expect(fileEvents(s, from)).toEqual([`created ${H}/n`, `read ${H}/notes/todo.txt`, `created ${H}/n/todo.txt`, `modified ${H}/dn`]);
   });
 
   it("P7-R8 : au plus MAX_COMMAND_RUN_EVENTS command_run par partie", () => {
     const s = makeSession();
-    for (let k = 0; k < 11; k++) s.execute("for i in {1..1000}; do true; done");
+    for (let k = 0; k < 6; k++) s.execute("for i in {1..1000}; do true; false; done");
     expect(s.events.all().filter((e) => e.type === "command_run")).toHaveLength(MAX_COMMAND_RUN_EVENTS);
     s.execute("echo a > f");
     expect(s.events.all()).toContainEqual({ type: "file_created", host: "10.10.0.2", path: `${H}/f` });
@@ -227,5 +228,36 @@ describe("10. dossier courant déplacé", () => {
     s.execute("mkdir d; cd d; mv ../d ../e");
     expect(out(s, "pwd")).toBe(`${H}/d\n`);
     expect(s.execute("cd .")).toMatchObject({ stderr: "bash: cd: .: No such file or directory", exitCode: 1 });
+  });
+});
+
+describe("P7-R9 : événements identiques successifs fusionnés ; / final sur un fichier lu", () => {
+  it("for … echo x >> f sur plusieurs lignes : un seul file_modified", () => {
+    const s = makeAccountsSession();
+    s.execute("echo a > f");
+    for (let k = 0; k < 5; k++) s.execute("for i in {1..1000}; do echo x >> f; done");
+    expect(fileEvents(s)).toEqual([`created ${H}/f`, `modified ${H}/f`]);
+    expect(s.world.attacker.vfs.read(`${H}/f`).length).toBe(2 + 5000 * 2);
+  });
+
+  it("cat, head, tail, grep, base64, less, file, stat, ls et < sur f/ : Not a directory ; lien/ vers un dossier suivi", () => {
+    const s = makeAccountsSession();
+    s.execute("echo x > f; ln -s notes ln1");
+    const cases: [string, string, number][] = [
+      ["cat f/", "cat: f/: Not a directory", 1],
+      ["head f/", "head: cannot open 'f/' for reading: Not a directory", 1],
+      ["tail f/", "tail: cannot open 'f/' for reading: Not a directory", 1],
+      ["grep x f/", "grep: f/: Not a directory", 2],
+      ["base64 f/", "base64: f/: Not a directory", 1],
+      ["less f/", "f/: Not a directory", 1],
+      ["stat f/", "stat: cannot statx 'f/': Not a directory", 1],
+      ["ls f/", "ls: cannot access 'f/': Not a directory", 2],
+      ["cat < f/", "bash: f/: Not a directory", 1],
+    ];
+    for (const [line, stderr, exitCode] of cases) expect(s.execute(line), line).toMatchObject({ stderr, exitCode });
+    expect(out(s, "file f/")).toBe("f/: cannot open `f/' (Not a directory)\n");
+    expect(s.events.all().some((e) => e.type === "file_read" && e.path === `${H}/f`)).toBe(false);
+    expect(out(s, "ls ln1/; file ln1/; stat -c %F ln1/")).toBe("todo.txt\nln1/: directory\ndirectory\n");
+    expect(out(s, "cat notes/todo.txt")).toBe("scanner\nvisiter\n");
   });
 });

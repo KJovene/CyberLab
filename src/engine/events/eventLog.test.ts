@@ -33,10 +33,36 @@ describe("EventLog", () => {
     const log = new EventLog();
     const seen: string[] = [];
     log.subscribe((e) => seen.push(e.type));
-    for (let i = 0; i < MAX_COMMAND_RUN_EVENTS + 50; i++) log.emit({ type: "command_run", name: "true" });
+    for (let i = 0; i < MAX_COMMAND_RUN_EVENTS + 50; i++) log.emit({ type: "command_run", name: i % 2 === 0 ? "true" : "false" });
     log.emit({ type: "host_discovered", host: "10.10.0.5" });
     expect(log.all().filter((e) => e.type === "command_run")).toHaveLength(MAX_COMMAND_RUN_EVENTS);
     expect(log.all()[log.all().length - 1]).toEqual({ type: "host_discovered", host: "10.10.0.5" });
     expect(seen).toHaveLength(MAX_COMMAND_RUN_EVENTS + 1);
+  });
+
+  it("P7-R9 : un événement identique au précédent (command_run intercalés ignorés) n'est pas ajouté, sauf hint_used", () => {
+    const log = new EventLog();
+    const seen: string[] = [];
+    log.subscribe((e) => seen.push(e.type));
+    const mod = { type: "file_modified", host: "10.10.0.2", path: "/f" } as const;
+    for (let i = 0; i < 1000; i++) {
+      log.emit({ type: "command_run", name: "echo" });
+      log.emit(mod);
+    }
+    log.emit({ type: "file_modified", host: "10.10.0.2", path: "/g" });
+    log.emit(mod);
+    log.emit({ type: "hint_used", objectiveId: "o", level: 3 });
+    log.emit({ type: "hint_used", objectiveId: "o", level: 3 });
+    // Les command_run identiques successifs sont aussi fusionnés (le deuxième suit le premier file_modified).
+    expect(log.all()).toEqual([
+      { type: "command_run", name: "echo" },
+      mod,
+      { type: "command_run", name: "echo" },
+      { type: "file_modified", host: "10.10.0.2", path: "/g" },
+      mod,
+      { type: "hint_used", objectiveId: "o", level: 3 },
+      { type: "hint_used", objectiveId: "o", level: 3 },
+    ]);
+    expect(seen).toHaveLength(7);
   });
 });

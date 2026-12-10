@@ -362,6 +362,7 @@ function openRead(env: ExecEnv, path: string, abs: string): string {
   if (path === "") throw new RedirectError("bash: : No such file or directory");
   const host = env.session.currentHost;
   try {
+    host.vfs.checkSlash(path, abs, env.session.cred);
     const content = host.vfs.read(abs, env.session.cred);
     env.events.emit({ type: "file_read", host: host.ip, path: abs });
     return content;

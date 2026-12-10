@@ -16,7 +16,12 @@
  * Une écriture dans un fichier spécial (`/dev/null`, aussi par un lien) ne crée ni ne modifie rien : aucun
  * événement. Une seule émission par nœud et par opération.
  *
- * `command_run` : au plus `MAX_COMMAND_RUN_EVENTS` par journal (Ruling P7-R8 ; aucune mission ne s'en sert).
+ * Mémoire bornée :
+ * - un événement identique au précédent (même type, même contenu) n'est pas ajouté (Ruling P7-R9) : les
+ *   objectifs ne testent que la présence et l'ordre d'événements distincts. Les `command_run` intercalés
+ *   ne comptent pas (`for …; do echo x >> f; done` : un seul `file_modified`). Sauf `hint_used`, que le
+ *   score compte (`MissionRun.hintsUsed`) : chaque indice demandé reste journalisé.
+ * - `command_run` : au plus `MAX_COMMAND_RUN_EVENTS` par journal (Ruling P7-R8 ; aucune mission ne s'en sert).
  */
 export type GameEvent =
   | { type: "command_run"; name: string }
@@ -43,6 +48,14 @@ export type GameEvent =
   | { type: "flag_submitted"; correct: boolean }
   | { type: "hint_used"; objectiveId: string; level: number };
 
+/** Même type et même contenu (les événements sont des objets plats). */
+function sameEvent(a: GameEvent, b: GameEvent): boolean {
+  if (a.type !== b.type) return false;
+  const ka = Object.keys(a) as (keyof GameEvent)[];
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => a[k] === b[k]);
+}
+
 /** Événements `command_run` gardés par journal : les suivants sont ignorés (mémoire bornée). */
 export const MAX_COMMAND_RUN_EVENTS = 10_000;
 
@@ -50,9 +63,14 @@ export class EventLog {
   private events: GameEvent[] = [];
   private listeners = new Set<(e: GameEvent) => void>();
   private commandRuns = 0;
+  /** Dernier événement gardé autre que `command_run` (comparé au suivant, P7-R9). */
+  private lastOther: GameEvent | undefined;
 
   emit(e: GameEvent): void {
+    const previous = e.type === "command_run" ? this.events[this.events.length - 1] : this.lastOther;
+    if (previous !== undefined && e.type !== "hint_used" && sameEvent(previous, e)) return;
     if (e.type === "command_run" && ++this.commandRuns > MAX_COMMAND_RUN_EVENTS) return;
+    if (e.type !== "command_run") this.lastOther = e;
     this.events.push(e);
     for (const fn of [...this.listeners]) fn(e);
   }

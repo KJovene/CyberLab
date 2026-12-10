@@ -313,6 +313,7 @@ const ls: Command = {
       const abs = vfs.resolve(session.cwd, p, session.home);
       let info: NodeInfo;
       try {
+        vfs.checkSlash(p, abs, cred);
         const followed = !opts.long && !opts.dirOnly;
         try {
           info = vfs.inspect(abs, { cred, follow: followed });
@@ -386,6 +387,7 @@ function cat(ctx: CommandContext): CommandResult {
     }
     const abs = host.vfs.resolve(session.cwd, a, session.home);
     try {
+      host.vfs.checkSlash(a, abs, session.cred);
       stdout += host.vfs.read(abs, session.cred);
       events.emit({ type: "file_read", host: host.ip, path: abs });
     } catch (e) {
@@ -459,6 +461,7 @@ function pager(tool: "less" | "more"): Command {
         }
         const abs = host.vfs.resolve(session.cwd, a, session.home);
         try {
+          host.vfs.checkSlash(a, abs, session.cred);
           stdout += host.vfs.read(abs, session.cred);
           events.emit({ type: "file_read", host: host.ip, path: abs });
         } catch (e) {

@@ -342,6 +342,17 @@ export class Vfs {
     return this.info(this.walk(abs, opts.cred ?? ROOT, opts.follow ?? true).node);
   }
 
+  /**
+   * Opérande écrit avec un `/` final (`f/`) : comme pour le noyau, il doit désigner un dossier (un lien
+   * vers un dossier est suivi). Lève `ENOTDIR` s'il existe sans être un dossier ; sinon ne fait rien
+   * (l'erreur d'accès éventuelle vient de l'opération elle-même).
+   */
+  checkSlash(path: string, abs: string, cred: Cred = ROOT): void {
+    if (!path.endsWith("/") || abs === "/") return;
+    const info = this.stat(abs, cred);
+    if (info && info.kind !== "dir") throw new VfsError("ENOTDIR", abs);
+  }
+
   /** Informations d'un nœud, liens suivis (`stat`) ; `null` s'il est introuvable ou inaccessible. */
   stat(abs: string, cred: Cred = ROOT): NodeInfo | null {
     try {

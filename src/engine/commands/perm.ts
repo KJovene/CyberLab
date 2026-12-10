@@ -555,7 +555,9 @@ const stat: Command = {
       checkBudget(ctx);
       const abs = host.vfs.resolve(session.cwd, f, session.home);
       try {
-        const info = host.vfs.inspect(abs, { cred: session.cred, follow });
+        host.vfs.checkSlash(f, abs, session.cred);
+        // `lien/` désigne le dossier pointé, même sans -L.
+        const info = host.vfs.inspect(abs, { cred: session.cred, follow: follow || f.endsWith("/") });
         stdout += format !== null ? `${statFormat(format, host, f, info)}\n` : statDefault(host, f, info);
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;

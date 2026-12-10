@@ -304,12 +304,9 @@ describe("redirections : événements de fichiers", () => {
     const s = session();
     s.execute("echo a > f; echo b > f; echo c >> f; echo d e >> f; echo x > /dev/null");
     s.execute("for i in 1 2 3; do echo $i; done > g");
-    expect(fileEvents(s)).toEqual([
-      ev("file_created", `${H}/f`),
-      ev("file_modified", `${H}/f`),
-      ev("file_modified", `${H}/f`),
-      ev("file_modified", `${H}/f`),
-      ev("file_created", `${H}/g`),
-    ]);
+    // Une émission par ouverture ; les file_modified identiques successifs sont fusionnés (P7-R9).
+    expect(fileEvents(s)).toEqual([ev("file_created", `${H}/f`), ev("file_modified", `${H}/f`), ev("file_created", `${H}/g`)]);
+    s.execute("echo x > g; echo y >> f");
+    expect(fileEvents(s).slice(3)).toEqual([ev("file_modified", `${H}/g`), ev("file_modified", `${H}/f`)]);
   });
 });

@@ -39,6 +39,7 @@ function readInputs(
     }
     const abs = host.vfs.resolve(session.cwd, f, session.home);
     try {
+      host.vfs.checkSlash(f, abs, session.cred);
       const content = host.vfs.read(abs, session.cred);
       total += content.length;
       inputs.push({ name: f, content });
