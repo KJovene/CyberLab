@@ -1,12 +1,12 @@
 import type { CommandRegistry } from "../commands/registry";
-import type { CommandResult, GameHooks } from "../commands/types";
+import type { GameHooks } from "../commands/types";
 import type { EventLog } from "../events/eventLog";
 import type { Host, World } from "../world/types";
-import { VfsError } from "../world/vfs";
-import { MAX_OUTPUT } from "../commands/limits";
 import { ReplayBudgetError } from "./budget";
 import type { HostFrame, ShellMode } from "./modes";
-import { parseLine } from "./parser";
+import type { Script } from "./ast";
+import { cap, executeScript, type ScriptIo } from "./executor";
+import { parseScript } from "./parser";
 
 export interface ExecOutput {
   stdout: string;
@@ -15,12 +15,6 @@ export interface ExecOutput {
   clear: boolean;
   /** Présent (vrai) quand la saisie suivante est masquée (mot de passe) : champ `type="password"`. */
   masked?: boolean;
-}
-
-const TRUNCATED = "\n(CyberLab) sortie tronquée à 1 Mio\n";
-
-function cap(text: string): string {
-  return text.length > MAX_OUTPUT ? text.slice(0, MAX_OUTPUT) + TRUNCATED : text;
 }
 
 const EMPTY: ExecOutput = { stdout: "", stderr: "", exitCode: 0, clear: false };
@@ -156,74 +150,20 @@ export class ShellSession {
     if (line.trim() === "") return { ...EMPTY };
     this.history.push(line);
 
-    const parsed = parseLine(line);
+    const parsed = parseScript(line);
     if (!parsed.ok) return { stdout: "", stderr: parsed.error, exitCode: 2, clear: false };
+    return this.finish(this.runScript(parsed.script, { stdin: "", interactive: true }));
+  }
 
-    const host = this.currentHost;
-    // Commande seule, sans tube ni redirection : peut ouvrir un programme interactif (ssh).
-    const interactive = parsed.pipeline.length === 1 && !parsed.redirect;
-    const stderrs: string[] = [];
-    let stdin = "";
-    let result: CommandResult = { stdout: "", exitCode: 0 };
-    let clear = false;
-
-    for (const argv of parsed.pipeline) {
-      const name = argv[0];
-      this.events.emit({ type: "command_run", name });
-      const cmd = this.registry.get(name);
-      if (!cmd) {
-        result = {
-          stdout: "",
-          stderr: `bash: ${name}: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.`,
-          exitCode: 127,
-        };
-      } else {
-        try {
-          result = cmd.run({
-            argv,
-            stdin,
-            session: this,
-            world: this.world,
-            host,
-            events: this.events,
-            game: this.game,
-            shouldStop: this.shouldStop,
-            interactive,
-          });
-        } catch (e) {
-          if (e instanceof ReplayBudgetError) throw e;
-          console.error(e);
-          result = { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
-        }
-      }
-      if (result.stderr) stderrs.push(result.stderr);
-      if (result.clear) clear = true;
-      result = { ...result, stdout: cap(result.stdout) };
-      stdin = result.stdout;
-      if (this.shouldStop?.()) throw new ReplayBudgetError();
-    }
-
-    let stdout = result.stdout;
-    let exitCode = result.exitCode;
-
-    if (parsed.redirect) {
-      const { path, append } = parsed.redirect;
-      const abs = host.vfs.resolve(this.cwd, path, this.home);
-      try {
-        host.vfs.write(abs, stdout, append);
-      } catch (e) {
-        if (!(e instanceof VfsError)) throw e;
-        if (e.code === "ENOSPC") {
-          const last = parsed.pipeline[parsed.pipeline.length - 1][0];
-          stderrs.push(`${last === "echo" ? "bash: echo" : last}: write error: No space left on device`);
-        } else {
-          stderrs.push(`bash: ${path}: ${e.code === "EISDIR" ? "Is a directory" : "No such file or directory"}`);
-        }
-        exitCode = 1;
-      }
-      stdout = "";
-    }
-
-    return this.finish({ stdout, stderr: stderrs.join("\n"), exitCode, clear });
+  /**
+   * Exécute un AST (ligne tapée, plus tard script) sur l'hôte courant. Avec `interactive`, une commande
+   * seule sur sa ligne (sans tube, redirection ni affectation) peut ouvrir un mode interactif.
+   */
+  runScript(script: Script, io: ScriptIo): ExecOutput {
+    return executeScript(
+      { session: this, world: this.world, events: this.events, registry: this.registry, game: this.game, shouldStop: this.shouldStop },
+      script,
+      io,
+    );
   }
 }

@@ -17,8 +17,13 @@ export interface CommandContext {
   game?: GameHooks;
   /** Rejeu serveur : vrai quand le budget de temps est dépassé (absent en jeu normal). */
   shouldStop?: () => boolean;
-  /** Commande seule sur sa ligne (sans tube ni redirection) : elle peut ouvrir un mode interactif. */
+  /**
+   * Commande seule sur une ligne tapée à l'invite (sans `;`, `&&`, `||`, tube, redirection ni affectation) :
+   * elle peut ouvrir un mode interactif. Sinon, une commande interactive refuse (`aloneOnLine`).
+   */
   interactive?: boolean;
+  /** Maillon d'un tube de plusieurs commandes : exécuté dans un sous-shell (`exit` n'y ferme rien). */
+  subshell?: boolean;
 }
 
 export interface CommandResult {
@@ -26,6 +31,8 @@ export interface CommandResult {
   stderr?: string;
   exitCode: number;
   clear?: boolean;
+  /** Le shell qui exécute la ligne se termine (`exit`) : la suite de la ligne n'est pas exécutée. */
+  exitShell?: boolean;
 }
 
 export interface Command {

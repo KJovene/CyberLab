@@ -31,6 +31,11 @@ describe("grep", () => {
   it("aucun résultat", () => expect(run("grep zzz notes/todo.txt").exitCode).toBe(1));
   it("-v", () => expect(run("grep -v scanner notes/todo.txt").stdout).toBe("visiter\n"));
   it("-n", () => expect(run("grep -n vis notes/todo.txt").stdout).toBe("2:visiter\n"));
+  it("-c : nombre de lignes, par fichier s'il y en a plusieurs", () => {
+    expect(run("grep -c i notes/todo.txt")).toMatchObject({ stdout: "1\n", exitCode: 0 });
+    expect(run("grep -cv zz notes/todo.txt notes/todo.txt").stdout).toBe("notes/todo.txt:2\nnotes/todo.txt:2\n");
+    expect(run("grep -c zz notes/todo.txt")).toMatchObject({ stdout: "0\n", exitCode: 1 });
+  });
   it("plusieurs fichiers", () =>
     expect(run("grep Bien mission.txt notes/todo.txt").stdout).toBe("mission.txt:Bienvenue\n"));
   it("regex invalide : repli sous-chaîne", () => expect(run("grep -n '(' notes/todo.txt").exitCode).toBe(1));

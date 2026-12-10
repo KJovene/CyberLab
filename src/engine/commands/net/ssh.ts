@@ -17,6 +17,7 @@ import type { Host } from "../../world/types";
 import { readText } from "../../world/readText";
 import { VfsError } from "../../world/vfs";
 import { unsupportedOption } from "../fs";
+import { aloneOnLine } from "../limits";
 import type { Command, CommandResult } from "../types";
 
 /**
@@ -228,7 +229,7 @@ const ssh: Command = {
     const parsed = parseArgs(ctx.argv.slice(1));
     if ("exitCode" in parsed) return parsed;
     if (!ctx.interactive) {
-      return fail("(CyberLab) ssh s'utilise seul sur sa ligne, sans | ni > : tape par exemple « ssh admin@10.10.0.10 ».");
+      return fail(aloneOnLine("ssh", "ssh admin@10.10.0.10"));
     }
     const at = parsed.destination.lastIndexOf("@");
     const label = (at === -1 ? parsed.destination : parsed.destination.slice(at + 1)).toLowerCase();
@@ -290,7 +291,7 @@ const exit: Command = {
     "",
     "Exemple : exit",
   ].join("\n"),
-  run({ argv, session, interactive }) {
+  run({ argv, session, subshell }) {
     if (argv.length > 2) return { stdout: "", stderr: "bash: exit: too many arguments", exitCode: 1 };
     let exitCode = 0;
     let stderr = "";
@@ -302,11 +303,11 @@ const exit: Command = {
         exitCode = 2;
       }
     }
-    // Dans un tube, exit ne quitte qu'un sous-shell.
-    if (!interactive) return { stdout: "", stderr, exitCode };
+    // Dans un tube, exit ne quitte qu'un sous-shell. Sinon, le reste de la ligne n'est pas exécuté.
+    if (subshell) return { stdout: "", stderr, exitCode };
     const frame = session.popHost();
-    if (!frame) return { stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode };
-    return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode };
+    if (!frame) return { stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode, exitShell: true };
+    return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode, exitShell: true };
   },
 };
 

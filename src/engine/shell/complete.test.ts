@@ -31,6 +31,13 @@ describe("complete", () => {
     expect(complete(session(), "cat mission.txt | gr").replacement).toBe("cat mission.txt | grep ");
     expect(complete(session(), "cat mission.txt |gr").replacement).toBe("cat mission.txt |grep ");
   });
+  it("complète un nom de commande après ; && ||, un chemin après une redirection", () => {
+    expect(complete(session(), "cd /tmp; nm").replacement).toBe("cd /tmp; nmap ");
+    expect(complete(session(), "true &&cu").replacement).toBe("true &&curl ");
+    expect(complete(session(), "false || nm").replacement).toBe("false || nmap ");
+    expect(complete(session(), "cat <mi").replacement).toBe("cat <mission.txt ");
+    expect(complete(session(), "echo a >no").replacement).toBe("echo a >notes/");
+  });
   it("ignore les espaces en début de ligne", () => expect(complete(session(), "  nm").replacement).toBe("  nmap "));
   it("aucun résultat", () => expect(complete(session(), "cat zz")).toEqual({ replacement: "cat zz", suggestions: [] }));
 });

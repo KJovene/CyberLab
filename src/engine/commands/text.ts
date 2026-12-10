@@ -184,7 +184,7 @@ const grep: Command = {
   name: "grep",
   summary: "Cherche un motif dans des fichiers ou dans une sortie.",
   manual: lines([
-    "grep [-i] [-v] [-n] motif [fichier...]",
+    "grep [-i] [-v] [-n] [-c] motif [fichier...]",
     "",
     "À quoi ça sert : filtrer les lignes qui contiennent un motif (un mot, ou une expression régulière simple).",
     "",
@@ -195,6 +195,8 @@ const grep: Command = {
     "      Exemple : grep -v scanner notes/todo.txt",
     "  -n  préfixe chaque ligne par son numéro",
     "      Exemple : grep -n vis notes/todo.txt",
+    "  -c  affiche seulement le nombre de lignes trouvées",
+    "      Exemple : grep -c vis notes/todo.txt",
     "",
     "Sans fichier, grep lit ce qu'on lui envoie par un pipe.",
     "Exemple : cat notes/todo.txt | grep vis",
@@ -204,6 +206,7 @@ const grep: Command = {
     let ignoreCase = false;
     let invert = false;
     let numbers = false;
+    let count = false;
     const positional: string[] = [];
     for (const a of ctx.argv.slice(1)) {
       if (positional.length === 0 && a.startsWith("-") && a.length > 1) {
@@ -211,6 +214,7 @@ const grep: Command = {
           if (ch === "i") ignoreCase = true;
           else if (ch === "v") invert = true;
           else if (ch === "n") numbers = true;
+          else if (ch === "c") count = true;
           else return unsupportedOption("grep", a.startsWith("--") ? a : `-${ch}`);
         }
       } else {
@@ -237,6 +241,7 @@ const grep: Command = {
     let costly = false;
     scan: for (const inp of inputs) {
       const ls = splitLines(inp.content);
+      let matches = 0;
       for (let i = 0; i < ls.length; i++) {
         const line = ls[i];
         if (line.length * matcher.size > MAX_LINE_WORK) {
@@ -247,9 +252,12 @@ const grep: Command = {
         checkBudget(ctx);
         if (matcher.test(line) === invert) continue;
         found = true;
+        matches++;
+        if (count) continue;
         stdout += `${prefixFile ? inp.name + ":" : ""}${numbers ? i + 1 + ":" : ""}${ls[i]}\n`;
         if (stdout.length > MAX_OUTPUT) break scan;
       }
+      if (count) stdout += `${prefixFile ? inp.name + ":" : ""}${matches}\n`;
     }
     if (costly) return { stdout, stderr: [stderr, LINE_TOO_COSTLY].filter(Boolean).join("\n"), exitCode: 2 };
     const exitCode = readCode !== 0 ? 2 : found ? 0 : 1;

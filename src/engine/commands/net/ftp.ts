@@ -14,6 +14,7 @@ import type { ExecOutput, ShellSession } from "../../shell/session";
 import type { Host } from "../../world/types";
 import { VfsError } from "../../world/vfs";
 import { unsupportedOption } from "../fs";
+import { aloneOnLine } from "../limits";
 import type { Command, CommandResult } from "../types";
 
 /**
@@ -317,7 +318,7 @@ const ftp: Command = {
       port = n;
     }
     if (!ctx.interactive) {
-      return fail("(CyberLab) ftp s'utilise seul sur sa ligne, sans | ni > : tape par exemple « ftp 10.10.0.10 ».");
+      return fail(aloneOnLine("ftp", "ftp 10.10.0.10"));
     }
     const label = positional[0];
     const conn = connect(world, label, port);

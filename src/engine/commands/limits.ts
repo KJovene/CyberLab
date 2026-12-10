@@ -14,6 +14,11 @@ export function checkBudget(ctx: Pick<CommandContext, "shouldStop">): void {
   if (ctx.shouldStop?.()) throw new ReplayBudgetError();
 }
 
+/** Refus d'une commande interactive (ssh, ftp…) qui n'est pas seule sur sa ligne. */
+export function aloneOnLine(tool: string, example: string): string {
+  return `(CyberLab) tape « ${tool} » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « ${example} ».`;
+}
+
 export function tooManyArgs(tool: string) {
   return { stdout: "", stderr: `bash: /usr/bin/${tool}: Argument list too long`, exitCode: 126 };
 }

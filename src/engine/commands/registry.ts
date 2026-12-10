@@ -1,3 +1,4 @@
+import { builtinCommands } from "./builtins";
 import { fsCommands } from "./fs";
 import { gameCommands } from "./game";
 import { helpCommands } from "./help";
@@ -41,6 +42,7 @@ export function createDefaultRegistry(): CommandRegistry {
     ...ftpCommands,
     ...scriptCommands,
     ...gameCommands,
+    ...builtinCommands,
   ]) {
     registry.register(c);
   }

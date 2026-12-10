@@ -1,6 +1,6 @@
 import type { ScriptLang } from "@/engine/game/runActions";
 import type { ShellSession } from "@/engine/shell/session";
-import { parseLine } from "@/engine/shell/parser";
+import { simpleCommandArgv } from "@/engine/shell/parser";
 
 /**
  * Lignes du terminal de mission prises en charge par l'interface, avant le moteur :
@@ -39,9 +39,8 @@ export function parseScriptLine(line: string, shell: Shell): ScriptLine | null {
   if (line.trim() === "") return null;
   // Connecté à une autre machine (ssh) : la bibliothèque n'y est pas, le moteur répond.
   if (shell.currentHost !== shell.world.attacker) return null;
-  const parsed = parseLine(line);
-  if (!parsed.ok || parsed.pipeline.length !== 1 || parsed.redirect) return null;
-  const argv = parsed.pipeline[0];
+  const argv = simpleCommandArgv(line);
+  if (argv === null) return null;
   const dir = scriptsDir(shell.home);
   const vfs = shell.world.attacker.vfs;
   const inside = (abs: string) => abs === dir || abs.startsWith(`${dir}/`);

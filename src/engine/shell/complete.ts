@@ -44,9 +44,14 @@ function pathCandidates(session: ShellSession, word: string): string[] {
   return out;
 }
 
-/** Vrai quand le dernier mot de `line` est un nom de commande (début de ligne ou après un `|`). */
+/** Dernier indice d'un des caractères de `chars` dans `line` (-1 si aucun). */
+function lastIndexOfAny(line: string, chars: string): number {
+  return Math.max(...[...chars].map((c) => line.lastIndexOf(c)));
+}
+
+/** Vrai quand le dernier mot de `line` est un nom de commande (début de ligne, après `|`, `;`, `&&`, `||`). */
 function atCommandPosition(line: string): boolean {
-  const segment = line.slice(line.lastIndexOf("|") + 1).trimStart();
+  const segment = line.slice(lastIndexOfAny(line, "|;&") + 1).trimStart();
   return !/\s/.test(segment);
 }
 
@@ -61,7 +66,7 @@ export function completionSuffix(session: ShellSession, line: string, candidate:
 }
 
 function lastWordStart(line: string): number {
-  return Math.max(line.lastIndexOf(" "), line.lastIndexOf("|")) + 1;
+  return lastIndexOfAny(line, " |;&<>") + 1;
 }
 
 /** Remplace le dernier mot de `line` par `candidate` (+ suffixe) : ce que fait un clic sur une puce. */

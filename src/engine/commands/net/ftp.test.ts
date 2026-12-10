@@ -115,7 +115,7 @@ describe("ftp : connexion", () => {
     expect(s.execute("ftp 10.10.0.40 2121").stderr).toBe("ftp: connect: Connection refused");
     expect(s.execute("ftp").stderr).toContain("usage: ftp");
     expect(s.execute("ftp -z 10.10.0.40").stderr).toContain("option '-z' non simulée");
-    expect(s.execute("echo x | ftp 10.10.0.40").stderr).toContain("ftp s'utilise seul sur sa ligne");
+    expect(s.execute("echo x | ftp 10.10.0.40").stderr).toContain("(CyberLab) tape « ftp » seule sur sa ligne");
     expect(s.inMode()).toBe(false);
   });
 });

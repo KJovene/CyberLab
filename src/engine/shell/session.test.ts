@@ -80,13 +80,14 @@ describe("ShellSession", () => {
     expect(s.execute("pwd").stdout).toBe("/home/recrue\n");
   });
 
-  it("opérateurs non simulés : message sur stderr, code 2", () => {
+  it("formes non simulées : message sur stderr, code 2, rien n'est exécuté", () => {
     const s = makeSession();
-    for (const line of ["cd /tmp && ls", "ls; pwd", "echo $HOME", "cat < mission.txt", "echo hi 2>/dev/null"]) {
+    for (const line of ["cd /tmp && echo $HOME", "cd /tmp; for x", "cd /tmp &", "cd /tmp <<< x"]) {
       expect(s.execute(line)).toMatchObject({ stdout: "", exitCode: 2 });
       expect(s.execute(line).stderr).toContain("(CyberLab)");
     }
     expect(s.cwd).toBe("/home/recrue");
+    expect(s.history).toHaveLength(8);
     expect(s.execute('echo "a;b"').stdout).toBe("a;b\n");
     expect(s.execute("echo '$HOME'").stdout).toBe("$HOME\n");
   });
