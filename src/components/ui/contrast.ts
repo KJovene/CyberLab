@@ -1,4 +1,5 @@
-function luminance(hex: string): number {
+/** Luminance relative WCAG d'une couleur `#RRGGBB` (0 noir, 1 blanc). */
+export function luminance(hex: string): number {
   const n = parseInt(hex.replace("#", ""), 16);
   const canaux = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
     const s = c / 255;

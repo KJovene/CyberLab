@@ -24,6 +24,8 @@
  */
 :root {
   color-scheme: dark;
+  /* Voile sous le tiroir (miroir de SCRIM dans tokens.ts) : assombrit la page, en clair comme en sombre. */
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
 }
 
 /* Répète @theme : un aperçu `data-theme="cyberlab"` dans une page d'un autre thème retrouve ses couleurs. */
@@ -37,6 +39,7 @@
   --color-signal: #6CCB9F;
   --color-alerte: #F07167;
   color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
 }
 
 [data-theme="noir"] {
@@ -49,6 +52,7 @@
   --color-signal: #3EE6A0;
   --color-alerte: #FF6B5E;
   color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
 }
 
 [data-theme="minuit"] {
@@ -61,6 +65,7 @@
   --color-signal: #80C7A2;
   --color-alerte: #EC8B80;
   color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
 }
 
 [data-theme="clair"] {
@@ -73,6 +78,7 @@
   --color-signal: #17704A;
   --color-alerte: #B3261E;
   color-scheme: light;
+  --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
 }
 
 [data-theme="clair-contraste"] {
@@ -85,6 +91,7 @@
   --color-signal: #0B5A35;
   --color-alerte: #8F1A14;
   color-scheme: light;
+  --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
 }
 
 @layer base {

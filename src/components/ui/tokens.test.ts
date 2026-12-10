@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, THEME_IDS, themes } from "@/lib/themes";
-import { blend, contrastRatio } from "./contrast";
-import { colors, palettes, TOKEN_NAMES, type TokenName } from "./tokens";
+import { blend, contrastRatio, luminance } from "./contrast";
+import { colors, palettes, SCRIM, scrimCss, TOKEN_NAMES, type TokenName } from "./tokens";
 
 describe("contrastRatio", () => {
   it("vaut 21 entre noir et blanc", () => {
@@ -88,6 +88,25 @@ describe.each(THEME_IDS)("thème %s", (id) => {
   });
 });
 
+/**
+ * Voile sous le tiroir de navigation, composé sur le fond de page : il ne doit jamais éclaircir la page,
+ * et le tiroir s'en détache nettement — par son fond en thème clair (un voile blanchâtre sur une page
+ * blanche ne laissait qu'un filet), par sa bordure en thème sombre.
+ */
+describe.each(themes.map((t) => [t.id, t.colorScheme] as const))("voile du tiroir, thème %s (%s)", (id, scheme) => {
+  const palette = palettes[id];
+  const { token, alpha } = SCRIM[scheme];
+  const veil = blend(palette[token], palette.encre, alpha / 100);
+  it("n'éclaircit pas la page", () => {
+    expect(luminance(veil)).toBeLessThanOrEqual(luminance(palette.encre));
+  });
+  it("le tiroir s'en détache (3:1)", () => {
+    // Clair : le fond du tiroir (ardoise) ; sombre : sa bordure (trait), le fond restant proche du voile.
+    const edge = scheme === "light" ? palette.ardoise : palette.trait;
+    expect(contrastRatio(edge, veil)).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("jetons", () => {
   it("le thème CyberLab garde les couleurs de l'identité visuelle", () => {
     expect(palettes.cyberlab).toEqual({
@@ -123,6 +142,10 @@ describe("globals.css", () => {
     return css.slice(start, css.indexOf("}", start));
   };
 
+  it(":root déclare le voile du thème par défaut (sombre)", () => {
+    expect(block(":root {")).toContain(`--voile: ${scrimCss("dark")};`);
+  });
+
   it.each(TOKEN_NAMES)("@theme déclare --color-%s du thème par défaut", (nom) => {
     expect(block("@theme {")).toContain(`--color-${nom}: ${palettes[DEFAULT_THEME][nom]};`);
   });
@@ -134,6 +157,7 @@ describe("globals.css", () => {
       const b = block(`[data-theme="${id}"] {`);
       for (const nom of TOKEN_NAMES) expect(b).toContain(`--color-${nom}: ${palettes[id][nom]};`);
       expect(b).toContain(`color-scheme: ${theme.colorScheme};`);
+      expect(b).toContain(`--voile: ${scrimCss(theme.colorScheme)};`);
     },
   );
 });

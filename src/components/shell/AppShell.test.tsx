@@ -141,6 +141,24 @@ describe("tiroir (téléphone)", () => {
     expect(screen.getByText("Lien de la page").closest("[inert]")).toBeNull();
   });
 
+  it("la page derrière ne défile pas tant que le tiroir est ouvert ; le défilement revient à la fermeture", async () => {
+    document.documentElement.style.overflow = "";
+    document.body.style.overflow = "auto";
+    const { user } = await openDrawer();
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(screen.getByRole("dialog", { name: "Menu" }).className).toMatch(/(^|\s)overscroll-contain(\s|$)/);
+    await user.keyboard("{Escape}");
+    expect(document.documentElement.style.overflow).toBe("");
+    expect(document.body.style.overflow).toBe("auto");
+    document.body.style.overflow = "";
+  });
+
+  it("le fond est le voile des thèmes (assombrit la page même en thème clair)", async () => {
+    await openDrawer();
+    expect(screen.getByTestId("fond-du-tiroir").className).toMatch(/(^|\s)bg-\(--voile\)(\s|$)/);
+  });
+
   it("un clic sur le fond ferme le tiroir", async () => {
     const { user } = await openDrawer();
     await user.click(screen.getByTestId("fond-du-tiroir"));

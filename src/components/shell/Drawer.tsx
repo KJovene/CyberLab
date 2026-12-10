@@ -20,7 +20,8 @@ type Props = {
 };
 
 /**
- * Navigation en tiroir du téléphone, par-dessus la page (le reste est inerte, voir AppShell) : focus
+ * Navigation en tiroir du téléphone, par-dessus la page (le reste est inerte, voir AppShell) sous le voile
+ * des thèmes (`--voile`, qui assombrit la page même en clair) et sans la faire défiler : focus
  * piégé dans le tiroir, Échap, le fond ou « Fermer » le referment ; le focus revient au bouton menu.
  */
 export function Drawer({ pathname, account, onClose, returnFocus }: Props) {
@@ -34,6 +35,17 @@ export function Drawer({ pathname, account, onClose, returnFocus }: Props) {
       if (opener?.isConnected) opener.focus();
     };
   }, [returnFocus]);
+
+  // La page derrière ne défile pas (iOS fait défiler le document sous un élément fixe) ; rétablie à la fermeture.
+  useEffect(() => {
+    const html = document.documentElement;
+    const before = [html.style.overflow, document.body.style.overflow];
+    html.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      [html.style.overflow, document.body.style.overflow] = before;
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -69,13 +81,13 @@ export function Drawer({ pathname, account, onClose, returnFocus }: Props) {
 
   return (
     <div className="md:hidden">
-      <div data-testid="fond-du-tiroir" aria-hidden="true" onClick={onClose} className="fixed inset-0 z-40 bg-encre/80" />
+      <div data-testid="fond-du-tiroir" aria-hidden="true" onClick={onClose} className="fixed inset-0 z-40 bg-(--voile)" />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label="Menu"
-        className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-trait bg-ardoise pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-trait bg-ardoise pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex items-center justify-between gap-2 py-2 pr-2 pl-4">
           <p className="font-mono text-lg font-bold text-papier">CyberLab</p>

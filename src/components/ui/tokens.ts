@@ -1,4 +1,6 @@
-import type { ThemeId } from "@/lib/themes";
+import type { ThemeId, ThemeInfo } from "@/lib/themes";
+
+type ColorScheme = ThemeInfo["colorScheme"];
 
 /**
  * Jetons de couleur, par rôle : `encre` fond de page, `ardoise` fond de panneau, `trait` bordures,
@@ -76,3 +78,16 @@ export const colors = Object.fromEntries(TOKEN_NAMES.map((n) => [n, `var(--color
 
 /** Jeton translucide (`alpha` en %), équivalent de `bg-trait/20` en Tailwind, pour les styles en JavaScript. */
 export const tint = (token: TokenName, alpha: number) => `color-mix(in srgb, var(--color-${token}) ${alpha}%, transparent)`;
+
+/**
+ * Voile posé sur la page sous le tiroir de navigation : un jeton translucide qui assombrit la page dans
+ * chaque thème. `encre` en thème sombre ; en thème clair, `encre` est blanchâtre et ne détacherait pas le
+ * tiroir blanc : on prend `papier` (l'encre du texte). Variable `--voile` de globals.css (miroir, testé).
+ */
+export const SCRIM: Record<ColorScheme, { token: TokenName; alpha: number }> = {
+  dark: { token: "encre", alpha: 80 },
+  light: { token: "papier", alpha: 50 },
+};
+
+export const scrimCss = (scheme: ColorScheme) =>
+  `color-mix(in srgb, var(--color-${SCRIM[scheme].token}) ${SCRIM[scheme].alpha}%, transparent)`;
