@@ -29,13 +29,13 @@ import {
 import { tags as t } from "@lezer/highlight";
 import type { FixLanguage } from "@/engine/game/missionTypes";
 import type { ScriptLang } from "@/engine/game/runActions";
-import { colors } from "@/components/ui/tokens";
+import { colors, tint } from "@/components/ui/tokens";
 
 /** Langage d'un fichier ouvert dans l'éditeur : script du joueur ou fichier de la cible (correction). */
 export type EditorLanguage = ScriptLang | FixLanguage;
 
-const SELECTION = "rgba(93, 114, 144, 0.55)"; // Trait, translucide
-const ACTIVE_LINE = "rgba(93, 114, 144, 0.16)";
+const SELECTION = tint("trait", 55);
+const ACTIVE_LINE = tint("trait", 16);
 
 const theme = EditorView.theme(
   {
@@ -56,8 +56,8 @@ const theme = EditorView.theme(
     ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 12px", minWidth: "2.5em" },
     ".cm-activeLine": { backgroundColor: ACTIVE_LINE },
     ".cm-activeLineGutter": { backgroundColor: ACTIVE_LINE, color: colors.papier },
-    "&.cm-focused .cm-matchingBracket": { backgroundColor: "rgba(242, 169, 59, 0.25)", outline: `1px solid ${colors.sodium}` },
-    "&.cm-focused .cm-nonmatchingBracket": { backgroundColor: "rgba(240, 113, 103, 0.3)" },
+    "&.cm-focused .cm-matchingBracket": { backgroundColor: tint("sodium", 25), outline: `1px solid ${colors.sodium}` },
+    "&.cm-focused .cm-nonmatchingBracket": { backgroundColor: tint("alerte", 30) },
   },
   { dark: true },
 );

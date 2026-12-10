@@ -13,3 +13,16 @@ export function contrastRatio(fg: string, bg: string): number {
   const b = luminance(bg);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+
+const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, "0").toUpperCase();
+
+/** Couleur `fg` d'opacité `alpha` (0 à 1) composée sur le fond opaque `bg` (sRGB), en `#RRGGBB`. */
+export function blend(fg: string, bg: string, alpha: number): string {
+  const rgb = (hex: string) => {
+    const n = parseInt(hex.replace("#", ""), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const f = rgb(fg);
+  const b = rgb(bg);
+  return `#${f.map((c, i) => hex2(c * alpha + b[i] * (1 - alpha))).join("")}`;
+}

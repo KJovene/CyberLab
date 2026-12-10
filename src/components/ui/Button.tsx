@@ -7,7 +7,7 @@ const variants: Record<Variant, string> = {
   primary: "bg-sodium text-encre font-bold hover:bg-sodium/90",
   secondary: "border border-trait text-papier hover:bg-trait/20",
   ghost: "text-brume hover:bg-trait/20 hover:text-papier",
-  danger: "border border-alerte text-alerte hover:bg-alerte/15",
+  danger: "border border-alerte text-alerte hover:bg-alerte/10",
 };
 
 type Props = {
