@@ -180,3 +180,10 @@ débrief et une phase de correction quand elle a du sens :
   famille, puis missions).
 - Le sous-ensemble exact de `awk` et `sed`, la table des messages d'erreur, la valeur des bornes.
 - Contenu détaillé, chemins et corrections des 6 missions.
+
+## Limites connues
+
+- Parties en cours enregistrées avant la mise à jour : en plus des lignes autrefois refusées, deux
+  comportements suivent désormais bash et peuvent changer leur rejeu : une redirection de sortie qui
+  échoue (`> dossier/inexistant/f`) n'exécute plus la commande, et `cat f > f` vide le fichier avant
+  lecture.
