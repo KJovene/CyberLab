@@ -428,6 +428,7 @@ export function prepareSystem(host: Host, now: number, player = false): HostSyst
       continue;
     }
     const first = firstPids[name] ?? nextService;
+    const prePid = spec.pre ? take(first - 1) : undefined;
     let main = -1;
     spec.procs.forEach((ps, i) => {
       const pid = take(i === 0 ? first : main + i);
@@ -435,7 +436,7 @@ export function prepareSystem(host: Host, now: number, player = false): HostSyst
       table.push(fromSpec(ps, pid, i === 0 ? 1 : main, start, name));
     });
     if (firstPids[name] === undefined) nextService = Math.max(nextService, main + spec.procs.length) + 7;
-    system.units[name] = { state: "active", since: start.getTime(), activeSince: start.getTime(), mainPid: main };
+    system.units[name] = { state: "active", since: start.getTime(), activeSince: start.getTime(), mainPid: main, ...(prePid !== undefined ? { prePid } : {}) };
   }
   // Processus déclarés dans la limite de la table (le système d'abord).
   table.push(...declared.slice(0, Math.max(0, MAX_PROCS - table.length)));
@@ -456,17 +457,33 @@ function mainOfTemplates(procs: Proc[]): Proc {
   return procs.find((p) => !pids.has(p.ppid)) ?? procs[0];
 }
 
-/** Table de la machine, préparée au besoin, avec les relances `respawn` dues (pas d'horloge passé). */
-export function procTable(host: Host, now: number): Proc[] {
+/**
+ * Table de la machine, préparée au besoin, avec les relances `respawn` dues (pas d'horloge passé). Les
+ * relances ne sont évaluées qu'une fois par pas d'horloge et par machine ; `charge` reçoit le nombre de
+ * caractères de crontabs lus pour les décider (travail de la ligne de la commande qui consulte la table).
+ */
+export function procTable(host: Host, now: number, charge?: (chars: number) => void): Proc[] {
   const system = prepareSystem(host, now);
-  if (system.respawns.length > 0) syncRespawns(host, system, now);
+  if (system.respawns.length > 0 && system.respawnSync !== now) {
+    system.respawnSync = now;
+    syncRespawns(host, system, now, charge);
+  }
   return host.processes!;
 }
 
-function syncRespawns(host: Host, system: HostSystem, now: number): void {
+function syncRespawns(host: Host, system: HostSystem, now: number, charge?: (chars: number) => void): void {
   const waiting: HostSystem["respawns"] = [];
+  const read = cronReader(host, charge);
   for (const r of system.respawns) {
-    if (now <= r.at || !cronAllows(host, r.proc)) {
+    if (r.worker) {
+      // Ouvrier : relancé si son maître tourne encore ; sinon oublié (l'unité s'est arrêtée).
+      const rt = r.proc.service !== undefined ? system.units[r.proc.service] : undefined;
+      const master = rt?.state === "active" && rt.mainPid === r.proc.ppid && host.processes!.some((p) => p.pid === r.proc.ppid);
+      if (!master) continue;
+      if (now <= r.at || !addProc(host, { ...r.proc, startedAt: new Date(now) })) waiting.push(r);
+      continue;
+    }
+    if (now <= r.at || !cronAllows(host, r.proc, read)) {
       waiting.push(r);
       continue;
     }
@@ -480,26 +497,48 @@ function syncRespawns(host: Host, system: HostSystem, now: number): void {
   system.respawns = waiting;
 }
 
-/** Une ligne active d'une crontab lance encore ce processus (condition `respawn: { cron }`). */
-function cronAllows(host: Host, p: Proc): boolean {
+/** Lecture des crontabs pendant une évaluation : chaque fichier lu une fois, sa taille comptée. */
+function cronReader(host: Host, charge?: (chars: number) => void): (path: string) => string | null {
+  const cache = new Map<string, string | null>();
+  return (path) => {
+    if (cache.has(path)) return cache.get(path)!;
+    const content = readText(host, path);
+    cache.set(path, content);
+    if (content !== null) charge?.(content.length);
+    return content;
+  };
+}
+
+/**
+ * Une ligne active d'une crontab lance encore ce processus (condition `respawn: { cron }`), et le démon
+ * cron tourne. Recherche par `indexOf` : seules les lignes qui contiennent le texte sont examinées.
+ */
+function cronAllows(host: Host, p: Proc, read: (path: string) => string | null): boolean {
+  // Relancé par cron : rien ne revient pendant que le démon cron est arrêté (`systemctl stop cron`).
+  if (host.system?.units.cron !== undefined && host.system.units.cron.state !== "active") return false;
   if (p.respawn === undefined || p.respawn === true) return true;
   const text = p.respawn.cron;
-  const active = (content: string | null, system: boolean) =>
-    (content ?? "").split("\n").some((raw) => {
-      const line = raw.trim();
-      if (line === "" || line.startsWith("#") || !line.includes(text)) return false;
+  const active = (content: string | null, system: boolean) => {
+    if (content === null || text === "") return false;
+    for (let at = content.indexOf(text); at !== -1; at = content.indexOf(text, at + text.length)) {
+      const start = content.lastIndexOf("\n", at) + 1;
+      const stop = content.indexOf("\n", at);
+      const line = content.slice(start, stop === -1 ? content.length : stop).trim();
+      if (line.startsWith("#")) continue;
       if (!system) return true;
       const f = line.split(/\s+/);
-      return (line.startsWith("@") ? f[1] : f[5]) === p.user;
-    });
-  if (active(readText(host, `${CRONTABS_DIR}/${p.user}`), false) || active(readText(host, "/etc/crontab"), true)) return true;
+      if ((line.startsWith("@") ? f[1] : f[5]) === p.user) return true;
+    }
+    return false;
+  };
+  if (active(read(`${CRONTABS_DIR}/${p.user}`), false) || active(read("/etc/crontab"), true)) return true;
   let entries: string[] = [];
   try {
     entries = host.vfs.list("/etc/cron.d");
   } catch {
     entries = [];
   }
-  return entries.some((name) => active(readText(host, `/etc/cron.d/${name}`), true));
+  return entries.some((name) => active(read(`/etc/cron.d/${name}`), true));
 }
 
 /** Ajoute un processus (nouveau numéro) ; `null` quand la table est pleine (`MAX_PROCS`). */
@@ -551,6 +590,8 @@ export type SignalOutcome =
       kind: "ok";
       proc: Proc;
       effect: "probe" | "ignored" | "stopped" | "continued" | "reloaded" | "pending" | "killed";
+      /** Signal qui a produit l'effet (le TERM en attente quand CONT le délivre). */
+      signal: number;
       /** Unité arrêtée (processus principal tué) : nouvel état, relancée ou non par systemd. */
       unit?: { name: string; state: UnitRuntime["state"]; restarted: boolean };
     };
@@ -572,7 +613,7 @@ export function sendSignal(host: Host, pid: number, sig: number, cred: Cred, now
   const proc = table.find((p) => p.pid === pid);
   if (!proc) return { kind: "none" };
   if (!canSignal(cred, proc)) return { kind: "eperm", proc };
-  if (sig === 0) return { kind: "ok", proc, effect: "probe" };
+  if (sig === 0) return { kind: "ok", proc, effect: "probe", signal: 0 };
   const main = proc.service !== undefined && host.system!.units[proc.service]?.mainPid === proc.pid;
   let action: "ign" | "stop" | "cont" | "term" | "reload" = defaultAction(sig);
   if (proc.kernel || proc.pid === 1) action = "ign";
@@ -582,23 +623,23 @@ export function sendSignal(host: Host, pid: number, sig: number, cred: Cred, now
   else if (main && sig === 1) action = "reload";
   switch (action) {
     case "ign":
-      return { kind: "ok", proc, effect: "ignored" };
+      return { kind: "ok", proc, effect: "ignored", signal: sig };
     case "reload":
-      return { kind: "ok", proc, effect: "reloaded" };
+      return { kind: "ok", proc, effect: "reloaded", signal: sig };
     case "stop":
       proc.stopped = true;
-      return { kind: "ok", proc, effect: "stopped" };
+      return { kind: "ok", proc, effect: "stopped", signal: sig };
     case "cont": {
       const pending = proc.pending;
       proc.stopped = false;
       delete proc.pending;
-      if (pending === undefined) return { kind: "ok", proc, effect: "continued" };
+      if (pending === undefined) return { kind: "ok", proc, effect: "continued", signal: sig };
       return terminate(host, proc, pending, now);
     }
     case "term":
       if (proc.stopped && sig !== 9) {
         proc.pending = sig;
-        return { kind: "ok", proc, effect: "pending" };
+        return { kind: "ok", proc, effect: "pending", signal: sig };
       }
       return terminate(host, proc, sig, now);
   }
@@ -610,7 +651,15 @@ function terminate(host: Host, proc: Proc, sig: number, now: number): SignalOutc
   if (proc.respawn !== undefined) system.respawns.push({ proc: { ...proc }, at: now });
   const unitName = proc.service;
   const rt = unitName !== undefined ? system.units[unitName] : undefined;
-  if (unitName === undefined || !rt || rt.mainPid !== proc.pid || rt.state !== "active") return { kind: "ok", proc, effect: "killed" };
+  if (unitName !== undefined && rt?.state === "active" && rt.mainPid !== proc.pid && proc.ppid === rt.mainPid && (unitsOf(host).get(unitName)?.procs.length ?? 0) > 1) {
+    // Ouvrier d'apache2/nginx : le maître en relance un au pas d'horloge suivant.
+    const { respawn: _r, stopped: _s, pending: _p, ...worker } = proc;
+    void _r;
+    void _s;
+    void _p;
+    system.respawns.push({ proc: worker, at: now, worker: true });
+  }
+  if (unitName === undefined || !rt || rt.mainPid !== proc.pid || rt.state !== "active") return { kind: "ok", proc, effect: "killed", signal: sig };
   // Le processus principal meurt : systemd arrête l'unité (le reste de son groupe de contrôle).
   clearUnit(host, unitName);
   const clean = CLEAN_SIGNALS.has(sig);
@@ -619,7 +668,7 @@ function terminate(host: Host, proc: Proc, sig: number, now: number): SignalOutc
   const policy = unitsOf(host).get(unitName)?.restart ?? "no";
   const restart = policy === "always" || (!clean && (policy === "on-failure" || policy === "on-abort"));
   if (restart) startUnit(host, unitName, now);
-  return { kind: "ok", proc, effect: "killed", unit: { name: unitName, state: system.units[unitName].state, restarted: restart } };
+  return { kind: "ok", proc, effect: "killed", signal: sig, unit: { name: unitName, state: system.units[unitName].state, restarted: restart } };
 }
 
 /** Retire tous les processus de l'unité. */
@@ -648,6 +697,7 @@ export function startUnit(host: Host, unit: string, now: number): boolean {
   const start = new Date(now);
   const templates = system.templates[unit];
   let main: Proc | null = null;
+  let prePid: number | undefined;
   if (templates) {
     const tmain = mainOfTemplates(templates);
     const ordered = [tmain, ...templates.filter((t) => t !== tmain)];
@@ -661,6 +711,8 @@ export function startUnit(host: Host, unit: string, now: number): boolean {
       if (t === tmain) main = p;
     }
   } else {
+    // `ExecStartPre` tourne (et se termine) avant le processus principal : son numéro est réservé.
+    if (spec.pre) prePid = reservePids(host, 1);
     for (const ps of spec.procs) {
       const p = addProc(host, { ...fromSpec(ps, 0, main ? main.pid : 1, start, unit) });
       if (!p) break;
@@ -671,7 +723,7 @@ export function startUnit(host: Host, unit: string, now: number): boolean {
     system.units[unit] = { ...system.units[unit], state: "failed", since: now, exit: "code=exited, status=1/FAILURE" };
     return false;
   }
-  system.units[unit] = { state: "active", since: now, activeSince: now, mainPid: main.pid };
+  system.units[unit] = { state: "active", since: now, activeSince: now, mainPid: main.pid, ...(prePid !== undefined ? { prePid } : {}) };
   return true;
 }
 
@@ -686,7 +738,10 @@ export function stopUnit(host: Host, unit: string, now: number): void {
 /** Le service répond (unité active, ou machine pas encore préparée). */
 export function isListening(host: Host, service: Pick<Service, "name" | "version">): boolean {
   const rt = host.system?.units[unitOfService(service)];
-  return rt === undefined || rt.state === "active";
+  if (rt === undefined) return true;
+  if (rt.state !== "active") return false;
+  // Processus principal arrêté (`kill -STOP`) : plus aucune connexion n'est servie jusqu'à `CONT`.
+  return host.processes?.find((p) => p.pid === rt.mainPid)?.stopped !== true;
 }
 
 /** Services de la machine qui répondent (`nmap`, `nc`, `connect`). */

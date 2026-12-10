@@ -63,6 +63,8 @@ export interface HostFrame {
   procs?: FrameProc[];
   /** Connexion enregistrée pour `last` (ssh), close à la fermeture. */
   login?: LoginRecord;
+  /** Fermé par un signal (processus de la session tué) : une commande qui y tournait s'arrête (`ShellClosed`). */
+  closed?: boolean;
 }
 
 /** Processus d'un shell ouvert et son rôle (ce qui se passe quand il est tué). */

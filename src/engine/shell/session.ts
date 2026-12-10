@@ -7,7 +7,7 @@ import type { Vfs } from "../world/vfs";
 import { ensureAccount, prepareWorld } from "../world/users";
 import { addProc, freePts, prepareSystems, procTable, recordLogin, removeProcs, unitMainPid } from "../world/processes";
 import { MAX_LINE_WORK } from "../limits";
-import { ReplayBudgetError } from "./budget";
+import { ReplayBudgetError, ShellClosed } from "./budget";
 import type { FrameProc, HostFrame, ShellMode } from "./modes";
 import type { Script } from "./ast";
 import { cap, executeScript, type ScriptIo } from "./executor";
@@ -105,6 +105,8 @@ export class ShellSession {
   private readonly shouldStop?: () => boolean;
   /** Pile des shells ouverts : l'attaquant en bas, chaque `ssh` réussi et chaque `su` au-dessus. */
   private readonly frames: HostFrame[];
+  /** Shells des commandes en cours (`bind`, Ruling P7-R17). */
+  private readonly bound: HostFrame[] = [];
   /** Identités imposées le temps d'une commande (`sudo commande`). */
   private readonly overrides: Cred[] = [];
   /** Pile des modes interactifs (le dernier reçoit les lignes). */
@@ -207,44 +209,87 @@ export class ShellSession {
     return { pid: shell?.pid, tty, procs };
   }
 
+  /** Shell du dessus de la pile : celui où arrivent les lignes tapées. */
   private get frame(): HostFrame {
     return this.frames[this.frames.length - 1];
   }
 
+  /**
+   * Shell de la commande en cours (Ruling P7-R17) : celui où elle a été lancée (`bind`), même si un enfant
+   * l'a fermé entre-temps ; à défaut, le shell du dessus. Identité, machine, dossier et variables sont
+   * lus ici : une commande et ses enfants gardent ceux de leur lancement.
+   */
+  private get active(): HostFrame {
+    return this.bound[this.bound.length - 1] ?? this.frame;
+  }
+
+  /** Exécute `fn` (une commande) liée au shell courant (`active`). */
+  bind<T>(fn: () => T): T {
+    this.bound.push(this.frame);
+    try {
+      return fn();
+    } finally {
+      this.bound.pop();
+    }
+  }
+
+  /** Le shell où tourne la commande en cours a été fermé (la commande doit s'arrêter : `ShellClosed`). */
+  get activeClosed(): boolean {
+    return this.active.closed === true;
+  }
+
+  /** Shell du dessus (repère d'une ligne : fermé, la ligne s'arrête). */
+  get currentFrame(): HostFrame {
+    return this.frame;
+  }
+
+  /** Message de la fermeture d'un shell par un signal, affiché une fois à la fin de la ligne. */
+  private closedNotice: { stdout: string; stderr: string; exitCode: number } | null = null;
+
+  setClosedNotice(n: { stdout: string; stderr: string; exitCode: number }): void {
+    this.closedNotice = n;
+  }
+
+  takeClosedNotice(): { stdout: string; stderr: string; exitCode: number } | null {
+    const n = this.closedNotice;
+    this.closedNotice = null;
+    return n;
+  }
+
   /** Hôte sur lequel s'exécutent les commandes (système de fichiers, événements). */
   get currentHost(): Host {
-    return this.frame.host;
+    return this.active.host;
   }
 
   get cwd(): string {
-    return this.frame.cwd;
+    return this.active.cwd;
   }
 
   set cwd(path: string) {
-    this.frame.cwd = path;
-    this.frame.cwdIno = undefined;
+    this.active.cwd = path;
+    this.active.cwdIno = undefined;
   }
 
   /** Inode du dossier courant, s'il est connu (`cd`). */
   get cwdIno(): number | undefined {
-    return this.frame.cwdIno;
+    return this.active.cwdIno;
   }
 
   set cwdIno(ino: number | undefined) {
-    this.frame.cwdIno = ino;
+    this.active.cwdIno = ino;
   }
 
   get home(): string {
-    return this.frame.home;
+    return this.active.home;
   }
 
   get user(): string {
-    return this.frame.user;
+    return this.active.user;
   }
 
   /** Identité des commandes : celle du shell courant, ou celle imposée par `sudo` pendant sa commande. */
   get cred(): Cred {
-    return this.overrides[this.overrides.length - 1] ?? this.frame.cred;
+    return this.overrides[this.overrides.length - 1] ?? this.active.cred;
   }
 
   /** Exécute `fn` avec une autre identité (`sudo commande`). */
@@ -259,33 +304,33 @@ export class ShellSession {
 
   /** Masque des droits des fichiers créés par le shell courant (`umask`). */
   get umask(): number {
-    return this.frame.umask;
+    return this.active.umask;
   }
 
   set umask(mask: number) {
-    this.frame.umask = mask & 0o777;
+    this.active.umask = mask & 0o777;
   }
 
   /** Dernière authentification réussie de `sudo` de l'utilisateur `uid` dans le shell courant (ms). */
   sudoTimestamp(uid: number): number | undefined {
-    return this.frame.sudoAt?.get(uid);
+    return this.active.sudoAt?.get(uid);
   }
 
   /** Enregistre (ou oublie, `undefined`) l'authentification de sudo de `uid` dans le shell courant. */
   setSudoTimestamp(uid: number, at: number | undefined): void {
-    const f = this.frame;
+    const f = this.active;
     if (at === undefined) f.sudoAt?.delete(uid);
     else (f.sudoAt ??= new Map()).set(uid, at);
   }
 
   /** Variables du shell de la session courante (`NOM=valeur`, `export`, `$NOM`). */
   get env(): Map<string, string> {
-    return this.frame.env;
+    return this.active.env;
   }
 
   /** Noms exportés de la session courante (`env`, `export`). */
   get exported(): Set<string> {
-    return this.frame.exported;
+    return this.active.exported;
   }
 
   /** Copie de l'état du shell, avant un sous-shell. */
@@ -310,7 +355,7 @@ export class ShellSession {
 
   /** Vrai sur une autre machine que celle du joueur (session ouverte par `ssh`). */
   get remote(): boolean {
-    return this.frame.host !== this.world.attacker;
+    return this.active.host !== this.world.attacker;
   }
 
   /**
@@ -340,7 +385,7 @@ export class ShellSession {
 
   /** Copie de l'environnement du shell courant (`su` sans `-`). */
   copyEnv(): { env: Map<string, string>; exported: Set<string> } {
-    return { env: new Map(this.frame.env), exported: new Set(this.frame.exported) };
+    return { env: new Map(this.active.env), exported: new Set(this.active.exported) };
   }
 
   /** Shells ouverts (la machine d'attaque comprise). */
@@ -360,12 +405,12 @@ export class ShellSession {
 
   /** Numéro du processus du shell courant (`$$`). */
   get shellPid(): number | undefined {
-    return this.frame.pid;
+    return this.active.pid;
   }
 
   /** Terminal du shell courant (`pts/0`). */
   get tty(): string | undefined {
-    return this.frame.tty;
+    return this.active.tty;
   }
 
   /**
@@ -383,7 +428,12 @@ export class ShellSession {
   /** Ferme les shells à partir de `index` (lui compris) : un processus de la session a été tué. */
   closeFrames(index: number): HostFrame[] {
     const closed: HostFrame[] = [];
-    while (this.frames.length > Math.max(index, 1)) closed.push(this.popHost()!);
+    while (this.frames.length > Math.max(index, 1)) {
+      const f = this.popHost()!;
+      // Fermé par un signal : une commande qui y tournait encore s'arrête (P7-R17) ; un `exit` n'est pas concerné.
+      f.closed = true;
+      closed.push(f);
+    }
     return closed;
   }
 
@@ -465,13 +515,20 @@ export class ShellSession {
         out = mode.handle(line, this);
       } catch (e) {
         if (e instanceof ReplayBudgetError) throw e;
+        if (e instanceof ShellClosed) {
+          // Commande lancée après un mot de passe (sudo) qui a fermé son shell : message de fermeture.
+          if (this.mode === mode) this.popMode();
+          const n = this.takeClosedNotice() ?? { stdout: "", stderr: "", exitCode: 1 };
+          this.lastStatus = n.exitCode;
+          return { output: this.finish({ stdout: n.stdout, stderr: n.stderr, exitCode: n.exitCode, clear: false }), line };
+        }
         console.error(e);
         // Programme interactif en erreur : retiré, retour à l'invite (la session reste utilisable).
         if (this.mode === mode) this.popMode();
         out = { stdout: "", stderr: "erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
       }
       if (this.shouldStop?.()) throw new ReplayBudgetError();
-      return { output: this.finish({ ...out, stdout: cap(out.stdout) }), line };
+      return { output: this.finish(this.withNotice({ ...out, stdout: cap(out.stdout) })), line };
     }
     if (line.trim() === "") return { output: { ...EMPTY }, line };
 
@@ -509,7 +566,23 @@ export class ShellSession {
         first?.stream === "stderr" ? [{ stream: "stderr", text: `${echo}\n${first.text}` }, ...others] : [{ stream: "stderr", text: echo }, ...(first ? [first] : []), ...others];
       out = { ...out, stderr: out.stderr === "" ? echo : `${echo}\n${out.stderr}`, chunks };
     }
-    return { output: this.finish(out), line: run };
+    return { output: this.finish(this.withNotice(out)), line: run };
+  }
+
+  /** Message d'un shell fermé par un signal pendant la ligne, s'il n'a pas encore été affiché. */
+  private withNotice(out: ExecOutput): ExecOutput {
+    const n = this.takeClosedNotice();
+    if (!n) return out;
+    const chunks: OutputChunk[] = [...outputChunks(out)];
+    if (n.stdout !== "") chunks.push({ stream: "stdout", text: n.stdout });
+    if (n.stderr !== "") chunks.push({ stream: "stderr", text: n.stderr });
+    return {
+      ...out,
+      stdout: out.stdout + n.stdout,
+      stderr: [out.stderr, n.stderr].filter((x) => x !== "").join("\n"),
+      exitCode: n.exitCode,
+      chunks,
+    };
   }
 
   /**

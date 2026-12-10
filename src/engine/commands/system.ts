@@ -33,7 +33,7 @@ import { fileEvent, unsupportedOption } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs, workNotice } from "./limits";
 import { SHELL_ONLY } from "./perm";
 import { compileGrep, RegexAbort, RegexError, RegexMeter } from "./regex";
-import { TextOutput } from "./textio";
+import { chargeText, TEXT_BYTES_PER_WORK, TextOutput, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -45,7 +45,8 @@ import type { Command, CommandContext, CommandResult } from "./types";
 
 const fail = (stderr: string, exitCode = 1): CommandResult => ({ stdout: "", stderr, exitCode });
 const nowOf = (ctx: CommandContext) => ctx.world.clock();
-const tableOf = (ctx: CommandContext) => procTable(ctx.host, nowOf(ctx).getTime());
+/** Table de la machine ; les crontabs lues pour décider des relances dépensent le travail de la ligne. */
+const tableOf = (ctx: CommandContext) => procTable(ctx.host, nowOf(ctx).getTime(), (chars) => void spendWork(ctx, Math.floor(chars / TEXT_BYTES_PER_WORK)));
 const notSimulated = (text: string): CommandResult => fail(`(CyberLab) ${text}`);
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -105,14 +106,14 @@ const PS_LIST_ERROR = (what: string) =>
 function runningNow(ctx: CommandContext, now: Date): Proc[] {
   const { session } = ctx;
   const pl = ctx.pipeline;
-  const n = pl ? pl.commands.length : 1;
+  const n = pl ? pl.count : 1;
   const index = pl ? pl.index : 0;
   const first = reservePids(ctx.host, n);
   const base = { ppid: session.shellPid ?? 1, user: session.cred.user, startedAt: now, cpu: 0, ...(session.tty ? { tty: session.tty } : {}) };
   return Array.from({ length: n }, (_, i) =>
     i === index
       ? { ...base, pid: first + i, command: ctx.argv.join(" "), stat: "R+", vsz: 10360, rss: 3972, mem: memOf(3972) }
-      : { ...base, pid: first + i, command: pl!.commands[i], stat: "S+", vsz: 6332, rss: 2112, mem: memOf(2112) },
+      : { ...base, pid: first + i, command: pl!.text(i), stat: "S+", vsz: 6332, rss: 2112, mem: memOf(2112) },
   );
 }
 
@@ -200,16 +201,18 @@ const ps: Command = {
     const procs = [...tableOf(ctx), ...runningNow(ctx, now)].filter(pick).sort((a, b) => a.pid - b.pid);
     const format: PsFormat = full ? "full" : bsdU ? "user" : bsdA || bsdX ? "bsd" : "default";
     const out = new TextOutput(ctx, "ps");
+    // procps affiche les caractères de contrôle d'une ligne de commande comme « ? ».
+    const shownArgs = (p: Proc) => p.command.replace(/[\x00-\x1f\x7f]/g, "?");
     const row = (p: Proc): string => {
       const t = p.tty ?? "?";
       const cpu = cpuSeconds(p, now);
       switch (format) {
         case "user":
-          return `${userCol(p.user)} ${String(p.pid).padStart(7)} ${pcpu(p).padStart(4)} ${p.mem.toFixed(1).padStart(4)} ${String(vszOf(p)).padStart(6)} ${String(rssOf(p)).padStart(5)} ${t.padEnd(8)} ${statOf(p).padEnd(4)} ${stime(p.startedAt, now).padEnd(5)} ${timeBsd(cpu).padStart(6)} ${p.command}`;
+          return `${userCol(p.user)} ${String(p.pid).padStart(7)} ${pcpu(p).padStart(4)} ${p.mem.toFixed(1).padStart(4)} ${String(vszOf(p)).padStart(6)} ${String(rssOf(p)).padStart(5)} ${t.padEnd(8)} ${statOf(p).padEnd(4)} ${stime(p.startedAt, now).padEnd(5)} ${timeBsd(cpu).padStart(6)} ${shownArgs(p)}`;
         case "full":
-          return `${userCol(p.user)} ${String(p.pid).padStart(7)} ${String(p.ppid).padStart(7)} ${String(Math.min(99, Math.floor(p.cpu))).padStart(2)} ${stime(p.startedAt, now).padEnd(5)} ${t.padEnd(8)} ${timeUnix(cpu).padStart(8)} ${p.command}`;
+          return `${userCol(p.user)} ${String(p.pid).padStart(7)} ${String(p.ppid).padStart(7)} ${String(Math.min(99, Math.floor(p.cpu))).padStart(2)} ${stime(p.startedAt, now).padEnd(5)} ${t.padEnd(8)} ${timeUnix(cpu).padStart(8)} ${shownArgs(p)}`;
         case "bsd":
-          return `${String(p.pid).padStart(7)} ${t.padEnd(8)} ${statOf(p).padEnd(4)} ${timeBsd(cpu).padStart(6)} ${p.command}`;
+          return `${String(p.pid).padStart(7)} ${t.padEnd(8)} ${statOf(p).padEnd(4)} ${timeBsd(cpu).padStart(6)} ${shownArgs(p)}`;
         default:
           return `${String(p.pid).padStart(7)} ${t.padEnd(8)} ${timeUnix(cpu).padStart(8)} ${comm(p)}`;
       }
@@ -267,7 +270,7 @@ type Delivery =
 function deliver(ctx: CommandContext, pid: number, sig: number): Delivery {
   const { host, session, events } = ctx;
   const now = nowOf(ctx).getTime();
-  const proc = procTable(host, now).find((p) => p.pid === pid);
+  const proc = tableOf(ctx).find((p) => p.pid === pid);
   if (!proc) return { kind: "none" };
   const cred = session.cred;
   if (!canSignal(cred, proc)) return { kind: "eperm" };
@@ -282,13 +285,16 @@ function deliver(ctx: CommandContext, pid: number, sig: number): Delivery {
     events.emit({ type: "process_killed", host: host.ip, pid, command: proc.command, signal: signalName(sig) ?? String(sig) });
     const frame = owner.frame;
     session.closeFrames(owner.index);
-    return { kind: "closed", result: closedMessage(frame.via === "login", frame.label, owner.role, sig) };
+    // Le message vient du terminal d'en dessous (client ssh, bash), pas de la sortie de la commande.
+    const m = closedMessage(frame.via === "login", frame.label, owner.role, sig);
+    session.setClosedNotice({ stdout: m.stdout, stderr: m.stderr ?? "", exitCode: m.exitCode });
+    return { kind: "closed", result: { stdout: "", exitCode: m.exitCode, exitShell: true } };
   }
   const r = sendSignal(host, pid, sig, cred, now);
   if (r.kind === "none") return { kind: "none" };
   if (r.kind === "eperm") return { kind: "eperm" };
   if (r.effect === "killed") {
-    events.emit({ type: "process_killed", host: host.ip, pid, command: r.proc.command, signal: signalName(sig) ?? String(sig) });
+    events.emit({ type: "process_killed", host: host.ip, pid, command: r.proc.command, signal: signalName(r.signal) ?? String(r.signal) });
     if (r.unit) {
       events.emit({ type: "service_changed", host: host.ip, service: r.unit.name, action: "killed", state: r.unit.state });
     }
@@ -624,13 +630,24 @@ function sdBytes(kib: number): string {
 /** Commande d'un processus telle que systemd l'affiche (un titre `nom: …` entre guillemets). */
 const sdCommand = (p: Proc) => (/^\S+:\s/.test(p.command) ? `"${p.command}"` : p.command);
 
+/**
+ * Variantes de systemd selon le système : Ubuntu 20.04/22.04 (systemd 245/249) écrit « vendor preset »,
+ * Debian 12, Kali et Ubuntu 24.04 « preset ». Sans root, Ubuntu (polkit installé, aucun agent dans une
+ * session ssh) répond « Interactive authentication required. », Debian et Kali (sans polkit) « Access denied ».
+ */
+function systemdFlavor(host: Host): { preset: string; denied: string } {
+  const os = host.os.toLowerCase();
+  if (!os.includes("ubuntu")) return { preset: "preset", denied: "Access denied" };
+  return { preset: /ubuntu (1\d|2[0-3])\./.test(os) ? "vendor preset" : "preset", denied: "Interactive authentication required." };
+}
+
 function statusBlock(host: Host, spec: UnitSpec, rt: UnitRuntime, now: Date): string {
   const name = spec.name;
   const nowMs = now.getTime();
   const procs = (host.processes ?? []).filter((p) => p.service === name).sort((a, b) => a.pid - b.pid);
   const bullet = rt.state === "active" ? "●" : rt.state === "failed" ? "×" : "○";
   const out: string[] = [`${bullet} ${name}.service${spec.description ? ` - ${spec.description}` : ""}`];
-  out.push(`     Loaded: loaded (${spec.path}; ${spec.enable === "static" ? "static" : "enabled; preset: enabled"})`);
+  out.push(`     Loaded: loaded (${spec.path}; ${spec.enable === "static" ? "static" : `enabled; ${systemdFlavor(host).preset}: enabled`})`);
   const since = `since ${sdTime(rt.since)}; ${sdRelative(nowMs - rt.since)}`;
   if (rt.state === "active") out.push(`     Active: active (running) ${since}`);
   else {
@@ -639,7 +656,7 @@ function statusBlock(host: Host, spec: UnitSpec, rt: UnitRuntime, now: Date): st
     if (rt.activeSince !== undefined) out.push(`   Duration: ${sdTimespan(rt.since - rt.activeSince)}`);
   }
   spec.docs.forEach((d, i) => out.push(i === 0 ? `       Docs: ${d}` : `             ${d}`));
-  if (spec.pre && rt.mainPid !== undefined) out.push(`    Process: ${rt.mainPid - 1} ExecStartPre=${spec.pre} (code=exited, status=0/SUCCESS)`);
+  if (spec.pre && rt.prePid !== undefined) out.push(`    Process: ${rt.prePid} ExecStartPre=${spec.pre} (code=exited, status=0/SUCCESS)`);
   const main = procs.find((p) => p.pid === rt.mainPid);
   if (rt.mainPid !== undefined) out.push(`   Main PID: ${rt.mainPid} (${rt.state === "active" && main ? comm(main) : (rt.exit ?? "code=exited, status=0/SUCCESS")})`);
   const cpuMs = 20 + ((rt.mainPid ?? 0) % 80) + procs.reduce((t, p) => t + Math.floor((p.cpu * Math.max(0, nowMs - p.startedAt.getTime())) / 100), 0);
@@ -695,6 +712,7 @@ const systemctl: Command = {
     const host = ctx.host;
     const now = nowOf(ctx);
     const nowMs = now.getTime();
+    tableOf(ctx);
     const specs = unitsOf(host);
     const out = new TextOutput(ctx, "systemctl");
     const errors: string[] = [];
@@ -732,7 +750,7 @@ const systemctl: Command = {
         default: {
           const verb = command;
           if (ctx.session.cred.uid !== 0) {
-            errors.push(`Failed to ${verb} ${shown}: Access denied`, `See system logs and 'systemctl status ${shown}' for details.`);
+            errors.push(`Failed to ${verb} ${shown}: ${systemdFlavor(host).denied}`, `See system logs and 'systemctl status ${shown}' for details.`);
             code = 1;
             break;
           }
@@ -923,6 +941,7 @@ const uptime: Command = {
   run(ctx) {
     const now = nowOf(ctx);
     const host = ctx.host;
+    tableOf(ctx);
     const sessions = loginSessions(host, now.getTime());
     const flags = ctx.argv.slice(1);
     for (const f of flags) if (!["-p", "--pretty", "-s", "--since"].includes(f)) return unsupportedOption("uptime", f);
@@ -967,6 +986,7 @@ const w: Command = {
     if (ctx.argv.length > 1) return unsupportedOption("w", ctx.argv[1]);
     const now = nowOf(ctx);
     const host = ctx.host;
+    tableOf(ctx);
     const sessions = loginSessions(host, now.getTime());
     const table = host.processes ?? [];
     const out = [uptimeText(host, now, sessions.length), "USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT"];
@@ -1009,6 +1029,7 @@ const who: Command = {
         else return unsupportedOption("who", a);
       }
     }
+    tableOf(ctx);
     const when = (d: Date) => `${isoDay(d)} ${hhmm(d)}`;
     const out: string[] = header ? ["NAME     LINE         TIME             COMMENT"] : [];
     if (boot) out.push(`         system boot  ${when(new Date(host.system!.bootedAt))}`);
@@ -1040,6 +1061,9 @@ function parseWtmp(content: string): WtmpRecord[] {
   }
   return out;
 }
+
+/** Dernière analyse de `/var/log/wtmp` par machine (même contenu : même résultat). */
+const wtmpCache = new WeakMap<Host, { content: string; records: WtmpRecord[] }>();
 
 const last: Command = {
   name: "last",
@@ -1077,7 +1101,12 @@ const last: Command = {
     const file = host.vfs.stat(WTMP);
     if (file) {
       try {
-        records = parseWtmp(host.vfs.read(WTMP, ctx.session.cred));
+        const content = host.vfs.read(WTMP, ctx.session.cred);
+        // Lire le fichier coûte le travail de la ligne ; l'analyse est gardée tant qu'il ne change pas.
+        if (!chargeText(ctx, content.length)) return fail(textWorkNotice("last"));
+        const hit = wtmpCache.get(host);
+        records = hit && hit.content === content ? [...hit.records] : parseWtmp(content);
+        if (!hit || hit.content !== content) wtmpCache.set(host, { content, records: [...records] });
         ctx.events.emit({ type: "file_read", host: host.ip, path: WTMP });
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;

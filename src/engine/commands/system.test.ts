@@ -156,6 +156,20 @@ describe("ps", () => {
     expect(s.execute('ps aux | grep "$USER" | grep grep').stdout).toMatch(/^admin +\d+ .* grep admin\n/);
   });
 
+  it("texte des maillons borné et calculé seulement quand ps le lit (énormes variables)", () => {
+    const s = session();
+    s.execute("X=$(seq 1 50000)");
+    const t = Date.now();
+    const r = s.execute(`echo "${"$X".repeat(3000)}" | cat`);
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(r.exitCode).not.toBe(0);
+    expect(s.execute('ps aux | tee /tmp/ps.txt | : "$X"').exitCode).toBe(0);
+    const out = s.execute("cat /tmp/ps.txt").stdout.split("\n");
+    const sibling = out.find((l) => l.includes(" : 1?2?3?"))!;
+    expect(sibling).toBeDefined();
+    expect(sibling.length).toBeLessThan(4200);
+  });
+
   it("ps sans option, ps -ef, ps -u, ps -p, ps x", () => {
     const s = session();
     expect(s.execute("ps").stdout).toBe("    PID TTY          TIME CMD\n    542 pts/0    00:00:00 bash\n    543 pts/0    00:00:00 ps\n");
@@ -238,6 +252,9 @@ describe("kill", () => {
     expect(proc(web01Of(s), 4242)).toBeDefined();
     s.execute("kill -CONT 4242");
     expect(proc(web01Of(s), 4242)).toBeUndefined();
+    // Le signal qui l'a tué est le TERM en attente, pas CONT.
+    expect(s.events.all()).toContainEqual(expect.objectContaining({ type: "process_killed", pid: 4242, signal: "TERM" }));
+    expect(s.events.all().some((e) => e.type === "process_killed" && e.signal === "CONT")).toBe(false);
   });
 
   it("son propre shell : TERM ignoré ; KILL ferme la session ssh ; refusé sur kali", () => {
@@ -328,6 +345,38 @@ describe("respawn : relance au pas d'horloge suivant", () => {
     expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
   });
 
+  it("systemctl stop cron : plus de relance ; start cron : elles reprennent (« tué → revient → c'est cron »)", () => {
+    const { clock, tick } = ticking();
+    const s = onWeb01(makeSession(sysWorld(clock)), "root");
+    s.execute("systemctl stop cron");
+    s.execute("kill 4300");
+    tick();
+    tick();
+    expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
+    s.execute("systemctl start cron");
+    tick();
+    expect(s.execute("pgrep -f sync.sh").exitCode).toBe(0);
+  });
+
+  it("crontabs énormes : la relance n'est évaluée qu'une fois par pas d'horloge, et comptée", () => {
+    const { clock, tick } = ticking();
+    const s = onWeb01(makeSession(sysWorld(clock)), "root");
+    const web01 = web01Of(s);
+    const big = Array.from({ length: 7500 }, (_, i) => `* * * * * root /bin/true # ${i}`).join("\n") + "\n";
+    web01.vfs.write("/etc/crontab", big);
+    web01.vfs.mkdirp("/etc/cron.d");
+    for (let i = 0; i < 12; i++) web01.vfs.write(`/etc/cron.d/f${i}`, big);
+    s.execute("crontab -u admin -r");
+    s.execute("kill -9 4300");
+    tick();
+    const t = Date.now();
+    const r = s.execute("for i in $(seq 1 50); do kill -0 $(seq -s ' ' 1 64) 2>/dev/null; done; pgrep -f sync.sh");
+    expect(Date.now() - t).toBeLessThan(1500);
+    expect(r.stdout).toBe("");
+    // Lu une fois pour ce pas : le travail de la ligne a été débité.
+    expect(s.work.left).toBeLessThan(100_000 - 3_000_000 / 256 + 2000);
+  });
+
   it("déterministe : la même suite d'actions donne la même table", () => {
     const run = () => {
       const { clock, tick } = ticking();
@@ -380,7 +429,7 @@ describe("systemctl", () => {
     expect(s.execute("systemctl status ssh")).toMatchObject({
       stdout: [
         "● ssh.service - OpenBSD Secure Shell server",
-        "     Loaded: loaded (/lib/systemd/system/ssh.service; enabled; preset: enabled)",
+        "     Loaded: loaded (/lib/systemd/system/ssh.service; enabled; vendor preset: enabled)",
         "     Active: active (running) since Tue 2026-12-08 06:12:07 UTC; 2 days ago",
         "       Docs: man:sshd(8)",
         "             man:sshd_config(5)",
@@ -403,14 +452,52 @@ describe("systemctl", () => {
     expect(s.execute("systemctl status nope")).toMatchObject({ stderr: "Unit nope.service could not be found.", exitCode: 4 });
   });
 
-  it("start/stop/restart réservés à root (message de Debian sans polkit)", () => {
+  it("start/stop/restart réservés à root : polkit sans agent (Ubuntu), Access denied (Debian, Kali)", () => {
     const s = onWeb01(session(), "admin");
     expect(s.execute("systemctl stop ssh")).toMatchObject({
       stdout: "",
-      stderr: "Failed to stop ssh.service: Access denied\nSee system logs and 'systemctl status ssh.service' for details.",
+      stderr: "Failed to stop ssh.service: Interactive authentication required.\nSee system logs and 'systemctl status ssh.service' for details.",
       exitCode: 1,
     });
     expect(s.execute("systemctl is-active ssh").stdout).toBe("active\n");
+    s.execute("exit");
+    expect(s.execute("systemctl restart cron")).toMatchObject({
+      stderr: "Failed to restart cron.service: Access denied\nSee system logs and 'systemctl status cron.service' for details.",
+      exitCode: 1,
+    });
+    expect(s.execute("systemctl status cron").stdout).toContain("     Loaded: loaded (/lib/systemd/system/cron.service; enabled; preset: enabled)\n");
+  });
+
+  it("ExecStartPre : un numéro réservé, jamais celui d'un processus vivant, même après relance", () => {
+    const s = onWeb01(session(), "root");
+    const pre = () => Number(/Process: (\d+) ExecStartPre/.exec(s.execute("systemctl status ssh").stdout)![1]);
+    const alive = () => web01Of(s).processes!.map((p) => p.pid);
+    expect(alive()).not.toContain(pre());
+    s.execute("systemctl restart ssh");
+    expect(alive()).not.toContain(pre());
+    expect(pre()).toBeLessThan(web01Of(s).system!.units.ssh.mainPid!);
+  });
+
+  it("STOP sur le processus principal : le port ne répond plus jusqu'à CONT", () => {
+    const s = onWeb01(session(), "root");
+    s.execute("kill -STOP 608");
+    s.execute("exit");
+    expect(s.execute("curl -s http://10.10.0.10/").exitCode).toBe(7);
+    onWeb01(s, "root");
+    s.execute("kill -CONT 608");
+    s.execute("exit");
+    expect(s.execute("curl -s http://10.10.0.10/").exitCode).toBe(0);
+  });
+
+  it("ouvrier de nginx tué : le maître en relance un au pas suivant", () => {
+    let now = T0.getTime();
+    const s = onWeb01(makeSession(sysWorld(() => new Date(now))), "root");
+    s.execute("kill 609");
+    expect(s.execute("pgrep -f 'nginx: worker'").exitCode).toBe(1);
+    now += 1000;
+    const pid = Number(s.execute("pgrep -f 'nginx: worker'").stdout);
+    expect(proc(web01Of(s), pid)).toMatchObject({ ppid: 608, user: "www-data", service: "nginx" });
+    expect(pid).toBeGreaterThan(4300);
   });
 
   it("un service arrêté ne répond plus (ssh, nmap, curl) ; redémarré, il répond", () => {
@@ -616,6 +703,16 @@ describe("réseau local et système", () => {
     expect(s.execute("uptime").stdout).toContain(" 2 users, ");
   });
 
+  it("last : wtmp énorme lu en comptant le travail de la ligne", () => {
+    const s = onWeb01(session());
+    web01Of(s).vfs.mkdirp("/var/log");
+    web01Of(s).vfs.write("/var/log/wtmp", "root pts/1 203.0.113.7 2026-12-09T02:14:00Z 2026-12-09T02:31:00Z\n".repeat(3500));
+    const t = Date.now();
+    const r = s.execute("for i in $(seq 1 400); do last -n 1 >/dev/null; done");
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(r.stderr).toContain("(CyberLab) arrêt");
+  });
+
   it("last lit aussi /var/log/wtmp (texte)", () => {
     const s = onWeb01(session());
     web01Of(s).vfs.mkdirp("/var/log");
@@ -686,3 +783,56 @@ describe("which, type, commandes non simulées", () => {
     }
   });
 });
+
+describe("P7-R17 : un shell fermé arrête la commande et la ligne qui tournaient dedans", () => {
+  /** kali : sudo -i (root), ssh admin@web01 ; avec `chain` : su - (root sur web01), ssh dba@db01. */
+  function chained(chain: boolean) {
+    const s = session();
+    for (const l of ["sudo -i", "recrue", "ssh admin@10.10.0.10", "yes", "S3cret!"]) s.execute(l);
+    expect(s.prompt()).toBe("admin@web01:~$ ");
+    if (chain) {
+      for (const l of ["su -", "toor", "ssh dba@10.10.0.20", "yes", "Db01-pass"]) s.execute(l);
+      expect(s.prompt()).toBe("dba@db01:~$ ");
+    }
+    return { s, mark: s.events.all().length };
+  }
+  const after = (s: ReturnType<typeof makeSession>, mark: number) => s.events.all().slice(mark);
+  const sensitive = (e: { type: string }) => ["file_read", "file_created", "file_modified", "file_deleted", "perm_changed", "service_changed"].includes(e.type);
+
+  it("find … -o -exec kill -9 $$ : le shell root de kali ne lit pas /root/flag.txt de web01", () => {
+    const { s, mark } = chained(false);
+    const r = s.execute(String.raw`find /etc/passwd /etc/group -exec cat /root/flag.txt \; -o -exec kill -9 $$ \;`);
+    expect(r.stdout).not.toContain("CYBERLAB{root}");
+    expect(r.stdout).toContain("Connection to 10.10.0.10 closed.");
+    expect(after(s, mark).filter((e) => e.type === "file_read")).toEqual([]);
+    expect(s.prompt()).toBe("root@kali:~# ");
+    expect(s.currentHost.ip).toBe("10.10.0.2");
+  });
+
+  it("su dans ssh dans su : find, pkill, xargs, boucle, liste et tube s'arrêtent avec la session de db01", () => {
+    const db01 = (s: ReturnType<typeof makeSession>) => s.world.hosts[2];
+    const lines = [
+      String.raw`find /etc/passwd /etc/group -exec touch /root/pwned \; -o -exec kill -9 $$ \;`,
+      String.raw`find /etc/passwd /etc/group -exec head -2 /etc/shadow \; -o -exec kill -9 $$ \;`,
+      "pkill -9 -f 'sshd: dba@'; touch /root/pwned",
+      "printf '%s\\n' $$ 600 | xargs -n1 kill -9",
+      "for i in 1 2; do kill -9 $$; touch /root/pwned; systemctl stop ssh; done",
+      "kill -9 $$; systemctl stop ssh; touch /root/pwned",
+      "kill -9 $$ | cat; touch /root/pwned",
+      "echo $(kill -9 $$) ; touch /root/pwned",
+    ];
+    for (const line of lines) {
+      const { s, mark } = chained(true);
+      const r = s.execute(line);
+      expect(r.stdout + r.stderr, line).not.toContain("root:");
+      expect(r.stdout, line).toContain("Connection to 10.10.0.20 closed");
+      expect(after(s, mark).filter(sensitive), line).toEqual([]);
+      for (const h of s.world.hosts) expect(h.vfs.lstat("/root/pwned"), line).toBeNull();
+      expect(db01(s).system!.units.ssh.state, line).toBe("active");
+      expect(s.world.hosts[1].system!.units.ssh.state, line).toBe("active");
+      expect(s.prompt(), line).toBe("root@web01:~# ");
+      expect(s.execute("whoami; hostname").stdout, line).toBe("root\nweb01.test.local\n");
+    }
+  });
+});
+

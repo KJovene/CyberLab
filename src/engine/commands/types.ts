@@ -36,7 +36,7 @@ export interface CommandContext {
    */
   asProgram?: boolean;
   /** Maillon d'un tube : texte de chaque commande du tube et place de celle-ci (`ps` les montre). */
-  pipeline?: { index: number; commands: string[] };
+  pipeline?: { index: number; count: number; text(k: number): string };
 }
 
 export interface CommandResult {

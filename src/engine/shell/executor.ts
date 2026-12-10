@@ -5,11 +5,12 @@ import { MAX_OUTPUT } from "../limits";
 import type { World } from "../world/types";
 import { DEV_NULL, VfsError, vfsMessage, type VfsErrorCode } from "../world/vfs";
 import type { ForLoop, Pipeline, Redirect, Script, SimpleCommand, Word } from "./ast";
-import { ReplayBudgetError } from "./budget";
+import { ReplayBudgetError, ShellClosed } from "./budget";
 import { expandAssignment, expandWords, ExpansionError, type ExpandContext } from "./expand";
 import type { PatternSteps } from "./glob";
 import { LimitExceeded, limitMessage, MAX_LOOP_ITERATIONS, MAX_PATTERN_STEPS, MAX_SUBSTITUTION_DEPTH } from "./limits";
 import { parseScript } from "./parser";
+import type { HostFrame } from "./modes";
 import type { ExecOutput, OutputChunk, ShellSession } from "./session";
 
 /** Ce dont l'exécuteur a besoin de la session (et que les commandes reçoivent dans leur contexte). */
@@ -137,6 +138,8 @@ interface LineState {
   arith: { used: number };
   /** Étapes de comparaison des motifs de `${X#…}` restantes pour la ligne (`MAX_PATTERN_STEPS`). */
   patterns: PatternSteps;
+  /** Shell où la ligne a commencé : fermé (processus tué), la ligne s'arrête (Ruling P7-R17). */
+  frame: HostFrame;
 }
 
 /** Contexte d'exécution d'une liste : sous-shell ou non, profondeur de substitution, paramètres. */
@@ -150,7 +153,7 @@ interface Ctx {
   depth: number;
   args: { zero: string; params: readonly string[] };
   /** Maillons du tube en cours (texte de chaque commande) et place de celle-ci (`ps` les voit tourner). */
-  pipeline?: { index: number; commands: string[] };
+  pipeline?: { index: number; count: number; text(k: number): string };
 }
 
 interface Streams {
@@ -162,6 +165,8 @@ type Outcome = { status: number; exitShell: boolean };
 
 function checkStop(ctx: Ctx): void {
   if (ctx.line.env.shouldStop?.()) throw new ReplayBudgetError();
+  // Le shell de la ligne a été fermé (`kill -9 $$` dans un tube, une boucle, `$(…)`) : rien ne continue.
+  if (ctx.line.frame.closed) throw new ShellClosed();
   // Journal plein (P7-R10) : la ligne s'arrête là.
   if (ctx.line.env.events.full() && !ctx.line.env.session.gameLineAtCap) throw new LimitExceeded(EVENT_LIMIT_MESSAGE);
 }
@@ -177,7 +182,7 @@ export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecO
     err: { write: (t) => (screen.add("stderr", t), null) },
   };
   const ctx: Ctx = {
-    line: { env, screen, iterations: 0, arith: { used: 0 }, patterns: { left: MAX_PATTERN_STEPS } },
+    line: { env, screen, iterations: 0, arith: { used: 0 }, patterns: { left: MAX_PATTERN_STEPS }, frame: env.session.currentFrame },
     subshell: io.subshell === true,
     interactive: io.interactive === true && lone,
     stdinTerminal: io.stdinTerminal ?? true,
@@ -189,6 +194,17 @@ export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecO
   try {
     status = runList(ctx, script, io.stdin, streams).status;
   } catch (e) {
+    if (e instanceof ShellClosed) {
+      // Shell fermé par un signal : son message (« Connection to … closed. »), la ligne s'arrête là.
+      const n = env.session.takeClosedNotice();
+      if (n) {
+        screen.add("stdout", n.stdout);
+        screen.add("stderr", n.stderr);
+      }
+      status = n?.exitCode ?? 1;
+      env.session.lastStatus = status;
+      return screen.result(status);
+    }
     // Borne dépassée ou développement impossible : comme bash interactif, le reste de la ligne est abandonné.
     const aborted = abortStatus(e);
     if (aborted === null) throw e;
@@ -234,6 +250,7 @@ function runList(ctx: Ctx, script: Script, stdin: string, streams: Streams): Out
     status = r.status;
     session.lastStatus = status;
     if (r.exitShell) return { status, exitShell: true };
+    if (ctx.line.frame.closed) throw new ShellClosed();
   }
   return { status, exitShell: false };
 }
@@ -248,14 +265,15 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
   const elementCtx: Ctx = sub ? { ...ctx, subshell: true } : ctx;
   let input = stdin;
   let last: Outcome = { status: 0, exitShell: false };
-  const commands = sub ? pipeline.commands.map((c) => commandText(c, session.env)) : undefined;
+  // Texte des maillons calculé seulement si une commande le lit (`ps`), borné (I1).
+  const commands = sub ? { count: pipeline.commands.length, text: (k: number) => commandText(pipeline.commands[k], session.env) } : undefined;
   pipeline.commands.forEach((cmd, i) => {
     const isLast = i === pipeline.commands.length - 1;
     const pipe = isLast ? null : new Capture();
     const io: Streams = { out: pipe ?? streams.out, err: streams.err };
     const state = sub ? session.snapshot() : null;
     // Après le premier maillon, l'entrée est le tube.
-    const base: Ctx = commands ? { ...elementCtx, pipeline: { index: i, commands } } : elementCtx.pipeline ? { ...elementCtx, pipeline: undefined } : elementCtx;
+    const base: Ctx = commands ? { ...elementCtx, pipeline: { index: i, ...commands } } : elementCtx.pipeline ? { ...elementCtx, pipeline: undefined } : elementCtx;
     const c: Ctx = i > 0 ? { ...base, stdinTerminal: false } : base;
     const run = () => (cmd.kind === "for" ? runFor(c, cmd, input, io) : runCommand(c, cmd, input, io));
     try {
@@ -275,19 +293,27 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
  */
 function commandText(cmd: SimpleCommand, vars: Map<string, string>): string {
   if (cmd.kind !== "simple") return "bash";
+  // Construit morceau par morceau et s'arrête à `MAX_PIPELINE_TEXT` caractères (valeurs énormes : tronquées).
+  let out = "";
+  const add = (t: string) => {
+    if (out.length < MAX_PIPELINE_TEXT) out += t.slice(0, MAX_PIPELINE_TEXT - out.length);
+  };
   // Variables simples (`$USER`) : leur valeur actuelle ; substitutions `$(…)` : non lancées, omises.
   const value = (p: { kind: string; name?: string }) => (p.kind === "param" ? (vars.get(p.name ?? "") ?? "") : "");
-  const words = cmd.words.map((w) =>
-    w.segments
-      .map((seg) => {
-        if (seg.kind === "literal" || seg.kind === "escaped" || seg.kind === "single") return seg.text;
-        if (seg.kind === "double") return seg.parts.map((p) => (p.kind === "literal" ? p.text : value(p))).join("");
-        return value(seg);
-      })
-      .join(""),
-  );
-  return words.join(" ").slice(0, 4096);
+  cmd.words.forEach((w, i) => {
+    if (out.length >= MAX_PIPELINE_TEXT) return;
+    if (i > 0) add(" ");
+    for (const seg of w.segments) {
+      if (seg.kind === "literal" || seg.kind === "escaped" || seg.kind === "single") add(seg.text);
+      else if (seg.kind === "double") for (const p of seg.parts) add(p.kind === "literal" ? p.text : value(p));
+      else add(value(seg));
+    }
+  });
+  return out;
 }
+
+/** Longueur maximale du texte d'un maillon de tube affiché par `ps`. */
+const MAX_PIPELINE_TEXT = 4096;
 
 /** Contexte de développement des mots : variables de la session, substitutions exécutées ici. */
 function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number | null } {
@@ -590,7 +616,8 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean,
     };
   }
   try {
-    return cmd.run({
+    // La commande et ses enfants gardent l'identité, la machine et le dossier de leur lancement (P7-R17).
+    return env.session.bind(() => cmd.run({
       argv,
       stdin,
       session: env.session,
@@ -604,9 +631,9 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean,
       stdinTerminal,
       ...(ctx.pipeline ? { pipeline: ctx.pipeline } : {}),
       ...(stdinFile ? { stdinFile } : {}),
-    });
+    }));
   } catch (e) {
-    if (e instanceof ReplayBudgetError) throw e;
+    if (e instanceof ReplayBudgetError || e instanceof ShellClosed) throw e;
     console.error(e);
     return { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
   }

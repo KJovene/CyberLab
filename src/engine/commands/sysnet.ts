@@ -2,7 +2,8 @@ import { comm, ifaceOf, listeningServices, procTable, unitOfService, unitsOf, ty
 import type { Host, Proc } from "../world/types";
 import { lines } from "./fileutil";
 import { unsupportedOption } from "./fs";
-import { TextOutput } from "./textio";
+import { spendWork } from "./limits";
+import { TEXT_BYTES_PER_WORK, TextOutput } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -33,7 +34,7 @@ interface Sock {
 /** Sockets TCP de la machine : écoutes des services actifs, puis connexions établies ; IPv4 d'abord. */
 function sockets(ctx: CommandContext): Sock[] {
   const host = ctx.host;
-  const table = procTable(host, ctx.world.clock().getTime());
+  const table = procTable(host, ctx.world.clock().getTime(), (chars) => void spendWork(ctx, Math.floor(chars / TEXT_BYTES_PER_WORK)));
   const units = unitsOf(host);
   const listen: Sock[] = [];
   for (const s of [...listeningServices(host)].sort((a, b) => a.port - b.port)) {

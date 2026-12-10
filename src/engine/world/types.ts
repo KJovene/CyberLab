@@ -105,6 +105,8 @@ export interface UnitRuntime {
   mainPid?: number;
   /** Fin du processus principal (`code=killed, signal=KILL`). */
   exit?: string;
+  /** Numéro réservé à `ExecStartPre` (processus terminé avant le principal). */
+  prePid?: number;
 }
 
 /** État système d'une machine, préparé une fois (`processes.ts`) : données simples, rejouables. */
@@ -114,7 +116,9 @@ export interface HostSystem {
   /** Prochain numéro de processus (croissant, jamais réutilisé). */
   nextPid: number;
   /** Processus `respawn` tués, relancés au pas d'horloge suivant (`at` : moment de leur mort). */
-  respawns: { proc: Proc; at: number }[];
+  respawns: { proc: Proc; at: number; worker?: boolean }[];
+  /** Dernier pas d'horloge (ms) où les relances ont été évaluées : une fois par pas au plus. */
+  respawnSync?: number;
   units: Record<string, UnitRuntime>;
   /** Processus déclarés par la mission pour une unité (relancés par `systemctl start`). */
   templates: Record<string, Proc[]>;

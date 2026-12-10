@@ -1,4 +1,4 @@
-import { ReplayBudgetError } from "../shell/budget";
+import { ReplayBudgetError, ShellClosed } from "../shell/budget";
 import { checkBudget, spendWork } from "./limits";
 import { SHELL_ONLY } from "./perm";
 import type { CommandContext, CommandResult } from "./types";
@@ -28,6 +28,8 @@ export const deepNotice = (tool: string) => `${tool}: (CyberLab) commandes imbri
 /** Lance `argv` comme programme enfant de la commande `ctx`. */
 export function runChild(ctx: CommandContext, argv: string[]): ChildOutcome {
   checkBudget(ctx);
+  // Le shell de la commande parente a été fermé : elle s'arrête, aucun enfant ne part plus (P7-R17).
+  if (ctx.session.activeClosed) throw new ShellClosed();
   const depth = ctx.execDepth ?? 0;
   if (depth >= MAX_EXEC_DEPTH) return { kind: "deep" };
   if (!spendWork(ctx)) return { kind: "stopped" };
@@ -41,9 +43,12 @@ export function runChild(ctx: CommandContext, argv: string[]): ChildOutcome {
   const { stdinFile: _stdinFile, ...parent } = ctx;
   void _stdinFile;
   try {
-    return { kind: "ran", result: cmd.run({ ...parent, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false, execDepth: depth + 1, asProgram: true }) };
+    const result = cmd.run({ ...parent, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false, execDepth: depth + 1, asProgram: true });
+    // L'enfant a fermé le shell de sa commande parente (`find … -exec kill -9 $$`) : comme un SIGHUP.
+    if (session.activeClosed) throw new ShellClosed();
+    return { kind: "ran", result };
   } catch (e) {
-    if (e instanceof ReplayBudgetError) throw e;
+    if (e instanceof ReplayBudgetError || e instanceof ShellClosed) throw e;
     console.error(e);
     return { kind: "ran", result: { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 } };
   } finally {
