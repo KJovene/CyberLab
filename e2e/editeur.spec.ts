@@ -145,7 +145,7 @@ test.describe("Autocomplétion au clavier", () => {
     await expect(code).toBeFocused();
   });
 
-  test("JavaScript : « console.l » propose log, Tab l'accepte", async ({ page }) => {
+  test("JavaScript : « console.lo » propose log, Tab l'accepte", async ({ page }) => {
     await page.goto("/atelier");
     await expect(page.locator("[data-hydrated=true]")).toBeVisible();
     await page.getByRole("button", { name: "exemples/requete_http.js", exact: true }).click();
@@ -153,7 +153,7 @@ test.describe("Autocomplétion au clavier", () => {
     await expect(code).toBeVisible();
     await code.fill("");
     await code.click();
-    await page.keyboard.type("console.l");
+    await page.keyboard.type("console.lo");
     await expect(page.getByRole("option").filter({ hasText: /^log/ })).toBeVisible();
     await settled(page);
     await page.keyboard.press("Tab");

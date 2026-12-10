@@ -15,7 +15,7 @@ import {
 import { localCompletionSource as jsLocal } from "@codemirror/lang-javascript";
 import { localCompletionSource as pyLocal } from "@codemirror/lang-python";
 import { syntaxTree } from "@codemirror/language";
-import { Prec, type Extension } from "@codemirror/state";
+import { Prec, type EditorState, type Extension } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import type { EditorLanguage } from "./codemirror";
 
@@ -82,68 +82,102 @@ const JS_MEMBERS = members(
 /** Nœuds de l'arbre syntaxique où l'on ne propose rien (chaînes, commentaires). */
 const QUIET = new Set(["String", "FormatString", "TemplateString", "Comment", "LineComment", "BlockComment"]);
 
-function inQuietNode(context: CompletionContext): boolean {
-  const start = syntaxTree(context.state).resolveInner(context.pos, -1);
-  for (let node: typeof start | null = start; node; node = node.parent) {
+function quietAt(state: EditorState, pos: number, side: -1 | 1): boolean {
+  const inner = syntaxTree(state).resolveInner(pos, side);
+  for (let node: typeof inner | null = inner; node; node = node.parent) {
     if (QUIET.has(node.name)) return true;
   }
   return false;
 }
 
-function curated(globals: Completion[], objectMembers: Record<string, Completion[]>, genericMembers: Completion[], word: RegExp): CompletionSource {
-  const ident = new RegExp(`${word.source}$`);
-  const member = new RegExp(`(${word.source})\\.(${word.source})?$`);
-  return (context: CompletionContext): CompletionResult | null => {
-    if (inQuietNode(context)) return null;
-    const dotted = context.matchBefore(member);
-    if (dotted) {
-      const [, object, partial = ""] = member.exec(dotted.text) ?? [];
-      return {
-        from: context.pos - partial.length,
-        options: objectMembers[object ?? ""] ?? genericMembers,
-        validFor: ident,
-      };
-    }
-    const typed = context.matchBefore(ident);
-    if (!typed && !context.explicit) return null;
-    return { from: typed?.from ?? context.pos, options: globals, validFor: ident };
-  };
+/** À la frappe, la liste ne s'ouvre qu'à partir de 2 caractères (un nom d'une lettre n'appelle rien). */
+const MIN_TYPED = 2;
+/** En dessous de 3 caractères, seules les propositions qui commencent par le mot tapé (pas de `ip` → `zip`). */
+const FUZZY_FROM = 3;
+
+/** Ligne d'import (`import re`, `from os import path`) : des noms de modules, rien à proposer (`re` ≠ `return`). */
+const IMPORT_LINE = /^\s*(?:import|from)\s/;
+
+/** Le mot existe déjà ailleurs dans le code (hors chaînes et commentaires) : c'est un nom du joueur. */
+function elsewhereInDoc(state: EditorState, word: string, at: number, token: RegExp): boolean {
+  const text = state.doc.toString();
+  for (const match of text.matchAll(token)) {
+    if (match[0] === word && match.index !== at && !quietAt(state, match.index, 1)) return true;
+  }
+  return false;
 }
+
+type Language = {
+  globals: Completion[];
+  objectMembers: Record<string, Completion[]>;
+  genericMembers: Completion[];
+  /** Noms déjà définis dans le fichier (source locale de lang-python / lang-javascript). */
+  local: CompletionSource;
+  word: RegExp;
+};
 
 /**
- * Mot déjà complet (`pass`, `None`, `break`, un nom du fichier) : pas de liste. Sinon Entrée, en fin de
- * ligne, validerait la proposition au lieu d'aller à la ligne — et `int` deviendrait `input`.
+ * Une seule source par langage, qui décide une fois pour toutes les propositions : un mot déjà complet
+ * (mot-clé, fonction, nom déjà présent ailleurs dans le fichier) n'ouvre aucune liste. Sinon Entrée, en
+ * fin de ligne, validerait une proposition au lieu d'aller à la ligne — `t = t + i` deviendrait
+ * `t = t + if`, `int` deviendrait `input`. Pas de `validFor` : chaque frappe redemande la liste, qui
+ * reste inactive (Entrée va à la ligne) tant que la réponse n'est pas revenue.
  */
-function unlessComplete(source: CompletionSource): CompletionSource {
-  return async (context) => {
-    const result = await source(context);
-    if (!result) return null;
-    const labels = new Set(result.options.map((o) => o.label));
-    if (labels.has(context.state.sliceDoc(result.from, context.pos))) return null;
-    const valid = result.validFor;
-    return {
-      ...result,
-      // Une frappe qui complète le mot redemande la liste (qui se ferme alors).
-      validFor: (text, from, to, state) =>
-        !labels.has(text) && (valid instanceof RegExp ? valid.test(text) : valid ? valid(text, from, to, state) : false),
-    };
+function languageSource({ globals, objectMembers, genericMembers, local, word }: Language): CompletionSource {
+  const ident = new RegExp(`${word.source}$`);
+  const objectBeforeDot = new RegExp(`(${word.source})\\.$`);
+  const token = new RegExp(word.source, "g");
+  return async (context: CompletionContext): Promise<CompletionResult | null> => {
+    if (quietAt(context.state, context.pos, -1)) return null;
+    const typed = context.matchBefore(ident);
+    const text = typed?.text ?? "";
+    const from = typed?.from ?? context.pos;
+    if (!context.explicit && text.length < MIN_TYPED) return null;
+    const line = context.state.doc.lineAt(from);
+    if (IMPORT_LINE.test(context.state.sliceDoc(line.from, from))) return null;
+
+    let options: Completion[];
+    if (context.state.sliceDoc(from - 1, from) === ".") {
+      const object = objectBeforeDot.exec(context.state.sliceDoc(Math.max(0, from - 64), from))?.[1];
+      options = (object && objectMembers[object]) || genericMembers;
+    } else {
+      const names = await local(context);
+      options = [...globals, ...(names && names.from === from ? names.options : [])];
+    }
+
+    if (text && (options.some((o) => o.label === text) || elsewhereInDoc(context.state, text, from, token))) return null;
+    if (text.length < FUZZY_FROM) {
+      const prefix = text.toLowerCase();
+      options = options.filter((o) => o.label.toLowerCase().startsWith(prefix));
+    }
+    return options.length > 0 ? { from, options } : null;
   };
 }
 
-const pythonSource = curated(PYTHON_GLOBALS, {}, PYTHON_MEMBERS, /[A-Za-z_]\w*/);
-const jsSource = curated(JS_GLOBALS, JS_OBJECT_MEMBERS, JS_MEMBERS, /[A-Za-z_$][\w$]*/);
-const PYTHON_SOURCES = [pythonSource, pyLocal].map(unlessComplete);
-const JS_SOURCES = [jsSource, jsLocal].map(unlessComplete);
+const PYTHON_SOURCE = languageSource({
+  globals: PYTHON_GLOBALS,
+  objectMembers: {},
+  genericMembers: PYTHON_MEMBERS,
+  local: pyLocal,
+  word: /[A-Za-z_]\w*/,
+});
+const JS_SOURCE = languageSource({
+  globals: JS_GLOBALS,
+  objectMembers: JS_OBJECT_MEMBERS,
+  genericMembers: JS_MEMBERS,
+  local: jsLocal,
+  word: /[A-Za-z_$][\w$]*/,
+});
 
-/** Sources d'autocomplétion du langage : aucune hors Python et JavaScript. */
+/** Source d'autocomplétion du langage : aucune hors Python et JavaScript. */
 export function completionSources(lang: EditorLanguage): CompletionSource[] {
-  if (lang === "python") return PYTHON_SOURCES;
-  if (lang === "js") return JS_SOURCES;
+  if (lang === "python") return [PYTHON_SOURCE];
+  if (lang === "js") return [JS_SOURCE];
   return [];
 }
 
 /**
- * Extension d'autocomplétion : liste ouverte à la frappe ; flèches pour choisir, Entrée ou Tab pour
+ * Extension d'autocomplétion : liste ouverte à la frappe (dès 2 caractères) ; flèches pour choisir, Entrée ou Tab pour
  * accepter, Échap pour fermer (Tab indente quand aucune liste n'est ouverte).
  */
 export function completionFor(lang: EditorLanguage): Extension {
