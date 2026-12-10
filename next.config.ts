@@ -20,6 +20,9 @@ const CROSS_ORIGIN_ISOLATION = [
 const PROXY_MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 const nextConfig: NextConfig = {
+  // Image Docker : `.next/standalone/server.js` + seulement les node_modules tracés (dont les binaires de
+  // better-sqlite3). `public/`, `.next/static/` et `drizzle/` sont copiés à côté par le Dockerfile.
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

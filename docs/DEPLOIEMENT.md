@@ -1,0 +1,177 @@
+# Mettre CyberLab en ligne (Docker + Coolify)
+
+Ce guide décrit comment publier CyberLab sur ton propre serveur avec [Coolify](https://coolify.io)
+(version 4), à partir du `Dockerfile` du dépôt. Rien n'est déployé automatiquement : chaque étape est
+une action que tu fais toi-même.
+
+Dans tout le guide, `cyberlab.example` représente **ton** nom de domaine : remplace-le partout.
+
+## Ce que contient le kit
+
+| Fichier | Rôle |
+|---|---|
+| `Dockerfile` | Image de production en deux étapes (build puis exécution) : Node 24 (Debian slim), sortie `standalone` de Next.js, utilisateur non privilégié `node`, base SQLite dans `/app/data`, contrôle de santé sur `/api/health`, port 3000. |
+| `.dockerignore` | Garde hors de l'image les secrets (`.env*`), la base locale, `node_modules`, les tests et l'historique git. |
+| `docker-compose.example.yml` | Exemple pour un serveur sans Coolify (un seul service, un volume nommé). |
+| `.env.example` | Référence de toutes les variables d'environnement. |
+
+L'image est **construite une fois et configurée au démarrage** : aucune variable n'est lue pendant le
+build. Au démarrage, le serveur vérifie la configuration (il refuse de démarrer si elle est incomplète),
+puis applique les migrations de la base (`drizzle/`) : une base vide est créée au premier lancement.
+
+## Prérequis
+
+- Un serveur Linux **x64 ou arm64** avec Coolify 4 installé et fonctionnel. Pour le build de l'image,
+  prévois au moins **2 Go de mémoire** (ou de la mémoire d'échange) ; à l'exécution, quelques centaines
+  de Mo suffisent.
+- Un nom de domaine (ou sous-domaine) dont l'enregistrement DNS `A` (et `AAAA` si ton serveur a de
+  l'IPv6) pointe vers le serveur, **avant** le premier déploiement (sinon Let's Encrypt échoue).
+- Les ports 80 et 443 du serveur ouverts (Traefik, le proxy de Coolify, les utilise).
+- Le dépôt GitHub de CyberLab (public : Coolify le lit sans clé ; privé : relie ton compte GitHub
+  à Coolify par son application GitHub).
+
+## Variables d'environnement
+
+| Variable | Obligatoire | Valeur |
+|---|---|---|
+| `BETTER_AUTH_SECRET` | oui | Secret de signature des sessions, **32 caractères aléatoires au moins**. Génère-le sur ta machine : `openssl rand -base64 32`. Ne le réutilise nulle part ailleurs, ne le commite jamais. Le changer déconnecte tout le monde. |
+| `BETTER_AUTH_URL` | oui | URL publique exacte du site : `https://cyberlab.example`. En `https://`, **sans chemin, paramètres ni ancre** (la barre oblique finale est admise). |
+| `AUTH_IP_HEADERS` | recommandé | `x-real-ip` derrière Coolify : Traefik remplace cet en-tête par l'adresse du client à chaque requête. Sans lui, la limitation des tentatives de connexion fonctionne mal (avertissement au démarrage). Derrière Cloudflare (proxy activé) : `cf-connecting-ip`. |
+| `DATABASE_URL` | non | `file:/app/data/cyberlab.db` (valeur par défaut de l'image). Ne la change pas sans changer le volume. |
+
+Le serveur **refuse de démarrer** (message `[cyberlab] Démarrage refusé : …` dans les journaux, code 1)
+si `BETTER_AUTH_SECRET` manque, est trop court ou est l'un des secrets publics du dépôt, si
+`BETTER_AUTH_URL` est absente ou invalide, ou si `AUTH_TRUSTED_PROXIES` est invalide.
+
+### Une seule adresse pour le site
+
+Le site doit être ouvert **sous l'origine exacte de `BETTER_AUTH_URL`**. Sous une autre adresse
+(`www.cyberlab.example`, l'adresse IP du serveur, un deuxième domaine), la connexion est refusée
+(origine non reconnue) et l'exécution du code de l'Atelier et des missions échoue : la politique de
+sécurité des workers n'autorise que les scripts de cette origine. Si tu veux qu'une autre adresse
+fonctionne (par exemple `www.`), configure une **redirection** vers l'adresse principale, jamais un
+deuxième domaine servi en parallèle.
+
+## Déployer avec Coolify
+
+Les intitulés peuvent varier légèrement selon ta version de Coolify.
+
+1. **Créer l'application.** Dans ton projet Coolify : *+ New* → *Public Repository* (ou *Private
+   Repository (with GitHub App)*). URL du dépôt, branche `main`.
+2. **Choisir le Dockerfile.** *Build Pack* : **Dockerfile** (emplacement `/Dockerfile`, contexte à la
+   racine du dépôt). *Ports Exposes* : **3000**.
+3. **Domaine et HTTPS.** Dans *Domains*, indique `https://cyberlab.example` (avec `https://`) :
+   Coolify configure Traefik et demande le certificat Let's Encrypt tout seul. N'ajoute pas d'autre
+   domaine ; pour `www.`, choisis la redirection vers l'adresse sans `www` dans le réglage de
+   redirection des domaines (voir « Une seule adresse pour le site »).
+4. **Variables d'environnement.** Dans *Environment Variables*, ajoute `BETTER_AUTH_SECRET`,
+   `BETTER_AUTH_URL` (identique au domaine de l'étape 3, à la lettre près) et
+   `AUTH_IP_HEADERS=x-real-ip`. Ce sont des variables d'**exécution** : laisse décochée l'option
+   *Build Variable* (l'image n'en a pas besoin pour se construire, et un secret ne doit pas finir dans
+   les couches de l'image).
+5. **Volume persistant.** Dans *Persistent Storage* : *+ Add* → *Volume*, nom par exemple
+   `cyberlab-data`, chemin de destination **`/app/data`**. Sans ce volume, chaque redéploiement
+   efface tous les comptes et toutes les progressions.
+6. **Contrôle de santé.** L'image déclare déjà un `HEALTHCHECK` Docker sur `/api/health`. Si tu
+   actives celui de Coolify (*Healthcheck*), mets : chemin `/api/health`, port `3000`, méthode `GET`,
+   code attendu `200`. La route répond `{"ok":true}` sans session ni base de données.
+7. **Déployer.** *Deploy*, puis suis les journaux de build et de démarrage. Un démarrage réussi
+   affiche `Ready` sans ligne `[cyberlab] Démarrage refusé`. Le premier build télécharge les
+   dépendances et prend quelques minutes.
+
+### Sans Coolify
+
+Avec Docker Compose : copie `docker-compose.example.yml` en `docker-compose.yml`, crée à côté un
+fichier `.env` (jamais commité) avec les variables ci-dessus, puis `docker compose up -d --build`.
+Le port n'écoute que sur `127.0.0.1` : place devant un proxy HTTPS qui **remplace** l'en-tête
+`X-Real-Ip` (nginx : `proxy_set_header X-Real-IP $remote_addr;`).
+
+## Vérifications après la mise en ligne
+
+1. **Santé et en-têtes** :
+   ```bash
+   curl -sI https://cyberlab.example/api/health
+   ```
+   Attendu : `HTTP/2 200`, et les en-têtes `cross-origin-opener-policy: same-origin`,
+   `cross-origin-embedder-policy: require-corp`, `x-content-type-options: nosniff`,
+   `x-frame-options: DENY`, `referrer-policy: same-origin`,
+   `content-security-policy: frame-ancestors 'none'`.
+2. **Politique des workers** : ouvre le site, puis dans les outils de développement (onglet Réseau)
+   un fichier `/_next/static/chunks/….js` : son en-tête `content-security-policy` doit contenir
+   `script-src https://cyberlab.example/_next/static/ https://cyberlab.example/pyodide/`. Une autre
+   origine (ou `'self'`) signifie que `BETTER_AUTH_URL` ne correspond pas au domaine.
+3. **Isolation cross-origin** : dans la console du navigateur, `crossOriginIsolated` doit valoir
+   `true` (nécessaire à `input()` en Python et au bouton « Arrêter »).
+4. **Inscription et connexion** : crée un compte, déconnecte-toi, reconnecte-toi. Le cookie de
+   session s'appelle `__Secure-cyberlab.session_token` (HttpOnly, Secure).
+5. **Une mission sur téléphone** (Safari sur iPhone et Chrome sur Android) : lance l'Initiation, tape
+   deux ou trois commandes, recharge la page : la partie reprend où tu l'avais laissée. Ouvre
+   l'Atelier et exécute `exemples/bonjour.py` (le premier chargement de Python télécharge environ
+   14 Mo, ensuite mis en cache).
+6. **Clavier iOS** : en touchant le terminal ou l'éditeur, la page ne doit pas zoomer, le clavier ne
+   doit ni mettre de majuscule automatique ni corriger les commandes, et la barre de symboles doit
+   rester utilisable au-dessus du clavier.
+7. **Gestionnaire de mots de passe** (`autoComplete`) : sur la page d'inscription, le champ mot de
+   passe doit proposer un mot de passe fort (`new-password`) ; sur la page de connexion, le
+   gestionnaire doit remplir le pseudo ou l'e-mail et le mot de passe enregistrés (`current-password`).
+8. **Journaux** : aucun avertissement `AUTH_IP_HEADERS` au démarrage. Un avertissement de Better Auth
+   « could not determine a client IP » signifie que l'en-tête configuré n'arrive pas (le site est
+   alors probablement joint sans passer par Traefik).
+
+## Sauvegarder la base
+
+Toutes les données (comptes, progressions, fichiers de l'Atelier) sont dans un seul fichier SQLite,
+`/app/data/cyberlab.db`, dans le volume. La base est en mode WAL : ne copie pas le fichier à chaud
+avec `cp`, utilise la sauvegarde en ligne de SQLite, depuis le serveur (en SSH, ou le terminal du
+conteneur dans Coolify) :
+
+```bash
+# Nom du conteneur : `docker ps` (Coolify lui donne le nom de l'application suivi d'un identifiant).
+docker exec <conteneur> node -e "const D=require('better-sqlite3');const db=new D('/app/data/cyberlab.db',{readonly:true});db.backup('/app/data/sauvegarde.db').then(()=>db.close())"
+docker cp <conteneur>:/app/data/sauvegarde.db ./cyberlab-$(date +%F).db
+docker exec <conteneur> rm /app/data/sauvegarde.db
+```
+
+Garde des copies **hors du serveur**, et fais une sauvegarde **avant chaque mise à jour**. Si ta
+version de Coolify propose des tâches planifiées (*Scheduled Tasks*) pour une application, tu peux y
+programmer la première commande (sans `docker exec <conteneur>`), puis récupérer le fichier.
+
+**Restaurer** : arrête l'application dans Coolify, remplace `cyberlab.db` dans le volume par la
+sauvegarde et supprime `cyberlab.db-wal` et `cyberlab.db-shm` s'ils existent (le volume se trouve sur
+le serveur sous `/var/lib/docker/volumes/<nom du volume>/_data/`), puis redémarre.
+
+## Mettre à jour
+
+1. Sauvegarde la base (ci-dessus).
+2. Pousse les changements sur la branche `main` du dépôt.
+3. Dans Coolify, *Redeploy* (ou active le déploiement automatique à chaque `push`).
+
+Les migrations de la base s'appliquent au démarrage du nouveau conteneur. Les sessions restent
+valables tant que `BETTER_AUTH_SECRET` ne change pas.
+
+## Revenir en arrière
+
+Coolify garde les images des déploiements précédents : dans l'onglet *Deployments*, choisis un
+déploiement réussi et *Rollback* (ou redéploie un commit plus ancien). Attention : les migrations ne
+se défont pas. Si la version que tu as quittée avait modifié la base, une ancienne version peut ne
+plus la lire : restaure alors la sauvegarde faite avant la mise à jour.
+
+## Points connus
+
+- **Pas d'e-mail en V1** : pas de vérification de l'adresse ni de « mot de passe oublié ». Un compte
+  dont le mot de passe est perdu ne peut pas être récupéré par l'interface.
+- **Pas de suppression de compte** ni de compte administrateur dans l'interface (à prévoir avant une
+  ouverture large au public).
+- **Une seule instance** : SQLite dans un volume, pas de répartition sur plusieurs conteneurs. La
+  limitation des tentatives est gardée en mémoire et repart de zéro à chaque redémarrage.
+- **Une seule adresse** : le site ne fonctionne que sous l'origine de `BETTER_AUTH_URL` (voir plus
+  haut) ; utilise des redirections pour les autres adresses.
+- **Essai local en `http://localhost`** : en production, les cookies sont `Secure` ; Chromium les
+  accepte sur `http://localhost`, mais Safari (WebKit) ne les renvoie pas en http : pour essayer
+  l'image en local, utilise Chrome ou Firefox.
+- **Isolation cross-origin** (`require-corp`) : aucune ressource d'un autre site (statistiques de
+  visite, polices ou images externes, vidéos intégrées) ne peut être ajoutée sans adapter les en-têtes.
+- **Python** : environ 14 Mo au premier lancement (bibliothèque standard seulement, pas de paquets
+  tiers), servis par ton serveur et mis en cache un an.
+- **Architecture** : better-sqlite3 utilise ses binaires précompilés pour Linux x64/arm64 (glibc) ;
+  sur une autre architecture, le build de l'image doit être adapté (compilation de SQLite).

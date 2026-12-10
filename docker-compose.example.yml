@@ -1,0 +1,36 @@
+# Exemple Docker Compose pour CyberLab, hors Coolify (guide complet : docs/DEPLOIEMENT.md).
+#
+#   cp docker-compose.example.yml docker-compose.yml
+#   # Crée à côté un fichier .env (ignoré par git, jamais commité) :
+#   #   BETTER_AUTH_SECRET=<sortie de : openssl rand -base64 32>
+#   #   BETTER_AUTH_URL=https://cyberlab.example
+#   #   AUTH_IP_HEADERS=x-real-ip
+#   docker compose up -d --build
+#
+# Un seul conteneur : la base SQLite ne se partage pas entre plusieurs instances.
+
+services:
+  cyberlab:
+    build: .
+    image: cyberlab:local
+    restart: unless-stopped
+    ports:
+      # Écoute sur la machine seulement : un proxy HTTPS (Traefik, Caddy, nginx…) sert le site sous
+      # BETTER_AUTH_URL. Publier le port à tous permettrait de contourner le proxy, donc de falsifier
+      # l'en-tête d'IP lu par la limitation des tentatives.
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Obligatoire : 32 caractères aléatoires au moins (openssl rand -base64 32).
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET manquant (openssl rand -base64 32)}
+      # Obligatoire : origine publique exacte du site, en https://, sans chemin.
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL manquante (par exemple https://cyberlab.example)}
+      # En-tête que le proxy frontal REMPLACE à chaque requête (Traefik : x-real-ip ;
+      # nginx : proxy_set_header X-Real-IP $$remote_addr). Vide : avertissement au démarrage.
+      AUTH_IP_HEADERS: ${AUTH_IP_HEADERS:-}
+      # Base SQLite dans le volume (valeur par défaut de l'image).
+      DATABASE_URL: file:/app/data/cyberlab.db
+    volumes:
+      - cyberlab-data:/app/data
+
+volumes:
+  cyberlab-data:

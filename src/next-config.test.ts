@@ -6,6 +6,12 @@ import { PYODIDE_PATH } from "./runtime/pyodide-path";
 const headersOf = async (path: string) =>
   (await unstable_getResponseFromNextConfig({ url: `http://localhost:3000${path}`, nextConfig })).headers;
 
+describe("sortie de next.config", () => {
+  it("produit un serveur standalone (copié tel quel par le Dockerfile)", () => {
+    expect(nextConfig.output).toBe("standalone");
+  });
+});
+
 describe("en-têtes de next.config", () => {
   it.each(["/", "/missions/initiation", "/api/health", "/connexion"])("protège %s", async (path) => {
     const h = await headersOf(path);
