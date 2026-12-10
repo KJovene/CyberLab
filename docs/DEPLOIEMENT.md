@@ -23,7 +23,8 @@ puis applique les migrations de la base (`drizzle/`) : une base vide est créée
 
 - Un serveur Linux **x64 ou arm64** avec Coolify 4 installé et fonctionnel, et **Docker Engine 25 ou
   plus récent** (`docker version` sur le serveur ; Coolify installe une version récente) : le contrôle de
-  santé de l'image utilise l'option `--start-interval`, apparue avec Docker 25. Pour le build de l'image,
+  santé de l'image utilise l'option `--start-interval`, apparue avec Docker 25 (avec une version plus
+  ancienne, le build risque d'échouer sur cette option inconnue : mets Docker à jour). Pour le build de l'image,
   prévois au moins **2 Go de mémoire** (ou de la mémoire d'échange) ; à l'exécution, quelques centaines
   de Mo suffisent.
 - Un nom de domaine (ou sous-domaine) dont l'enregistrement DNS `A` (et `AAAA` si ton serveur a de
