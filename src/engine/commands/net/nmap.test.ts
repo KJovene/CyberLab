@@ -135,4 +135,13 @@ describe("nmap", () => {
   it("déterministe", () => {
     expect(makeSession().execute("nmap -sV 10.10.0.0/24").stdout).toBe(makeSession().execute("nmap -sV 10.10.0.0/24").stdout);
   });
+
+  it("2000 scans -p- d'un /24 restent rapides", () => {
+    const s = makeSession();
+    const first = s.execute("nmap -p- 10.10.0.0/24");
+    const t = performance.now();
+    for (let i = 0; i < 2000; i++) s.execute("nmap -p- 10.10.0.0/24");
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(first.stdout).toContain("Not shown: 65533 closed tcp ports (reset)");
+  });
 });

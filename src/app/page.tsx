@@ -1,39 +1,77 @@
-import Link from "next/link";
-import type { Domain } from "@/engine/game/missionTypes";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { SignOutButton } from "@/components/auth/SignOutButton";
+import { MissionCard } from "@/components/home/MissionCard";
+import { PlayerSummary } from "@/components/home/PlayerSummary";
+import { Button } from "@/components/ui/Button";
 import { missions } from "@/missions";
+import { getDb } from "@/server/db/client";
+import { getDashboard } from "@/server/progress";
+import { requireUser } from "@/server/session";
 
-const DOMAIN_LABEL: Record<Domain, string> = { bases: "Bases", web: "Web", reseau: "Réseau" };
+const DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
+  timeZone: "Europe/Paris",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+/** Partie dynamique (session, progression) : sous `<Suspense>` à cause de `cacheComponents`. */
+async function Dashboard() {
+  // Pilote SQLite synchrone : ne jamais l'ouvrir pendant le prérendu.
+  await connection();
+  const user = await requireUser("/");
+  const dashboard = await getDashboard(getDb(), user.id);
+  const titles = new Map(missions.map((m) => [m.id, m.title]));
+  const requires = new Map(missions.map((m) => [m.id, m.requires ?? []]));
+  const done = new Set(dashboard.missions.filter((m) => m.state === "terminee").map((m) => m.id));
+
+  return (
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
+        <nav aria-label="Navigation" className="flex flex-wrap items-center gap-2">
+          <Button href="/atelier" variant="secondary">
+            Atelier
+          </Button>
+          <SignOutButton />
+        </nav>
+      </header>
+      <p className="mt-3 text-base text-brume">
+        Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires
+        fictifs.
+      </p>
+      <div className="mt-6">
+        <PlayerSummary
+          username={user.username}
+          totalXp={dashboard.totalXp}
+          rank={dashboard.rank}
+          maxXp={dashboard.maxXp}
+          allDone={dashboard.missions.every((m) => m.state === "terminee")}
+        />
+      </div>
+      <h2 className="mt-10 mb-3 text-lg font-bold text-papier">Missions</h2>
+      <ol className="grid gap-3">
+        {dashboard.missions.map((m) => (
+          <li key={m.id}>
+            <MissionCard
+              mission={m}
+              lockedBy={(requires.get(m.id) ?? []).filter((id) => !done.has(id)).map((id) => titles.get(id) ?? id)}
+              completedOn={m.completedAt ? DATE_FORMAT.format(new Date(m.completedAt)) : null}
+            />
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
 
 export default function Home() {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">CyberLab</h1>
-      <p className="mt-2 text-zinc-400">
-        Apprends la cybersécurité en pratiquant : des missions guidées dans un terminal simulé, sans rien risquer.
-      </p>
-      <h2 className="mt-10 mb-3 text-lg font-medium">Missions</h2>
-      <ul className="grid gap-3">
-        {missions.map((m) => (
-          <li key={m.id}>
-            <Link
-              href={`/missions/${m.id}`}
-              className="block rounded-lg border border-zinc-800 bg-zinc-900 p-4 hover:border-zinc-600 focus-visible:outline-2 focus-visible:outline-emerald-400"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-lg font-medium">{m.title}</span>
-                <span className="text-sm text-amber-400" role="img" aria-label={`Difficulté ${m.difficulty} sur 3`}>
-                  {"★".repeat(m.difficulty)}
-                  {"☆".repeat(3 - m.difficulty)}
-                </span>
-              </div>
-              <span className="mt-1 inline-block rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300">
-                {DOMAIN_LABEL[m.domain]}
-              </span>
-              <p className="mt-2 text-sm text-zinc-400">{m.summary}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <main className="mx-auto w-full max-w-[720px] px-4 py-10 sm:py-16">
+      <Suspense fallback={<h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>}>
+        <Dashboard />
+      </Suspense>
     </main>
   );
 }

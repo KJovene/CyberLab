@@ -3,6 +3,10 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
+const serverAlias = {
+  ...alias,
+  "server-only": fileURLToPath(new URL("./src/server/testing/server-only-stub.ts", import.meta.url)),
+};
 
 export default defineConfig({
   test: {
@@ -13,7 +17,15 @@ export default defineConfig({
           name: "engine",
           environment: "node",
           include: ["src/**/*.test.ts"],
-          exclude: ["src/components/**", "node_modules/**"],
+          exclude: ["src/components/**", "src/server/**", "src/app/api/**", "node_modules/**"],
+        },
+      },
+      {
+        resolve: { alias: serverAlias },
+        test: {
+          name: "server",
+          environment: "node",
+          include: ["src/server/**/*.test.ts", "src/app/api/**/*.test.ts"],
         },
       },
       {
@@ -22,7 +34,7 @@ export default defineConfig({
         test: {
           name: "components",
           environment: "jsdom",
-          include: ["src/components/**/*.test.{ts,tsx}"],
+          include: ["src/components/**/*.test.{ts,tsx}", "src/app/**/*.test.tsx"],
           setupFiles: ["./vitest.setup.ts"],
         },
       },

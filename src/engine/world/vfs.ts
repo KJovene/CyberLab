@@ -2,7 +2,11 @@ export type VNode =
   | { kind: "file"; content: string }
   | { kind: "dir"; children: Map<string, VNode> };
 
-export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST";
+export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST" | "ENOSPC";
+
+/** Taille maximale d'un fichier (caractères) et capacité totale d'un hôte : borne la mémoire d'une partie. */
+export const MAX_FILE_SIZE = 256 * 1024;
+export const MAX_TOTAL_SIZE = 4 * 1024 * 1024;
 
 export class VfsError extends Error {
   code: VfsErrorCode;
@@ -23,6 +27,7 @@ function parts(abs: string): string[] {
 
 export class Vfs {
   private root: VNode = newDir();
+  private used = 0;
 
   static fromRecord(files: Record<string, string>, dirs: string[] = []): Vfs {
     const vfs = new Vfs();
@@ -89,8 +94,26 @@ export class Vfs {
     if (parent.kind === "file") throw new VfsError("ENOTDIR", parentPath);
     const existing = parent.children.get(name);
     if (existing?.kind === "dir") throw new VfsError("EISDIR", abs);
+    const old = existing?.kind === "file" ? existing.content.length : 0;
+    const prevLen = append ? old : 0;
+    const size = prevLen + content.length;
+    if (size > MAX_FILE_SIZE || this.used - old + size > MAX_TOTAL_SIZE) throw new VfsError("ENOSPC", abs);
     const prev = append && existing?.kind === "file" ? existing.content : "";
     parent.children.set(name, { kind: "file", content: prev + content });
+    this.used += size - old;
+  }
+
+  /** Supprime un fichier (jamais un dossier) et libère sa place. */
+  remove(abs: string): void {
+    const segs = parts(abs);
+    const name = segs[segs.length - 1];
+    if (name === undefined) throw new VfsError("EISDIR", abs);
+    const parent = this.lookup("/" + segs.slice(0, -1).join("/"));
+    const node = parent?.kind === "dir" ? parent.children.get(name) : undefined;
+    if (!parent || parent.kind !== "dir" || !node) throw new VfsError("ENOENT", abs);
+    if (node.kind === "dir") throw new VfsError("EISDIR", abs);
+    parent.children.delete(name);
+    this.used -= node.content.length;
   }
 
   mkdirp(abs: string): void {

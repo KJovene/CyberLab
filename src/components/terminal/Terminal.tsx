@@ -1,28 +1,77 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { MissionRun } from "@/engine/game/missionRun";
+import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { KeyBar } from "./KeyBar";
-import { useTerminal } from "./useTerminal";
+import { useTerminal, type TerminalApi } from "./useTerminal";
 
 export function Terminal({ run, className = "" }: { run: MissionRun; className?: string }) {
-  const t = useTerminal(run);
-  const inputRef = useRef<HTMLInputElement>(null);
+  return <TerminalView t={useTerminal(run)} className={className} />;
+}
+
+/**
+ * Affichage du terminal pour un état `useTerminal` fourni (l'écran de mission le partage avec les scripts).
+ * Pendant un script, le champ est en lecture seule (sauf réponse à un input()) et `busyLabel` s'y affiche.
+ */
+export function TerminalView({
+  t,
+  className = "",
+  busyLabel = "",
+  inputRef: input,
+}: {
+  t: TerminalApi;
+  className?: string;
+  busyLabel?: string;
+  /** Champ de saisie, pour que l'écran de mission puisse lui donner le focus. */
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const ownInput = useRef<HTMLInputElement>(null);
+  const inputRef = input ?? ownInput;
   const logRef = useRef<HTMLDivElement>(null);
   const caret = useRef<number | null>(null);
 
+  // Suit le bas du journal : à chaque nouvelle ligne, et quand la zone se redimensionne
+  // (ex. les suggestions apparaissent) — seulement si l'utilisateur y était déjà.
+  const atBottom = useRef(true);
+  /**
+   * Position où le journal vient d'être recollé en bas. L'événement `scroll` de ce recollage est livré
+   * plus tard, parfois après un nouveau rétrécissement pas encore traité (les suggestions apparaissent
+   * en deux temps) : mesuré alors, le journal semblerait décollé. Ce défilement-là n'est pas celui du joueur.
+   */
+  const stuckAt = useRef<number | null>(null);
+  const stick = (el: HTMLDivElement) => {
+    el.scrollTop = el.scrollHeight;
+    stuckAt.current = el.scrollTop;
+    atBottom.current = true;
+  };
+  const onLogScroll = () => {
+    const el = logRef.current;
+    if (!el) return;
+    if (stuckAt.current !== null && Math.abs(el.scrollTop - stuckAt.current) < 1) return;
+    stuckAt.current = null;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
+  };
+  useEffect(() => {
+    if (logRef.current) stick(logRef.current);
+  }, [t.lines]);
   useEffect(() => {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [t.lines, t.suggestions]);
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atBottom.current) stick(el);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Restaure le curseur après une insertion par la KeyBar.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (caret.current !== null && inputRef.current) {
       inputRef.current.setSelectionRange(caret.current, caret.current);
       caret.current = null;
     }
-  }, [t.input]);
+  }, [t.input, inputRef]);
 
   const insert = (text: string) => {
     const el = inputRef.current;
@@ -35,6 +84,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // Le Entrée qui valide une composition IME (clavier mobile) ne doit pas envoyer la commande.
     if (e.nativeEvent.isComposing) return;
+    const locked = t.busy && !t.awaitingInput;
     if (e.key === "Enter") {
       e.preventDefault();
       t.submit();
@@ -50,7 +100,7 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
     } else if (
       e.ctrlKey &&
       e.key.toLowerCase() === "c" &&
-      e.currentTarget.selectionStart === e.currentTarget.selectionEnd // sinon : copie native
+      (locked || e.currentTarget.selectionStart === e.currentTarget.selectionEnd) // sinon : copie native
     ) {
       e.preventDefault();
       t.cancel();
@@ -66,28 +116,30 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
   };
 
   return (
-    <div className={`flex min-h-0 flex-col overflow-hidden rounded bg-zinc-950 font-mono text-zinc-100 ${className}`}>
+    <div className={`flex min-h-0 flex-col overflow-hidden rounded-panel bg-ardoise font-mono leading-[1.35] text-papier ${className}`}>
       <div
         ref={logRef}
         role="log"
         aria-live="polite"
         aria-label="Sortie du terminal"
         onClick={focusInput}
+        onScroll={onLogScroll}
         className="min-h-0 flex-1 overflow-y-auto p-3 text-sm"
       >
-        {t.lines.map((l, i) => (
-          <div key={i} className={`whitespace-pre-wrap break-words ${l.kind === "stderr" ? "text-red-400" : l.kind === "prompt" ? "text-emerald-400" : ""}`}>
-            {l.text || " "}
+        {t.lines.map((l) => (
+          <div key={l.id} className={`whitespace-pre-wrap break-words ${l.kind === "stderr" ? "text-alerte" : ""}`}>
+            {l.kind === "prompt" && <span className="text-sodium">{l.prompt}</span>}
+            {l.text || (l.kind === "prompt" ? "" : " ")}
           </div>
         ))}
       </div>
       {t.suggestions.length > 0 && (
-        <div className="flex flex-wrap gap-1 border-t border-zinc-800 px-2 py-1" aria-label="Suggestions">
+        <div role="group" aria-label="Suggestions" className="flex flex-wrap gap-1 border-t border-trait/40 px-2 py-1">
           {t.suggestions.map((s) => (
             <button
               key={s}
               type="button"
-              className="min-h-11 rounded border border-zinc-700 bg-zinc-800 px-3 text-sm text-zinc-100 touch-manipulation"
+              className="min-h-11 rounded-control border border-trait bg-encre px-3 text-sm text-papier touch-manipulation"
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => {
                 t.applySuggestion(s);
@@ -99,22 +151,28 @@ export function Terminal({ run, className = "" }: { run: MissionRun; className?:
           ))}
         </div>
       )}
-      <label className="flex items-center gap-2 border-t border-zinc-800 px-3 py-2">
-        <span className="shrink-0 text-emerald-400" aria-hidden="true">
-          {t.prompt}
+      {/* Une invite longue (question de ssh sur téléphone) passe sur plusieurs lignes et le champ passe dessous. */}
+      <label className="flex flex-wrap items-center gap-x-2 border-t border-trait/40 px-3 py-2 focus-within:border-sodium focus-within:ring-2 focus-within:ring-inset focus-within:ring-sodium">
+        <span className={`max-w-full whitespace-pre-wrap break-words ${t.busy ? "text-papier" : "text-sodium"}`} aria-hidden="true">
+          {t.prompt.trimEnd()}
         </span>
         <input
           ref={inputRef}
-          aria-label="Commande"
+          aria-label={t.masked ? `Mot de passe demandé : ${t.prompt.trimEnd()}` : t.inMode ? `Réponse demandée : ${t.prompt.trimEnd()}` : "Commande"}
+          type={t.masked ? "password" : "text"}
           value={t.input}
+          readOnly={t.busy && !t.awaitingInput}
+          placeholder={t.busy && !t.awaitingInput ? busyLabel : undefined}
+          maxLength={MAX_COMMAND_LENGTH}
           onChange={(e) => t.setInput(e.target.value)}
           onKeyDown={onKeyDown}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          autoComplete="off"
+          // Mot de passe fictif : jamais proposé ni enregistré par le gestionnaire de mots de passe.
+          autoComplete={t.masked ? "new-password" : "off"}
           enterKeyHint="send"
-          className="min-w-0 flex-1 bg-transparent font-mono text-base text-zinc-100 outline-none"
+          className="min-w-[10ch] flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none placeholder:text-brume focus-visible:outline-none"
         />
       </label>
       <KeyBar

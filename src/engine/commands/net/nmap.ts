@@ -1,5 +1,5 @@
 import type { Host } from "../../world/types";
-import { commonServiceName, isIpv4, latencyMs, parsePortSpec, resolveHost } from "../../world/network";
+import { commonServiceName, isIpv4, latencyMs, parsePortRanges, resolveHost } from "../../world/network";
 import { unsupportedOption } from "../fs";
 import type { Command, CommandResult } from "../types";
 
@@ -33,11 +33,36 @@ function label(h: Host | undefined, ip: string): string {
 }
 
 interface Options {
-  ports: number[] | null;
+  ports: PortScan | null;
   sV: boolean;
   sn: boolean;
   Pn: boolean;
   targets: string[];
+}
+
+/** Ensemble de ports à tester, sans énumérer les plages : le coût ne dépend pas de leur taille. */
+interface PortScan {
+  count: number;
+  has(p: number): boolean;
+  /** Énumération complète (à n'appeler que si `count` est petit). */
+  list(): number[];
+}
+
+function rangeScan(ranges: [number, number][], count: number): PortScan {
+  return {
+    count,
+    has: (p) => ranges.some(([lo, hi]) => p >= lo && p <= hi),
+    list() {
+      const out: number[] = [];
+      for (const [lo, hi] of ranges) for (let p = lo; p <= hi; p++) out.push(p);
+      return out;
+    },
+  };
+}
+
+function listScan(ports: number[]): PortScan {
+  const set = new Set(ports);
+  return { count: ports.length, has: (p) => set.has(p), list: () => ports };
 }
 
 type Target = { kind: "single"; ip: string; host?: Host } | { kind: "range"; base: string };
@@ -52,15 +77,15 @@ function parseArgs(args: string[]): Options | CommandResult {
     else if (/^-v+$/.test(a)) continue;
     else if (a === "-p" || (a.startsWith("-p") && a.length > 2)) {
       const spec = a === "-p" ? args[++i] : a.slice(2);
-      const ports = spec === undefined ? null : parsePortSpec(spec);
-      if (!ports) {
+      const parsedPorts = spec === undefined ? null : parsePortRanges(spec);
+      if (!parsedPorts) {
         return {
           stdout: "",
           stderr: 'Your port specifications are illegal.  Example of proper form: "-100,200-1024,T:3000-4000,U:60000-"\nQUITTING!',
           exitCode: 1,
         };
       }
-      o.ports = ports;
+      o.ports = rangeScan(parsedPorts.ranges, parsedPorts.count);
     } else if (a.startsWith("-") && a.length > 1) return unsupportedOption("nmap", a);
     else o.targets.push(a);
   }
@@ -200,24 +225,24 @@ function scanPorts(
   opts: Options,
   events: { emit(e: { type: "port_discovered"; host: string; port: number }): void },
 ): string {
-  const scanned = opts.ports ?? defaultPorts(r.host);
+  const scanned = opts.ports ?? listScan(defaultPorts(r.host));
   const services = new Map((r.alive && r.host ? r.host.services : []).map((s) => [s.port, s]));
-  const open = scanned.filter((p) => services.has(p));
-  const others = scanned.filter((p) => !services.has(p));
+  const open = [...services.keys()].filter((p) => scanned.has(p)).sort((a, b) => a - b);
+  const othersCount = scanned.count - open.length;
   const otherState = r.alive ? "closed" : "filtered";
   const reason = r.alive ? "reset" : "no-response";
   const name = label(r.host, r.ip);
   for (const p of open) events.emit({ type: "port_discovered", host: r.ip, port: p });
 
-  const collapse = others.length > MAX_LISTED_CLOSED;
+  const collapse = othersCount > MAX_LISTED_CLOSED;
   let out = "";
   if (open.length === 0 && collapse) {
-    return `All ${scanned.length} scanned ports on ${name} are in ignored states.\nNot shown: ${others.length} ${otherState} tcp ports (${reason})\n`;
+    return `All ${scanned.count} scanned ports on ${name} are in ignored states.\nNot shown: ${othersCount} ${otherState} tcp ports (${reason})\n`;
   }
-  if (collapse) out += `Not shown: ${others.length} ${otherState} tcp ports (${reason})\n`;
+  if (collapse) out += `Not shown: ${othersCount} ${otherState} tcp ports (${reason})\n`;
 
   const rows: { port: string; state: string; service: string; version: string }[] = [];
-  const listed = collapse ? [] : others;
+  const listed = collapse ? [] : scanned.list().filter((p) => !services.has(p));
   for (const p of [...open, ...listed].sort((a, b) => a - b)) {
     const s = services.get(p);
     rows.push({

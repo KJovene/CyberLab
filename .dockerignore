@@ -1,0 +1,42 @@
+# Contexte de build Docker : uniquement ce qu'il faut pour `npm ci` et `next build`.
+# Jamais de secret ni de base de données dans l'image.
+
+# Secrets et configuration locale
+.env*
+!.env.example
+*.pem
+
+# Dépendances et sorties (reconstruites dans l'image)
+node_modules
+.next
+out
+build
+public/pyodide
+*.tsbuildinfo
+next-env.d.ts
+
+# Base SQLite locale
+data
+
+# Tests et outils
+coverage
+test-results
+playwright-report
+.vitest
+e2e
+docs
+
+# Dépôt, éditeurs, agents
+.git
+.github
+.claude
+.superpowers
+.vscode
+.idea
+.DS_Store
+npm-debug.log*
+
+# Fichiers du kit de déploiement inutiles au build
+Dockerfile
+.dockerignore
+docker-compose*.yml

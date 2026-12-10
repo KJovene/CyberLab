@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Pyodide copié depuis node_modules (scripts/copy-pyodide.mjs).
+    "public/pyodide/**",
   ]),
 ]);
 

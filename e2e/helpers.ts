@@ -1,0 +1,115 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page, type Response } from "@playwright/test";
+import type { Account } from "./fixtures";
+
+export type Tab = "Mission" | "Terminal" | "Objectifs" | "Correction";
+
+/** Commandes qui réussissent l'initiation (chemin du commentaire HTML). */
+export const INITIATION_SOLUTION = [
+  "cat mission.txt",
+  "nmap 10.10.0.10",
+  "curl http://10.10.0.10/",
+  'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
+  "submit CYBERLAB{premier_contact_reussi}",
+];
+
+/** Carte d'une mission sur l'accueil, retrouvée par son titre. */
+export const card = (page: Page, title: string) =>
+  page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
+
+/** Carte verrouillée : le prérequis est annoncé et aucun lien ne mène à la mission. */
+export async function expectLocked(page: Page, title: string, requires: string) {
+  const locked = card(page, title);
+  await expect(locked.getByText(`Réussis d'abord : ${requires}`, { exact: true })).toBeVisible();
+  await expect(locked.getByRole("link")).toHaveCount(0);
+}
+
+/**
+ * Écran de mission affiché et hydraté (`slug` : adresse attendue). Next garde les pages précédentes,
+ * masquées, en cache : seule la page visible compte.
+ */
+export async function missionReady(page: Page, slug?: string) {
+  if (slug !== undefined) await expect(page).toHaveURL(new RegExp(`/missions/${slug}$`));
+  await expect(page.locator("[data-hydrated=true]:visible")).toHaveCount(1);
+}
+
+/** Depuis l'accueil affiché : « Commencer » sur la carte de la mission, puis attente de l'écran. */
+export async function startMission(page: Page, title: string, slug: string) {
+  await card(page, title).getByRole("link", { name: "Commencer" }).click();
+  await missionReady(page, slug);
+}
+
+/** Sur mobile (< 1024 px), un seul panneau est visible : on bascule d'onglet. */
+export async function goTab(page: Page, name: Tab) {
+  const tab = page.getByRole("tab", { name });
+  if (await tab.isVisible()) await tab.click();
+}
+
+/**
+ * Tape une ligne dans le terminal. Hors programme interactif, le champ s'appelle « Commande » ; pendant
+ * ftp ou ssh, il porte la question posée (« Réponse demandée : … » ou « Mot de passe demandé : … »).
+ */
+export async function type(page: Page, label: string, line: string) {
+  // Next garde les pages précédentes (masquées) en cache : on ne vise que le champ visible.
+  const input = page.getByLabel(label, { exact: true }).locator("visible=true");
+  await input.fill(line);
+  await input.press("Enter");
+  // Le champ change de nom quand la question change : on le retrouve par son rôle dans le terminal.
+  await expect(page.getByLabel(/^(Commande$|Réponse demandée : |Mot de passe demandé : )/).locator("visible=true")).toHaveValue("");
+}
+
+export const run = (page: Page, command: string) => type(page, "Commande", command);
+
+/**
+ * Réponse réussie de la sauvegarde automatique de la mission `missionId` dont la dernière action est la
+ * ligne `line` : à créer AVANT l'action qui la déclenche, puis à attendre (avant un rechargement…).
+ */
+export function runSaved(page: Page, missionId: string, line: string): Promise<Response> {
+  return page.waitForResponse((r) => {
+    const req = r.request();
+    if (req.method() !== "PUT" || new URL(r.url()).pathname !== `/api/missions/${missionId}/run` || !r.ok()) return false;
+    try {
+      const actions = (JSON.parse(req.postData() ?? "") as { actions?: { line?: string }[] }).actions;
+      return actions?.at(-1)?.line === line;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Partie enregistrée par l'API de sauvegarde (le serveur rejoue les commandes). */
+export async function saveRun(page: Page, missionId: string, lines: readonly string[]) {
+  const res = await page.request.put(`/api/missions/${missionId}/run`, { data: { actions: lines.map((line) => ({ type: "cmd", line })) } });
+  expect(res.ok(), `${missionId} : ${res.status()}`).toBe(true);
+  return res;
+}
+
+/** Aucun défilement de la page elle-même (seuls les panneaux défilent). */
+export async function expectNoPageScroll(page: Page, where = "") {
+  const overflow = await page.evaluate(() => ({
+    x: document.documentElement.scrollWidth - window.innerWidth,
+    y: document.documentElement.scrollHeight - window.innerHeight,
+  }));
+  expect(overflow.x, `défilement horizontal ${where}`.trim()).toBeLessThanOrEqual(0);
+  expect(overflow.y, `défilement vertical ${where}`.trim()).toBeLessThanOrEqual(1);
+}
+
+/** Identifiants d'un compte neuf, unique. */
+export const newAccount = (): Account => {
+  const id = randomUUID().replaceAll("-", "").slice(0, 12);
+  return { username: `e2e_${id}`, email: `e2e-${id}@example.test`, password: `mot-de-passe-${id}` };
+};
+
+/** Inscription par le formulaire ; arrivée sur l'accueil. */
+export async function signUp(page: Page, a: Account) {
+  await page.goto("/inscription");
+  // Pendant la navigation, l'ancien formulaire peut coexister un instant : on cible celui de l'inscription.
+  const form = page.locator("form").filter({ has: page.getByLabel("Pseudo") });
+  await expect(form.getByRole("button", { name: "Créer mon compte" })).toBeEnabled();
+  await form.getByLabel("Pseudo").fill(a.username);
+  await form.getByLabel("E-mail").fill(a.email);
+  await form.getByLabel("Mot de passe", { exact: true }).fill(a.password);
+  await form.getByLabel("Confirmation du mot de passe").fill(a.password);
+  await form.getByRole("button", { name: "Créer mon compte" }).click();
+  await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
+}

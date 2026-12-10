@@ -11,7 +11,8 @@ export type GameEvent =
       path: string;
       status: number;
     }
-  | { type: "login_success"; host: string; service: string; user: string }
+  /** `method` (ssh) : méthode acceptée par sshd, comme dans son journal (« Accepted publickey/password for… »). */
+  | { type: "login_success"; host: string; service: string; user: string; method?: "password" | "publickey" }
   | { type: "flag_submitted"; correct: boolean }
   | { type: "hint_used"; objectiveId: string; level: number };
 

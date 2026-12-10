@@ -32,9 +32,14 @@ export interface Service {
   handleHttp?: (req: HttpRequest, ctx: ServiceContext) => HttpResponse;
 }
 
+/**
+ * Compte système d'un hôte (connexion SSH, et FTP à venir). `home` : dossier personnel, par défaut
+ * `/root` pour root et `/home/<user>` sinon ; les clés autorisées sont lues dans `<home>/.ssh/authorized_keys`.
+ */
 export interface Account {
   user: string;
   password: string;
+  home?: string;
 }
 
 export interface Host {

@@ -1,6 +1,8 @@
 import { createHttpService } from "../../engine/services/http";
+import { readText } from "../../engine/world/readText";
 import type { Host, World } from "../../engine/world/types";
 import { Vfs } from "../../engine/world/vfs";
+import { parseAccounts } from "../shared/fixKit";
 import {
   ATTACKER_IP,
   HOSTS_FILE,
@@ -8,20 +10,18 @@ import {
   LOGIN_FAILED_HTML,
   LOGIN_FORM_HTML,
   MISSION_TXT,
+  INDEX_PATH,
   TARGET_IP,
   USERS_CONF,
+  USERS_PATH,
   adminPageHtml,
 } from "./content";
 
-const USERS_PATH = "/etc/webapp/users.conf";
 const HTML = { "Content-Type": "text/html; charset=UTF-8" };
 
-function checkCredentials(vfs: Vfs, user: string, pass: string): boolean {
-  const conf = vfs.read(USERS_PATH);
-  return conf.split("\n").some((line) => {
-    const i = line.indexOf(":");
-    return i > 0 && line.slice(0, i) === user && line.slice(i + 1).trim() === pass;
-  });
+/** Un compte au mot de passe vide est désactivé : il ne permet aucune connexion (fichier absent : aucun compte). */
+function checkCredentials(host: Host, user: string, pass: string): boolean {
+  return pass !== "" && parseAccounts(readText(host, USERS_PATH) ?? "").some((a) => a.user === user && a.pass === pass);
 }
 
 export function createInitiationWorld(clock: () => Date): World {
@@ -44,7 +44,7 @@ export function createInitiationWorld(clock: () => Date): World {
     os: "Ubuntu 22.04",
     up: true,
     vfs: Vfs.fromRecord({
-      "/var/www/html/index.html": INDEX_HTML,
+      [INDEX_PATH]: INDEX_HTML,
       [USERS_PATH]: USERS_CONF,
     }),
     services: [
@@ -68,7 +68,7 @@ export function createInitiationWorld(clock: () => Date): World {
             handle: (req, ctx) => {
               const user = req.form.user;
               const pass = req.form.pass;
-              if (user === undefined || pass === undefined || !checkCredentials(ctx.host.vfs, user, pass)) {
+              if (user === undefined || pass === undefined || !checkCredentials(ctx.host, user, pass)) {
                 return { status: 401, headers: HTML, body: LOGIN_FAILED_HTML };
               }
               ctx.emit({ type: "login_success", host: ctx.host.ip, service: "http", user });

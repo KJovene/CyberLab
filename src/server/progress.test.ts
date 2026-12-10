@@ -1,0 +1,576 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
+import { FIX_SECRET, FIX_TARGET, GOOD_FIX, makeFixMission, REFERENCE_FIX, SITE_CONF } from "@/engine/testing/fixMission";
+import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
+import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
+import type { MissionDefinition } from "@/engine/game/missionTypes";
+import { maxMissionXp, progressXp } from "@/engine/game/scoring";
+import { missions } from "@/missions";
+import { createTestDb } from "./db/client";
+import { missionProgress, missionRuns, user } from "./db/schema";
+import {
+  ACTION_MAX_BYTES,
+  clearRun,
+  getDashboard,
+  getProgress,
+  getRun,
+  isMissionUnlocked,
+  MAX_FOREIGN_ACTION_BYTES,
+  MAX_RUN_BODY_BYTES,
+  ReplayBudgetError,
+  RunActionsSchema,
+  saveRun,
+} from "./progress";
+
+let t: ReturnType<typeof createTestDb>;
+const NOW = new Date("2026-12-08T10:00:00Z");
+const A = "user-a";
+const B = "user-b";
+
+const cmd = (line: string): RunAction => ({ type: "cmd", line });
+const hint: RunAction = { type: "hint" };
+const SOLUTION: RunAction[] = [
+  cmd("cat mission.txt"),
+  cmd("nmap 10.10.0.10"),
+  cmd("curl http://10.10.0.10/"),
+  cmd('curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login'),
+  cmd("submit CYBERLAB{premier_contact_reussi}"),
+];
+
+function addUser(id: string) {
+  t.db.insert(user).values({ id, name: id, email: `${id}@x.fr`, username: id }).run();
+}
+const progressRow = (uid: string) =>
+  t.db.select().from(missionProgress).where(eq(missionProgress.userId, uid)).get();
+
+beforeEach(() => {
+  t = createTestDb();
+  addUser(A);
+  addUser(B);
+});
+afterEach(() => t.close());
+
+describe("saveRun / getRun / clearRun", () => {
+  it("enregistre une partie en cours et la restitue", async () => {
+    const actions = SOLUTION.slice(0, 2);
+    const r = await saveRun(t.db, A, "initiation", actions, NOW);
+    expect(r).toMatchObject({ done: 2, total: 5, captured: false, hintsUsed: 0, xpEarned: 0 });
+    expect(await getRun(t.db, A, "initiation")).toEqual({ readable: true, actions, startedAt: NOW.toISOString() });
+    expect(progressRow(A)).toBeUndefined();
+    expect(t.client.prepare("select schema_version v from mission_runs").get()).toEqual({ v: 1 });
+  });
+
+  it("conserve la date de début lors d'une nouvelle sauvegarde", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), new Date("2026-12-09T10:00:00Z"));
+    expect((await getRun(t.db, A, "initiation"))?.startedAt).toBe(NOW.toISOString());
+  });
+
+  it("calcule l'XP : meilleure partie conservée", async () => {
+    const withHint = await saveRun(t.db, A, "initiation", [hint, ...SOLUTION], NOW);
+    expect(withHint).toMatchObject({ done: 5, total: 5, captured: true, hintsUsed: 1, xpEarned: 90 });
+    expect(progressRow(A)?.bestBaseXp).toBe(90);
+    expect(progressRow(A)?.pathsFound).toBe('["commentaire-html"]');
+
+    const clean = await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    expect(clean.xpEarned).toBe(100);
+    expect(progressRow(A)?.bestBaseXp).toBe(100);
+
+    const worse = await saveRun(t.db, A, "initiation", [hint, hint, hint, ...SOLUTION], NOW);
+    expect(worse).toMatchObject({ captured: true, hintsUsed: 3, xpEarned: 100 });
+    expect(progressRow(A)?.bestBaseXp).toBe(100);
+  });
+
+  it("une partie recommencée non capturée ne retire rien", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    const r = await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    expect(r).toMatchObject({ captured: false, xpEarned: 100 });
+    expect(progressRow(A)?.bestBaseXp).toBe(100);
+  });
+
+  it("clearRun est idempotent et conserve la progression", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    await clearRun(t.db, A, "initiation");
+    await clearRun(t.db, A, "initiation");
+    expect(await getRun(t.db, A, "initiation")).toBeNull();
+    expect(progressRow(A)?.bestBaseXp).toBe(100);
+  });
+
+  it("isole les utilisateurs", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    expect(await getRun(t.db, B, "initiation")).toBeNull();
+    await clearRun(t.db, B, "initiation");
+    expect(await getRun(t.db, A, "initiation")).not.toBeNull();
+    expect((await getDashboard(t.db, B)).totalXp).toBe(0);
+    expect((await getDashboard(t.db, A)).totalXp).toBe(100);
+  });
+
+  it("rejoue 2000 scans -p- en moins d'une seconde", async () => {
+    const heavy = Array.from({ length: 2000 }, () => cmd("nmap -p- 10.10.0.0/24"));
+    const t0 = performance.now();
+    const r = await saveRun(t.db, A, "initiation", heavy, NOW);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(r).toMatchObject({ captured: false });
+  });
+
+  it("dépassement du budget de rejeu : ReplayBudgetError, rien n'est enregistré", async () => {
+    await expect(saveRun(t.db, A, "initiation", SOLUTION, NOW, undefined, -1)).rejects.toBeInstanceOf(ReplayBudgetError);
+    expect(await getRun(t.db, A, "initiation")).toBeNull();
+  });
+
+  it("une seule action coûteuse est interrompue par le budget (dans la commande)", async () => {
+    const many = (f: string, n: number) => Array(n).fill(f).join(" ");
+    const actions = [
+      cmd(`echo ${"x".repeat(480)} > b`),
+      cmd(`cat ${many("b", 60)} > c`),
+      cmd(`cat ${many("c", 8)} > d`),
+      cmd(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`),
+    ];
+    const t0 = performance.now();
+    await expect(saveRun(t.db, A, "initiation", actions, NOW, undefined, 100)).rejects.toBeInstanceOf(ReplayBudgetError);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  it("refuse une mission inconnue", async () => {
+    await expect(saveRun(t.db, A, "inconnue", [], NOW)).rejects.toThrow();
+  });
+});
+
+describe("RunActionsSchema", () => {
+  it("valide les actions et les limites", () => {
+    expect(RunActionsSchema.safeParse([cmd("ls"), hint]).success).toBe(true);
+    expect(RunActionsSchema.safeParse([cmd("ssh admin@10.10.0.10"), { type: "interrupt" }]).success).toBe(true);
+    expect(RunActionsSchema.safeParse([cmd("a".repeat(501))]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([cmd("a".repeat(500))]).success).toBe(true);
+    expect(RunActionsSchema.safeParse([cmd("é".repeat(500))]).success).toBe(true);
+    expect(RunActionsSchema.safeParse(Array.from({ length: 2001 }, () => hint)).success).toBe(false);
+  });
+
+  it("type connu mal formé : refusé", () => {
+    expect(RunActionsSchema.safeParse([{ type: "cmd" }]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{ type: "cmd", line: 3 }]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{ type: 5 }]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{}]).success).toBe(false);
+    expect(RunActionsSchema.safeParse(["ls"]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([null]).success).toBe(false);
+  });
+
+  it("type inconnu (version plus récente) : accepté tel quel dans sa limite de taille", () => {
+    const foreign = { type: "fix", file: "/etc/nginx.conf", patch: { line: 3 } };
+    const ok = RunActionsSchema.safeParse([foreign]);
+    expect(ok.success && ok.data).toEqual([foreign]);
+    const big = { type: "fix", data: "x".repeat(MAX_FOREIGN_ACTION_BYTES) };
+    expect(RunActionsSchema.safeParse([big]).success).toBe(false);
+    expect(RunActionsSchema.safeParse([{ type: "x".repeat(65) }]).success).toBe(false);
+  });
+});
+
+describe("RunActionsSchema : actions script", () => {
+  const tcp = (port: number): NetCall => ({ kind: "tcp", host: "10.10.0.10", port });
+  const script = (over: Record<string, unknown> = {}) => ({
+    type: "script",
+    lang: "python",
+    file: "outils/scan.py",
+    calls: [tcp(80)],
+    stdout: "80 ouvert\n",
+    stderr: "",
+    exitCode: 0,
+    ...over,
+  });
+  const ok = (actions: unknown[]) => RunActionsSchema.safeParse(actions).success;
+
+  it("accepte une action script bien formée, telle quelle", () => {
+    const parsed = RunActionsSchema.safeParse([script()]);
+    expect(parsed.success && parsed.data).toEqual([script()]);
+    expect(ok([script({ lang: "js", file: "a.js" })])).toBe(true);
+    expect(ok([script({ calls: [{ kind: "dns", host: "web01" }] })])).toBe(true);
+  });
+
+  it("limites : 500 appels, sorties de 20 000 caractères, chemin et langage", () => {
+    expect(ok([script({ calls: Array.from({ length: 500 }, () => tcp(22)) })])).toBe(true);
+    expect(ok([script({ calls: Array.from({ length: 501 }, () => tcp(22)) })])).toBe(false);
+    expect(ok([script({ stdout: "x".repeat(20_000) })])).toBe(true);
+    expect(ok([script({ stdout: "x".repeat(20_001) })])).toBe(false);
+    expect(ok([script({ stderr: "x".repeat(20_001) })])).toBe(false);
+    for (const file of ["../x.py", "/x.py", "a/../b.py", "./a.py", "a/./b.py", "x.txt", "", "a".repeat(118) + ".py", "a b.py"]) {
+      expect(ok([script({ file })]), file).toBe(false);
+    }
+    expect(ok([script({ file: "x.js" })])).toBe(false); // extension ≠ langage
+    expect(ok([script({ lang: "ruby" })])).toBe(false);
+    expect(ok([script({ exitCode: 1.5 })])).toBe(false);
+    expect(ok([script({ exitCode: 256 })])).toBe(false);
+  });
+
+  it("appels invalides : forme, port, champ en plus, taille", () => {
+    expect(ok([script({ calls: [{ kind: "ftp", host: "h", port: 21 }] })])).toBe(false);
+    expect(ok([script({ calls: [tcp(0)] })])).toBe(false);
+    expect(ok([script({ calls: [{ ...tcp(22), extra: 1 }] })])).toBe(false);
+    const big: NetCall = { kind: "tcp", host: "h", port: 80, send: "x".repeat(MAX_NET_CALL_CHARS) };
+    expect(ok([script({ calls: [big] })])).toBe(false);
+  });
+
+  it("au plus 5 000 appels enregistrés dans une partie", () => {
+    const full = script({ calls: Array.from({ length: 500 }, () => tcp(22)) });
+    expect(ok(Array.from({ length: 10 }, () => full))).toBe(true);
+    expect(ok([...Array.from({ length: 10 }, () => full), script()])).toBe(false);
+  });
+
+  it("taille cumulée des actions script bornée par MAX_RUN_SCRIPT_CHARS", () => {
+    const heavy = script({ stdout: "x".repeat(20_000), stderr: "y".repeat(20_000), calls: [] });
+    const n = Math.floor(MAX_RUN_SCRIPT_CHARS / JSON.stringify(heavy).length);
+    expect(ok(Array.from({ length: n }, () => heavy))).toBe(true);
+    expect(ok(Array.from({ length: n + 1 }, () => heavy))).toBe(false);
+  });
+
+  it("MAX_RUN_BODY_BYTES déduit du poids maximal déclaré par chaque type ; chaque action la plus lourde tient dans le sien", () => {
+    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "fix-check", "fix-edit", "fix-reveal", "hint", "interrupt", "script"]);
+    expect(MAX_RUN_BODY_BYTES).toBe(
+      MAX_ACTIONS * ACTION_MAX_BYTES.cmd.perAction + ACTION_MAX_BYTES.script.perRun + ACTION_MAX_BYTES["fix-edit"].perRun + 1024,
+    );
+    for (const type of ["fix-check", "fix-reveal"] as const) {
+      expect(Buffer.byteLength(JSON.stringify({ type }) + ","), type).toBeLessThanOrEqual(ACTION_MAX_BYTES[type].perAction);
+    }
+    const worstCmd = JSON.stringify(cmd("\u0001".repeat(MAX_COMMAND_LENGTH))) + ",";
+    expect(Buffer.byteLength(worstCmd)).toBeLessThanOrEqual(ACTION_MAX_BYTES.cmd.perAction);
+    expect(Buffer.byteLength(JSON.stringify(hint) + ",")).toBeLessThanOrEqual(ACTION_MAX_BYTES.hint.perAction);
+    expect(Buffer.byteLength(JSON.stringify({ type: "interrupt" }) + ",")).toBeLessThanOrEqual(ACTION_MAX_BYTES.interrupt.perAction);
+    // Une action de type inconnu (au plafond) tient aussi dans le poids d'une action.
+    expect(MAX_FOREIGN_ACTION_BYTES + 1).toBeLessThanOrEqual(ACTION_MAX_BYTES.cmd.perAction);
+  });
+
+  it("le pire corps valide tient dans MAX_RUN_BODY_BYTES", () => {
+    // Commandes au plafond (caractères échappés en \u00XX) et journal des scripts plein de caractères de 3 octets.
+    const cmds = Array.from({ length: MAX_ACTIONS - 60 }, () => cmd("\u0001".repeat(500)));
+    const heavy = script({ stdout: "é".repeat(20_000), stderr: "€".repeat(20_000), calls: [] });
+    const n = Math.floor(MAX_RUN_SCRIPT_CHARS / JSON.stringify(heavy).length);
+    const actions = [...cmds, ...Array.from({ length: n }, () => heavy)];
+    expect(ok(actions)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify({ actions }))).toBeLessThanOrEqual(MAX_RUN_BODY_BYTES);
+  });
+});
+
+describe("saveRun : actions script", () => {
+  it("rejoue les appels enregistrés (sans code) : mêmes objectifs que la partie", async () => {
+    const http = (method: string, path: string, body = ""): NetCall => ({
+      kind: "http",
+      host: "10.10.0.10",
+      port: 80,
+      method,
+      path,
+      headers: { Host: "10.10.0.10", "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    const actions = [
+      cmd("cat mission.txt"),
+      {
+        type: "script",
+        lang: "python",
+        file: "attaque.py",
+        calls: [{ kind: "tcp", host: "10.10.0.10", port: 80 }, http("GET", "/"), http("POST", "/login", "user=webadmin&pass=Pixel2024!")],
+        stdout: "",
+        stderr: "",
+        exitCode: 0,
+      },
+    ] as const;
+    const parsed = RunActionsSchema.parse(actions);
+    const r = await saveRun(t.db, A, "initiation", parsed, NOW);
+    expect(r).toMatchObject({ done: 4, total: 5, captured: false });
+  });
+
+  it("le délai de rejeu s'applique entre les appels d'un script", async () => {
+    const calls = Array.from({ length: 500 }, () => ({ kind: "tcp" as const, host: "10.10.0.10", port: 22 }));
+    const actions = Array.from({ length: 10 }, () => ({ type: "script" as const, lang: "python" as const, file: "a.py", calls, stdout: "", stderr: "", exitCode: 0 }));
+    let checks = 0;
+    const now = vi.spyOn(Date, "now");
+    const t0 = 1_000_000;
+    now.mockImplementation(() => t0 + checks++);
+    await expect(saveRun(t.db, A, "initiation", actions, NOW, missions, 100)).rejects.toThrow(ReplayBudgetError);
+    now.mockRestore();
+    expect(checks).toBeLessThan(200);
+  });
+});
+
+describe("RunActionsSchema : actions de correction", () => {
+  const edit = (over: Record<string, unknown> = {}) => ({ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content: GOOD_FIX, ...over });
+  const ok = (actions: unknown[]) => RunActionsSchema.safeParse(actions).success;
+
+  it("accepte fix-edit, fix-check, fix-reveal bien formés, tels quels", () => {
+    const actions = [edit(), { type: "fix-check" }, { type: "fix-reveal" }];
+    const parsed = RunActionsSchema.safeParse(actions);
+    expect(parsed.success && parsed.data).toEqual(actions);
+  });
+
+  it("limites : contenu de 100 000 octets UTF-8, hôte, chemin, champs", () => {
+    expect(ok([edit({ content: "x".repeat(MAX_FIX_CONTENT_BYTES) })])).toBe(true);
+    expect(ok([edit({ content: "x".repeat(MAX_FIX_CONTENT_BYTES + 1) })])).toBe(false);
+    expect(ok([edit({ content: "é".repeat(MAX_FIX_CONTENT_BYTES / 2 + 1) })])).toBe(false);
+    expect(ok([edit({ host: "h".repeat(256) })])).toBe(false);
+    expect(ok([edit({ path: "/" + "p".repeat(1024) })])).toBe(false);
+    expect(ok([edit({ content: undefined })])).toBe(false);
+    expect(ok([{ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF }])).toBe(false);
+    expect(ok([{ type: "fix-check", extra: 1 }])).toBe(true); // champ en trop ignoré (zod)
+  });
+
+  it("taille cumulée des fix-edit bornée par MAX_RUN_FIX_CHARS ; le pire corps tient dans MAX_RUN_BODY_BYTES", () => {
+    const big = edit({ content: "x".repeat(MAX_FIX_CONTENT_BYTES) });
+    const n = Math.floor(MAX_RUN_FIX_CHARS / JSON.stringify(big).length);
+    expect(ok(Array.from({ length: n }, () => big))).toBe(true);
+    expect(ok(Array.from({ length: n + 1 }, () => big))).toBe(false);
+    // Caractères de 3 octets : 33 333 par fichier (99 999 octets).
+    const heavy = edit({ content: "€".repeat(MAX_FIX_CONTENT_BYTES / 3) });
+    const m = Math.floor(MAX_RUN_FIX_CHARS / JSON.stringify(heavy).length);
+    const actions = Array.from({ length: m }, () => heavy);
+    expect(ok(actions)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(actions))).toBeLessThanOrEqual(ACTION_MAX_BYTES["fix-edit"].perRun);
+  });
+});
+
+describe("saveRun : phase de correction", () => {
+  const def = makeFixMission();
+  const list = [def];
+  const CAPTURE: RunAction[] = [cmd(`curl http://${FIX_TARGET}/secret.txt`), cmd(`submit ${FIX_SECRET}`)];
+  const fixEdit = (content: string): RunAction => ({ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content });
+  const check: RunAction = { type: "fix-check" };
+  const reveal: RunAction = { type: "fix-reveal" };
+  const save = (actions: RunAction[]) => saveRun(t.db, A, def.id, actions, NOW, list);
+
+  it("capture seule : XP de base, aucune correction enregistrée", async () => {
+    expect(await save(CAPTURE)).toMatchObject({ captured: true, xpEarned: 100 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: false, fixRevealedBeforeValidation: false, hardeningCount: 0 });
+  });
+
+  it("correction refusée : pas de bonus", async () => {
+    expect(await save([...CAPTURE, fixEdit("deny /\n"), check])).toMatchObject({ xpEarned: 100 });
+    expect(progressRow(A)?.fixValidated).toBe(false);
+  });
+
+  it("correction validée : +50 % ; renforcement : +10 %", async () => {
+    expect(await save([...CAPTURE, fixEdit(GOOD_FIX), check])).toMatchObject({ captured: true, xpEarned: 150 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: false, hardeningCount: 0 });
+    expect(await save([...CAPTURE, fixEdit(REFERENCE_FIX), check])).toMatchObject({ xpEarned: 160 });
+    expect(progressRow(A)?.hardeningCount).toBe(1);
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(160);
+    expect((await getDashboard(t.db, A, list)).missions[0]).toMatchObject({ fix: "validee", paths: { found: 1, total: 1 } });
+  });
+
+  it("référence affichée avant la validation : bonus divisé par deux", async () => {
+    expect(await save([...CAPTURE, reveal, fixEdit(REFERENCE_FIX), check])).toMatchObject({ xpEarned: 135 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: true, hardeningCount: 1 });
+  });
+
+  it("meilleur résultat conservé d'une partie à l'autre", async () => {
+    await save([...CAPTURE, fixEdit(REFERENCE_FIX), check]);
+    // Partie suivante : référence vue avant, renforcement absent → rien n'est perdu.
+    expect(await save([...CAPTURE, reveal, fixEdit(GOOD_FIX), check])).toMatchObject({ xpEarned: 160 });
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: false, hardeningCount: 1 });
+    // Partie recommencée sans correction : rien n'est perdu non plus.
+    expect(await save(CAPTURE)).toMatchObject({ xpEarned: 160 });
+  });
+
+  it("une validation avec référence vue améliore une progression sans correction, puis une validation propre la remplace", async () => {
+    await save([...CAPTURE, reveal, fixEdit(GOOD_FIX), check]);
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: true });
+    await save([...CAPTURE, fixEdit(GOOD_FIX), check]);
+    expect(progressRow(A)).toMatchObject({ fixValidated: true, fixRevealedBeforeValidation: false });
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(150);
+  });
+
+  it("le serveur recalcule tout par rejeu : une vérification avant capture est sans effet", async () => {
+    expect(await save([fixEdit(GOOD_FIX), check, ...CAPTURE])).toMatchObject({ captured: true, xpEarned: 100 });
+    expect(progressRow(A)?.fixValidated).toBe(false);
+  });
+
+  it("XP : renforcements enregistrés limités à ceux que la mission définit encore", async () => {
+    await save([...CAPTURE, fixEdit(REFERENCE_FIX), check]);
+    // La mission n'a qu'un renforcement : un nombre plus grand (mission modifiée, ligne altérée) est borné.
+    t.db.update(missionProgress).set({ hardeningCount: 7 }).run();
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(160);
+    expect(await save([...CAPTURE, fixEdit(REFERENCE_FIX), check])).toMatchObject({ xpEarned: 160 });
+    // Sans aucun renforcement défini : aucun bonus de renforcement.
+    const bare: MissionDefinition = { ...def, correction: { ...def.correction!, hardening: [] } };
+    expect((await getDashboard(t.db, A, [bare])).totalXp).toBe(150);
+  });
+
+  it("XP : seuls les chemins encore définis par la mission comptent", async () => {
+    await save(CAPTURE);
+    t.db.update(missionProgress).set({ pathsFound: '["lecture-directe","chemin-retire","autre"]' }).run();
+    expect((await getDashboard(t.db, A, list)).totalXp).toBe(100);
+  });
+});
+
+describe("getRun : relecture tolérante", () => {
+  const store = (actions: string, schemaVersion = 1) =>
+    t.db
+      .insert(missionRuns)
+      .values({ userId: A, missionId: "initiation", actions, schemaVersion, done: 2, total: 5, startedAt: NOW, updatedAt: NOW })
+      .run();
+
+  it("action de type inconnu : conservée, puis préservée par une nouvelle sauvegarde", async () => {
+    const foreign = { type: "fix", file: "/etc/nginx.conf" };
+    store(JSON.stringify([...SOLUTION.slice(0, 2), foreign]));
+    const saved = await getRun(t.db, A, "initiation");
+    expect(saved).toEqual({ readable: true, actions: [...SOLUTION.slice(0, 2), foreign], startedAt: NOW.toISOString() });
+    if (!saved?.readable) throw new Error("illisible");
+
+    const r = await saveRun(t.db, A, "initiation", [...saved.actions, SOLUTION[2]], NOW);
+    expect(r).toMatchObject({ done: 3, total: 5 });
+    expect((await getRun(t.db, A, "initiation"))).toMatchObject({ actions: [...SOLUTION.slice(0, 2), foreign, SOLUTION[2]] });
+  });
+
+  it("commande plus longue que la limite actuelle : conservée et rejouée", async () => {
+    const long = cmd(`echo ${"a".repeat(600)}`);
+    store(JSON.stringify([SOLUTION[0], long]));
+    expect(await getRun(t.db, A, "initiation")).toMatchObject({ readable: true, actions: [SOLUTION[0], long] });
+  });
+
+  it.each([
+    ["JSON corrompu", "[{\"type\":\"cmd\",", 1],
+    ["pas une liste", '{"type":"cmd"}', 1],
+    ["élément sans type", '[{"type":"cmd","line":"ls"},{"line":"ls"}]', 1],
+    ["élément qui n'est pas un objet", '[{"type":"hint"}, 3]', 1],
+    ["version de format inconnue", "[]", 2],
+  ])("%s : partie signalée illisible (jamais vidée), erreur journalisée", async (_name, json, version) => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    store(json, version);
+    expect(await getRun(t.db, A, "initiation")).toEqual({ readable: false, startedAt: NOW.toISOString() });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String(spy.mock.calls[0][0])).toContain("initiation");
+    spy.mockRestore();
+    // La ligne n'est pas modifiée par la lecture.
+    expect(t.client.prepare("select actions from mission_runs").get()).toEqual({ actions: json });
+  });
+});
+
+describe("getDashboard", () => {
+  const fake: MissionDefinition = {
+    ...missions[0],
+    id: "suite",
+    order: 2,
+    title: "Suite",
+    requires: ["initiation"],
+  };
+  const list = [missions[0], fake];
+
+  it("calcule états, déblocage et XP", async () => {
+    let d = await getDashboard(t.db, A, list);
+    expect(d.totalXp).toBe(0);
+    expect(d.rank.current.id).toBe("recrue");
+    expect(d.missions.map((m) => [m.id, m.unlocked, m.state, m.run])).toEqual([
+      ["initiation", true, "nouvelle", null],
+      ["suite", false, "nouvelle", null],
+    ]);
+
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), NOW);
+    d = await getDashboard(t.db, A, list);
+    expect(d.missions[0]).toMatchObject({ state: "en-cours", run: { done: 2, total: 5, captured: false }, xp: 0 });
+
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    d = await getDashboard(t.db, A, list);
+    expect(d.missions[0]).toMatchObject({ state: "terminee", xp: 100, completedAt: NOW.toISOString() });
+    expect(d.missions[1].unlocked).toBe(true);
+    expect(d.totalXp).toBe(100);
+
+    await clearRun(t.db, A, "initiation");
+    d = await getDashboard(t.db, A, list);
+    expect(d.missions[0]).toMatchObject({ state: "terminee", run: null });
+  });
+});
+
+describe("mission 1 (boulangerie) : verrou et chemins trouvés", () => {
+  const LOGIN = "http://10.10.1.10/gestion/connexion.php";
+  const SUBMIT = cmd("submit CYBERLAB{fournil_grand_ouvert}");
+  const DEFAUT = [cmd("curl http://10.10.1.10/gestion/LISEZMOI.txt"), cmd(`curl -d "identifiant=admin&motdepasse=admin123" ${LOGIN}`), SUBMIT];
+  const SAUVEGARDE = [cmd("curl http://10.10.1.10/sauvegardes/site-config.bak"), cmd(`curl -d "identifiant=martin&motdepasse=Chouquette1987" ${LOGIN}`), SUBMIT];
+  const boulangerie = missions.find((m) => m.id === "boulangerie")!;
+
+  it("verrouillée tant que l'initiation n'est pas réussie", async () => {
+    let d = await getDashboard(t.db, A);
+    expect(d.missions.map((m) => [m.id, m.unlocked])).toEqual([
+      ["initiation", true],
+      ["boulangerie", false],
+      ["serveur-oublie", false],
+    ]);
+    expect(isMissionUnlocked(t.db, A, boulangerie)).toBe(false);
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    d = await getDashboard(t.db, A);
+    expect(d.missions[1]).toMatchObject({ id: "boulangerie", unlocked: true, state: "nouvelle", xp: 0 });
+    expect(isMissionUnlocked(t.db, B, boulangerie)).toBe(false);
+  });
+
+  it("le serveur oublié se déverrouille une fois la boulangerie réussie", async () => {
+    const serveur = missions.find((m) => m.id === "serveur-oublie")!;
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    expect(isMissionUnlocked(t.db, A, serveur)).toBe(false);
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    expect(isMissionUnlocked(t.db, A, serveur)).toBe(true);
+    expect((await getDashboard(t.db, A)).missions[2]).toMatchObject({ id: "serveur-oublie", unlocked: true, state: "nouvelle" });
+  });
+
+  it("getProgress : chemins fusionnés de toutes les parties réussies, filtrés par la mission", async () => {
+    const paths = () => getProgress(t.db, A, boulangerie)?.pathsFound;
+    expect(getProgress(t.db, A, boulangerie)).toBeNull();
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    expect(getProgress(t.db, A, boulangerie)).toEqual({
+      bestBaseXp: 150,
+      pathsFound: ["identifiants-par-defaut"],
+      fixValidated: false,
+      fixRevealedBeforeValidation: false,
+      hardeningCount: 0,
+    });
+    // Nouvelle partie (Rejouer) par l'autre chemin : les deux sont gardés.
+    await clearRun(t.db, A, "boulangerie");
+    expect(await saveRun(t.db, A, "boulangerie", SAUVEGARDE, NOW)).toMatchObject({ captured: true, xpEarned: 150 + 38 });
+    expect(paths()).toEqual(["identifiants-par-defaut", "sauvegarde-exposee"]);
+    // Un chemin qui n'existe plus dans la mission est ignoré ; les autres utilisateurs ne voient rien.
+    t.db.update(missionProgress).set({ pathsFound: JSON.stringify(["ancien", "sauvegarde-exposee"]) }).where(eq(missionProgress.userId, A)).run();
+    expect(paths()).toEqual(["sauvegarde-exposee"]);
+    expect(getProgress(t.db, B, boulangerie)).toBeNull();
+  });
+
+  it("le débrief calcule la même XP que le serveur (progressXp sur getProgress)", async () => {
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    const r = await saveRun(t.db, A, "boulangerie", [hint, ...SAUVEGARDE], NOW);
+    expect(progressXp(boulangerie, getProgress(t.db, A, boulangerie))).toBe(r.xpEarned);
+  });
+
+  it("getDashboard : chemins trouvés x/y, état de la correction, XP maximale des missions", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
+    const d = await getDashboard(t.db, A);
+    expect(d.missions.map((m) => [m.id, m.paths, m.fix])).toEqual([
+      ["initiation", { found: 1, total: missions[0].paths.length }, "a-faire"],
+      ["boulangerie", { found: 1, total: boulangerie.paths.length }, "a-faire"],
+      ["serveur-oublie", { found: 0, total: missions[2].paths.length }, "a-faire"],
+    ]);
+    expect(d.maxXp).toBe(missions.reduce((n, m) => n + maxMissionXp(m), 0));
+  });
+});
+
+describe("script sauvegardé puis relu", () => {
+  it("la partie relue (getRun) et re-sauvegardée donne les mêmes objectifs", async () => {
+    const actions = RunActionsSchema.parse([
+      cmd("cat mission.txt"),
+      {
+        type: "script",
+        lang: "js",
+        file: "exemples/requete_http.js",
+        calls: [
+          { kind: "tcp", host: "10.10.0.10", port: 80 },
+          { kind: "http", host: "10.10.0.10", port: 80, method: "GET", path: "/", headers: { Host: "10.10.0.10" }, body: "" },
+        ],
+        stdout: "Statut : 200\n",
+        stderr: "",
+        exitCode: 0,
+      },
+    ]);
+    const first = await saveRun(t.db, A, "initiation", actions, NOW);
+    const run = await getRun(t.db, A, "initiation");
+    expect(run?.readable).toBe(true);
+    if (!run?.readable) return;
+    expect(run.actions).toEqual(actions);
+    const again = await saveRun(t.db, A, "initiation", run.actions, NOW);
+    expect(again).toEqual(first);
+    expect(first.done).toBeGreaterThan(1);
+  });
+});

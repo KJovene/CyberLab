@@ -15,6 +15,10 @@ export interface CommandContext {
   host: Host;
   events: EventLog;
   game?: GameHooks;
+  /** Rejeu serveur : vrai quand le budget de temps est dépassé (absent en jeu normal). */
+  shouldStop?: () => boolean;
+  /** Commande seule sur sa ligne (sans tube ni redirection) : elle peut ouvrir un mode interactif. */
+  interactive?: boolean;
 }
 
 export interface CommandResult {

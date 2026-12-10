@@ -67,4 +67,20 @@ describe("Vfs", () => {
     vfs.mkdirp("/x/y/z");
     expect(vfs.stat("/x/y/z")).toBe("dir");
   });
+
+  it("supprime un fichier et libère sa place ; jamais un dossier", () => {
+    const vfs = Vfs.fromRecord({ "/d/a": "x".repeat(10) });
+    vfs.remove("/d/a");
+    expect(vfs.stat("/d/a")).toBeNull();
+    expect(vfs.stat("/d")).toBe("dir");
+    expect(codeOf(() => vfs.remove("/d/a"))).toBe("ENOENT");
+    expect(codeOf(() => vfs.remove("/d"))).toBe("EISDIR");
+    // Place libérée : un fichier de la taille maximale de l'hôte peut être écrit à nouveau.
+    const big = Vfs.fromRecord({});
+    big.write("/tmp/a", "x".repeat(256 * 1024));
+    for (let i = 0; i < 15; i++) big.write(`/tmp/b${i}`, "x".repeat(256 * 1024));
+    expect(codeOf(() => big.write("/tmp/c", "x"))).toBe("ENOSPC");
+    big.remove("/tmp/a");
+    expect(codeOf(() => big.write("/tmp/c", "x"))).toBeUndefined();
+  });
 });

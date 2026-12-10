@@ -31,7 +31,7 @@ function pathCandidates(session: ShellSession, word: string): string[] {
   const slash = word.lastIndexOf("/");
   const dirPart = slash >= 0 ? word.slice(0, slash + 1) : "";
   const base = word.slice(slash + 1);
-  const vfs = session.world.attacker.vfs;
+  const vfs = session.currentHost.vfs;
   const dirAbs = vfs.resolve(session.cwd, dirPart === "" ? "." : dirPart, session.home);
   if (vfs.stat(dirAbs) !== "dir") return [];
   const out: string[] = [];
@@ -44,27 +44,36 @@ function pathCandidates(session: ShellSession, word: string): string[] {
   return out;
 }
 
+/** Vrai quand le dernier mot de `line` est un nom de commande (début de ligne ou après un `|`). */
+function atCommandPosition(line: string): boolean {
+  const segment = line.slice(line.lastIndexOf("|") + 1).trimStart();
+  return !/\s/.test(segment);
+}
+
 /**
  * Règle unique du suffixe ajouté après une complétion (Tab et puces de suggestion) :
  * rien après un dossier (« / ») ou un hôte (on continue souvent par un port ou un chemin), sinon une espace.
  */
 export function completionSuffix(session: ShellSession, line: string, candidate: string): string {
-  const isCommand = !line.includes(" ");
-  if (isCommand) return " ";
+  if (atCommandPosition(line)) return " ";
   if (candidate.endsWith("/")) return "";
   return knownHosts(session).includes(candidate) ? "" : " ";
 }
 
+function lastWordStart(line: string): number {
+  return Math.max(line.lastIndexOf(" "), line.lastIndexOf("|")) + 1;
+}
+
 /** Remplace le dernier mot de `line` par `candidate` (+ suffixe) : ce que fait un clic sur une puce. */
 export function applyCompletion(session: ShellSession, line: string, candidate: string): string {
-  return line.slice(0, line.lastIndexOf(" ") + 1) + candidate + completionSuffix(session, line, candidate);
+  return line.slice(0, lastWordStart(line)) + candidate + completionSuffix(session, line, candidate);
 }
 
 export function complete(session: ShellSession, line: string): Completion {
-  const lastSpace = line.lastIndexOf(" ");
-  const before = line.slice(0, lastSpace + 1);
-  const word = line.slice(lastSpace + 1);
-  const isCommand = lastSpace === -1;
+  const start = lastWordStart(line);
+  const before = line.slice(0, start);
+  const word = line.slice(start);
+  const isCommand = atCommandPosition(line);
 
   let candidates: string[];
   if (isCommand) {
