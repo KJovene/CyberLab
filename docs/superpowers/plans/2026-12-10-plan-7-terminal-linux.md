@@ -137,6 +137,25 @@
 - [ ] **Step 3: Vérifier** `npm test`, typecheck, lint.
 - [ ] **Step 4: Commit** `feat(commandes): outils de texte (sort, uniq, cut, tr, wc, diff, xxd, sha256sum…)`.
 
+### Task 6b : Rejeu serveur isolé (mémoire et temps bornés)
+
+Ajoutée en cours d'exécution (ruling P7-R13) : chaque revue des tâches 2 à 6 a trouvé des lignes capables de bloquer ou de faire tomber le processus serveur pendant le rejeu. Défense en profondeur : même si une commande future a une faille de coût, le pire devient « cette sauvegarde est refusée ».
+
+**Files:**
+- Create: `src/server/replay/worker.ts` (point d'entrée du worker), `src/server/replay/pool.ts` (file d'attente et cycle de vie des workers) (+ tests)
+- Modify: `src/server/progress.ts` (`saveRun` délègue le rejeu au pool), `src/app/api/missions/[id]/run/route.ts` (réponses d'erreur), `Dockerfile` / build standalone si le worker doit être copié, `docs/DEPLOIEMENT.md` (mémoire à prévoir)
+
+**Interfaces:**
+- Produces: `replayInWorker(input: { missionId: string; actions: SavedAction[]; startedAt: string }): Promise<ReplayResult>` — même résultat que le rejeu actuel (progression, chemins, correction, XP), sérialisable.
+- Worker `node:worker_threads` avec `resourceLimits` : `maxOldGenerationSizeMb: 256`, `maxYoungGenerationSizeMb: 32`, `stackSizeMb: 4` ; délai dur `REPLAY_HARD_TIMEOUT_MS = 5000` (au-delà : `worker.terminate()`), en plus du budget coopératif existant de 3 s.
+- Pool : au plus `MAX_CONCURRENT_REPLAYS = 2` workers actifs ; file d'attente bornée (`MAX_QUEUED_REPLAYS = 16`, au-delà : 503 « serveur occupé, réessaie ») ; un worker qui a dépassé sa mémoire ou son délai est remplacé ; workers réutilisés entre sauvegardes (pas de démarrage à chaque requête).
+- Échec du rejeu (mémoire, délai) → la sauvegarde est refusée avec un statut et un message clairs, rien n'est écrit en base ; l'interface l'affiche comme les autres refus de sauvegarde.
+
+- [ ] **Step 1: Tests** : une partie normale donne exactement le même résultat via le worker qu'en direct (parties d'exemple des missions 0 à 2) ; une action qui alloue sans limite (moteur de test injecté) fait échouer le worker par mémoire sans toucher le processus principal ; une boucle infinie (moteur de test) est arrêtée par le délai dur ; 3 sauvegardes simultanées → 2 en cours, 1 en attente ; file pleine → 503 ; un worker remplacé après un échec traite la sauvegarde suivante.
+- [ ] **Step 2: Implémenter** ; vérifier que le worker est bien présent et chargeable dans le build `standalone` et dans l'image Docker (lire `node_modules/next/dist/docs/` sur les workers côté serveur ; si Next ne l'emballe pas, le compiler à part et le copier).
+- [ ] **Step 3: Vérifier** `npm test`, typecheck, lint, build, `npm start` local avec une sauvegarde réelle, e2e de sauvegarde (`progression`, `sauvegarde-illisible`, `campagne`).
+- [ ] **Step 4: Commit** `feat(serveur): rejeu des parties isolé dans un worker borné en mémoire et en temps`.
+
 ### Task 7 : `sed`, `awk` et `xargs`
 
 **Files:**
