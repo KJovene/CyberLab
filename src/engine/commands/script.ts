@@ -1,4 +1,5 @@
 import { unsupportedOption } from "./fs";
+import { aloneOnLine } from "./limits";
 import type { Command, CommandResult } from "./types";
 
 /**
@@ -37,8 +38,8 @@ function scriptCommand(name: string, lang: "python" | "js", summary: string, man
           `(CyberLab) les arguments passés au script ne sont pas simulés : lance « ${name} ${args[0]} » seul et écris les valeurs (adresse, port…) dans le script.`,
         );
       }
-      // Fichier seul, mais dans un tube ou avec une redirection : l'interface ne lance que la commande seule.
-      return fail(`(CyberLab) un script se lance seul, sans | ni > : tape « ${name} ${args[0]} ».`);
+      // Fichier seul, mais dans une liste, un tube ou avec une redirection : l'interface ne lance que la commande seule.
+      return fail(aloneOnLine(name, `${name} ${args[0]}`));
     },
   };
 }

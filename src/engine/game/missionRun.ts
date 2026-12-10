@@ -1,7 +1,7 @@
 import { createDefaultRegistry } from "../commands/registry";
 import type { GameHooks } from "../commands/types";
 import { EventLog } from "../events/eventLog";
-import { ShellSession, type ExecOutput } from "../shell/session";
+import { outputChunks, ShellSession, type ExecOutput } from "../shell/session";
 import { performNetCall } from "../net/netCalls";
 import {
   INVALID_CALL_MESSAGE,
@@ -228,7 +228,8 @@ export class MissionRun implements GameHooks {
 
   private record(entry: TranscriptEntry): void {
     if (entry.output.clear) {
-      this.entries = [];
+      // Écran effacé : seule reste la sortie qui suit `clear` sur la même ligne (`clear; ls`).
+      this.entries = outputChunks(entry.output).length > 0 ? [entry] : [];
       return;
     }
     this.entries.push(entry);

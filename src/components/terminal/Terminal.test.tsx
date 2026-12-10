@@ -60,6 +60,24 @@ describe("Terminal", () => {
     expect(screen.getByRole("log")).toBeEmptyDOMElement();
   });
 
+  it("clear; commande : l'écran est vidé, puis la suite s'affiche (aussi après rechargement)", async () => {
+    const { user, input, run } = setup();
+    await user.type(input, "whoami{Enter}");
+    await user.type(input, "clear; pwd{Enter}");
+    expect(screen.getByRole("log").textContent).toBe("/home/recrue");
+    cleanup();
+    render(<Terminal run={run} />);
+    expect(screen.getByRole("log").textContent).toBe("/home/recrue");
+  });
+
+  it("erreurs et sorties d'une liste dans l'ordre d'exécution", async () => {
+    const { user, input } = setup();
+    await user.type(input, "cat absent; whoami{Enter}");
+    const log = screen.getByRole("log").textContent ?? "";
+    expect(log.indexOf("No such file")).toBeGreaterThan(-1);
+    expect(log.indexOf("No such file")).toBeLessThan(log.lastIndexOf("recrue"));
+  });
+
   it("Ctrl+C affiche ^C et abandonne la ligne", async () => {
     const { user, input } = setup();
     await user.type(input, "ls");

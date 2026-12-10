@@ -130,7 +130,9 @@ describe("ShellSession", () => {
       const last = s.execute("fin");
       expect(last.masked).toBeUndefined();
       expect(s.inputMasked()).toBe(false);
-      expect(s.execute("pwd")).toEqual({ stdout: "/home/recrue\n", stderr: "", exitCode: 0, clear: false });
+      const pwd = s.execute("pwd");
+    expect(pwd).toMatchObject({ stdout: "/home/recrue\n", stderr: "", exitCode: 0, clear: false });
+    expect(pwd.masked).toBeUndefined();
     });
 
     it("interrupt : sans mode, sans effet ; par défaut dépile le mode ; onInterrupt décide sinon", () => {

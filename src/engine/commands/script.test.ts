@@ -53,5 +53,8 @@ describe("python / python3 / node (aide et formes non simulées)", () => {
     expect(piped.stderr).toContain("node a.js");
     expect(piped.stderr).toContain("|");
     expect(run("python a.py > out.txt").exitCode).toBe(2);
+    expect(run("python a.py; ls").stderr).toBe(
+      "(CyberLab) tape « python » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « python a.py ».",
+    );
   });
 });

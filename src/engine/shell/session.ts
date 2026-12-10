@@ -8,13 +8,36 @@ import type { Script } from "./ast";
 import { cap, executeScript, type ScriptIo } from "./executor";
 import { parseScript } from "./parser";
 
+/** Morceau de sortie, dans l'ordre d'affichage. */
+export interface OutputChunk {
+  stream: "stdout" | "stderr";
+  /** Texte ; pour `stderr`, sans fin de ligne finale (messages séparés par `\n`), comme `ExecOutput.stderr`. */
+  text: string;
+}
+
 export interface ExecOutput {
+  /** Toute la sortie standard de la ligne (dérivée de `chunks` quand ils sont présents). */
   stdout: string;
+  /** Toutes les erreurs de la ligne, séparées par `\n` (dérivées de `chunks` quand ils sont présents). */
   stderr: string;
   exitCode: number;
   clear: boolean;
   /** Présent (vrai) quand la saisie suivante est masquée (mot de passe) : champ `type="password"`. */
   masked?: boolean;
+  /**
+   * Sorties et erreurs dans l'ordre où les commandes de la ligne les ont produites. Avec `clear`, seulement
+   * ce qui suit l'effacement. Absent (modes interactifs) : la sortie, puis les erreurs (`outputChunks`).
+   */
+  chunks?: OutputChunk[];
+}
+
+/** Morceaux à afficher, dans l'ordre : `chunks`, ou à défaut la sortie puis les erreurs. */
+export function outputChunks(out: ExecOutput): OutputChunk[] {
+  if (out.chunks) return out.chunks;
+  const chunks: OutputChunk[] = [];
+  if (out.stdout !== "") chunks.push({ stream: "stdout", text: out.stdout });
+  if (out.stderr !== "") chunks.push({ stream: "stderr", text: out.stderr });
+  return chunks;
 }
 
 const EMPTY: ExecOutput = { stdout: "", stderr: "", exitCode: 0, clear: false };

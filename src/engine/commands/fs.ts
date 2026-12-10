@@ -132,14 +132,15 @@ const cd: Command = {
       "",
       "Tape « pwd » pour savoir où tu es.",
     ].join("\n"),
-  run({ argv, session, host }) {
+  run({ argv, session, host, subshell }) {
     if (argv.length > 2) return { stdout: "", stderr: "bash: cd: too many arguments", exitCode: 1 };
     const target = argv[1] ?? "~";
     const abs = host.vfs.resolve(session.cwd, target, session.home);
     const kind = host.vfs.stat(abs);
     if (kind === null) return { stdout: "", stderr: `bash: cd: ${target}: No such file or directory`, exitCode: 1 };
     if (kind === "file") return { stdout: "", stderr: `bash: cd: ${target}: Not a directory`, exitCode: 1 };
-    session.cwd = abs;
+    // Dans un tube, cd s'exécute dans un sous-shell : le dossier du shell ne change pas.
+    if (!subshell) session.cwd = abs;
     return { stdout: "", exitCode: 0 };
   },
 };

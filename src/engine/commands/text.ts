@@ -359,6 +359,9 @@ const id: Command = {
   },
 };
 
+/** Séquence d'échappement écrite par `clear` (terminal xterm). */
+export const CLEAR_SEQUENCE = "\x1b[H\x1b[2J\x1b[3J";
+
 const clear: Command = {
   name: "clear",
   summary: "Efface l'écran du terminal.",
@@ -369,7 +372,8 @@ const clear: Command = {
     "Ton historique de commandes (« history ») n'est pas effacé.",
   ]),
   run() {
-    return { stdout: "", exitCode: 0, clear: true };
+    // Le shell efface l'écran quand la sortie va au terminal ; sinon la séquence est écrite (fichier, tube).
+    return { stdout: CLEAR_SEQUENCE, exitCode: 0, clear: true };
   },
 };
 

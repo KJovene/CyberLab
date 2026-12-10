@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyCompletion, complete } from "@/engine/shell/complete";
+import { outputChunks, type ExecOutput } from "@/engine/shell/session";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionRun } from "@/engine/game/missionRun";
 import { MAX_TRANSCRIPT_ENTRIES, type TranscriptEntry } from "@/engine/game/runActions";
@@ -39,6 +40,11 @@ function toLines(kind: "stdout" | "stderr", out: string, nextId: () => number): 
   if (out === "") return [];
   const body = out.endsWith("\n") ? out.slice(0, -1) : out;
   return body.split("\n").map((text) => ({ id: nextId(), kind, text }));
+}
+
+/** Lignes d'une sortie du shell, dans l'ordre où les commandes les ont produites. */
+function outputLines(out: ExecOutput, nextId: () => number): TerminalLine[] {
+  return outputChunks(out).flatMap((c) => toLines(c.stream, c.text, nextId));
 }
 
 /** Longueur affichée d'une ligne de sortie de script (au-delà : coupée, avec `LINE_TRUNCATED`). */
@@ -89,16 +95,10 @@ export function linesFromTranscript(transcript: readonly TranscriptEntry[]): Ter
   const nextId = () => id++;
   let lines: TerminalLine[] = [];
   for (const { prompt, line, output } of transcript) {
-    if (output.clear) {
-      lines = [];
-      continue;
-    }
-    lines = cap([
-      ...lines,
-      { id: nextId(), kind: "prompt", prompt, text: line },
-      ...toLines("stdout", output.stdout, nextId),
-      ...toLines("stderr", output.stderr, nextId),
-    ]);
+    // `clear` : l'écran repart de zéro, avec ce qui suit l'effacement sur la même ligne (`clear; ls`).
+    lines = output.clear
+      ? cap(outputLines(output, nextId))
+      : cap([...lines, { id: nextId(), kind: "prompt", prompt, text: line }, ...outputLines(output, nextId)]);
   }
   return lines;
 }
@@ -189,9 +189,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
       out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
     }
     setLines((l) =>
-      out.clear
-        ? []
-        : cap([...l, promptLine, ...toLines("stdout", out.stdout, nextId), ...toLines("stderr", out.stderr, nextId)]),
+      out.clear ? cap(outputLines(out, nextId)) : cap([...l, promptLine, ...outputLines(out, nextId)]),
     );
     setPrompt(run.session.prompt());
     setMasked(run.session.inputMasked());
@@ -285,8 +283,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
         cap([
           ...l,
           { id: nextId(), kind: "prompt", prompt: shownPrompt, text: `${typed}^C` },
-          ...toLines("stdout", out.stdout, nextId),
-          ...toLines("stderr", out.stderr, nextId),
+          ...outputLines(out, nextId),
         ]),
       );
       setInputState("");

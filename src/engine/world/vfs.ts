@@ -7,6 +7,8 @@ export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST" | "ENOSPC"
 /** Taille maximale d'un fichier (caractères) et capacité totale d'un hôte : borne la mémoire d'une partie. */
 export const MAX_FILE_SIZE = 256 * 1024;
 export const MAX_TOTAL_SIZE = 4 * 1024 * 1024;
+/** Périphérique nul, présent sur chaque machine : se lit vide, ce qu'on y écrit est perdu. */
+export const DEV_NULL = "/dev/null";
 
 export class VfsError extends Error {
   code: VfsErrorCode;
@@ -32,6 +34,8 @@ export class Vfs {
   static fromRecord(files: Record<string, string>, dirs: string[] = []): Vfs {
     const vfs = new Vfs();
     vfs.mkdirp("/tmp");
+    vfs.mkdirp("/dev");
+    vfs.write(DEV_NULL, "");
     for (const d of dirs) vfs.mkdirp(d);
     for (const [path, content] of Object.entries(files)) {
       const segs = parts(path);
@@ -85,6 +89,7 @@ export class Vfs {
   }
 
   write(abs: string, content: string, append = false): void {
+    if (abs === DEV_NULL && this.lookup(abs)?.kind === "file") return;
     const segs = parts(abs);
     const name = segs[segs.length - 1];
     if (name === undefined) throw new VfsError("EISDIR", abs);
