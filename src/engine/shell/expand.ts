@@ -1,3 +1,4 @@
+import type { Cred } from "../world/perm";
 import type { Vfs } from "../world/vfs";
 import { ArithError, ArithLimit, evaluate } from "./arith";
 import { isName, type ParamSegment, type SubstSegment, type Word, type WordSegment } from "./ast";
@@ -47,6 +48,8 @@ export interface ExpandContext {
   home: string;
   cwd: string;
   vfs: Vfs;
+  /** Identité du shell : les motifs ne voient que les dossiers qu'elle peut lire (absente : root). */
+  cred?: Cred;
   /** Exécute `$(…)` : sa sortie (fins de ligne retirées) ; ses erreurs vont directement au terminal. */
   substitute(source: string): string;
   /** Caractères déjà produits pour la commande (`MAX_EXPANDED_CHARS`) ; partagé par tous ses mots. */
@@ -629,7 +632,7 @@ export function expandWords(words: Word[], ctx: ExpandContext): string[] {
         tick(ctx);
         const text = fieldText(field);
         if (fieldHasGlob(field) && fieldLength(field) <= PATH_MAX) {
-          const matches = globPaths(fieldPattern(field), { vfs: ctx.vfs, cwd: ctx.cwd }, MAX_GLOB_MATCHES, () => tick(ctx));
+          const matches = globPaths(fieldPattern(field), { vfs: ctx.vfs, cwd: ctx.cwd, cred: ctx.cred }, MAX_GLOB_MATCHES, () => tick(ctx));
           if (matches === null) throw new LimitExceeded(limitMessage("nombre de chemins trouvés par un motif", MAX_GLOB_MATCHES));
           out.push(...(matches.length > 0 ? matches : [text]));
         } else out.push(text);

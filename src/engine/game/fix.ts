@@ -74,7 +74,7 @@ function fixWorld(def: MissionDefinition, edits: readonly FixEdit[]): World {
     if (!host) continue;
     try {
       if (isDeletion(e.content)) {
-        if (host.vfs.stat(e.path) === "file") host.vfs.remove(e.path);
+        if (host.vfs.kind(e.path) === "file") host.vfs.remove(e.path);
         continue;
       }
       host.vfs.mkdirp(e.path.replace(/\/[^/]*$/, "") || "/");

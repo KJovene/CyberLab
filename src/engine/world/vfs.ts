@@ -1,14 +1,82 @@
-export type VNode =
-  | { kind: "file"; content: string }
-  | { kind: "dir"; children: Map<string, VNode> };
+import { canExec, canRead, canWrite, ROOT, S_ISGID, S_ISUID, type Cred } from "./perm";
 
-export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST" | "ENOSPC";
+export type { Cred } from "./perm";
+
+/** Périphérique (fichier spécial en mode caractère) : numéros majeur et mineur affichés par `ls -l`. */
+export interface Device {
+  major: number;
+  minor: number;
+}
+
+interface Meta {
+  owner: number;
+  group: number;
+  /** Bits de droits et bits spéciaux (07777), sans le type. */
+  mode: number;
+  /** Date de modification (ms) ; `UNSET` tant que l'horloge du monde n'est pas branchée. */
+  mtime: number;
+  ino: number;
+}
+
+/** `bytes` : taille UTF-8 du contenu, tenue à jour à chaque écriture (stat en temps constant). */
+type FileNode = Meta & { kind: "file"; content: string; bytes: number; device?: Device };
+/** `subdirs` : nombre de sous-dossiers (nombre de liens affiché par `ls -l`). */
+type DirNode = Meta & { kind: "dir"; children: Map<string, VNode>; subdirs: number };
+type LinkNode = Meta & { kind: "symlink"; target: string };
+export type VNode = FileNode | DirNode | LinkNode;
+
+/** Ce que `stat`/`lstat` renvoient d'un nœud. */
+export interface NodeInfo {
+  kind: "file" | "dir" | "symlink";
+  owner: number;
+  group: number;
+  mode: number;
+  mtime: Date;
+  /** Octets (UTF-8) d'un fichier, 4096 pour un dossier, longueur de la cible d'un lien, 0 pour un périphérique. */
+  size: number;
+  /** Cible d'un lien symbolique. */
+  target?: string;
+  /** Fichier spécial (`/dev/null`). */
+  device?: Device;
+  /** Nombre de liens : 1 pour un fichier, 2 + sous-dossiers pour un dossier. */
+  nlink: number;
+  ino: number;
+}
+
+export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST" | "ENOSPC" | "EACCES" | "EPERM" | "ELOOP";
 
 /** Taille maximale d'un fichier (caractères) et capacité totale d'un hôte : borne la mémoire d'une partie. */
 export const MAX_FILE_SIZE = 256 * 1024;
 export const MAX_TOTAL_SIZE = 4 * 1024 * 1024;
 /** Périphérique nul, présent sur chaque machine : se lit vide, ce qu'on y écrit est perdu. */
 export const DEV_NULL = "/dev/null";
+/** Liens symboliques suivis au plus pour résoudre un chemin (comme Linux). */
+const MAX_SYMLINKS = 40;
+/** Date d'un nœud créé avant que l'horloge du monde ne soit branchée (`useClock` la remplace). */
+const UNSET = -1;
+const DEFAULT_MTIME = Date.UTC(2026, 0, 1);
+
+/** Message d'erreur des outils GNU pour un code du VFS (`strerror`). */
+export function vfsMessage(code: VfsErrorCode): string {
+  switch (code) {
+    case "ENOENT":
+      return "No such file or directory";
+    case "EISDIR":
+      return "Is a directory";
+    case "ENOTDIR":
+      return "Not a directory";
+    case "EEXIST":
+      return "File exists";
+    case "ENOSPC":
+      return "No space left on device";
+    case "EACCES":
+      return "Permission denied";
+    case "EPERM":
+      return "Operation not permitted";
+    case "ELOOP":
+      return "Too many levels of symbolic links";
+  }
+}
 
 export class VfsError extends Error {
   code: VfsErrorCode;
@@ -19,23 +87,55 @@ export class VfsError extends Error {
   }
 }
 
-function newDir(): VNode {
-  return { kind: "dir", children: new Map() };
-}
-
 function parts(abs: string): string[] {
   return abs.split("/").filter(Boolean);
 }
 
+const join = (dir: string, name: string) => (dir === "/" ? `/${name}` : `${dir}/${name}`);
+
+/** Octets UTF-8 d'un texte (sans allouer). */
+function byteLength(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      n += 4;
+      i++;
+    } else n += 3;
+  }
+  return n;
+}
+
+/** Taille comptée dans la capacité de l'hôte. */
+const weight = (n: VNode) => (n.kind === "file" ? n.content.length : n.kind === "symlink" ? n.target.length : 0);
+
+export interface WriteOptions {
+  /** Ajoute à la fin (`>>`) au lieu de remplacer. */
+  append?: boolean;
+  /**
+   * Identité de l'écrivain ; absente = le monde (droits de root) : un fichier créé prend alors le
+   * propriétaire et le groupe de son dossier (root dans les dossiers du système).
+   */
+  cred?: Cred;
+  /** Droits d'un fichier créé (déjà masqués par l'umask) ; 0644 par défaut. */
+  mode?: number;
+}
+
 export class Vfs {
-  private root: VNode = newDir();
+  private ino = 2;
+  private clock: (() => Date) | null = null;
+  private root: DirNode = this.newDir(ROOT, 0o755);
   private used = 0;
 
   static fromRecord(files: Record<string, string>, dirs: string[] = []): Vfs {
     const vfs = new Vfs();
     vfs.mkdirp("/tmp");
+    vfs.root.children.get("tmp")!.mode = 0o1777;
     vfs.mkdirp("/dev");
-    vfs.write(DEV_NULL, "");
+    const dev = vfs.root.children.get("dev") as DirNode;
+    dev.children.set("null", { ...vfs.meta(ROOT, 0o666), kind: "file", content: "", bytes: 0, device: { major: 1, minor: 3 } });
     for (const d of dirs) vfs.mkdirp(d);
     for (const [path, content] of Object.entries(files)) {
       const segs = parts(path);
@@ -43,6 +143,38 @@ export class Vfs {
       vfs.write("/" + segs.join("/"), content);
     }
     return vfs;
+  }
+
+  /**
+   * Branche l'horloge du monde : les dates de modification viennent d'elle. Les nœuds créés avant
+   * (fichiers du monde) prennent la date du branchement.
+   */
+  useClock(clock: () => Date): void {
+    if (this.clock === clock) return;
+    this.clock = clock;
+    const now = clock().getTime();
+    const stamp = (n: VNode) => {
+      if (n.mtime === UNSET) n.mtime = now;
+      if (n.kind === "dir") for (const c of n.children.values()) stamp(c);
+    };
+    stamp(this.root);
+  }
+
+  private now(): number {
+    return this.clock ? this.clock().getTime() : UNSET;
+  }
+
+  private meta(cred: Cred, mode: number, group = cred.gid): Meta {
+    return { owner: cred.uid, group, mode, mtime: this.now(), ino: this.ino++ };
+  }
+
+  /** Propriétaire d'un nœud créé : `cred`, ou pour le monde (sans `cred`) celui du dossier parent. */
+  private creator(cred: Cred | undefined, parent: DirNode): Cred {
+    return cred ?? { uid: parent.owner, gid: parent.group, groups: [parent.group], user: "" };
+  }
+
+  private newDir(cred: Cred, mode: number, group = cred.gid): DirNode {
+    return { ...this.meta(cred, mode, group), kind: "dir", children: new Map(), subdirs: 0 };
   }
 
   resolve(cwd: string, path: string, home: string): string {
@@ -59,81 +191,285 @@ export class Vfs {
     return "/" + out.join("/");
   }
 
-  private lookup(abs: string): VNode | null {
+  /**
+   * Résout `abs` comme le noyau : traversée de chaque dossier (droit `x` de `cred`), liens symboliques
+   * suivis (le dernier composant seulement avec `follow`). Renvoie le nœud et son chemin réel.
+   */
+  private walk(abs: string, cred: Cred, follow: boolean): { node: VNode; path: string } {
+    let segs = parts(abs);
+    let stack: DirNode[] = [this.root];
+    let names: string[] = [];
     let node: VNode = this.root;
-    for (const seg of parts(abs)) {
-      if (node.kind !== "dir") return null;
-      const next = node.children.get(seg);
-      if (!next) return null;
-      node = next;
+    let hops = 0;
+    let i = 0;
+    while (i < segs.length) {
+      const dir = stack[stack.length - 1];
+      if (!canExec(dir, cred)) throw new VfsError("EACCES", abs);
+      const name = segs[i];
+      if (name === "." || name === "..") {
+        if (name === ".." && stack.length > 1) {
+          stack.pop();
+          names.pop();
+        }
+        node = stack[stack.length - 1];
+        i++;
+        continue;
+      }
+      const child = dir.children.get(name);
+      if (!child) throw new VfsError("ENOENT", abs);
+      const last = i === segs.length - 1;
+      if (child.kind === "symlink" && (!last || follow)) {
+        if (++hops > MAX_SYMLINKS) throw new VfsError("ELOOP", abs);
+        if (child.target.startsWith("/")) {
+          stack = [this.root];
+          names = [];
+          node = this.root;
+        } else node = dir;
+        segs = [...parts(child.target), ...segs.slice(i + 1)];
+        i = 0;
+        continue;
+      }
+      if (!last && child.kind !== "dir") throw new VfsError("ENOTDIR", abs);
+      if (child.kind === "dir") stack.push(child);
+      names.push(name);
+      node = child;
+      i++;
     }
-    return node;
+    return { node, path: "/" + names.join("/") };
   }
 
-  stat(abs: string): "file" | "dir" | null {
-    return this.lookup(abs)?.kind ?? null;
+  /** Dossier parent (réel) de `abs` et nom du dernier composant ; le parent doit être traversable. */
+  private walkParent(abs: string, cred: Cred): { parent: DirNode; dirPath: string; name: string } {
+    const segs = parts(abs);
+    const name = segs[segs.length - 1];
+    if (name === undefined) throw new VfsError("EISDIR", abs);
+    const { node, path } = this.walk("/" + segs.slice(0, -1).join("/"), cred, true);
+    if (node.kind !== "dir") throw new VfsError("ENOTDIR", abs);
+    if (!canExec(node, cred)) throw new VfsError("EACCES", abs);
+    return { parent: node, dirPath: path, name };
   }
 
-  read(abs: string): string {
-    const node = this.lookup(abs);
-    if (!node) throw new VfsError("ENOENT", abs);
+  /** Comme `walkParent`, mais en suivant un éventuel lien final (écriture à travers un lien). */
+  private walkTarget(abs: string, cred: Cred): { parent: DirNode; name: string; node: VNode | undefined } {
+    let target = abs;
+    for (let hops = 0; ; hops++) {
+      const { parent, dirPath, name } = this.walkParent(target, cred);
+      const node = parent.children.get(name);
+      if (node?.kind !== "symlink") return { parent, name, node };
+      if (hops >= MAX_SYMLINKS) throw new VfsError("ELOOP", abs);
+      target = node.target.startsWith("/") ? node.target : `${dirPath}/${node.target}`;
+    }
+  }
+
+  private info(node: VNode): NodeInfo {
+    const base = {
+      kind: node.kind,
+      owner: node.owner,
+      group: node.group,
+      mode: node.mode,
+      mtime: new Date(node.mtime === UNSET ? DEFAULT_MTIME : node.mtime),
+      ino: node.ino,
+    };
+    if (node.kind === "dir") {
+      return { ...base, size: 4096, nlink: 2 + node.subdirs };
+    }
+    if (node.kind === "symlink") return { ...base, size: byteLength(node.target), target: node.target, nlink: 1 };
+    if (node.device) return { ...base, size: 0, device: node.device, nlink: 1 };
+    return { ...base, size: node.bytes, nlink: 1 };
+  }
+
+  /** Informations d'un nœud (lien suivi avec `follow`) ; lève l'erreur du noyau (`ENOENT`, `EACCES`…). */
+  inspect(abs: string, opts: { cred?: Cred; follow?: boolean } = {}): NodeInfo {
+    return this.info(this.walk(abs, opts.cred ?? ROOT, opts.follow ?? true).node);
+  }
+
+  /** Informations d'un nœud, liens suivis (`stat`) ; `null` s'il est introuvable ou inaccessible. */
+  stat(abs: string, cred: Cred = ROOT): NodeInfo | null {
+    try {
+      return this.inspect(abs, { cred, follow: true });
+    } catch (e) {
+      if (e instanceof VfsError) return null;
+      throw e;
+    }
+  }
+
+  /** Comme `stat`, sans suivre un lien final (`lstat`). */
+  lstat(abs: string, cred: Cred = ROOT): NodeInfo | null {
+    try {
+      return this.inspect(abs, { cred, follow: false });
+    } catch (e) {
+      if (e instanceof VfsError) return null;
+      throw e;
+    }
+  }
+
+  /** Type d'un nœud (liens suivis), ou `null` s'il est introuvable ou inaccessible. */
+  kind(abs: string, cred: Cred = ROOT): "file" | "dir" | null {
+    try {
+      const k = this.walk(abs, cred, true).node.kind;
+      return k === "symlink" ? null : k;
+    } catch (e) {
+      if (e instanceof VfsError) return null;
+      throw e;
+    }
+  }
+
+  /** Chemin réel (liens résolus) d'un nœud existant. */
+  realpath(abs: string, cred: Cred = ROOT): string {
+    return this.walk(abs, cred, true).path;
+  }
+
+  read(abs: string, cred: Cred = ROOT): string {
+    const { node } = this.walk(abs, cred, true);
+    if (!canRead(node, cred)) throw new VfsError("EACCES", abs);
     if (node.kind === "dir") throw new VfsError("EISDIR", abs);
-    return node.content;
+    if (node.kind !== "file") throw new VfsError("ENOENT", abs);
+    return node.device ? "" : node.content;
   }
 
-  list(abs: string): string[] {
-    const node = this.lookup(abs);
-    if (!node) throw new VfsError("ENOENT", abs);
-    if (node.kind === "file") throw new VfsError("ENOTDIR", abs);
+  /** Noms d'un dossier, triés ; il faut le droit de lecture du dossier. */
+  list(abs: string, cred: Cred = ROOT): string[] {
+    const { node } = this.walk(abs, cred, true);
+    if (node.kind !== "dir") throw new VfsError("ENOTDIR", abs);
+    if (!canRead(node, cred)) throw new VfsError("EACCES", abs);
     return [...node.children.keys()].sort();
   }
 
-  write(abs: string, content: string, append = false): void {
-    if (abs === DEV_NULL && this.lookup(abs)?.kind === "file") return;
-    const segs = parts(abs);
-    const name = segs[segs.length - 1];
-    if (name === undefined) throw new VfsError("EISDIR", abs);
-    const parentPath = "/" + segs.slice(0, -1).join("/");
-    const parent = this.lookup(parentPath);
-    if (!parent) throw new VfsError("ENOENT", parentPath);
-    if (parent.kind === "file") throw new VfsError("ENOTDIR", parentPath);
-    const existing = parent.children.get(name);
+  /**
+   * Écrit un fichier (créé s'il n'existe pas : droit d'écriture du dossier, propriétaire `cred`). Un
+   * fichier existant garde ses droits et son propriétaire ; il faut le droit d'écriture sur lui.
+   */
+  write(abs: string, content: string, opts: WriteOptions = {}): void {
+    const cred = opts.cred ?? ROOT;
+    const { parent, name, node: existing } = this.walkTarget(abs, cred);
     if (existing?.kind === "dir") throw new VfsError("EISDIR", abs);
+    if (existing && !canWrite(existing, cred)) throw new VfsError("EACCES", abs);
+    if (existing?.kind === "file" && existing.device) return;
+    if (!existing && !canWrite(parent, cred)) throw new VfsError("EACCES", abs);
     const old = existing?.kind === "file" ? existing.content.length : 0;
-    const prevLen = append ? old : 0;
+    const prevLen = opts.append ? old : 0;
     const size = prevLen + content.length;
     if (size > MAX_FILE_SIZE || this.used - old + size > MAX_TOTAL_SIZE) throw new VfsError("ENOSPC", abs);
-    const prev = append && existing?.kind === "file" ? existing.content : "";
-    parent.children.set(name, { kind: "file", content: prev + content });
+    if (existing?.kind === "file") {
+      existing.bytes = (opts.append ? existing.bytes : 0) + byteLength(content);
+      existing.content = (opts.append ? existing.content : "") + content;
+      if (!opts.append || content !== "") existing.mtime = this.now();
+    } else {
+      const owner = this.creator(opts.cred, parent);
+      const group = parent.mode & S_ISGID ? parent.group : owner.gid;
+      parent.children.set(name, { ...this.meta(owner, opts.mode ?? 0o644, group), kind: "file", content, bytes: byteLength(content) });
+      parent.mtime = this.now();
+    }
     this.used += size - old;
   }
 
-  /** Supprime un fichier (jamais un dossier) et libère sa place. */
-  remove(abs: string): void {
-    const segs = parts(abs);
-    const name = segs[segs.length - 1];
-    if (name === undefined) throw new VfsError("EISDIR", abs);
-    const parent = this.lookup("/" + segs.slice(0, -1).join("/"));
-    const node = parent?.kind === "dir" ? parent.children.get(name) : undefined;
-    if (!parent || parent.kind !== "dir" || !node) throw new VfsError("ENOENT", abs);
+  /**
+   * Supprime un fichier ou un lien (jamais un dossier) et libère sa place : droit d'écriture du dossier ;
+   * dans un dossier « sticky » (`/tmp`), seul le propriétaire du fichier ou du dossier (ou root) le peut.
+   */
+  remove(abs: string, cred: Cred = ROOT): void {
+    const { parent, name } = this.walkParent(abs, cred);
+    const node = parent.children.get(name);
+    if (!node) throw new VfsError("ENOENT", abs);
     if (node.kind === "dir") throw new VfsError("EISDIR", abs);
+    if (!canWrite(parent, cred)) throw new VfsError("EACCES", abs);
+    if (parent.mode & 0o1000 && cred.uid !== 0 && cred.uid !== node.owner && cred.uid !== parent.owner) {
+      throw new VfsError("EPERM", abs);
+    }
     parent.children.delete(name);
-    this.used -= node.content.length;
+    parent.mtime = this.now();
+    this.used -= weight(node);
   }
 
-  mkdirp(abs: string): void {
-    let node: VNode = this.root;
+  /** Crée les dossiers manquants du chemin (le dernier avec `mode`, 0755 par défaut ; propriétaire `cred`). */
+  mkdirp(abs: string, opts: { cred?: Cred; mode?: number } = {}): void {
+    const cred = opts.cred ?? ROOT;
     let walked = "";
     for (const seg of parts(abs)) {
       walked += "/" + seg;
-      if (node.kind !== "dir") throw new VfsError("ENOTDIR", walked);
-      let next = node.children.get(seg);
-      if (!next) {
-        next = newDir();
-        node.children.set(seg, next);
+      let node: VNode | null;
+      try {
+        node = this.walk(walked, cred, true).node;
+      } catch (e) {
+        if (!(e instanceof VfsError) || e.code !== "ENOENT") throw e;
+        node = null;
       }
-      node = next;
+      if (node && node.kind !== "dir") throw new VfsError(walked === "/" + parts(abs).join("/") ? "EEXIST" : "ENOTDIR", walked);
+      if (node) continue;
+      const { parent, name } = this.walkParent(walked, cred);
+      if (parent.children.has(name)) throw new VfsError("EEXIST", walked); // lien cassé
+      if (!canWrite(parent, cred)) throw new VfsError("EACCES", walked);
+      const sgid = parent.mode & S_ISGID;
+      const owner = this.creator(opts.cred, parent);
+      // Comme `mkdir -p -m` : seul le dernier dossier reçoit `mode`, les intermédiaires 0755.
+      const last = walked === "/" + parts(abs).join("/");
+      parent.children.set(name, this.newDir(owner, ((last ? opts.mode : undefined) ?? 0o755) | sgid, sgid ? parent.group : owner.gid));
+      parent.subdirs++;
+      parent.mtime = this.now();
     }
-    if (node.kind !== "dir") throw new VfsError("EEXIST", abs);
+  }
+
+  /** Crée un lien symbolique `abs` vers `target` (droits 0777, comme Linux). */
+  symlink(target: string, abs: string, cred: Cred = ROOT): void {
+    const { parent, name } = this.walkParent(abs, cred);
+    if (parent.children.has(name)) throw new VfsError("EEXIST", abs);
+    if (!canWrite(parent, cred)) throw new VfsError("EACCES", abs);
+    if (this.used + target.length > MAX_TOTAL_SIZE) throw new VfsError("ENOSPC", abs);
+    parent.children.set(name, { ...this.meta(cred, 0o777), kind: "symlink", target });
+    parent.mtime = this.now();
+    this.used += target.length;
+  }
+
+  /**
+   * `chmod` : seul le propriétaire (ou root) change les droits. Un non-root qui n'est pas du groupe du
+   * fichier ne peut pas y poser le bit setgid (il est retiré sans erreur, comme Linux).
+   */
+  chmod(abs: string, mode: number, cred: Cred = ROOT): void {
+    const { node } = this.walk(abs, cred, true);
+    if (cred.uid !== 0 && cred.uid !== node.owner) throw new VfsError("EPERM", abs);
+    let m = mode & 0o7777;
+    if (cred.uid !== 0 && node.kind !== "dir" && !cred.groups.includes(node.group) && cred.gid !== node.group) m &= ~S_ISGID;
+    node.mode = m;
+  }
+
+  /**
+   * `chown` (`null` : inchangé). Changer de propriétaire est réservé à root ; le propriétaire peut donner
+   * le fichier à un de ses groupes. Comme Linux, un fichier change de propriétaire ou de groupe perd ses
+   * bits setuid (et setgid s'il est exécutable par le groupe).
+   */
+  chown(abs: string, owner: number | null, group: number | null, cred: Cred = ROOT, follow = true): void {
+    const { node } = this.walk(abs, cred, follow);
+    if (cred.uid !== 0) {
+      if (owner !== null && owner !== node.owner) throw new VfsError("EPERM", abs);
+      if (group !== null && group !== node.group) {
+        if (cred.uid !== node.owner || (cred.gid !== group && !cred.groups.includes(group))) throw new VfsError("EPERM", abs);
+      }
+    }
+    if (owner !== null) node.owner = owner;
+    if (group !== null) node.group = group;
+    if (node.kind === "file" && (owner !== null || group !== null)) {
+      node.mode &= ~S_ISUID;
+      if (node.mode & 0o010) node.mode &= ~S_ISGID;
+    }
+  }
+
+  /** Préparation d'un monde (sans contrôle) : propriétaire, groupe, droits ou date d'un nœud (lien non suivi). */
+  setAttrs(abs: string, attrs: { owner?: number; group?: number; mode?: number; mtime?: Date }): void {
+    const { node } = this.walk(abs, ROOT, false);
+    if (attrs.owner !== undefined) node.owner = attrs.owner;
+    if (attrs.group !== undefined) node.group = attrs.group;
+    if (attrs.mode !== undefined) node.mode = attrs.mode & 0o7777;
+    if (attrs.mtime !== undefined) node.mtime = attrs.mtime.getTime();
+  }
+
+  /** Chemins de tout le sous-arbre de `abs` (lui compris), dossiers avant leur contenu, liens non suivis. */
+  tree(abs: string): string[] {
+    const out: string[] = [];
+    const visit = (node: VNode, path: string) => {
+      out.push(path);
+      if (node.kind === "dir") for (const name of [...node.children.keys()].sort()) visit(node.children.get(name)!, join(path, name));
+    };
+    visit(this.walk(abs, ROOT, false).node, abs);
+    return out;
   }
 }

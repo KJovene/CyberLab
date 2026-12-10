@@ -1,5 +1,5 @@
 import { RE2JS } from "re2js";
-import { VfsError } from "../world/vfs";
+import { VfsError, vfsMessage } from "../world/vfs";
 import { unsupportedOption } from "./fs";
 import { checkBudget, estimateRegexSize, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, tooManyArgs } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
@@ -8,7 +8,17 @@ function lines(manual: string[]): string {
   return manual.join("\n");
 }
 
-/** Lit les fichiers donnés (ou stdin si aucun) ; renvoie les contenus ou une erreur. */
+/** Message de l'outil GNU quand un fichier ne peut pas être lu. */
+function readError(tool: string, name: string, e: VfsError): string {
+  const reason = vfsMessage(e.code);
+  if (tool === "head" || tool === "tail") {
+    return e.code === "EISDIR" ? `${tool}: error reading '${name}': ${reason}` : `${tool}: cannot open '${name}' for reading: ${reason}`;
+  }
+  if (tool === "base64" && e.code === "EISDIR") return `base64: read error: ${reason}`;
+  return `${tool}: ${name}: ${reason}`;
+}
+
+/** Lit les fichiers donnés (ou stdin si aucun) avec l'identité du shell ; renvoie les contenus ou une erreur. */
 function readInputs(
   tool: string,
   ctx: CommandContext,
@@ -29,14 +39,13 @@ function readInputs(
     }
     const abs = host.vfs.resolve(session.cwd, f, session.home);
     try {
-      const content = host.vfs.read(abs);
+      const content = host.vfs.read(abs, session.cred);
       total += content.length;
       inputs.push({ name: f, content });
       events.emit({ type: "file_read", host: host.ip, path: abs });
     } catch (e) {
       if (!(e instanceof VfsError)) throw e;
-      const reason = e.code === "EISDIR" ? "Is a directory" : "No such file or directory";
-      stderr += `${tool}: ${f}: ${reason}\n`;
+      stderr += readError(tool, f, e) + "\n";
       exitCode = 1;
     }
   }
@@ -311,25 +320,7 @@ const whoami: Command = {
     "whoami ne prend aucune option dans CyberLab.",
   ]),
   run({ session }) {
-    return { stdout: session.user + "\n", exitCode: 0 };
-  },
-};
-
-const id: Command = {
-  name: "id",
-  summary: "Affiche ton identité (uid, gid, groupes).",
-  manual: lines([
-    "id",
-    "",
-    "À quoi ça sert : afficher ton numéro d'utilisateur (uid), ton groupe principal (gid)",
-    "et les groupes auxquels tu appartiens. L'uid 0 est celui de root, l'administrateur.",
-    "Exemple : id   affiche uid=1000(recrue) gid=1000(recrue) groups=1000(recrue).",
-    "id ne prend aucune option dans CyberLab.",
-  ]),
-  run({ session }) {
-    const u = session.user;
-    const n = u === "root" ? 0 : 1000;
-    return { stdout: `uid=${n}(${u}) gid=${n}(${u}) groups=${n}(${u})\n`, exitCode: 0 };
+    return { stdout: session.cred.user + "\n", exitCode: 0 };
   },
 };
 
@@ -367,4 +358,4 @@ const history: Command = {
   },
 };
 
-export const textCommands: Command[] = [grep, head, tail, base64, whoami, id, clear, history];
+export const textCommands: Command[] = [grep, head, tail, base64, whoami, clear, history];

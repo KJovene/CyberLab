@@ -14,8 +14,8 @@ import {
 import { modeOutput, type ShellMode } from "../../shell/modes";
 import type { ExecOutput, ShellSession } from "../../shell/session";
 import type { Host } from "../../world/types";
-import { readText } from "../../world/readText";
-import { VfsError } from "../../world/vfs";
+import type { Cred } from "../../world/perm";
+import { VfsError, vfsMessage } from "../../world/vfs";
 import { unsupportedOption } from "../fs";
 import { aloneOnLine } from "../limits";
 import type { Command, CommandResult } from "../types";
@@ -57,6 +57,8 @@ interface Attempt {
   port: number;
   /** Clés privées à essayer : nom affiché et contenu. */
   identities: { name: string; content: string }[];
+  /** Identité locale du client (lecture et écriture de `~/.ssh`). */
+  cred: Cred;
 }
 
 /** Sortie en cours de construction (plusieurs étapes peuvent écrire avant que la ligne ne rende la main). */
@@ -71,8 +73,18 @@ function knownHostsPath(a: Attempt): string {
   return `${a.originHome}/.ssh/known_hosts`;
 }
 
+/** Contenu d'un fichier lisible par `cred`, ou `null`. */
+function readAs(host: Host, path: string, cred: Cred): string | null {
+  try {
+    return host.vfs.read(path, cred);
+  } catch (e) {
+    if (e instanceof VfsError) return null;
+    throw e;
+  }
+}
+
 function isKnownHost(a: Attempt): boolean {
-  const content = readText(a.origin, knownHostsPath(a));
+  const content = readAs(a.origin, knownHostsPath(a), a.cred);
   if (content === null) return false;
   const name = knownHostName(a);
   const key = hostPublicKey(a.target);
@@ -86,8 +98,8 @@ function isKnownHost(a: Attempt): boolean {
 function addKnownHost(a: Attempt): string {
   const path = knownHostsPath(a);
   try {
-    a.origin.vfs.mkdirp(`${a.originHome}/.ssh`);
-    a.origin.vfs.write(path, `${knownHostName(a)} ${hostPublicKey(a.target)}\n`, true);
+    if (a.origin.vfs.lstat(`${a.originHome}/.ssh`) === null) a.origin.vfs.mkdirp(`${a.originHome}/.ssh`, { cred: a.cred, mode: 0o700 });
+    a.origin.vfs.write(path, `${knownHostName(a)} ${hostPublicKey(a.target)}\n`, { append: true, cred: a.cred, mode: 0o644 });
   } catch (e) {
     if (!(e instanceof VfsError)) throw e;
     return `Failed to add the host to the list of known hosts (${path}).`;
@@ -101,7 +113,7 @@ function login(a: Attempt, out: Out, method: "password" | "publickey"): Out {
   const home = account ? accountHome(account) : "/";
   a.session.events.emit({ type: "login_success", host: a.target.ip, service: "ssh", user: a.user, method });
   let cwd = home;
-  if (a.target.vfs.stat(home) !== "dir") {
+  if (a.target.vfs.kind(home) !== "dir") {
     out.stderr.push(`Could not chdir to home directory ${home}: No such file or directory`);
     cwd = "/";
   }
@@ -242,11 +254,17 @@ const ssh: Command = {
       ...(parsed.identity !== undefined ? [{ name: parsed.identity, path: origin.vfs.resolve(session.cwd, parsed.identity, session.home) }] : []),
       ...DEFAULT_IDENTITIES.map((f) => ({ name: `${session.home}/.ssh/${f}`, path: `${session.home}/.ssh/${f}` })),
     ];
+    const cred = session.cred;
     candidates.forEach((c, i) => {
-      const content = readText(origin, c.path);
-      if (content !== null) identities.push({ name: c.name, content });
-      else if (i === 0 && parsed.identity !== undefined) {
-        out.stderr.push(`Warning: Identity file ${c.name} not accessible: No such file or directory.`);
+      try {
+        identities.push({ name: c.name, content: origin.vfs.read(c.path, cred) });
+      } catch (e) {
+        if (!(e instanceof VfsError)) throw e;
+        const exists = origin.vfs.stat(c.path, cred) !== null;
+        if (exists) out.stderr.push(`Load key "${c.name}": ${vfsMessage(e.code)}`);
+        else if (i === 0 && parsed.identity !== undefined) {
+          out.stderr.push(`Warning: Identity file ${c.name} not accessible: ${vfsMessage(e.code === "EACCES" ? "EACCES" : "ENOENT")}.`);
+        }
       }
     });
 
@@ -262,7 +280,7 @@ const ssh: Command = {
       );
     }
 
-    const attempt: Attempt = { session, origin, originHome: session.home, target: conn.host, user, label, port, identities };
+    const attempt: Attempt = { session, origin, originHome: session.home, target: conn.host, user, label, port, identities, cred };
     if (!isKnownHost(attempt)) {
       const shown = port === 22 ? `${label} (${conn.host.ip})` : `[${label}]:${port} ([${conn.host.ip}]:${port})`;
       out.stdout = [
@@ -281,12 +299,13 @@ const ssh: Command = {
 
 const exit: Command = {
   name: "exit",
-  summary: "Ferme la session distante (ssh) et revient à la machine précédente.",
+  summary: "Ferme le shell courant (session ssh, su) et revient au précédent.",
   manual: [
     "exit [code]",
     "",
     "À quoi ça sert : quitter le shell courant. Après une connexion ssh, exit ferme la session sur la",
     "machine distante et te ramène sur la machine d'où tu t'étais connecté (l'invite change).",
+    "Après su (ou sudo -i), exit te rend ton identité d'avant.",
     "Sur ta propre machine (kali), exit ne ferme rien dans CyberLab.",
     "",
     "Exemple : exit",
@@ -308,6 +327,8 @@ const exit: Command = {
     if (subshell) return { stdout: "", stderr, exitCode, exitShell: true };
     const frame = session.popHost();
     if (!frame) return { stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode, exitShell: true };
+    // Shell ouvert par su (ou sudo -i/-s) : bash affiche seulement « exit ».
+    if (frame.via === "su") return { stdout: "exit\n", stderr, exitCode, exitShell: true };
     return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode, exitShell: true };
   },
 };

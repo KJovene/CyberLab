@@ -7,6 +7,7 @@ import { ftpCommands } from "./net/ftp";
 import { ncCommands } from "./net/nc";
 import { nmapCommands } from "./net/nmap";
 import { pingCommands } from "./net/ping";
+import { permCommands } from "./perm";
 import { sshCommands } from "./net/ssh";
 import { scriptCommands } from "./script";
 import { textCommands } from "./text";
@@ -33,6 +34,7 @@ export function createDefaultRegistry(): CommandRegistry {
   for (const c of [
     ...fsCommands,
     ...textCommands,
+    ...permCommands,
     ...helpCommands,
     ...pingCommands,
     ...nmapCommands,

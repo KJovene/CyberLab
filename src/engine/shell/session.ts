@@ -1,7 +1,9 @@
 import type { CommandRegistry } from "../commands/registry";
 import type { GameHooks } from "../commands/types";
 import type { EventLog } from "../events/eventLog";
+import { ROOT, type Cred } from "../world/perm";
 import type { Host, World } from "../world/types";
+import { ensureAccount, prepareWorld } from "../world/users";
 import { ReplayBudgetError } from "./budget";
 import type { HostFrame, ShellMode } from "./modes";
 import type { Script } from "./ast";
@@ -64,6 +66,7 @@ function initialEnv(f: { host: Host; user: string; home: string; cwd: string }):
 /** État d'un shell recopié par un sous-shell (`$(…)`, maillon d'un tube) : rien n'en ressort. */
 export interface ShellState {
   cwd: string;
+  umask: number;
   env: Map<string, string>;
   exported: Set<string>;
   lastStatus: number;
@@ -75,8 +78,10 @@ export class ShellSession {
   readonly registry: CommandRegistry;
   private game?: GameHooks;
   private readonly shouldStop?: () => boolean;
-  /** Pile des sessions ouvertes : l'attaquant en bas, chaque `ssh` réussi au-dessus. */
+  /** Pile des shells ouverts : l'attaquant en bas, chaque `ssh` réussi et chaque `su` au-dessus. */
   private readonly frames: HostFrame[];
+  /** Identités imposées le temps d'une commande (`sudo commande`). */
+  private readonly overrides: Cred[] = [];
   /** Pile des modes interactifs (le dernier reçoit les lignes). */
   private readonly modes: ShellMode[] = [];
   /** Historique de la partie (partagé entre les hôtes) ; les lignes lues par un mode n'y entrent pas. */
@@ -91,8 +96,10 @@ export class ShellSession {
     this.registry = opts.registry;
     this.game = opts.game;
     const attacker = opts.world.attacker;
+    prepareWorld(opts.world);
     const start = { host: attacker, user: "recrue", home: "/home/recrue", cwd: "/home/recrue", label: attacker.ip };
-    this.frames = [{ ...start, ...initialEnv(start) }];
+    const cred = ensureAccount(attacker, "recrue") ?? { uid: 1000, gid: 1000, groups: [1000], user: "recrue" };
+    this.frames = [{ ...start, cred, umask: 0o022, via: "login", ...initialEnv(start) }];
   }
 
   private get frame(): HostFrame {
@@ -120,6 +127,39 @@ export class ShellSession {
     return this.frame.user;
   }
 
+  /** Identité des commandes : celle du shell courant, ou celle imposée par `sudo` pendant sa commande. */
+  get cred(): Cred {
+    return this.overrides[this.overrides.length - 1] ?? this.frame.cred;
+  }
+
+  /** Exécute `fn` avec une autre identité (`sudo commande`). */
+  runAs<T>(cred: Cred, fn: () => T): T {
+    this.overrides.push(cred);
+    try {
+      return fn();
+    } finally {
+      this.overrides.pop();
+    }
+  }
+
+  /** Masque des droits des fichiers créés par le shell courant (`umask`). */
+  get umask(): number {
+    return this.frame.umask;
+  }
+
+  set umask(mask: number) {
+    this.frame.umask = mask & 0o777;
+  }
+
+  /** Dernière authentification réussie de `sudo` dans le shell courant (ms), ou `undefined`. */
+  get sudoAt(): number | undefined {
+    return this.frame.sudoAt;
+  }
+
+  set sudoAt(at: number | undefined) {
+    this.frame.sudoAt = at;
+  }
+
   /** Variables du shell de la session courante (`NOM=valeur`, `export`, `$NOM`). */
   get env(): Map<string, string> {
     return this.frame.env;
@@ -133,13 +173,14 @@ export class ShellSession {
   /** Copie de l'état du shell, avant un sous-shell. */
   snapshot(): ShellState {
     const f = this.frame;
-    return { cwd: f.cwd, env: new Map(f.env), exported: new Set(f.exported), lastStatus: this.lastStatus };
+    return { cwd: f.cwd, umask: f.umask, env: new Map(f.env), exported: new Set(f.exported), lastStatus: this.lastStatus };
   }
 
   /** Rétablit l'état d'avant un sous-shell (`snapshot`). */
   restore(state: ShellState): void {
     const f = this.frame;
     f.cwd = state.cwd;
+    f.umask = state.umask;
     // Mêmes objets (le développement en cours garde une référence à `env`), contenu d'avant.
     f.env.clear();
     for (const [k, v] of state.env) f.env.set(k, v);
@@ -148,17 +189,34 @@ export class ShellSession {
     this.lastStatus = state.lastStatus;
   }
 
-  /** Vrai dans une session ouverte par `ssh` (hors de la machine d'attaque). */
+  /** Vrai sur une autre machine que celle du joueur (session ouverte par `ssh`). */
   get remote(): boolean {
-    return this.frames.length > 1;
+    return this.frame.host !== this.world.attacker;
   }
 
-  /** Nouvelle session (connexion `ssh`) : son shell part d'un environnement neuf. */
-  pushHost(frame: Omit<HostFrame, "env" | "exported">): void {
-    this.frames.push({ ...frame, ...initialEnv(frame) });
+  /**
+   * Nouveau shell : connexion `ssh` (environnement neuf, identité de l'utilisateur sur cette machine), ou
+   * `su` (`via: "su"`, environnement repris de `env` quand ce n'est pas un shell de connexion).
+   */
+  pushHost(
+    frame: Pick<HostFrame, "host" | "user" | "home" | "cwd" | "label"> & {
+      cred?: Cred;
+      via?: HostFrame["via"];
+      env?: { env: Map<string, string>; exported: Set<string> };
+    },
+  ): void {
+    const { env, ...rest } = frame;
+    prepareWorld(this.world);
+    const cred = frame.cred ?? ensureAccount(frame.host, frame.user) ?? (frame.user === "root" ? ROOT : { uid: 65534, gid: 65534, groups: [65534], user: frame.user });
+    this.frames.push({ ...rest, cred, umask: 0o022, via: frame.via ?? "login", ...(env ?? initialEnv(frame)) });
   }
 
-  /** Ferme la session distante courante (`exit`) ; `null` sur la machine d'attaque, qui reste ouverte. */
+  /** Copie de l'environnement du shell courant (`su` sans `-`). */
+  copyEnv(): { env: Map<string, string>; exported: Set<string> } {
+    return { env: new Map(this.frame.env), exported: new Set(this.frame.exported) };
+  }
+
+  /** Ferme le shell courant (`exit`) ; `null` sur la machine d'attaque, qui reste ouverte. */
   popHost(): HostFrame | null {
     return this.frames.length > 1 ? this.frames.pop()! : null;
   }
@@ -188,9 +246,9 @@ export class ShellSession {
   prompt(): string {
     const mode = this.mode;
     if (mode) return mode.prompt();
-    const { host, user, home, cwd } = this.frame;
+    const { host, user, home, cwd, cred } = this.frame;
     const shown = cwd === home ? "~" : cwd;
-    return `${user}@${host.hostname.split(".")[0]}:${shown}${user === "root" ? "#" : "$"} `;
+    return `${user}@${host.hostname.split(".")[0]}:${shown}${cred.uid === 0 ? "#" : "$"} `;
   }
 
   /** Sortie finale d'une ligne : `masked` signale que la saisie suivante est masquée. */

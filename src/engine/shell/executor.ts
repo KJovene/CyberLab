@@ -3,7 +3,7 @@ import type { CommandResult, GameHooks } from "../commands/types";
 import type { EventLog } from "../events/eventLog";
 import { MAX_OUTPUT } from "../limits";
 import type { World } from "../world/types";
-import { DEV_NULL, VfsError, type VfsErrorCode } from "../world/vfs";
+import { DEV_NULL, VfsError, vfsMessage, type VfsErrorCode } from "../world/vfs";
 import type { ForLoop, Pipeline, Redirect, Script, SimpleCommand, Word } from "./ast";
 import { ReplayBudgetError } from "./budget";
 import { expandAssignment, expandWords, ExpansionError, type ExpandContext } from "./expand";
@@ -52,10 +52,7 @@ function deviceFd(abs: string): 0 | 1 | 2 | null {
 
 /** Message de bash quand l'ouverture d'un fichier de redirection échoue. */
 function vfsReason(code: VfsErrorCode): string {
-  if (code === "EISDIR") return "Is a directory";
-  if (code === "ENOTDIR") return "Not a directory";
-  if (code === "ENOSPC") return "No space left on device";
-  return "No such file or directory";
+  return vfsMessage(code === "EEXIST" ? "ENOENT" : code);
 }
 
 /** Les messages d'erreur n'ont pas de fin de ligne : elle est ajoutée quand ils vont dans un flux (tube, fichier). */
@@ -274,6 +271,7 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
     home: session.home,
     cwd: session.cwd,
     vfs: session.currentHost.vfs,
+    cred: session.cred,
     substStatus: null as number | null,
     substitute: (source: string): string => {
       if (ctx.depth >= MAX_SUBSTITUTION_DEPTH) {
@@ -310,16 +308,20 @@ function resolve(env: ExecEnv, path: string): string {
   return session.currentHost.vfs.resolve(session.cwd, path, session.home);
 }
 
-/** Ouvre un fichier en écriture (tronqué sauf `>>`), comme le shell avant de lancer la commande. */
+/**
+ * Ouvre un fichier en écriture (tronqué sauf `>>`), comme le shell avant de lancer la commande, avec
+ * l'identité du shell : droit d'écriture du fichier, ou du dossier pour le créer (droits 0666 moins l'umask).
+ */
 function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): Stream {
   if (abs === DEV_NULL) return NULL_STREAM;
   if (path === "") throw new RedirectError("bash: : No such file or directory");
   const session = env.session;
   const vfs = session.currentHost.vfs;
+  const cred = session.cred;
+  const mode = 0o666 & ~session.umask;
   try {
-    const kind = vfs.stat(abs);
-    if (kind === "dir") throw new VfsError("EISDIR", abs);
-    if (!append || kind === null) vfs.write(abs, "", false);
+    // Ouverture : un `>>` vers un fichier existant n'écrit rien mais vérifie le droit d'écriture.
+    vfs.write(abs, "", { append, cred, mode });
   } catch (e) {
     if (!(e instanceof VfsError)) throw e;
     throw new RedirectError(`bash: ${path}: ${vfsReason(e.code)}`);
@@ -327,7 +329,7 @@ function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): St
   return {
     write(text, fromStderr) {
       try {
-        session.currentHost.vfs.write(abs, fromStderr ? asStream(text) : text, true);
+        session.currentHost.vfs.write(abs, fromStderr ? asStream(text) : text, { append: true, cred, mode });
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;
         return e;
@@ -342,7 +344,7 @@ function openRead(env: ExecEnv, path: string, abs: string): string {
   if (path === "") throw new RedirectError("bash: : No such file or directory");
   const host = env.session.currentHost;
   try {
-    const content = host.vfs.read(abs);
+    const content = host.vfs.read(abs, env.session.cred);
     env.events.emit({ type: "file_read", host: host.ip, path: abs });
     return content;
   } catch (e) {

@@ -122,7 +122,7 @@ function files(vfs: Vfs, dir = "/"): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of vfs.list(dir)) {
     const abs = dir === "/" ? `/${name}` : `${dir}/${name}`;
-    if (vfs.stat(abs) === "dir") Object.assign(out, files(vfs, abs));
+    if (vfs.kind(abs) === "dir") Object.assign(out, files(vfs, abs));
     else out[abs] = vfs.read(abs);
   }
   return out;

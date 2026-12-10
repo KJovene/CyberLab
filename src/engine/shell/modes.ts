@@ -1,3 +1,4 @@
+import type { Cred } from "../world/perm";
 import type { Host } from "../world/types";
 import type { ExecOutput, ShellSession } from "./session";
 
@@ -21,7 +22,10 @@ export interface ShellMode {
   onInterrupt?(): ExecOutput;
 }
 
-/** Session ouverte sur un hôte : l'attaquant au départ, puis chaque connexion `ssh` réussie. */
+/**
+ * Shell ouvert : l'attaquant au départ, puis chaque connexion `ssh` réussie et chaque `su` (ou `sudo -i`,
+ * `sudo -s`), qu'`exit` referme.
+ */
 export interface HostFrame {
   host: Host;
   user: string;
@@ -29,6 +33,14 @@ export interface HostFrame {
   cwd: string;
   /** Nom tapé pour se connecter (`Connection to <label> closed.`). */
   label: string;
+  /** Identité du shell (uid, gid, groupes de l'utilisateur sur cette machine). */
+  cred: Cred;
+  /** Masque des droits des fichiers créés (`umask`), 022 au départ. */
+  umask: number;
+  /** Comment le shell a été ouvert : connexion (`ssh`, machine du joueur) ou changement d'utilisateur. */
+  via: "login" | "su";
+  /** Dernière authentification réussie de `sudo` dans ce shell (ms de l'horloge du monde). */
+  sudoAt?: number;
   /** Variables du shell de cette session (ordre d'insertion = ordre affiché par `env`). */
   env: Map<string, string>;
   /** Variables exportées (visibles par `env`) ; un nom peut y être sans valeur (`declare -x OLDPWD`). */

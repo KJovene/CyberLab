@@ -33,13 +33,20 @@ export interface Service {
 }
 
 /**
- * Compte système d'un hôte (connexion SSH, et FTP à venir). `home` : dossier personnel, par défaut
+ * Compte système d'un hôte (connexion SSH et FTP, `su`, `sudo`). `home` : dossier personnel, par défaut
  * `/root` pour root et `/home/<user>` sinon ; les clés autorisées sont lues dans `<home>/.ssh/authorized_keys`.
+ * `uid`/`gid` : attribués dans l'ordre des comptes à partir de 1000 s'ils sont absents (groupe personnel
+ * du même numéro) ; `groups` : groupes supplémentaires (noms, créés s'ils n'existent pas) ; `shell` :
+ * `/bin/bash` par défaut. `/etc/passwd`, `/etc/group` et `/etc/shadow` sont générés depuis ces comptes.
  */
 export interface Account {
   user: string;
   password: string;
   home?: string;
+  uid?: number;
+  gid?: number;
+  groups?: string[];
+  shell?: string;
 }
 
 export interface Host {

@@ -57,7 +57,7 @@ describe("checkFix", () => {
             id: "absent",
             label: "index absent",
             category: "Test",
-            check: (world) => ({ passed: world.hosts[1].vfs.stat(INDEX) === null, detail: String(world.hosts[1].vfs.stat("/var/www/html")) }),
+            check: (world) => ({ passed: world.hosts[1].vfs.kind(INDEX) === null, detail: String(world.hosts[1].vfs.kind("/var/www/html")) }),
           },
         ],
       },

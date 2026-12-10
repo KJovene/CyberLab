@@ -121,8 +121,8 @@ describe("MissionRun", () => {
     const a = new MissionRun(def, AT);
     const b = new MissionRun(def, AT);
     a.execute("echo x > /home/recrue/nouveau.txt");
-    expect(a.session.world.attacker.vfs.stat("/home/recrue/nouveau.txt")).toBe("file");
-    expect(b.session.world.attacker.vfs.stat("/home/recrue/nouveau.txt")).toBeNull();
+    expect(a.session.world.attacker.vfs.kind("/home/recrue/nouveau.txt")).toBe("file");
+    expect(b.session.world.attacker.vfs.kind("/home/recrue/nouveau.txt")).toBeNull();
   });
 
   it("submit et hint hors mission", () => {
@@ -161,7 +161,7 @@ describe("MissionRun", () => {
     expect(r.pathsAchieved()).toEqual(run.pathsAchieved());
     expect(r.actions()).toEqual(run.actions());
     expect(r.transcript()).toHaveLength(run.transcript().length);
-    expect(r.session.world.attacker.vfs.stat("/home/recrue/a.txt")).toBe("file");
+    expect(r.session.world.attacker.vfs.kind("/home/recrue/a.txt")).toBe("file");
     expect(() => MissionRun.restore(def, [{ type: "x" } as never], AT)).not.toThrow();
   });
 

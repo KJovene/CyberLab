@@ -1,5 +1,7 @@
 import { isName } from "../shell/ast";
 import { decodeEscapes } from "../shell/escapes";
+import { canExec, canRead, canWrite, S_ISGID, S_ISUID, S_ISVTX } from "../world/perm";
+import { VfsError, vfsMessage } from "../world/vfs";
 import { unsupportedOption } from "./fs";
 import { MAX_OUTPUT } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
@@ -91,9 +93,16 @@ const cd: Command = {
     }
     if (target === "") return ok();
     const abs = host.vfs.resolve(session.cwd, target, session.home);
-    const kind = host.vfs.stat(abs);
-    if (kind === null) return err(`bash: cd: ${target}: No such file or directory`);
-    if (kind === "file") return err(`bash: cd: ${target}: Not a directory`);
+    const cred = session.cred;
+    try {
+      const info = host.vfs.inspect(abs, { cred });
+      if (info.kind !== "dir") return err(`bash: cd: ${target}: Not a directory`);
+      // Entrer dans un dossier demande le droit de le traverser (x).
+      if (!canExec(info, cred)) return err(`bash: cd: ${target}: Permission denied`);
+    } catch (e) {
+      if (!(e instanceof VfsError)) throw e;
+      return err(`bash: cd: ${target}: ${vfsMessage(e.code)}`);
+    }
     session.env.set("OLDPWD", session.cwd);
     session.cwd = abs;
     session.env.set("PWD", abs);
@@ -220,8 +229,8 @@ const set: Command = {
 
 class TestError extends Error {}
 
-const UNARY_FILE = new Set(["-e", "-f", "-d", "-s", "-r", "-w", "-x", "-L", "-h", "-p", "-S", "-b", "-c"]);
-const UNARY_UNSUPPORTED = new Set(["-t", "-O", "-G", "-u", "-g", "-k", "-N"]);
+const UNARY_FILE = new Set(["-e", "-f", "-d", "-s", "-r", "-w", "-x", "-L", "-h", "-p", "-S", "-b", "-c", "-O", "-G", "-u", "-g", "-k"]);
+const UNARY_UNSUPPORTED = new Set(["-t", "-N"]);
 const BINARY = new Set(["=", "==", "!=", "<", ">", "-eq", "-ne", "-lt", "-le", "-gt", "-ge", "-nt", "-ot", "-ef"]);
 
 /** Opérateur unaire ; `-a` l'est aussi en position d'opérande (`[ -a f ]` : comme `-e`). */
@@ -248,27 +257,42 @@ function makeTest(ctx: CommandContext, tool: string) {
     if (UNARY_UNSUPPORTED.has(op)) throw new TestError(`(CyberLab) l'opérateur « ${op} » de ${tool} n'est pas simulé.`);
     if (arg === "") return false;
     const abs = vfs.resolve(session.cwd, arg, session.home);
-    const kind = vfs.stat(abs);
+    // Droits réels de l'identité du shell (comme access(2)) ; liens suivis sauf pour -L/-h.
+    const cred = session.cred;
+    const info = vfs.stat(abs, cred);
     switch (op) {
       case "-e":
       case "-a":
-        return kind !== null;
+        return info !== null;
       case "-f":
-        return kind === "file" && abs !== "/dev/null";
+        return info?.kind === "file" && !info.device;
       case "-d":
-        return kind === "dir";
+        return info?.kind === "dir";
       case "-s":
-        return kind === "dir" || (kind === "file" && vfs.read(abs).length > 0);
-      // Droits de ls -l : fichiers -rw-r--r-- et dossiers drwxr-xr-x de l'utilisateur.
+        return info !== null && info.size > 0;
       case "-r":
+        return info !== null && canRead(info, cred);
       case "-w":
-        return kind !== null;
+        return info !== null && canWrite(info, cred);
       case "-x":
-        return kind === "dir";
+        return info !== null && canExec(info, cred);
       case "-c":
-        return abs === "/dev/null";
+        return info?.device !== undefined;
+      case "-L":
+      case "-h":
+        return vfs.lstat(abs, cred)?.kind === "symlink";
+      case "-O":
+        return info !== null && info.owner === cred.uid;
+      case "-G":
+        return info !== null && info.group === cred.gid;
+      case "-u":
+        return info !== null && (info.mode & S_ISUID) !== 0;
+      case "-g":
+        return info !== null && (info.mode & S_ISGID) !== 0;
+      case "-k":
+        return info !== null && (info.mode & S_ISVTX) !== 0;
       default:
-        // Ni liens, ni tubes nommés, ni sockets, ni périphériques blocs.
+        // Ni tubes nommés, ni sockets, ni périphériques blocs.
         return false;
     }
   };

@@ -1,3 +1,4 @@
+import { VfsError } from "../world/vfs";
 import type { ShellSession } from "./session";
 
 export interface Completion {
@@ -32,14 +33,22 @@ function pathCandidates(session: ShellSession, word: string): string[] {
   const dirPart = slash >= 0 ? word.slice(0, slash + 1) : "";
   const base = word.slice(slash + 1);
   const vfs = session.currentHost.vfs;
+  const cred = session.cred;
   const dirAbs = vfs.resolve(session.cwd, dirPart === "" ? "." : dirPart, session.home);
-  if (vfs.stat(dirAbs) !== "dir") return [];
+  let names: string[];
+  try {
+    names = vfs.list(dirAbs, cred);
+  } catch (e) {
+    // Dossier absent, illisible ou intraversable : rien à proposer, comme bash.
+    if (e instanceof VfsError) return [];
+    throw e;
+  }
   const out: string[] = [];
-  for (const name of vfs.list(dirAbs)) {
+  for (const name of names) {
     if (!name.startsWith(base)) continue;
     if (name.startsWith(".") && !base.startsWith(".")) continue;
     const child = dirAbs === "/" ? `/${name}` : `${dirAbs}/${name}`;
-    out.push(dirPart + name + (vfs.stat(child) === "dir" ? "/" : ""));
+    out.push(dirPart + name + (vfs.kind(child, cred) === "dir" ? "/" : ""));
   }
   return out;
 }

@@ -12,7 +12,7 @@ import {
 import { modeOutput, type ShellMode } from "../../shell/modes";
 import type { ExecOutput, ShellSession } from "../../shell/session";
 import type { Host } from "../../world/types";
-import { VfsError } from "../../world/vfs";
+import { VfsError, vfsMessage } from "../../world/vfs";
 import { unsupportedOption } from "../fs";
 import { aloneOnLine } from "../limits";
 import type { Command, CommandResult } from "../types";
@@ -59,13 +59,6 @@ const fail = (stderr: string, exitCode = 1): CommandResult => ({ stdout: "", std
 
 const lines = (...l: string[]) => l.join("\n") + "\n";
 
-const LOCAL_ERRORS: Record<string, string> = {
-  ENOENT: "No such file or directory",
-  EISDIR: "Is a directory",
-  ENOTDIR: "Not a directory",
-  ENOSPC: "No space left on device",
-  EEXIST: "File exists",
-};
 
 interface Client {
   target: Host;
@@ -113,7 +106,7 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
     stage = "cmd";
     const id = ftpLogin(c.target, user, password);
     if (!id) return modeOutput(lines("530 Login incorrect.", LOGIN_FAILED));
-    if (c.target.vfs.stat(ftpRealPath(id, id.start)) !== "dir") {
+    if (c.target.vfs.kind(ftpRealPath(id, id.start)) !== "dir") {
       // vsftpd : impossible d'entrer dans le dossier de départ → coupe la connexion.
       c.closed = true;
       return modeOutput(lines(`500 OOPS: cannot change directory:${ftpRealPath(id, id.start)}`, "Login failed.", "421 Service not available, remote server has closed connection"));
@@ -156,10 +149,11 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
     session.events.emit({ type: "file_read", host: c.target.ip, path: file.real });
     const dest = c.origin.vfs.resolve(session.cwd, localArg, session.home);
     try {
-      c.origin.vfs.write(dest, file.content);
+      // Fichier local écrit avec l'identité du shell (droits 0666 moins l'umask, comme le client ftp).
+      c.origin.vfs.write(dest, file.content, { cred: session.cred, mode: 0o666 & ~session.umask });
     } catch (e) {
       if (!(e instanceof VfsError)) throw e;
-      return modeOutput(lines(head, PORT_OK, opening, `local: ${localArg}: ${LOCAL_ERRORS[e.code] ?? "Permission denied"}`));
+      return modeOutput(lines(head, PORT_OK, opening, `local: ${localArg}: ${vfsMessage(e.code)}`));
     }
     // Durée affichée fixe (0.00 s) : débit déterministe, octets / 1,024 ms.
     const rate = (bytes / 1.024).toFixed(4);
@@ -170,9 +164,11 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
     if (args.length < 1 || args.length > 2) return modeOutput("usage: put local-file [ remote-file ]\n");
     const local = args[0];
     const abs = c.origin.vfs.resolve(session.cwd, local, session.home);
-    const kind = c.origin.vfs.stat(abs);
-    if (kind !== "file") {
-      return modeOutput(`local: ${local}: ${kind === "dir" ? "Is a directory" : "No such file or directory"}\n`);
+    try {
+      c.origin.vfs.read(abs, session.cred);
+    } catch (e) {
+      if (!(e instanceof VfsError)) throw e;
+      return modeOutput(`local: ${local}: ${vfsMessage(e.code)}\n`);
     }
     return modeOutput(lines(`local: ${local} remote: ${args[1] ?? local}`, PORT_OK, "550 Permission denied."));
   }

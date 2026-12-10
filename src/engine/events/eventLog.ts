@@ -13,6 +13,10 @@ export type GameEvent =
     }
   /** `method` (ssh) : méthode acceptée par sshd, comme dans son journal (« Accepted publickey/password for… »). */
   | { type: "login_success"; host: string; service: string; user: string; method?: "password" | "publickey" }
+  /** `chmod`, `chown`, `chgrp` réussis : nouvel état du fichier (mode 07777, noms du propriétaire et du groupe). */
+  | { type: "perm_changed"; host: string; path: string; mode: number; owner: string; group: string }
+  /** Changement d'utilisateur réussi (`su`, `sudo`) sur la machine `host`. */
+  | { type: "user_switched"; host: string; from: string; to: string; via: "su" | "sudo" }
   | { type: "flag_submitted"; correct: boolean }
   | { type: "hint_used"; objectiveId: string; level: number };
 

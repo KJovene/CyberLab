@@ -57,7 +57,7 @@ describe("base64", () => {
 
 describe("identité, clear, history", () => {
   it("whoami", () => expect(run("whoami").stdout).toBe("recrue\n"));
-  it("id", () => expect(run("id").stdout).toBe("uid=1000(recrue) gid=1000(recrue) groups=1000(recrue)\n"));
+  it("id", () => expect(run("id").stdout).toBe("uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n"));
   it("clear", () => expect(run("clear").clear).toBe(true));
   it("history", () => {
     const s = makeSession();

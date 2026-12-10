@@ -1,4 +1,5 @@
-import type { Vfs } from "../world/vfs";
+import { ROOT, type Cred } from "../world/perm";
+import { VfsError, type Vfs } from "../world/vfs";
 
 /** Caractère d'un motif : `q` (protégé par des guillemets ou `\`) le rend littéral. */
 export interface PatChar {
@@ -177,7 +178,17 @@ const join = (dir: string, name: string) => (dir === "/" ? `/${name}` : `${dir}/
  * intermédiaires compris). `*` et `?` ne prennent pas le `.` initial d'un nom, et `.`/`..` ne sont jamais
  * produits (bash 5.2, `globskipdots`). `check` est appelé pour chaque dossier parcouru (budget du rejeu).
  */
-export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string }, max: number, check?: () => void): string[] | null {
+export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string; cred?: Cred }, max: number, check?: () => void): string[] | null {
+  const cred = fs.cred ?? ROOT;
+  /** Noms d'un dossier lisible ; un dossier illisible (ou intraversable) ne donne rien, comme bash. */
+  const names = (abs: string): string[] => {
+    try {
+      return fs.vfs.list(abs, cred);
+    } catch (e) {
+      if (e instanceof VfsError) return [];
+      throw e;
+    }
+  };
   const absolute = p[0]?.c === "/";
   const segs = split(absolute ? p.slice(1) : p);
   let bases: { abs: string; shown: string }[] = [{ abs: absolute ? "/" : fs.cwd, shown: absolute ? "/" : "" }];
@@ -191,21 +202,21 @@ export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string }, max: numb
       if (!hasGlob(seg)) {
         const name = seg.map((x) => x.c).join("");
         const abs = fs.vfs.resolve(b.abs, name === "" ? "." : name, "/");
-        const kind = fs.vfs.stat(abs);
-        if (kind === "dir" || (last && kind !== null)) next.push({ abs, shown: b.shown + name + sep });
+        const kind = fs.vfs.lstat(abs, cred)?.kind ?? null;
+        const dir = fs.vfs.kind(abs, cred) === "dir";
+        if (dir || (last && kind !== null)) next.push({ abs, shown: b.shown + name + sep });
         continue;
       }
-      if (fs.vfs.stat(b.abs) !== "dir") continue;
+      if (fs.vfs.kind(b.abs, cred) !== "dir") continue;
       const tokens = compile(seg);
       const dotOk = seg[0]?.c === ".";
-      const names = fs.vfs.list(b.abs).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
-      for (const name of names) {
+      for (const name of names(b.abs).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0))) {
         if (name === "." || name === "..") continue;
         if (name.startsWith(".") && !dotOk) continue;
         const chars = [...name];
         if (!matchTokens(tokens, chars, 0, chars.length)) continue;
         const abs = join(b.abs, name);
-        if (!last && fs.vfs.stat(abs) !== "dir") continue;
+        if (!last && fs.vfs.kind(abs, cred) !== "dir") continue;
         next.push({ abs, shown: b.shown + name + sep });
       }
       if (next.length > max) return null;

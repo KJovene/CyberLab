@@ -116,7 +116,7 @@ export function ftpResolve(host: Host, cwd: string, path: string): string {
 /** `cd` : nouveau dossier courant, ou `null` (`550 Failed to change directory.`). */
 export function ftpChdir(host: Host, id: FtpIdentity, cwd: string, path: string): string | null {
   const target = ftpResolve(host, cwd, path);
-  return host.vfs.stat(ftpRealPath(id, target)) === "dir" ? target : null;
+  return host.vfs.kind(ftpRealPath(id, target)) === "dir" ? target : null;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -137,11 +137,11 @@ const encoder = new TextEncoder();
 export function ftpList(host: Host, id: FtpIdentity, cwd: string, path: string | undefined, all: boolean, now: Date): string[] | null {
   const target = path === undefined ? cwd : ftpResolve(host, cwd, path);
   const real = ftpRealPath(id, target);
-  const kind = host.vfs.stat(real);
+  const kind = host.vfs.kind(real);
   if (kind === null) return null;
   const date = listingDate(now);
   const line = (abs: string, name: string): string => {
-    const dir = host.vfs.stat(abs) === "dir";
+    const dir = host.vfs.kind(abs) === "dir";
     const size = dir ? 4096 : encoder.encode(host.vfs.read(abs)).length;
     return `${dir ? "drwxr-xr-x" : "-rw-r--r--"} ${String(dir ? 2 : 1).padStart(4, " ")} ${"ftp".padEnd(8)} ${"ftp".padEnd(8)} ${String(size).padStart(8, " ")} ${date} ${name}`;
   };
@@ -164,6 +164,6 @@ export function ftpList(host: Host, id: FtpIdentity, cwd: string, path: string |
 /** `RETR` : contenu et chemin réel d'un fichier, ou `null` (`550 Failed to open file.`). */
 export function ftpRetrieve(host: Host, id: FtpIdentity, cwd: string, path: string): { content: string; real: string } | null {
   const real = ftpRealPath(id, ftpResolve(host, cwd, path));
-  if (host.vfs.stat(real) !== "file") return null;
+  if (host.vfs.kind(real) !== "file") return null;
   return { content: host.vfs.read(real), real };
 }
