@@ -110,15 +110,49 @@ export function hasGlob(p: PatChar[]): boolean {
 
 /** Correspondance d'un motif de shell sur tout `s` (retour arrière sur la dernière `*` : temps linéaire par étoile). */
 export function matchPattern(p: PatChar[], s: string): boolean {
-  return matchTokens(compile(p), [...s]);
+  const chars = [...s];
+  return matchTokens(compile(p), chars, 0, chars.length);
 }
 
-function matchTokens(tokens: Token[], s: string[]): boolean {
+/** Motif compilé, pour l'essayer sur plusieurs portions d'un même texte (`${X%motif}`). */
+export interface CompiledPattern {
+  tokens: Token[];
+}
+
+export function compilePattern(p: PatChar[]): CompiledPattern {
+  return { tokens: compile(p) };
+}
+
+/** Le motif correspond-il exactement à `chars[from..to)` ? */
+export function matchAt(p: CompiledPattern, chars: string[], from: number, to: number): boolean {
+  return matchTokens(p.tokens, chars, from, to);
+}
+
+/**
+ * Forme simple d'un motif, traitée en temps linéaire : texte sans joker (`lit`), `*texte` (`star-lit`),
+ * `texte*` (`lit-star`) ; sinon `null`.
+ */
+export function simplePattern(p: PatChar[]): { kind: "lit" | "star-lit" | "lit-star"; text: string } | null {
+  const isStar = (x: PatChar | undefined) => x !== undefined && !x.q && x.c === "*";
+  const text = (xs: PatChar[]) => (hasGlob(xs) ? null : xs.map((x) => x.c).join(""));
+  if (!hasGlob(p)) return { kind: "lit", text: text(p)! };
+  if (isStar(p[0])) {
+    const rest = text(p.slice(1));
+    if (rest !== null) return { kind: "star-lit", text: rest };
+  }
+  if (isStar(p[p.length - 1])) {
+    const rest = text(p.slice(0, -1));
+    if (rest !== null) return { kind: "lit-star", text: rest };
+  }
+  return null;
+}
+
+function matchTokens(tokens: Token[], s: string[], from: number, to: number): boolean {
   let ti = 0;
-  let si = 0;
+  let si = from;
   let starT = -1;
-  let starS = 0;
-  while (si < s.length) {
+  let starS = from;
+  while (si < to) {
     const t = tokens[ti];
     if (t && t.kind === "star") {
       starT = ti++;
@@ -149,11 +183,12 @@ function split(p: PatChar[]): PatChar[][] {
 const join = (dir: string, name: string) => (dir === "/" ? `/${name}` : `${dir}/${name}`);
 
 /**
- * Chemins qui correspondent au motif, triés, écrits comme le motif (relatifs s'il l'est) ; `[]` si aucun,
- * `null` au-delà de `max` (chemins intermédiaires compris). `*` et `?` ne prennent pas le `.` initial
- * d'un nom, et `.`/`..` ne sont jamais produits (bash 5.2, `globskipdots`).
+ * Chemins qui correspondent au motif, écrits comme le motif (relatifs s'il l'est), triés dossier par
+ * dossier comme bash (`a/x` avant `a-b/x`) ; `[]` si aucun, `null` au-delà de `max` (chemins
+ * intermédiaires compris). `*` et `?` ne prennent pas le `.` initial d'un nom, et `.`/`..` ne sont jamais
+ * produits (bash 5.2, `globskipdots`). `check` est appelé pour chaque dossier parcouru (budget du rejeu).
  */
-export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string }, max: number): string[] | null {
+export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string }, max: number, check?: () => void): string[] | null {
   const absolute = p[0]?.c === "/";
   const segs = split(absolute ? p.slice(1) : p);
   let bases: { abs: string; shown: string }[] = [{ abs: absolute ? "/" : fs.cwd, shown: absolute ? "/" : "" }];
@@ -163,6 +198,7 @@ export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string }, max: numb
     const sep = last ? "" : "/";
     const next: { abs: string; shown: string }[] = [];
     for (const b of bases) {
+      check?.();
       if (!hasGlob(seg)) {
         const name = seg.map((x) => x.c).join("");
         const abs = fs.vfs.resolve(b.abs, name === "" ? "." : name, "/");
@@ -173,10 +209,12 @@ export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string }, max: numb
       if (fs.vfs.stat(b.abs) !== "dir") continue;
       const tokens = compile(seg);
       const dotOk = seg[0]?.c === ".";
-      for (const name of fs.vfs.list(b.abs)) {
+      const names = fs.vfs.list(b.abs).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+      for (const name of names) {
         if (name === "." || name === "..") continue;
         if (name.startsWith(".") && !dotOk) continue;
-        if (!matchTokens(tokens, [...name])) continue;
+        const chars = [...name];
+        if (!matchTokens(tokens, chars, 0, chars.length)) continue;
         const abs = join(b.abs, name);
         if (!last && fs.vfs.stat(abs) !== "dir") continue;
         next.push({ abs, shown: b.shown + name + sep });
@@ -186,5 +224,5 @@ export function globPaths(p: PatChar[], fs: { vfs: Vfs; cwd: string }, max: numb
     if (next.length > max) return null;
     bases = next;
   }
-  return bases.map((b) => b.shown).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return bases.map((b) => b.shown);
 }

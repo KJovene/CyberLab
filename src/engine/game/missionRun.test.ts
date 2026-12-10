@@ -190,7 +190,7 @@ describe("rejeu du shell : variables, substitutions, historique", () => {
     run.execute("echo a");
     // Ligne prise en charge par l'interface (script) : dans l'historique, mais jamais journalisée.
     run.session.history.push("ls ~/scripts");
-    expect(run.execute("!-2").stdout).toBe("echo a\na\n");
+    expect(run.execute("!-2")).toMatchObject({ stdout: "a\n", stderr: "echo a" });
     expect(run.execute("!99")).toMatchObject({ stderr: "bash: !99: event not found", exitCode: 1 });
     expect(run.actions()).toEqual([
       { type: "cmd", line: "echo a" },

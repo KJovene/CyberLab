@@ -357,6 +357,26 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     expect(run.actions()).toEqual([{ type: "cmd", line: "whoami" }]);
   });
 
+  it("!! qui redonne une ligne interceptée : même chemin, ligne développée affichée", async () => {
+    const handled: string[] = [];
+    const { user, input, run } = mount({
+      intercept: (line) => (line.startsWith("node ") ? () => handled.push(line) : null),
+    });
+    await user.type(input, "node a.js{Enter}");
+    await user.type(input, "!!{Enter}");
+    expect(handled).toEqual(["node a.js", "node a.js"]);
+    expect(texts()).toEqual(["recrue@kali:~$ node a.js", "recrue@kali:~$ !!", "node a.js"]);
+    expect(run.session.history).toEqual(["node a.js", "node a.js"]);
+    expect(run.actions()).toEqual([]);
+    // Sans ligne interceptée, le moteur développe et journalise la ligne développée.
+    await user.type(input, "echo z{Enter}");
+    await user.type(input, "!!{Enter}");
+    expect(run.actions()).toEqual([
+      { type: "cmd", line: "echo z" },
+      { type: "cmd", line: "echo z" },
+    ]);
+  });
+
   it("occupé : saisie bloquée (lecture seule), Entrée sans effet, Ctrl+C interrompt", async () => {
     const onInterrupt = vi.fn();
     const { user, input, rerender, run } = mount();

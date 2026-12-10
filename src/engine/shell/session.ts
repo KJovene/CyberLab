@@ -249,7 +249,7 @@ export class ShellSession {
       if (!h.ok) return { output: { stdout: "", stderr: h.error, exitCode: 1, clear: false }, line: null };
       if (h.changed) {
         run = h.line;
-        echo = `${run}\n`;
+        echo = run;
       }
     }
     this.history.push(run);
@@ -263,10 +263,11 @@ export class ShellSession {
       out = this.runScript(parsed.script, { stdin: "", interactive: true });
     }
     if (echo !== "" && !out.clear) {
+      // Ligne développée affichée avant sa sortie, sur la sortie d'erreur (comme bash).
       const [first, ...others] = outputChunks(out);
       const chunks: OutputChunk[] =
-        first?.stream === "stdout" ? [{ stream: "stdout", text: echo + first.text }, ...others] : [{ stream: "stdout", text: echo }, ...(first ? [first] : []), ...others];
-      out = { ...out, stdout: echo + out.stdout, chunks };
+        first?.stream === "stderr" ? [{ stream: "stderr", text: `${echo}\n${first.text}` }, ...others] : [{ stream: "stderr", text: echo }, ...(first ? [first] : []), ...others];
+      out = { ...out, stderr: out.stderr === "" ? echo : `${echo}\n${out.stderr}`, chunks };
     }
     return { output: this.finish(out), line: run };
   }

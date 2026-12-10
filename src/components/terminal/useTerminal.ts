@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyCompletion, complete } from "@/engine/shell/complete";
+import { expandHistory } from "@/engine/shell/expand";
 import { outputChunks, type ExecOutput } from "@/engine/shell/session";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionRun } from "@/engine/game/missionRun";
@@ -173,11 +174,17 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
       setLines((l) => cap([...l, promptLine]));
       return;
     }
-    const handler = inMode ? null : (intercept?.(line) ?? null);
+    // `!!`/`!n` qui redonne une ligne prise en charge par l'interface (python x.py, ls ~/scripts) : même
+    // chemin que si elle avait été tapée, après l'affichage de la ligne développée (comme bash). Sinon
+    // (pas de développement, ou erreur), le moteur s'en charge.
+    const expanded = inMode || !intercept ? null : expandHistory(line, run.session.history);
+    const target = expanded?.ok && expanded.changed ? expanded.line : line;
+    const handler = inMode ? null : (intercept?.(target) ?? null);
     if (handler) {
-      // Pris en charge par l'interface (script) : pas d'action `cmd` ; l'historique garde la ligne tapée.
-      run.session.history.push(line);
-      setLines((l) => cap([...l, promptLine]));
+      // Pris en charge par l'interface (script) : pas d'action `cmd` ; l'historique garde la ligne (développée).
+      run.session.history.push(target);
+      const echo: TerminalLine[] = target === line ? [] : [{ id: nextId(), kind: "stderr", text: target }];
+      setLines((l) => cap([...l, promptLine, ...echo]));
       handler();
       return;
     }

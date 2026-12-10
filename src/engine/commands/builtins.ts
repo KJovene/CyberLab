@@ -1,5 +1,7 @@
+import { isName } from "../shell/ast";
 import { decodeEscapes } from "../shell/escapes";
 import { unsupportedOption } from "./fs";
+import { MAX_OUTPUT } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -8,9 +10,12 @@ import type { Command, CommandContext, CommandResult } from "./types";
  */
 
 const lines = (manual: string[]) => manual.join("\n");
+const INT64_MAX = BigInt("9223372036854775807");
+const INT64_MIN = -INT64_MAX - BigInt(1);
+const UINT64_MAX = BigInt("18446744073709551615");
+
 const ok = (stdout = ""): CommandResult => ({ stdout, exitCode: 0 });
 const err = (stderr: string, exitCode = 1): CommandResult => ({ stdout: "", stderr, exitCode });
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 const trueCommand: Command = {
   name: "true",
@@ -133,7 +138,7 @@ const exportCommand: Command = {
     const errors: string[] = [];
     for (const a of args) {
       const m = /^([^=+]*)(\+?=)?([\s\S]*)$/.exec(a)!;
-      if (!NAME.test(m[1])) {
+      if (!isName(m[1])) {
         errors.push(`bash: export: \`${a}': not a valid identifier`);
         continue;
       }
@@ -160,7 +165,7 @@ const unset: Command = {
     else if (args[0] !== undefined && args[0].startsWith("-") && args[0] !== "-") return unsupportedOption("unset", args[0]);
     const errors: string[] = [];
     for (const a of args) {
-      if (!NAME.test(a)) {
+      if (!isName(a)) {
         errors.push(`bash: unset: \`${a}': not a valid identifier`);
         continue;
       }
@@ -219,8 +224,9 @@ const UNARY_FILE = new Set(["-e", "-f", "-d", "-s", "-r", "-w", "-x", "-L", "-h"
 const UNARY_UNSUPPORTED = new Set(["-t", "-O", "-G", "-u", "-g", "-k", "-N"]);
 const BINARY = new Set(["=", "==", "!=", "<", ">", "-eq", "-ne", "-lt", "-le", "-gt", "-ge", "-nt", "-ot", "-ef"]);
 
+/** Opérateur unaire ; `-a` l'est aussi en position d'opérande (`[ -a f ]` : comme `-e`). */
 function isUnary(op: string): boolean {
-  return UNARY_FILE.has(op) || UNARY_UNSUPPORTED.has(op) || op === "-z" || op === "-n";
+  return UNARY_FILE.has(op) || UNARY_UNSUPPORTED.has(op) || op === "-z" || op === "-n" || op === "-a";
 }
 
 function makeTest(ctx: CommandContext, tool: string) {
@@ -230,8 +236,10 @@ function makeTest(ctx: CommandContext, tool: string) {
 
   const integer = (s: string): bigint => {
     const t = s.trim();
-    if (!/^[+-]?\d+$/.test(t)) throw fail(`${s}: integer expression expected`);
-    return BigInt(t);
+    // Comme bash : un entier hors de 64 bits n'est pas un entier valide.
+    const v = /^[+-]?\d+$/.test(t) ? BigInt(t) : null;
+    if (v === null || v > INT64_MAX || v < INT64_MIN) throw fail(`${s}: integer expression expected`);
+    return v;
   };
 
   const unary = (op: string, arg: string): boolean => {
@@ -243,6 +251,7 @@ function makeTest(ctx: CommandContext, tool: string) {
     const kind = vfs.stat(abs);
     switch (op) {
       case "-e":
+      case "-a":
         return kind !== null;
       case "-f":
         return kind === "file" && abs !== "/dev/null";
@@ -463,15 +472,81 @@ const echo: Command = {
   },
 };
 
-/** Valeur numérique d'un argument de printf (`'a` : code du caractère) ; `null` si invalide. */
-function printfNumber(arg: string): number | null {
+/**
+ * Argument entier de printf, comme `strtoimax` de bash (`0x…` hexadécimal, `0…` octal, `'a` code du
+ * caractère). Invalide : le début lisible (ou 0) et « invalid number » ; hors limites : la limite et un
+ * avertissement. Les conversions non signées (`%u %o %x`) acceptent jusqu'à 2^64-1.
+ */
+function printfInteger(arg: string, unsigned: boolean, errors: string[]): bigint {
+  if (arg === "") return BigInt(0);
+  if (/^['"]/.test(arg)) return BigInt(arg.length > 1 ? arg.codePointAt(1)! : 0);
+  const t = arg.trim();
+  let v: bigint;
+  if (/^[+-]?0[xX][0-9A-Fa-f]+$/.test(t)) v = t.startsWith("-") ? -BigInt(t.slice(1)) : BigInt(t.replace(/^\+/, ""));
+  else if (/^[+-]?0[0-7]+$/.test(t)) v = (t.startsWith("-") ? -BigInt(1) : BigInt(1)) * BigInt(`0o${t.replace(/^[+-]?0/, "")}`);
+  else if (/^[+-]?\d+$/.test(t)) v = BigInt(t);
+  else {
+    errors.push(`bash: printf: ${arg}: invalid number`);
+    const prefix = /^[+-]?\d+/.exec(t);
+    return prefix ? BigInt(prefix[0]) : BigInt(0);
+  }
+  const max = unsigned ? UINT64_MAX : INT64_MAX;
+  if (v > max || v < INT64_MIN) {
+    errors.push(`bash: printf: warning: ${arg}: Numerical result out of range`);
+    return v > max ? max : INT64_MIN;
+  }
+  return v;
+}
+
+/** Argument à virgule de printf (`%f %e %g`) ; invalide : 0 et « invalid number ». */
+function printfFloat(arg: string, errors: string[]): number {
   if (arg === "") return 0;
   if (/^['"]/.test(arg)) return arg.length > 1 ? arg.codePointAt(1)! : 0;
   const t = arg.trim();
-  if (/^[+-]?\d+$/.test(t)) return Number(t);
-  if (/^[+-]?0[xX][0-9A-Fa-f]+$/.test(t)) return (t.startsWith("-") ? -1 : 1) * parseInt(t.replace(/^[+-]/, ""), 16);
-  if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return Number(t);
-  return null;
+  if (/^[+-]?0[xX][0-9A-Fa-f]+$/.test(t)) return Number(printfInteger(t, false, errors));
+  if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) || /^[+-]?(inf|infinity|nan)$/i.test(t)) return Number(t.replace(/^([+-]?)inf(inity)?$/i, "$1Infinity"));
+  errors.push(`bash: printf: ${arg}: invalid number`);
+  return 0;
+}
+
+/** `%d %i %u %o %x %X` : chiffres, précision (zéros minimum), `#`, signe, zéros de remplissage. */
+function formatInteger(conv: string, v: bigint, flags: string, width: number, precision: number | undefined): string {
+  const signed = conv === "d" || conv === "i";
+  const value = signed ? v : BigInt.asUintN(64, v);
+  const magnitude = value < BigInt(0) ? -value : value;
+  const radix = conv === "o" ? 8 : conv === "x" || conv === "X" ? 16 : 10;
+  let digits = magnitude.toString(radix);
+  if (conv === "X") digits = digits.toUpperCase();
+  if (precision !== undefined) digits = digits.padStart(precision, "0");
+  if (flags.includes("#") && conv === "o" && !digits.startsWith("0")) digits = `0${digits}`;
+  if (flags.includes("#") && radix === 16 && magnitude !== BigInt(0)) digits = (conv === "x" ? "0x" : "0X") + digits;
+  let sign = "";
+  if (value < BigInt(0)) sign = "-";
+  else if (signed && flags.includes("+")) sign = "+";
+  else if (signed && flags.includes(" ")) sign = " ";
+  if (flags.includes("0") && !flags.includes("-") && precision === undefined) digits = digits.padStart(width - sign.length, "0");
+  return sign + digits;
+}
+
+/** `%f %e %g` (précision 6 par défaut ; au-delà de 100 chiffres, des zéros). */
+function formatFloat(conv: string, n: number, flags: string, width: number, precision: number | undefined): string {
+  const p = precision ?? 6;
+  const abs = Math.abs(n);
+  const zeros = (k: number) => "0".repeat(Math.max(0, k - 100));
+  let body: string;
+  if (!Number.isFinite(abs)) body = Number.isNaN(abs) ? "nan" : "inf";
+  else if (conv === "f" || conv === "F") body = abs.toFixed(Math.min(p, 100)) + zeros(p);
+  else if (conv === "e" || conv === "E") {
+    body = abs.toExponential(Math.min(p, 100)).replace(/e([+-])(\d)$/, "e$10$2");
+    if (p > 100) body = body.replace("e", `${zeros(p)}e`);
+  } else body = String(Number(abs.toPrecision(Math.min(Math.max(p, 1), 100))));
+  if (conv === "E" || conv === "G" || conv === "F") body = body.toUpperCase();
+  let sign = "";
+  if (n < 0 || Object.is(n, -0)) sign = "-";
+  else if (flags.includes("+")) sign = "+";
+  else if (flags.includes(" ")) sign = " ";
+  if (flags.includes("0") && !flags.includes("-") && Number.isFinite(abs)) body = body.padStart(width - sign.length, "0");
+  return sign + body;
 }
 
 const printf: Command = {
@@ -542,46 +617,37 @@ const printf: Command = {
           out += "%";
           continue;
         }
-        const width = widthSpec === "*" ? Number(printfNumber(next() ?? "") ?? 0) : widthSpec ? Number(widthSpec) : 0;
-        const precision = precSpec === undefined ? undefined : precSpec === "*" ? Number(printfNumber(next() ?? "") ?? 0) : Number(precSpec || "0");
-        const arg = next();
+        // Largeur et précision bornées à la sortie maximale (la sortie est tronquée de toute façon).
+        let flagSet = flags;
+        let width = widthSpec === "*" ? Number(printfInteger(next() ?? "", false, errors)) : Number(widthSpec ?? 0);
+        if (width < 0) {
+          flagSet += "-";
+          width = -width;
+        }
+        width = Math.min(width, MAX_OUTPUT);
+        let precision: number | undefined;
+        if (precSpec !== undefined) {
+          precision = precSpec === "*" ? Number(printfInteger(next() ?? "", false, errors)) : Number(precSpec || "0");
+          precision = precision < 0 ? undefined : Math.min(precision, MAX_OUTPUT);
+        }
+        const arg = next() ?? "";
         let text: string;
         if (conv === "s" || conv === "b" || conv === "c") {
-          let s = arg ?? "";
+          let str = arg;
           if (conv === "b") {
-            const d = decodeEscapes(s, "echo");
-            s = d.text;
+            const d = decodeEscapes(str, "echo");
+            str = d.text;
             if (d.stop) stop = true;
           }
-          if (conv === "c") s = [...s][0] ?? "";
-          text = precision !== undefined ? [...s].slice(0, precision).join("") : s;
+          if (conv === "c") str = [...str][0] ?? "";
+          text = precision !== undefined ? [...str].slice(0, precision).join("") : str;
+        } else if ("diouxX".includes(conv)) {
+          text = formatInteger(conv, printfInteger(arg, !"di".includes(conv), errors), flagSet, width, precision);
         } else {
-          let n = printfNumber(arg ?? "");
-          if (n === null) {
-            errors.push(`bash: printf: ${arg}: invalid number`);
-            n = 0;
-          }
-          if ("diouxX".includes(conv)) {
-            const v = Math.trunc(n);
-            const neg = v < 0 && (conv === "d" || conv === "i");
-            const magnitude = conv === "d" || conv === "i" ? Math.abs(v) : v < 0 ? Number(BigInt.asUintN(64, BigInt(v))) : v;
-            let digits = conv === "x" ? magnitude.toString(16) : conv === "X" ? magnitude.toString(16).toUpperCase() : conv === "o" ? magnitude.toString(8) : String(magnitude);
-            if (precision !== undefined) digits = digits.padStart(precision, "0");
-            if (flags.includes("#") && conv === "o" && !digits.startsWith("0")) digits = `0${digits}`;
-            if (flags.includes("#") && (conv === "x" || conv === "X") && magnitude !== 0) digits = (conv === "x" ? "0x" : "0X") + digits;
-            const sign = neg ? "-" : (conv === "d" || conv === "i") && flags.includes("+") ? "+" : (conv === "d" || conv === "i") && flags.includes(" ") ? " " : "";
-            if (flags.includes("0") && !flags.includes("-") && precision === undefined) digits = digits.padStart(width - sign.length, "0");
-            text = sign + digits;
-          } else {
-            const p = precision ?? 6;
-            let body = conv === "f" || conv === "F" ? Math.abs(n).toFixed(p) : conv === "e" || conv === "E" ? Math.abs(n).toExponential(p).replace(/e([+-])(\d)$/, "e$10$2") : String(Number(Math.abs(n).toPrecision(p || 1)));
-            if (conv === "E" || conv === "G") body = body.toUpperCase();
-            const sign = n < 0 ? "-" : flags.includes("+") ? "+" : flags.includes(" ") ? " " : "";
-            if (flags.includes("0") && !flags.includes("-")) body = body.padStart(width - sign.length, "0");
-            text = sign + body;
-          }
+          text = formatFloat(conv, printfFloat(arg, errors), flagSet, width, precision);
         }
-        out += flags.includes("-") ? text.padEnd(width, " ") : text.padStart(width, " ");
+        out += flagSet.includes("-") ? text.padEnd(width, " ") : text.padStart(width, " ");
+        if (out.length > MAX_OUTPUT) stop = true;
       }
       // Format réutilisé tant qu'il reste des arguments (et qu'il en consomme).
       if (used === before) break;

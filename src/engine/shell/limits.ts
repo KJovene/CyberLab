@@ -13,15 +13,35 @@ export const MAX_BRACE_ITEMS = 1000;
 export const MAX_GLOB_MATCHES = 1000;
 /** Mots d'une commande après développement. */
 export const MAX_WORDS_PER_COMMAND = 4096;
-/** Longueur d'une valeur filtrée par un motif (`${X%…}`, `${X#…}` : coût quadratique). */
+/**
+ * Caractères produits par le développement d'une commande (tous ses mots, cibles de redirection et
+ * affectations) : borne aussi la taille d'une variable. Égal à la sortie maximale d'une commande.
+ */
+export const MAX_EXPANDED_CHARS = 1024 * 1024;
+/**
+ * Longueur d'une valeur (et d'un motif) quand `${X%…}` / `${X#…}` doit essayer chaque position avec un
+ * motif quelconque (coût quadratique) ; les formes simples (`*.txt`, `abc*`, sans joker) sont linéaires.
+ */
 export const MAX_PATTERN_VALUE = 4096;
+/** Caractères d'une expression `$((…))` (et de la valeur d'une variable qu'elle évalue). */
+export const MAX_ARITH_LENGTH = 4096;
+/** Parenthèses et opérateurs unaires imbriqués d'une expression `$((…))`. */
+export const MAX_ARITH_NESTING = 64;
 /**
  * Ligne développée par l'historique (`!!`, `!n`) : c'est elle qui est journalisée, elle reste donc sous la
  * borne d'une ligne tapée (`MAX_COMMAND_LENGTH`, src/lib/limits.ts, vérifiée par la validation serveur).
  */
 export const MAX_HISTORY_LINE = 500;
 
+/** Texte d'une borne dépassée (sans le préfixe `bash: `). */
+export function limitText(what: string, n: number): string {
+  return `(CyberLab) ${what} limité à ${n}`;
+}
+
 /** Message d'une borne dépassée. */
 export function limitMessage(what: string, n: number): string {
-  return `bash: (CyberLab) ${what} limité à ${n}`;
+  return `bash: ${limitText(what, n)}`;
 }
+
+/** Borne dépassée : toute la ligne s'arrête (même depuis une substitution), avec ce message et le code 1. */
+export class LimitExceeded extends Error {}

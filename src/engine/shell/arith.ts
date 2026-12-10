@@ -5,6 +5,8 @@
  * pas simulées : `ArithError` avec un message « (CyberLab) ».
  */
 
+import { limitText, MAX_ARITH_LENGTH, MAX_ARITH_NESTING } from "./limits";
+
 export class ArithError extends Error {}
 
 type Node =
@@ -71,6 +73,8 @@ const LEVELS = [["||"], ["&&"], ["|"], ["^"], ["&"], ["==", "!="], ["<", "<=", "
 
 class Parser {
   private pos = 0;
+  /** Imbrication courante (parenthèses, unaires, `**`, `?:`) : la pile JavaScript reste bornée. */
+  private depth = 0;
   constructor(
     private readonly toks: Tok[],
     private readonly expr: string,
@@ -83,6 +87,15 @@ class Parser {
   private rest(): string {
     const t = this.peek();
     return t ? this.expr.slice(t.at) : "";
+  }
+
+  private nested<T>(fn: () => T): T {
+    if (++this.depth > MAX_ARITH_NESTING) throw new ArithError(limitText("niveau d'imbrication d'une expression $((…))", MAX_ARITH_NESTING));
+    try {
+      return fn();
+    } finally {
+      this.depth--;
+    }
   }
 
   private isOp(v: string): boolean {
@@ -111,10 +124,10 @@ class Parser {
     const c = this.binary(0);
     if (!this.isOp("?")) return c;
     this.pos++;
-    const a = this.comma();
+    const a = this.nested(() => this.comma());
     if (!this.isOp(":")) throw new ArithError(`${this.expr}: expected \`:' for conditional expression (error token is "${this.rest()}")`);
     this.pos++;
-    return { k: "tern", c, a, b: this.ternary() };
+    return { k: "tern", c, a, b: this.nested(() => this.ternary()) };
   }
 
   private binary(level: number): Node {
@@ -133,14 +146,14 @@ class Parser {
     if (!this.isOp("**")) return a;
     this.pos++;
     const at = this.peek()?.at ?? this.expr.length;
-    return { k: "bin", op: "**", a, b: this.power(), at };
+    return { k: "bin", op: "**", a, b: this.nested(() => this.power()), at };
   }
 
   private unary(): Node {
     const t = this.peek();
     if (t?.t === "op" && ["+", "-", "!", "~"].includes(t.v)) {
       this.pos++;
-      return { k: "un", op: t.v, a: this.unary() };
+      return { k: "un", op: t.v, a: this.nested(() => this.unary()) };
     }
     return this.primary();
   }
@@ -158,7 +171,7 @@ class Parser {
     }
     if (t.v === "(") {
       this.pos++;
-      const n = this.comma();
+      const n = this.nested(() => this.comma());
       if (!this.isOp(")")) throw new ArithError(`${this.expr}: missing \`)' (error token is "${this.rest()}")`);
       this.pos++;
       return n;
@@ -182,6 +195,7 @@ function pow(base: bigint, exp: bigint): bigint {
 /** Évalue `expr` ; `lookup` donne la valeur d'une variable (évaluée à son tour, comme bash). */
 export function evaluate(expr: string, lookup: (name: string) => string | undefined, depth = 0): bigint {
   if (depth > 16) throw new ArithError(`${expr}: expression recursion level exceeded`);
+  if (expr.length > MAX_ARITH_LENGTH) throw new ArithError(limitText("nombre de caractères d'une expression $((…))", MAX_ARITH_LENGTH));
   const tree = new Parser(tokenize(expr), expr).parse();
   const value = (name: string): bigint => {
     const v = (lookup(name) ?? "").trim();

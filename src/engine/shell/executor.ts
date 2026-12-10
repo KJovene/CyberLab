@@ -7,7 +7,7 @@ import { DEV_NULL, VfsError, type VfsErrorCode } from "../world/vfs";
 import type { ForLoop, Pipeline, Redirect, Script, SimpleCommand, Word } from "./ast";
 import { ReplayBudgetError } from "./budget";
 import { expandAssignment, expandWords, ExpansionError, type ExpandContext } from "./expand";
-import { limitMessage, MAX_LOOP_ITERATIONS, MAX_SUBSTITUTION_DEPTH } from "./limits";
+import { LimitExceeded, limitMessage, MAX_LOOP_ITERATIONS, MAX_SUBSTITUTION_DEPTH } from "./limits";
 import { parseScript } from "./parser";
 import type { ExecOutput, OutputChunk, ShellSession } from "./session";
 
@@ -152,9 +152,6 @@ interface Streams {
 
 type Outcome = { status: number; exitShell: boolean };
 
-/** Borne de travail d'une ligne dépassée : toute la ligne s'arrête, avec ce message. */
-class LineAbort extends Error {}
-
 function checkStop(ctx: Ctx): void {
   if (ctx.line.env.shouldStop?.()) throw new ReplayBudgetError();
 }
@@ -181,14 +178,37 @@ export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecO
   try {
     status = runList(ctx, script, io.stdin, streams).status;
   } catch (e) {
-    if (!(e instanceof LineAbort)) throw e;
-    screen.add("stderr", e.message);
-    status = 1;
+    // Borne dépassée ou développement impossible : comme bash interactif, le reste de la ligne est abandonné.
+    const aborted = abortStatus(e);
+    if (aborted === null) throw e;
+    screen.add("stderr", (e as Error).message);
+    status = aborted;
     env.session.lastStatus = status;
   } finally {
     if (state) env.session.restore(state);
   }
   return screen.result(status);
+}
+
+/** Code de sortie d'une erreur qui abandonne la ligne (ou le sous-shell), `null` pour toute autre. */
+function abortStatus(e: unknown): number | null {
+  if (e instanceof LimitExceeded) return 1;
+  if (e instanceof ExpansionError) return e.status;
+  return null;
+}
+
+/**
+ * Exécute `fn` dans un sous-shell : un développement impossible n'arrête que lui (message, code). Une
+ * borne dépassée (`LimitExceeded`) arrête toute la ligne.
+ */
+function inSubshell(err: Stream, fn: () => Outcome): Outcome {
+  try {
+    return fn();
+  } catch (e) {
+    if (!(e instanceof ExpansionError)) throw e;
+    err.write(e.message, true);
+    return { status: e.status, exitShell: true };
+  }
 }
 
 function runList(ctx: Ctx, script: Script, stdin: string, streams: Streams): Outcome {
@@ -222,8 +242,9 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
     const pipe = isLast ? null : new Capture();
     const io: Streams = { out: pipe ?? streams.out, err: streams.err };
     const state = sub ? session.snapshot() : null;
+    const run = () => (cmd.kind === "for" ? runFor(elementCtx, cmd, input, io) : runCommand(elementCtx, cmd, input, io));
     try {
-      last = cmd.kind === "for" ? runFor(elementCtx, cmd, input, io) : runCommand(elementCtx, cmd, input, io);
+      last = sub ? inSubshell(io.err, run) : run();
     } finally {
       if (state) session.restore(state);
     }
@@ -237,6 +258,8 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
 function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number | null } {
   const session = ctx.line.env.session;
   const x = {
+    budget: { used: 0 },
+    shouldStop: ctx.line.env.shouldStop,
     vars: session.env,
     lastStatus: session.lastStatus,
     args: ctx.args,
@@ -247,7 +270,7 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
     substStatus: null as number | null,
     substitute: (source: string): string => {
       if (ctx.depth >= MAX_SUBSTITUTION_DEPTH) {
-        throw new ExpansionError(limitMessage("niveau d'imbrication des substitutions", MAX_SUBSTITUTION_DEPTH));
+        throw new LimitExceeded(limitMessage("niveau d'imbrication des substitutions", MAX_SUBSTITUTION_DEPTH));
       }
       const parsed = parseScript(source);
       if (!parsed.ok) throw new ExpansionError(parsed.error, 2);
@@ -255,7 +278,8 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
       const state = session.snapshot();
       let r: Outcome;
       try {
-        r = runList({ ...ctx, subshell: true, interactive: false, depth: ctx.depth + 1 }, parsed.script, "", { out: capture, err });
+        const sub: Ctx = { ...ctx, subshell: true, interactive: false, depth: ctx.depth + 1 };
+        r = inSubshell(err, () => runList(sub, parsed.script, "", { out: capture, err }));
       } finally {
         session.restore(state);
       }
@@ -268,13 +292,7 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
 
 /** Mot cible d'une redirection : exactement un mot après développement, sinon « ambiguous redirect ». */
 function redirectTarget(word: Word, x: ExpandContext): string {
-  let fields: string[];
-  try {
-    fields = expandWords([word], x);
-  } catch (e) {
-    if (e instanceof ExpansionError) throw new RedirectError(e.message);
-    throw e;
-  }
+  const fields = expandWords([word], x);
   if (fields.length !== 1) throw new RedirectError(`bash: ${word.raw}: ambiguous redirect`);
   return fields[0];
 }
@@ -379,63 +397,43 @@ function applyRedirects(ctx: Ctx, redirects: Redirect[], streams: Streams, x: Ex
   return { fds };
 }
 
-/** Valeur d'une variable avant une affectation temporaire (`A=1 commande`), pour la rétablir. */
-type Saved = { name: string; value: string | undefined; exported: boolean };
-
 function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, stdin: string, streams: Streams): Outcome {
   const env = ctx.line.env;
   const session = env.session;
   const x = expander(ctx, streams.err);
-  const fail = (message: string, status: number): Outcome => {
-    streams.err.write(message, true);
-    return { status, exitShell: false };
-  };
-
-  let argv: string[];
-  try {
-    argv = expandWords(cmd.words, x);
-  } catch (e) {
-    if (e instanceof ExpansionError) return fail(e.message, e.status);
-    throw e;
-  }
-
+  // Ordre de bash : mots, redirections, puis affectations (de gauche à droite).
+  const argv = expandWords(cmd.words, x);
   const { fds, error } = applyRedirects(ctx, cmd.redirects, streams, x);
   if (error !== undefined) {
     fds.err.write(error, true);
     return { status: 1, exitShell: false };
-  }
-
-  let assignments: { name: string; value: string; append: boolean }[];
-  try {
-    assignments = cmd.assignments.map((w) => expandAssignment(w, x));
-  } catch (e) {
-    if (e instanceof ExpansionError) return fail(e.message, e.status);
-    throw e;
   }
   const assign = (a: { name: string; value: string; append: boolean }) =>
     session.env.set(a.name, a.append ? (session.env.get(a.name) ?? "") + a.value : a.value);
 
   if (argv.length === 0) {
     // Affectations seules : elles restent dans le shell ; code = celui de la dernière substitution.
-    for (const a of assignments) assign(a);
+    for (const w of cmd.assignments) assign(expandAssignment(w, x));
     return { status: x.substStatus ?? 0, exitShell: false };
   }
 
   // `A=1 commande` : la variable n'existe (exportée) que pendant la commande.
-  const saved: Saved[] = assignments.map((a) => ({ name: a.name, value: session.env.get(a.name), exported: session.exported.has(a.name) }));
-  for (const a of assignments) {
-    assign(a);
-    session.exported.add(a.name);
-  }
+  const saved = new Map<string, { value: string | undefined; exported: boolean }>();
   let result: CommandResult;
   try {
+    for (const w of cmd.assignments) {
+      const a = expandAssignment(w, x);
+      if (!saved.has(a.name)) saved.set(a.name, { value: session.env.get(a.name), exported: session.exported.has(a.name) });
+      assign(a);
+      session.exported.add(a.name);
+    }
     env.events.emit({ type: "command_run", name: argv[0] });
     result = invoke(ctx, argv, fds.in ?? stdin);
   } finally {
-    for (const s of saved.reverse()) {
-      if (s.value === undefined) session.env.delete(s.name);
-      else session.env.set(s.name, s.value);
-      if (!s.exported) session.exported.delete(s.name);
+    for (const [name, s] of saved) {
+      if (s.value === undefined) session.env.delete(name);
+      else session.env.set(name, s.value);
+      if (!s.exported) session.exported.delete(name);
     }
   }
 
@@ -473,14 +471,7 @@ function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, s
 function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outcome {
   const session = ctx.line.env.session;
   const x = expander(ctx, streams.err);
-  let items: readonly string[];
-  try {
-    items = loop.items === null ? ctx.args.params : expandWords(loop.items, x);
-  } catch (e) {
-    if (!(e instanceof ExpansionError)) throw e;
-    streams.err.write(e.message, true);
-    return { status: e.status, exitShell: false };
-  }
+  const items = loop.items === null ? ctx.args.params : expandWords(loop.items, x);
   const { fds, error } = applyRedirects(ctx, loop.redirects, streams, x);
   if (error !== undefined) {
     fds.err.write(error, true);
@@ -491,7 +482,7 @@ function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outco
   let input = fds.in ?? stdin;
   for (const item of items) {
     if (ctx.line.iterations >= MAX_LOOP_ITERATIONS) {
-      throw new LineAbort(limitMessage("nombre d'itérations de boucle", MAX_LOOP_ITERATIONS));
+      throw new LimitExceeded(limitMessage("nombre d'itérations de boucle", MAX_LOOP_ITERATIONS));
     }
     ctx.line.iterations++;
     session.env.set(loop.name, item);

@@ -76,6 +76,11 @@ export interface Script {
   items: { op: ";" | "&&" | "||" | null; pipeline: Pipeline }[];
 }
 
+/** Nom de variable valide (`NOM`, `_x1`). */
+export function isName(s: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s);
+}
+
 /** Vrai si le mot contient un développement (`$…`, `` `…` ``). */
 export function hasExpansion(word: Word): boolean {
   return word.segments.some(

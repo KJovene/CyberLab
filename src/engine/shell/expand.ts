@@ -1,11 +1,14 @@
 import type { Vfs } from "../world/vfs";
 import { ArithError, evaluate } from "./arith";
-import type { ParamSegment, SubstSegment, Word, WordSegment } from "./ast";
-import { globPaths, hasGlob, matchPattern, type PatChar } from "./glob";
+import { isName, type ParamSegment, type SubstSegment, type Word, type WordSegment } from "./ast";
+import { ReplayBudgetError } from "./budget";
+import { compilePattern, globPaths, matchAt, simplePattern, type PatChar } from "./glob";
 import { lex, lexWord } from "./lexer";
 import {
+  LimitExceeded,
   limitMessage,
   MAX_BRACE_ITEMS,
+  MAX_EXPANDED_CHARS,
   MAX_GLOB_MATCHES,
   MAX_HISTORY_LINE,
   MAX_PATTERN_VALUE,
@@ -18,7 +21,10 @@ import {
  * guillemets. Aussi : le développement de l'historique (`!!`, `!n`) d'une ligne tapée.
  */
 
-/** Développement impossible : la commande n'est pas exécutée, `message` va sur la sortie d'erreur. */
+/**
+ * Développement impossible (`${X:?}`, substitution incorrecte, erreur arithmétique, borne) : comme dans
+ * bash interactif, le reste de la ligne n'est pas exécuté ; `message` va sur la sortie d'erreur.
+ */
 export class ExpansionError extends Error {
   constructor(
     message: string,
@@ -42,10 +48,32 @@ export interface ExpandContext {
   vfs: Vfs;
   /** Exécute `$(…)` : sa sortie (fins de ligne retirées) ; ses erreurs vont directement au terminal. */
   substitute(source: string): string;
+  /** Caractères déjà produits pour la commande (`MAX_EXPANDED_CHARS`) ; partagé par tous ses mots. */
+  budget?: { used: number };
+  /** Rejeu serveur : vrai quand le budget de temps est dépassé. */
+  shouldStop?: () => boolean;
+  /** Pas de travail faits depuis le début de la commande (contrôle du budget tous les 64 pas). */
+  ticks?: number;
 }
 
 const unsupported = (what: string) => new ExpansionError(`bash: (CyberLab) ${what}`);
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** Au-delà de PATH_MAX (Linux), aucun chemin ne peut correspondre : le motif reste tel quel. */
+const PATH_MAX = 4096;
+
+/** Un pas de travail (mot d'accolades, champ, position essayée, dossier parcouru) : budget contrôlé tous les 64 pas. */
+function tick(ctx: ExpandContext): void {
+  ctx.ticks = (ctx.ticks ?? 0) + 1;
+  if (ctx.ticks % 64 === 0 && ctx.shouldStop?.()) throw new ReplayBudgetError();
+}
+
+/** Compte `n` caractères produits pour la commande ; au-delà de la borne, la ligne s'arrête. */
+function charge(ctx: ExpandContext, n: number): void {
+  const budget = (ctx.budget ??= { used: 0 });
+  budget.used += n;
+  if (budget.used > MAX_EXPANDED_CHARS) {
+    throw new LimitExceeded(limitMessage("nombre de caractères produits par le développement d'une commande", MAX_EXPANDED_CHARS));
+  }
+}
 
 // ———————————————————————————————————————— morceaux d'un mot
 
@@ -97,7 +125,7 @@ function fromItems(items: Item[]): Piece[] {
   return out;
 }
 
-const braceLimit = () => new ExpansionError(limitMessage("nombre de mots produits par les accolades", MAX_BRACE_ITEMS));
+const braceLimit = () => new LimitExceeded(limitMessage("nombre de mots produits par les accolades", MAX_BRACE_ITEMS));
 
 /** `{1..5}`, `{a..e}`, `{01..10..2}` : les mots de la suite, ou `null` si le texte n'en est pas une. */
 function sequence(items: Item[]): string[] | null {
@@ -123,8 +151,14 @@ function sequence(items: Item[]): string[] | null {
   return out;
 }
 
+/** Développement des accolades d'un mot : chaque résultat, de gauche à droite (le mot seul s'il n'en a pas). */
+function braceWords(pieces: Piece[], ctx: ExpandContext): Piece[][] {
+  if (!pieces.some((p) => p.t === "lit" && p.text.includes("{"))) return [pieces];
+  return braces(toItems(pieces), ctx).map(fromItems);
+}
+
 /** Développement des accolades (`a{b,c}d`, `{1..3}`) : chaque résultat, de gauche à droite. */
-function braces(items: Item[]): Item[][] {
+function braces(items: Item[], ctx: ExpandContext): Item[][] {
   for (let i = 0; i < items.length; i++) {
     if (!isCh(items[i], "{")) continue;
     let depth = 0;
@@ -155,7 +189,8 @@ function braces(items: Item[]): Item[][] {
     const suffix = items.slice(close + 1);
     const out: Item[][] = [];
     for (const alt of alts) {
-      for (const r of braces([...prefix, ...alt, ...suffix])) {
+      tick(ctx);
+      for (const r of braces([...prefix, ...alt, ...suffix], ctx)) {
         out.push(r);
         if (out.length > MAX_BRACE_ITEMS) throw braceLimit();
       }
@@ -218,14 +253,24 @@ function assignmentTilde(pieces: Piece[], ctx: ExpandContext): Piece[] {
 
 // ———————————————————————————————————————— champs (découpage en mots)
 
+/** Morceau d'un champ : texte d'un seul tenant, protégé (`q`) ou non (soumis aux motifs). */
+type Run = { text: string; q: boolean };
+type Field = { runs: Run[]; quoted: boolean };
+
+const fieldText = (f: Field) => f.runs.map((r) => r.text).join("");
+const fieldLength = (f: Field) => f.runs.reduce((n, r) => n + r.text.length, 0);
+const fieldHasGlob = (f: Field) => f.runs.some((r) => !r.q && /[*?[]/.test(r.text));
+const fieldPattern = (f: Field): PatChar[] => f.runs.flatMap((r) => [...r.text].map((c) => ({ c, q: r.q })));
+
 class Fields {
-  readonly out: { chars: PatChar[]; quoted: boolean }[] = [];
-  private cur: { chars: PatChar[]; quoted: boolean } = { chars: [], quoted: false };
+  readonly out: Field[] = [];
+  private cur: Field = { runs: [], quoted: false };
   private pendingBreak = false;
 
   constructor(
     /** Séparateurs (`IFS`) ; `null` : pas de découpage (affectation, motif). */
     private readonly ifs: string | null,
+    private readonly ctx: ExpandContext,
   ) {}
 
   private settle(): void {
@@ -234,33 +279,49 @@ class Fields {
   }
 
   private finish(force: boolean): void {
-    if (force || this.cur.chars.length > 0 || this.cur.quoted) this.out.push(this.cur);
-    this.cur = { chars: [], quoted: false };
+    if (force || this.cur.runs.length > 0 || this.cur.quoted) this.out.push(this.cur);
+    this.cur = { runs: [], quoted: false };
+  }
+
+  private push(text: string, q: boolean): void {
+    if (text === "") return;
+    charge(this.ctx, text.length);
+    const last = this.cur.runs[this.cur.runs.length - 1];
+    if (last?.q === q) last.text += text;
+    else this.cur.runs.push({ text, q });
   }
 
   /** Texte tapé (`q` : protégé). */
   text(text: string, q: boolean): void {
     this.settle();
-    for (const c of text) this.cur.chars.push({ c, q });
+    this.push(text, q);
     if (q) this.cur.quoted = true;
   }
 
   /** Résultat d'un développement hors guillemets : découpé selon `IFS`, soumis aux motifs. */
   split(value: string): void {
-    if (this.ifs === null) {
+    const ifs = this.ifs;
+    if (ifs === null || ifs === "") {
       this.settle();
-      for (const c of value) this.cur.chars.push({ c, q: false });
+      this.push(value, false);
       return;
     }
-    for (const c of value) {
-      if (!this.ifs.includes(c)) {
+    for (let i = 0; i < value.length; ) {
+      const c = value[i];
+      if (!ifs.includes(c)) {
+        let j = i + 1;
+        while (j < value.length && !ifs.includes(value[j])) j++;
         this.settle();
-        this.cur.chars.push({ c, q: false });
-      } else if (c === " " || c === "\t" || c === "\n") {
-        if (this.cur.chars.length > 0 || this.cur.quoted) this.pendingBreak = true;
+        this.push(value.slice(i, j), false);
+        i = j;
       } else {
-        this.pendingBreak = false;
-        this.finish(true);
+        if (c === " " || c === "\t" || c === "\n") {
+          if (this.cur.runs.length > 0 || this.cur.quoted) this.pendingBreak = true;
+        } else {
+          this.pendingBreak = false;
+          this.finish(true);
+        }
+        i++;
       }
     }
   }
@@ -272,12 +333,12 @@ class Fields {
       this.finish(true);
     } else if (this.ifs === null) {
       this.text(" ", quoted);
-    } else if (this.cur.chars.length > 0 || this.cur.quoted) {
+    } else if (this.cur.runs.length > 0 || this.cur.quoted) {
       this.pendingBreak = true;
     }
   }
 
-  end(): { chars: PatChar[]; quoted: boolean }[] {
+  end(): Field[] {
     this.finish(false);
     return this.out;
   }
@@ -389,7 +450,7 @@ class Expander {
         return;
       case "=": {
         if (!missing) return keepValue();
-        if (!NAME.test(name)) throw new ExpansionError(`bash: $${name}: cannot assign in this way`);
+        if (!isName(name)) throw new ExpansionError(`bash: $${name}: cannot assign in this way`);
         const value = expandToString(word, this.ctx, q);
         this.ctx.vars.set(name, value);
         this.value(value, q);
@@ -413,18 +474,30 @@ class Expander {
   /** `${X#motif}`, `${X##motif}`, `${X%motif}`, `${X%%motif}`. */
   private strip(v: string, op: string, word: string): string {
     const pattern = expandToPattern(word, this.ctx);
+    const simple = simplePattern(pattern);
+    if (simple) return stripSimple(v, op, simple.kind, simple.text);
+    // Motif quelconque : chaque position est essayée (coût quadratique, d'où la borne).
     const chars = [...v];
-    if (chars.length > MAX_PATTERN_VALUE) {
-      throw new ExpansionError(limitMessage("nombre de caractères d'une valeur filtrée par ${…#…} ou ${…%…}", MAX_PATTERN_VALUE));
+    if (chars.length > MAX_PATTERN_VALUE || pattern.length > MAX_PATTERN_VALUE) {
+      throw new LimitExceeded(limitMessage("nombre de caractères d'une valeur filtrée par ${…#…} ou ${…%…}", MAX_PATTERN_VALUE));
     }
+    const compiled = compilePattern(pattern);
     const n = chars.length;
-    const at = (i: number, j: number) => chars.slice(i, j).join("");
+    const cut = (i: number, j: number) => chars.slice(i, j).join("");
+    const positions = (shortestFirst: boolean, fromStart: boolean) => {
+      const asc = [...Array(n + 1).keys()];
+      return shortestFirst === fromStart ? asc : asc.reverse();
+    };
     if (op === "#" || op === "##") {
-      const order = op === "#" ? [...Array(n + 1).keys()] : [...Array(n + 1).keys()].reverse();
-      for (const i of order) if (matchPattern(pattern, at(0, i))) return at(i, n);
+      for (const i of positions(op === "#", true)) {
+        tick(this.ctx);
+        if (matchAt(compiled, chars, 0, i)) return cut(i, n);
+      }
     } else {
-      const order = op === "%" ? [...Array(n + 1).keys()].reverse() : [...Array(n + 1).keys()];
-      for (const i of order) if (matchPattern(pattern, at(i, n))) return at(0, i);
+      for (const i of positions(op === "%", false)) {
+        tick(this.ctx);
+        if (matchAt(compiled, chars, i, n)) return cut(0, i);
+      }
     }
     return v;
   }
@@ -438,6 +511,36 @@ class Expander {
     }
     this.value(this.ctx.substitute(source), q);
   }
+}
+
+/**
+ * `${X#…}` et compagnie pour les motifs simples, en temps linéaire : `texte`, `*texte`, `texte*`
+ * (`#` : plus court préfixe, `##` : plus long, `%` : plus court suffixe, `%%` : plus long).
+ */
+function stripSimple(v: string, op: string, kind: "lit" | "star-lit" | "lit-star", t: string): string {
+  const prefix = op.startsWith("#");
+  const longest = op.length === 2;
+  if (kind === "lit") {
+    if (t === "") return v;
+    if (prefix) return v.startsWith(t) ? v.slice(t.length) : v;
+    return v.endsWith(t) ? v.slice(0, v.length - t.length) : v;
+  }
+  // Le `*` seul (texte vide) : le plus court est vide, le plus long est toute la valeur.
+  if (t === "") return longest ? "" : v;
+  if (kind === "star-lit") {
+    if (prefix) {
+      const at = longest ? v.lastIndexOf(t) : v.indexOf(t);
+      return at === -1 ? v : v.slice(at + t.length);
+    }
+    if (!v.endsWith(t)) return v;
+    return longest ? "" : v.slice(0, v.length - t.length);
+  }
+  if (prefix) {
+    if (!v.startsWith(t)) return v;
+    return longest ? "" : v.slice(t.length);
+  }
+  const at = longest ? v.indexOf(t) : v.lastIndexOf(t);
+  return at === -1 ? v : v.slice(0, at);
 }
 
 function arithmetic(text: string, ctx: ExpandContext): string {
@@ -454,21 +557,18 @@ function arithmetic(text: string, ctx: ExpandContext): string {
 function expandToString(word: string, ctx: ExpandContext, inDouble: boolean): string {
   const lexed = lexWord(word, inDouble);
   if (!lexed.ok) throw new ExpansionError(lexed.error, 2);
-  const f = new Fields(null);
+  const f = new Fields(null, ctx);
   new Expander(ctx, f).pieces(tilde(piecesOf(lexed.segments), ctx));
-  return f
-    .end()
-    .map((x) => x.chars.map((c) => c.c).join(""))
-    .join("");
+  return f.end().map(fieldText).join("");
 }
 
 /** Motif d'un `${X%motif}` : ce qui est entre guillemets y est littéral. */
 function expandToPattern(word: string, ctx: ExpandContext): PatChar[] {
   const lexed = lexWord(word, false);
   if (!lexed.ok) throw new ExpansionError(lexed.error, 2);
-  const f = new Fields(null);
+  const f = new Fields(null, ctx);
   new Expander(ctx, f).pieces(piecesOf(lexed.segments));
-  return f.end().flatMap((x) => x.chars);
+  return f.end().flatMap(fieldPattern);
 }
 
 // ———————————————————————————————————————— points d'entrée
@@ -481,18 +581,19 @@ function ifsOf(ctx: ExpandContext): string {
 export function expandWords(words: Word[], ctx: ExpandContext): string[] {
   const out: string[] = [];
   for (const w of words) {
-    for (const items of braces(toItems(piecesOf(w.segments)))) {
-      const f = new Fields(ifsOf(ctx));
-      new Expander(ctx, f).pieces(tilde(fromItems(items), ctx));
+    for (const pieces of braceWords(piecesOf(w.segments), ctx)) {
+      const f = new Fields(ifsOf(ctx), ctx);
+      new Expander(ctx, f).pieces(tilde(pieces, ctx));
       for (const field of f.end()) {
-        const text = field.chars.map((c) => c.c).join("");
-        if (hasGlob(field.chars)) {
-          const matches = globPaths(field.chars, { vfs: ctx.vfs, cwd: ctx.cwd }, MAX_GLOB_MATCHES);
-          if (matches === null) throw new ExpansionError(limitMessage("nombre de chemins trouvés par un motif", MAX_GLOB_MATCHES));
+        tick(ctx);
+        const text = fieldText(field);
+        if (fieldHasGlob(field) && fieldLength(field) <= PATH_MAX) {
+          const matches = globPaths(fieldPattern(field), { vfs: ctx.vfs, cwd: ctx.cwd }, MAX_GLOB_MATCHES, () => tick(ctx));
+          if (matches === null) throw new LimitExceeded(limitMessage("nombre de chemins trouvés par un motif", MAX_GLOB_MATCHES));
           out.push(...(matches.length > 0 ? matches : [text]));
         } else out.push(text);
         if (out.length > MAX_WORDS_PER_COMMAND) {
-          throw new ExpansionError(limitMessage("nombre de mots d'une commande", MAX_WORDS_PER_COMMAND));
+          throw new LimitExceeded(limitMessage("nombre de mots d'une commande", MAX_WORDS_PER_COMMAND));
         }
       }
     }
@@ -508,12 +609,9 @@ export function expandAssignment(word: Word, ctx: ExpandContext): { name: string
   if (!m) throw new Error("affectation attendue");
   const rest: WordSegment[] = [{ kind: "literal", text: first.text.slice(m[0].length) }, ...word.segments.slice(1)];
   const pieces = piecesOf(rest).filter((p) => !(p.t === "lit" && p.text === ""));
-  const f = new Fields(null);
+  const f = new Fields(null, ctx);
   new Expander(ctx, f).pieces(assignmentTilde(pieces, ctx));
-  const value = f
-    .end()
-    .map((x) => x.chars.map((c) => c.c).join(""))
-    .join("");
+  const value = f.end().map(fieldText).join("");
   return { name: m[1], value, append: m[2] === "+" };
 }
 
@@ -556,7 +654,16 @@ export function expandHistory(line: string, history: readonly string[]): History
     if (c === "'" && !double) single = !single;
     else if (c === '"' && !single) double = !double;
     const n = line[i + 1];
-    const literal = c !== "!" || single || n === undefined || /[\s=(]/.test(n) || (double && n === '"') || line[i - 1] === "$";
+    // Comme bash : pas devant une espace, `=`, `(` ou la fin ; ni dans `$!`, `[!…]` (motif) ou `${!…}`.
+    const literal =
+      c !== "!" ||
+      single ||
+      n === undefined ||
+      /[\s=(]/.test(n) ||
+      (double && n === '"') ||
+      line[i - 1] === "$" ||
+      (line[i - 1] === "[" && line.includes("]", i + 1)) ||
+      (line[i - 1] === "{" && line[i - 2] === "$" && line.includes("}", i + 1));
     if (literal) {
       out += c;
       continue;

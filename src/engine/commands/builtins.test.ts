@@ -105,11 +105,16 @@ describe("test et [", () => {
     expect(s.execute('[ -z "" ] && [ -n x ] && [ abc ] && [ a == a ]').exitCode).toBe(0);
     expect(s.execute("[ ]").exitCode).toBe(1);
     expect(s.execute("[ a \\< b ]").exitCode).toBe(0);
+    expect(s.execute("[ -a mission.txt ] && [ ! -a nope ]").exitCode).toBe(0);
   });
 
   it("erreurs : code 2", () => {
     const s = makeSession();
     expect(s.execute("test abc -gt 1")).toMatchObject({ stderr: "bash: test: abc: integer expression expected", exitCode: 2 });
+    expect(s.execute("test 99999999999999999999 -gt 1")).toMatchObject({
+      stderr: "bash: test: 99999999999999999999: integer expression expected",
+      exitCode: 2,
+    });
     expect(s.execute("[ 1 -eq 1")).toMatchObject({ stderr: "bash: [: missing `]'", exitCode: 2 });
     expect(s.execute("[ a b ]")).toMatchObject({ stderr: "bash: [: a: unary operator expected", exitCode: 2 });
     expect(s.execute("[ a -x b ]")).toMatchObject({ stderr: "bash: [: -x: binary operator expected", exitCode: 2 });
@@ -135,11 +140,25 @@ describe("echo et printf", () => {
     expect(out(s, "printf '%b' 'a\\tb\\n'")).toBe("a\tb\n");
     expect(out(s, "printf '%d %s|\\n'")).toBe("0 |\n");
     expect(s.execute("printf '%d\\n' abc")).toMatchObject({ stdout: "0\n", stderr: "bash: printf: abc: invalid number", exitCode: 1 });
+    expect(s.execute("printf '%d\\n' 99999999999999999999")).toMatchObject({
+      stdout: "9223372036854775807\n",
+      stderr: "bash: printf: warning: 99999999999999999999: Numerical result out of range",
+      exitCode: 1,
+    });
+    expect(out(s, "printf '%u %x %d %o\\n' -1 -1 010 8")).toBe("18446744073709551615 ffffffffffffffff 8 10\n");
+    expect(out(s, "printf '%*s|%-*s|\\n' 3 a -3 b")).toBe("  a|b  |\n");
+    expect(out(s, "printf '%.120f' 1")).toBe(`1.${"0".repeat(120)}`);
+    expect(s.execute("printf '%d' 3.5")).toMatchObject({ stdout: "3", stderr: "bash: printf: 3.5: invalid number", exitCode: 1 });
+    const t = performance.now();
+    const big = s.execute("printf '%0100000000d' 1 | head -1");
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(big.stderr).toBe("");
     expect(s.execute("printf")).toMatchObject({ stderr: "printf: usage: printf [-v var] format [arguments]", exitCode: 2 });
   });
 
   it("true, false, :", () => {
     const s = makeSession();
+    expect(out(s, "false; echo $?; true; echo $?; false; :; echo $?")).toBe("1\n0\n0\n");
     expect(s.execute(":").exitCode).toBe(0);
     expect(s.execute(": a b c").exitCode).toBe(0);
   });

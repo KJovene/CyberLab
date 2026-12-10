@@ -1,4 +1,4 @@
-import { literalText, type ForLoop, type Pipeline, type Redirect, type Script, type SimpleCommand, type Word } from "./ast";
+import { isName, literalText, type ForLoop, type Pipeline, type Redirect, type Script, type SimpleCommand, type Word } from "./ast";
 import { lex, type RedirOperator, type Token } from "./lexer";
 
 export type ParseResult = { ok: true; script: Script } | { ok: false; error: string };
@@ -19,7 +19,6 @@ const RESERVED = new Set([
 
 /** `NOM=valeur` ou `NOM+=valeur`. */
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function tokenText(t: Token): string {
   if (t.kind === "word") return t.word.raw;
@@ -138,7 +137,7 @@ class Parser {
     if (!nameTok) throw near("newline");
     if (nameTok.kind !== "word") throw near(tokenText(nameTok));
     const name = literalText(nameTok.word);
-    if (name === null || !NAME.test(name)) throw new ParseError(`bash: \`${nameTok.word.raw}': not a valid identifier`);
+    if (name === null || !isName(name)) throw new ParseError(`bash: \`${nameTok.word.raw}': not a valid identifier`);
     this.pos++;
     let items: Word[] | null = null;
     this.skipNewlines();

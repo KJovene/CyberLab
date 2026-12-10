@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeSession } from "../testing/fixtures";
 import { expandHistory } from "./expand";
-import { limitMessage, MAX_BRACE_ITEMS, MAX_LOOP_ITERATIONS, MAX_SUBSTITUTION_DEPTH } from "./limits";
+import { limitMessage, MAX_BRACE_ITEMS, MAX_EXPANDED_CHARS, MAX_LOOP_ITERATIONS, MAX_SUBSTITUTION_DEPTH } from "./limits";
 
 const out = (s: ReturnType<typeof makeSession>, line: string) => s.execute(line).stdout;
 
@@ -45,7 +45,7 @@ describe("variables", () => {
     expect(out(s, "echo ${B:=val}; echo $B")).toBe("val\nval\n");
     expect(out(s, "F=rapport.final.txt; echo ${F%.txt} ${F%%.*} ${F#*.} ${F##*.}")).toBe("rapport.final rapport final.txt txt\n");
     expect(out(s, 'echo ${A:-"a  b"} ${A:-a  b}')).toBe("a  b a b\n");
-    expect(s.execute("echo ${Z:?absent}; echo suite")).toMatchObject({ stdout: "suite\n", stderr: "bash: Z: absent" });
+    expect(s.execute("echo ${Z:?absent}; echo suite")).toMatchObject({ stdout: "", stderr: "bash: Z: absent", exitCode: 1 });
   });
 
   it("formes ${…} non simulées ou invalides : message clair, commande non exécutée", () => {
@@ -120,9 +120,13 @@ describe("substitutions de commande", () => {
     const s = makeSession();
     const nest = (n: number) => "$(echo ".repeat(n) + "x" + ")".repeat(n);
     expect(out(s, `echo ${nest(MAX_SUBSTITUTION_DEPTH)}`)).toBe("x\n");
-    const r = s.execute(`echo ${nest(MAX_SUBSTITUTION_DEPTH + 1)}`);
-    expect(r.stderr).toContain(limitMessage("niveau d'imbrication des substitutions", MAX_SUBSTITUTION_DEPTH));
-    expect(r.stdout).not.toContain("x");
+    // Borne : toute la ligne échoue, code 1.
+    const r = s.execute(`echo avant; echo ${nest(MAX_SUBSTITUTION_DEPTH + 1)}; echo apres`);
+    expect(r).toMatchObject({
+      stdout: "avant\n",
+      stderr: limitMessage("niveau d'imbrication des substitutions", MAX_SUBSTITUTION_DEPTH),
+      exitCode: 1,
+    });
   });
 
   it("arithmétique $((…)) entière", () => {
@@ -158,7 +162,7 @@ describe("accolades, tilde, motifs", () => {
     const s = withLogs();
     expect(out(s, "cat logs/*.log")).toBe("1\n2\n3\n");
     expect(out(s, "cd logs; ls *.txt; cd")).toBe("c.txt\n");
-    expect(out(s, "cd logs; echo *.log ?.txt [ab].* [^a].log; cd")).toBe("a.log b.log c.txt a.log b.log b.log\n");
+    expect(out(s, "cd logs; echo *.log ?.txt [ab].* [!a].log; cd")).toBe("a.log b.log c.txt a.log b.log b.log\n");
     expect(out(s, "echo *.inexistant")).toBe("*.inexistant\n");
     expect(out(s, "echo logs/'*'.log \"logs/*\"")).toBe("logs/*.log logs/*\n");
     expect(out(s, "echo logs/.*")).toBe("logs/.cache.log\n");
@@ -217,10 +221,11 @@ describe("historique : !! et !n", () => {
     const s = makeSession();
     s.execute("echo a");
     s.execute("echo b");
-    expect(s.execute("!!")).toMatchObject({ stdout: "echo b\nb\n" });
-    expect(s.execute("!1")).toMatchObject({ stdout: "echo a\na\n" });
-    expect(s.execute("!-2 x")).toMatchObject({ stdout: "echo b x\nb x\n" });
-    expect(s.execute("!ech")).toMatchObject({ stdout: "echo b x\nb x\n" });
+    // La ligne développée est affichée avant sa sortie, sur la sortie d'erreur (comme bash).
+    expect(s.execute("!!")).toMatchObject({ stdout: "b\n", stderr: "echo b", chunks: [{ stream: "stderr", text: "echo b" }, { stream: "stdout", text: "b\n" }] });
+    expect(s.execute("!1")).toMatchObject({ stdout: "a\n", stderr: "echo a" });
+    expect(s.execute("!-2 x")).toMatchObject({ stdout: "b x\n", stderr: "echo b x" });
+    expect(s.execute("!ech")).toMatchObject({ stdout: "b x\n", stderr: "echo b x" });
     expect(s.history).toEqual(["echo a", "echo b", "echo b", "echo a", "echo b x", "echo b x"]);
     expect(s.execute("!99")).toMatchObject({ stderr: "bash: !99: event not found", exitCode: 1 });
     expect(s.history).toHaveLength(6);
@@ -232,5 +237,118 @@ describe("historique : !! et !n", () => {
     expect(expandHistory("[ ! -f x ]", h)).toEqual({ ok: true, line: "[ ! -f x ]", changed: false });
     expect(expandHistory("cat !$", h)).toEqual({ ok: true, line: "cat notes", changed: true });
     expect(expandHistory("!!:1", h)).toMatchObject({ ok: false });
+    // Comme bash : `[!…]` (motif) et `${!…}` ne sont pas des références à l'historique.
+    expect(expandHistory("ls [!a]*.log; echo ${!HO*}", h)).toEqual({ ok: true, line: "ls [!a]*.log; echo ${!HO*}", changed: false });
+    expect(expandHistory("echo [!a", h)).toEqual({ ok: false, error: "bash: !a: event not found" });
+  });
+});
+
+describe("erreurs de développement : le reste de la ligne est abandonné (bash interactif)", () => {
+  it("${X:?}, substitution incorrecte, arithmétique", () => {
+    const s = makeSession();
+    expect(s.execute("echo $((1/0)) || echo secours")).toMatchObject({ stdout: "", exitCode: 1 });
+    const r = s.execute("echo x; echo ${a b}; echo apres");
+    expect(r).toMatchObject({ exitCode: 1, chunks: [{ stream: "stdout", text: "x\n" }, { stream: "stderr", text: "bash: ${a b}: bad substitution" }] });
+    s.execute("echo ${Z:?vide}");
+    expect(out(s, "echo $?")).toBe("1\n");
+  });
+
+  it("dans un sous-shell (substitution, maillon d'un tube), seul le sous-shell s'arrête", () => {
+    const s = makeSession();
+    expect(s.execute("echo a$(echo ${Z:?x}; echo jamais)b")).toMatchObject({ stdout: "ab\n", stderr: "bash: Z: x", exitCode: 0 });
+    expect(s.execute("echo ${Z:?y} | cat; echo apres")).toMatchObject({ stdout: "apres\n", stderr: "bash: Z: y" });
+  });
+});
+
+describe("affectations", () => {
+  it("de gauche à droite, seules ou devant une commande", () => {
+    const s = makeSession();
+    expect(out(s, "X=old; X=1 Y=$X; echo $Y")).toBe("1\n");
+    expect(out(s, "X=old; X=2 Y=$X env | grep ^Y=; echo $X")).toBe("Y=2\nold\n");
+  });
+});
+
+describe("motifs triés dossier par dossier", () => {
+  it("a/x avant a-b/x (bash), pas l'ordre des chemins complets", () => {
+    const s = makeSession();
+    const vfs = s.currentHost.vfs;
+    for (const d of ["a-b", "a"]) {
+      vfs.mkdirp(`/home/recrue/t/${d}`);
+      vfs.write(`/home/recrue/t/${d}/x`, "");
+    }
+    expect(out(s, "echo t/*/x")).toBe("t/a/x t/a-b/x\n");
+  });
+});
+
+describe("bornes de taille et de temps du développement", () => {
+  const huge = (s: ReturnType<typeof makeSession>) => s.execute("X=$(printf '%01000000d' 0)");
+  const fast = (s: ReturnType<typeof makeSession>, line: string) => {
+    const t = performance.now();
+    const r = s.execute(line);
+    expect(performance.now() - t).toBeLessThan(1000);
+    return r;
+  };
+  const LIMIT = limitMessage("nombre de caractères produits par le développement d'une commande", MAX_EXPANDED_CHARS);
+
+  it("une variable de 1 Mio répétée : borne de caractères, vite", () => {
+    const s = makeSession();
+    huge(s);
+    expect(s.env.get("X")).toHaveLength(1_000_000);
+    expect(fast(s, "echo {1..100}$X > /dev/null")).toMatchObject({ stderr: LIMIT, exitCode: 1 });
+    expect(fast(s, "echo $X $X > /dev/null")).toMatchObject({ stderr: LIMIT, exitCode: 1 });
+    expect(fast(s, "echo $X > f; echo ok")).toMatchObject({ stdout: "ok\n", exitCode: 0 });
+  });
+
+  it("une variable qui double : bornée à MAX_EXPANDED_CHARS, vite", () => {
+    const s = makeSession();
+    expect(fast(s, "X=a; for i in {1..30}; do X=$X$X; done")).toMatchObject({ stderr: LIMIT, exitCode: 1 });
+    expect(s.env.get("X")!.length).toBeLessThanOrEqual(MAX_EXPANDED_CHARS);
+  });
+
+  it("${X##*z}, ${X%.*} : linéaires ; motif quelconque borné", () => {
+    const s = makeSession();
+    s.execute("X=$(printf '%04096d' 0)");
+    expect(fast(s, "echo {1..40}${X##*z} > /dev/null").exitCode).toBe(0);
+    huge(s);
+    expect(fast(s, "Y=${X%%0*}; echo [$Y]").stdout).toBe("[]\n");
+    expect(fast(s, "echo ${X##*[z]}")).toMatchObject({ exitCode: 1 });
+    expect(s.execute("echo ${X##*[z]}").stderr).toContain("(CyberLab)");
+    s.execute("X=$(printf '%04000d' 0)");
+    expect(fast(s, "echo {1..5}${X##*[z]} > /dev/null").exitCode).toBe(0);
+  });
+
+  it("rejeu serveur : chaque ligne finit bien avant le budget de 3 s", async () => {
+    const { MissionRun } = await import("../game/missionRun");
+    const { makeTestWorld } = await import("../testing/fixtures");
+    const def = {
+      id: "fake", order: 1, title: "t", domain: "bases", difficulty: 1, xp: 10, summary: "s", briefing: "b", scope: [],
+      objectives: [{ id: "f", label: "f", isDone: () => false, hints: ["a", "b", "c"] }],
+      flag: "X", paths: [], debrief: "d", createWorld: (clock: () => Date) => makeTestWorld(clock),
+    } as unknown as Parameters<typeof MissionRun.restore>[0];
+    for (const lines of [
+      ["X=$(printf '%01000000d' 0)", "echo {1..100}$X > /dev/null"],
+      ["X=$(printf '%04096d' 0)", "echo {1..40}${X##*z} > /dev/null"],
+      ["X=a", "for i in {1..30}; do X=$X$X; done"],
+      ["printf '%0100000000d' 1 > /dev/null"],
+    ]) {
+      const deadline = Date.now() + 3000;
+      const t = performance.now();
+      MissionRun.restore(def, lines.map((line) => ({ type: "cmd" as const, line })), { shouldStop: () => Date.now() > deadline });
+      expect(performance.now() - t).toBeLessThan(1500);
+    }
+  });
+});
+
+describe("$((…)) : longueur et imbrication bornées (pas d'erreur interne)", () => {
+  it("parenthèses imbriquées, longue chaîne d'opérations", () => {
+    const s = makeSession();
+    s.execute("P='('; for i in {1..14}; do P=$P$P; done");
+    expect(s.execute("echo $((P))")).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(s.execute("echo $((P))").stderr).toContain("(CyberLab)");
+    expect(s.execute(`echo $((${"(".repeat(100)}1${")".repeat(100)}))`).stderr).toContain("(CyberLab)");
+    s.execute("X='1+'; for i in {1..17}; do X=$X$X; done; X=${X}0");
+    expect(s.execute("echo $((X))").stderr).toContain("(CyberLab)");
+    expect(out(s, `echo $((${"1+".repeat(1000)}1))`)).toBe("1001\n");
+    expect(out(s, `echo $((${"(".repeat(30)}2${")".repeat(30)} ** 3))`)).toBe("8\n");
   });
 });
