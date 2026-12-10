@@ -54,7 +54,8 @@ const du: Command = {
       const a = abs(path);
       let info: NodeInfo;
       try {
-        info = vfs.inspect(a, { cred, follow: false });
+        vfs.checkSlash(path, a, cred);
+        info = vfs.inspect(a, { cred, follow: path.endsWith("/") });
       } catch (e) {
         errors.push(`du: cannot access ${q(path)}: ${reason(e)}`);
         continue;
@@ -161,6 +162,7 @@ const df: Command = {
       shown = [];
       for (const p of o.operands) {
         try {
+          vfs.checkSlash(p, abs(p), cred);
           vfs.inspect(abs(p), { cred, follow: true });
           shown.push(root);
         } catch (e) {
@@ -310,6 +312,7 @@ const realpath: Command = {
     for (const p of o.operands) {
       const a = abs(p);
       try {
+        vfs.checkSlash(p, a, cred);
         stdout += `${vfs.realpath(a, cred)}\n`;
         continue;
       } catch (e) {

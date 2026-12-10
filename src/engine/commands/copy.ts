@@ -1,5 +1,5 @@
 import { S_ISGID, S_ISUID } from "../world/perm";
-import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
+import { MAX_NODES, VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { baseName, fail, finish, isDevice, join, joinShown, lines, parentOf, reason, slashError, tools } from "./fileutil";
 import { fileEvent, missingOperand, parseOptions, q } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs, workNotice } from "./limits";
@@ -93,14 +93,17 @@ function copyTree(ctx: CommandContext, first: CopyJob, preserve: boolean, errors
         errors.push(`cp: cannot open ${q(srcShown)} for reading: ${reason(e)}`);
         continue;
       }
-      if (!info.device) ctx.events.emit({ type: "file_read", host: ctx.host.ip, path: src });
       try {
         vfs.write(dst, content, { cred, mode: modeOf(info) });
       } catch (e) {
-        if (e instanceof VfsError && e.code === "ENOSPC") errors.push(`cp: error writing ${q(dstShown)}: ${vfsMessage(e.code)}`);
+        // Plus de place pour le contenu : « error writing » ; plus de nœud libre (P7-R6) : la création échoue.
+        const noNode = !followed && vfs.nodeCount() >= MAX_NODES;
+        if (e instanceof VfsError && e.code === "ENOSPC" && !noNode) errors.push(`cp: error writing ${q(dstShown)}: ${vfsMessage(e.code)}`);
         else errors.push(`cp: cannot create regular file ${q(dstShown)}: ${reason(e)}`);
         continue;
       }
+      // Comme cp : la source n'est lue qu'une fois la destination ouverte.
+      if (!info.device) ctx.events.emit({ type: "file_read", host: ctx.host.ip, path: src });
       if (!isDevice(ctx, dst)) fileEvent(ctx, followed ? "file_modified" : "file_created", dst);
       if (preserve) keep(dst, dstShown, info);
       continue;
@@ -379,8 +382,12 @@ const ln: Command = {
       checkBudget(ctx);
       const linkShown = intoDir ? (ops.length === 1 ? baseName(target) : joinShown(dest, baseName(target))) : dest;
       const link = abs(linkShown);
+      // symlink(2) sur « x/ » : nom absent → ENOENT ; nom existant → EEXIST (et unlink, avec -f, ENOTDIR).
       if (!intoDir && dest.endsWith("/")) {
-        errors.push(`ln: failed to create symbolic link ${q(linkShown)}: Not a directory`);
+        const exists = vfs.lstat(link, cred) !== null;
+        if (!exists) errors.push(`ln: failed to create symbolic link ${q(linkShown)}: No such file or directory`);
+        else if (o.flags.has("f")) errors.push(`ln: cannot remove ${q(linkShown)}: Not a directory`);
+        else errors.push(`ln: failed to create symbolic link ${q(linkShown)}: File exists`);
         continue;
       }
       let replaced = false;

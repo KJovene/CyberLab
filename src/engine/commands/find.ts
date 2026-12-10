@@ -155,6 +155,7 @@ const find: Command = {
       let info: NodeInfo;
       try {
         if (start === "") throw new VfsError("ENOENT", start);
+        vfs.checkSlash(start, abs, session.cred);
         info = vfs.inspect(abs, { cred: session.cred, follow: start.endsWith("/") });
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;

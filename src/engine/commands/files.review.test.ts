@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_COMMAND_RUN_EVENTS } from "../events/eventLog";
+import { EVENT_LIMIT_MESSAGE, MAX_COMMAND_RUN_EVENTS, MAX_EVENTS } from "../events/eventLog";
 import { MAX_LINE_WORK } from "../limits";
 import type { ShellSession } from "../shell/session";
 import { makeAccountsSession, makeSession, makeTestWorld } from "../testing/fixtures";
@@ -45,7 +45,8 @@ describe("2. opérande fini par / : un dossier existant est exigé", () => {
     expect(s.world.attacker.vfs.lstat(`${H}/nodir`)).toBeNull();
     expect(s.execute("mv f nodir2/")).toMatchObject({ stderr: "mv: cannot move 'f' to 'nodir2/': Not a directory", exitCode: 1 });
     expect(out(s, "cat nodir2 f")).toBe("fichier\nf\n");
-    expect(s.execute("touch x/")).toMatchObject({ stderr: "touch: cannot touch 'x/': Not a directory", exitCode: 1 });
+    // coreutils touch : open(O_CREAT) de « x/ » échoue (EISDIR, ignoré), puis utimensat : ENOENT.
+    expect(s.execute("touch x/")).toMatchObject({ stderr: "touch: setting times of 'x/': No such file or directory", exitCode: 1 });
     expect(s.execute("touch f/")).toMatchObject({ stderr: "touch: cannot touch 'f/': Not a directory", exitCode: 1 });
     expect(s.world.attacker.vfs.lstat(`${H}/x`)).toBeNull();
     expect(s.execute("echo a > y/")).toMatchObject({ stderr: "bash: y/: Is a directory", exitCode: 1 });
@@ -53,7 +54,10 @@ describe("2. opérande fini par / : un dossier existant est exigé", () => {
     expect(s.execute("cp f/ g")).toMatchObject({ stderr: "cp: cannot stat 'f/': Not a directory", exitCode: 1 });
     expect(s.execute("rm f/")).toMatchObject({ stderr: "rm: cannot remove 'f/': Not a directory", exitCode: 1 });
     expect(s.execute("rm ln1/")).toMatchObject({ stderr: "rm: cannot remove 'ln1/': Is a directory", exitCode: 1 });
-    expect(s.execute("ln -s f absent/")).toMatchObject({ stderr: "ln: failed to create symbolic link 'absent/': Not a directory", exitCode: 1 });
+    // symlink(2) : un nom fini par / qui n'existe pas → ENOENT ; qui existe → EEXIST.
+    expect(s.execute("ln -s f absent/")).toMatchObject({ stderr: "ln: failed to create symbolic link 'absent/': No such file or directory", exitCode: 1 });
+    expect(s.execute("ln -s x f/")).toMatchObject({ stderr: "ln: failed to create symbolic link 'f/': File exists", exitCode: 1 });
+    expect(s.execute("ln -sf x f/")).toMatchObject({ stderr: "ln: cannot remove 'f/': Not a directory", exitCode: 1 });
     // `rm -r lien/` : le contenu du dossier pointé est supprimé, le lien reste (comme GNU).
     expect(s.execute("rm -r ln1/")).toMatchObject({ stderr: "rm: cannot remove 'ln1/': Not a directory", exitCode: 1 });
     expect(out(s, "ls notes; ls -l ln1")).toContain("ln1 -> notes");
@@ -223,10 +227,14 @@ describe("8. petits écarts de GNU", () => {
 });
 
 describe("10. dossier courant déplacé", () => {
-  it("pwd garde l'ancien chemin, cd . échoue comme bash", () => {
+  it("pwd garde l'ancien chemin ; cd . retrouve le dossier, comme bash (chdir sur le dossier lui-même)", () => {
     const s = makeAccountsSession();
     s.execute("mkdir d; cd d; mv ../d ../e");
     expect(out(s, "pwd")).toBe(`${H}/d\n`);
+    expect(s.execute("cd .")).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(out(s, "pwd; echo $PWD $OLDPWD")).toBe(`${H}/e\n${H}/e ${H}/d\n`);
+    // Dossier supprimé (et non déplacé) : plus rien à retrouver.
+    s.execute("mkdir f; cd f; rmdir ../f");
     expect(s.execute("cd .")).toMatchObject({ stderr: "bash: cd: .: No such file or directory", exitCode: 1 });
   });
 });
@@ -259,5 +267,73 @@ describe("P7-R9 : événements identiques successifs fusionnés ; / final sur un
     expect(s.events.all().some((e) => e.type === "file_read" && e.path === `${H}/f`)).toBe(false);
     expect(out(s, "ls ln1/; file ln1/; stat -c %F ln1/")).toBe("todo.txt\nln1/: directory\ndirectory\n");
     expect(out(s, "cat notes/todo.txt")).toBe("scanner\nvisiter\n");
+  });
+});
+
+describe("Fix round 2", () => {
+  it("P7-R10 : chaque événement dépense le travail de la ligne ; au plus MAX_EVENTS par partie, puis lignes refusées", () => {
+    const world = makeTestWorld();
+    const s = makeSession(world);
+    s.execute("mkdir a; cd a; for i in {1..100}; do mkdir d$i; touch d$i/f{1..60}; touch d$i/g{1..30}; done; cd");
+    expect(world.attacker.vfs.nodeCount()).toBeGreaterThan(9000);
+    // Une ligne : ~9 100 nœuds déplacés par mv, 3 unités chacun (nœud + 2 événements) : la ligne s'arrête avant 12 mv.
+    const line = Array.from({ length: 6 }, () => "mv a b; mv b a").join("; ");
+    const before = s.events.all().length;
+    const first = s.execute(line);
+    expect(first.stderr).toContain("mv: (CyberLab) arrêt");
+    expect(s.events.all().length - before).toBeLessThan(MAX_LINE_WORK);
+    let last = first;
+    let n = 0;
+    while (!s.events.full() && n++ < 100) last = s.execute(line);
+    expect(s.events.full()).toBe(true);
+    expect(s.events.all()).toHaveLength(MAX_EVENTS);
+    expect(last.stderr).toContain(EVENT_LIMIT_MESSAGE);
+    expect(s.execute("ls")).toMatchObject({ stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1 });
+  });
+
+  it("/ final sur un fichier : chmod, chown, chgrp, du, realpath, find, df, ./f/ ; lien/ suivi", () => {
+    const s = makeAccountsSession();
+    s.execute("echo 'echo run' > f; chmod +x f; ln -s notes ld");
+    const before = s.events.all().length;
+    const cases: [string, string, number][] = [
+      ["chmod 600 f/", "chmod: cannot access 'f/': Not a directory", 1],
+      ["chown recrue f/", "chown: cannot access 'f/': Not a directory", 1],
+      ["chgrp recrue f/", "chgrp: cannot access 'f/': Not a directory", 1],
+      ["du f/", "du: cannot access 'f/': Not a directory", 1],
+      ["realpath f/", "realpath: f/: Not a directory", 1],
+      ["find f/", "find: 'f/': Not a directory", 1],
+      ["find . -newer f/", "find: 'f/': Not a directory", 1],
+      ["df f/", "df: f/: Not a directory", 1],
+      ["./f/", "bash: ./f/: Not a directory", 126],
+    ];
+    for (const [line, stderr, exitCode] of cases) expect(s.execute(line), line).toMatchObject({ stderr, exitCode });
+    expect(s.events.all().slice(before).filter((e) => e.type === "perm_changed")).toEqual([]);
+    expect(out(s, "du -s ld/; realpath ld/; find ld/ -maxdepth 0")).toBe(`8\tld/\n${H}/notes\nld/\n`);
+  });
+
+  it("cp à la limite de nœuds : cannot create regular file … No space left ; pas de file_read si la destination échoue", () => {
+    const s = makeAccountsSession();
+    const vfs = s.world.attacker.vfs;
+    s.execute("mkdir /tmp/fill; echo data > f; echo x > g0");
+    for (let i = 0; vfs.nodeCount() < MAX_NODES; i++) vfs.write(`/tmp/fill/x${i}`, "");
+    const from = s.events.all().length;
+    expect(s.execute("cp f g")).toMatchObject({ stderr: "cp: cannot create regular file 'g': No space left on device", exitCode: 1 });
+    expect(s.execute("cp f /root/x")).toMatchObject({ stderr: "cp: cannot create regular file '/root/x': Permission denied", exitCode: 1 });
+    expect(fileEvents(s, from)).toEqual([]);
+    // Fichier existant : pas de nœud à créer, la copie passe (lue puis modifiée).
+    expect(s.execute("cp f g0").exitCode).toBe(0);
+    expect(fileEvents(s, from)).toEqual([`read ${H}/f`, `modified ${H}/g0`]);
+  });
+
+  it("question de rm seulement si l'entrée est le terminal", () => {
+    const s = makeAccountsSession();
+    s.execute("echo a > r1; echo a > r2; echo a > r3; echo a > r4; chmod 444 r1 r2 r3 r4");
+    expect(s.execute("rm r1").stderr).toContain("(CyberLab)");
+    expect(s.execute("rm r1; true").stderr).toContain("(CyberLab)");
+    expect(s.execute("true | rm r1")).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(s.execute("rm r2 < /dev/null")).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(s.execute("for i in 1; do rm r3; done < /dev/null")).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(s.execute("for i in 1; do rm r4; done").stderr).toContain("(CyberLab)");
+    expect(out(s, "ls r1 r2 r3 r4 2>/dev/null")).toBe("r4\n");
   });
 });

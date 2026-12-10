@@ -24,6 +24,8 @@ export interface CommandContext {
   interactive?: boolean;
   /** Maillon d'un tube de plusieurs commandes : exécuté dans un sous-shell (`exit` n'y ferme rien). */
   subshell?: boolean;
+  /** L'entrée standard est le terminal (ni tube, ni redirection `<`, ni `find -exec`). */
+  stdinTerminal?: boolean;
 }
 
 export interface CommandResult {

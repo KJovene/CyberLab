@@ -1,6 +1,6 @@
 import { canWrite } from "../world/perm";
 import { VfsError, type NodeInfo } from "../world/vfs";
-import { baseName, fail, finish, join, joinShown, lines, reason, slashError, tools } from "./fileutil";
+import { baseName, fail, finish, join, joinShown, lines, reason, tools } from "./fileutil";
 import { fileEvent, missingOperand, parseOptions, q } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs, workNotice } from "./limits";
 import { applyMode } from "./perm";
@@ -124,10 +124,14 @@ const touch: Command = {
       checkBudget(ctx);
       const a = abs(arg);
       if (o.flags.has("c") && vfs.stat(a, cred) === null) continue;
+      // `touch x/` (coreutils) : open(O_CREAT) échoue (EISDIR, ignoré), puis utimensat : un fichier
+      // donne « cannot touch … Not a directory », un nom absent « setting times of … No such file ».
+      if (arg.endsWith("/") && a !== "/" && vfs.stat(a, cred)?.kind !== "dir") {
+        const exists = vfs.stat(a, cred) !== null;
+        errors.push(exists ? `touch: cannot touch ${q(arg)}: Not a directory` : `touch: setting times of ${q(arg)}: No such file or directory`);
+        continue;
+      }
       try {
-        // `touch x/` : le nom doit être un dossier existant.
-        const bad = slashError(ctx, arg, a);
-        if (bad) throw new VfsError(bad, a);
         const created = vfs.touch(a, { cred, mode });
         if (vfs.stat(a, cred)?.device === undefined) fileEvent(ctx, created ? "file_created" : "file_modified", a);
       } catch (e) {
@@ -141,10 +145,10 @@ const touch: Command = {
 // ———————————————————————————————————————— rm, rmdir
 
 /**
- * L'entrée de `rm` est-elle le terminal ? Pas dans un tube, une commande lancée par `find -exec` ou un
- * script (sous-shell), ni avec une entrée redirigée : là, comme GNU, `rm` ne pose pas de question.
+ * L'entrée de `rm` est-elle le terminal ? Pas dans un tube, avec `<`, ni lancé par `find -exec` : là, comme
+ * GNU, `rm` ne pose pas de question.
  */
-const onTerminal = (ctx: CommandContext) => ctx.subshell !== true && ctx.stdin === "";
+const onTerminal = (ctx: CommandContext) => ctx.stdinTerminal === true;
 
 /**
  * Supprime un fichier ou un lien. Sans -f et sur le terminal, un fichier protégé en écriture ferait

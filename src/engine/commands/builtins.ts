@@ -1,7 +1,7 @@
 import { isName } from "../shell/ast";
 import { decodeEscapes } from "../shell/escapes";
 import { canExec, canRead, canWrite, S_ISGID, S_ISUID, S_ISVTX } from "../world/perm";
-import { VfsError, vfsMessage } from "../world/vfs";
+import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { unsupportedOption } from "./fs";
 import { MAX_OUTPUT } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
@@ -92,19 +92,32 @@ const cd: Command = {
       show = true;
     }
     if (target === "") return ok();
-    const abs = host.vfs.resolve(session.cwd, target, session.home);
+    let abs = host.vfs.resolve(session.cwd, target, session.home);
     const cred = session.cred;
+    let ino: number;
     try {
-      const info = host.vfs.inspect(abs, { cred });
+      let info: NodeInfo;
+      try {
+        info = host.vfs.inspect(abs, { cred });
+      } catch (e) {
+        // `cd .` dans un dossier déplacé : bash refait chdir(".") sur le dossier lui-même, qui existe
+        // toujours ; PWD devient son nouveau chemin.
+        const moved = target === "." && e instanceof VfsError && e.code === "ENOENT" && session.cwdIno !== undefined ? host.vfs.pathOfIno(session.cwdIno) : null;
+        if (moved === null) throw e;
+        abs = moved;
+        info = host.vfs.inspect(abs, { cred });
+      }
       if (info.kind !== "dir") return err(`bash: cd: ${target}: Not a directory`);
       // Entrer dans un dossier demande le droit de le traverser (x).
       if (!canExec(info, cred)) return err(`bash: cd: ${target}: Permission denied`);
+      ino = info.ino;
     } catch (e) {
       if (!(e instanceof VfsError)) throw e;
       return err(`bash: cd: ${target}: ${vfsMessage(e.code)}`);
     }
     session.env.set("OLDPWD", session.cwd);
     session.cwd = abs;
+    session.cwdIno = ino;
     session.env.set("PWD", abs);
     return ok(show ? `${abs}\n` : "");
   },

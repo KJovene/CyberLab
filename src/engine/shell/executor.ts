@@ -1,6 +1,6 @@
 import type { CommandRegistry } from "../commands/registry";
 import type { CommandResult, GameHooks } from "../commands/types";
-import type { EventLog } from "../events/eventLog";
+import { EVENT_LIMIT_MESSAGE, type EventLog } from "../events/eventLog";
 import { MAX_OUTPUT } from "../limits";
 import type { World } from "../world/types";
 import { DEV_NULL, VfsError, vfsMessage, type VfsErrorCode } from "../world/vfs";
@@ -34,6 +34,8 @@ export interface ScriptIo {
   subshell?: boolean;
   /** `$0` et paramètres positionnels (`$1`…, `$#`, `$@`) ; par défaut `bash` sans paramètre. */
   args?: { zero: string; params: readonly string[] };
+  /** L'entrée du script est le terminal (vrai par défaut : ligne tapée). */
+  stdinTerminal?: boolean;
 }
 
 const TRUNCATED = "\n(CyberLab) sortie tronquée à 1 Mio\n";
@@ -143,6 +145,8 @@ interface Ctx {
   subshell: boolean;
   /** Une commande seule sur la ligne tapée peut ouvrir un mode interactif. */
   interactive: boolean;
+  /** L'entrée standard est le terminal (ni tube, ni redirection `<`). */
+  stdinTerminal: boolean;
   depth: number;
   args: { zero: string; params: readonly string[] };
 }
@@ -156,6 +160,8 @@ type Outcome = { status: number; exitShell: boolean };
 
 function checkStop(ctx: Ctx): void {
   if (ctx.line.env.shouldStop?.()) throw new ReplayBudgetError();
+  // Journal plein (P7-R10) : la ligne s'arrête là.
+  if (ctx.line.env.events.full()) throw new LimitExceeded(EVENT_LIMIT_MESSAGE);
 }
 
 /** Exécute une liste : `&&`/`||` selon le code de la dernière commande exécutée, `;` toujours. */
@@ -172,6 +178,7 @@ export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecO
     line: { env, screen, iterations: 0, arith: { used: 0 }, patterns: { left: MAX_PATTERN_STEPS } },
     subshell: io.subshell === true,
     interactive: io.interactive === true && lone,
+    stdinTerminal: io.stdinTerminal ?? true,
     depth: 0,
     args: io.args ?? { zero: "bash", params: [] },
   };
@@ -244,7 +251,9 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
     const pipe = isLast ? null : new Capture();
     const io: Streams = { out: pipe ?? streams.out, err: streams.err };
     const state = sub ? session.snapshot() : null;
-    const run = () => (cmd.kind === "for" ? runFor(elementCtx, cmd, input, io) : runCommand(elementCtx, cmd, input, io));
+    // Après le premier maillon, l'entrée est le tube.
+    const c: Ctx = i > 0 ? { ...elementCtx, stdinTerminal: false } : elementCtx;
+    const run = () => (cmd.kind === "for" ? runFor(c, cmd, input, io) : runCommand(c, cmd, input, io));
     try {
       last = sub ? inSubshell(io.err, run) : run();
     } finally {
@@ -456,7 +465,7 @@ function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, s
       session.exported.add(a.name);
     }
     env.events.emit({ type: "command_run", name: argv[0] });
-    result = invoke(ctx, argv, fds.in ?? stdin);
+    result = invoke(ctx, argv, fds.in ?? stdin, ctx.stdinTerminal && fds.in === null);
   } finally {
     for (const [name, s] of saved) {
       if (s.value === undefined) session.env.delete(name);
@@ -505,7 +514,7 @@ function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outco
     fds.err.write(error, true);
     return { status: 1, exitShell: false };
   }
-  const body: Ctx = { ...ctx, interactive: false };
+  const body: Ctx = { ...ctx, interactive: false, stdinTerminal: ctx.stdinTerminal && fds.in === null };
   let status = 0;
   let input = fds.in ?? stdin;
   for (const item of items) {
@@ -523,10 +532,20 @@ function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outco
   return { status, exitShell: false };
 }
 
-function invoke(ctx: Ctx, argv: string[], stdin: string): CommandResult {
+function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean): CommandResult {
   const env = ctx.line.env;
   const name = argv[0];
   const cmd = env.registry.get(name);
+  // `./f/` : comme execve, un chemin fini par / vers un fichier donne « Not a directory » (code 126).
+  if (!cmd && name.includes("/") && name.endsWith("/")) {
+    const host = env.session.currentHost;
+    try {
+      host.vfs.checkSlash(name, host.vfs.resolve(env.session.cwd, name, env.session.home), env.session.cred);
+    } catch (e) {
+      if (!(e instanceof VfsError)) throw e;
+      return { stdout: "", stderr: `bash: ${name}: ${vfsMessage(e.code)}`, exitCode: 126 };
+    }
+  }
   if (!cmd) {
     return {
       stdout: "",
@@ -546,6 +565,7 @@ function invoke(ctx: Ctx, argv: string[], stdin: string): CommandResult {
       shouldStop: env.shouldStop,
       interactive: ctx.interactive,
       subshell: ctx.subshell,
+      stdinTerminal,
     });
   } catch (e) {
     if (e instanceof ReplayBudgetError) throw e;

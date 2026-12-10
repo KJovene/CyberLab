@@ -1,6 +1,6 @@
 import type { CommandRegistry } from "../commands/registry";
 import type { GameHooks } from "../commands/types";
-import type { EventLog } from "../events/eventLog";
+import { EVENT_LIMIT_MESSAGE, type EventLog } from "../events/eventLog";
 import { ROOT, type Cred } from "../world/perm";
 import type { Host, World } from "../world/types";
 import type { Vfs } from "../world/vfs";
@@ -75,6 +75,7 @@ export interface LineWork {
 /** État d'un shell recopié par un sous-shell (`$(…)`, maillon d'un tube) : rien n'en ressort. */
 export interface ShellState {
   cwd: string;
+  cwdIno?: number;
   umask: number;
   env: Map<string, string>;
   exported: Set<string>;
@@ -113,6 +114,10 @@ export class ShellSession {
     this.registry = opts.registry;
     this.game = opts.game;
     const attacker = opts.world.attacker;
+    // Chaque événement gardé coûte au travail de la ligne (P7-R10 : une ligne n'en émet pas sans fin).
+    opts.events.subscribe(() => {
+      this.work.left--;
+    });
     prepareWorld(opts.world);
     const start = { host: attacker, user: "recrue", home: "/home/recrue", cwd: "/home/recrue", label: attacker.ip };
     const cred = ensureAccount(attacker, "recrue") ?? { uid: 1000, gid: 1000, groups: [1000], user: "recrue" };
@@ -134,6 +139,16 @@ export class ShellSession {
 
   set cwd(path: string) {
     this.frame.cwd = path;
+    this.frame.cwdIno = undefined;
+  }
+
+  /** Inode du dossier courant, s'il est connu (`cd`). */
+  get cwdIno(): number | undefined {
+    return this.frame.cwdIno;
+  }
+
+  set cwdIno(ino: number | undefined) {
+    this.frame.cwdIno = ino;
   }
 
   get home(): string {
@@ -193,13 +208,14 @@ export class ShellSession {
   /** Copie de l'état du shell, avant un sous-shell. */
   snapshot(): ShellState {
     const f = this.frame;
-    return { cwd: f.cwd, umask: f.umask, env: new Map(f.env), exported: new Set(f.exported), lastStatus: this.lastStatus };
+    return { cwd: f.cwd, cwdIno: f.cwdIno, umask: f.umask, env: new Map(f.env), exported: new Set(f.exported), lastStatus: this.lastStatus };
   }
 
   /** Rétablit l'état d'avant un sous-shell (`snapshot`). */
   restore(state: ShellState): void {
     const f = this.frame;
     f.cwd = state.cwd;
+    f.cwdIno = state.cwdIno;
     f.umask = state.umask;
     // Mêmes objets (le développement en cours garde une référence à `env`), contenu d'avant.
     f.env.clear();
@@ -304,6 +320,11 @@ export class ShellSession {
    * journalisée) : pas de développement de l'historique, la ligne est déjà celle qui a été exécutée.
    */
   executeLine(line: string, opts: { history?: boolean } = {}): { output: ExecOutput; line: string | null } {
+    // Journal plein (P7-R10) : plus aucune ligne n'est exécutée, au rejeu comme en jeu.
+    if (this.events.full() && line.trim() !== "") {
+      this.lastStatus = 1;
+      return { output: { stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1, clear: false }, line };
+    }
     const mode = this.mode;
     if (mode) {
       // Ligne lue par un programme (mot de passe de sudo…) : elle peut lancer une commande, budget neuf.

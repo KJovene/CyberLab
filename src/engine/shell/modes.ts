@@ -31,6 +31,8 @@ export interface HostFrame {
   user: string;
   home: string;
   cwd: string;
+  /** Numéro d'inode du dossier courant au dernier `cd` (retrouvé après un `mv` du dossier, comme le noyau). */
+  cwdIno?: number;
   /** Nom tapé pour se connecter (`Connection to <label> closed.`). */
   label: string;
   /** Identité du shell (uid, gid, groupes de l'utilisateur sur cette machine). */

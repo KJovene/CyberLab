@@ -121,7 +121,7 @@ function runExec(run: Run, argv: string[]): CommandResult {
   ctx.events.emit({ type: "command_run", name });
   try {
     // Processus à part : ni mode interactif, ni terminal en entrée (rm ne pose pas de question).
-    return cmd.run({ ...ctx, argv, stdin: "", interactive: false, subshell: true });
+    return cmd.run({ ...ctx, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false });
   } catch (e) {
     if (e instanceof ReplayBudgetError) throw e;
     console.error(e);
@@ -295,7 +295,9 @@ export function parseExpression(tokens: string[], run: Run): Parsed {
         const file = arg(t);
         let ref: NodeInfo;
         try {
-          ref = vfs.inspect(vfs.resolve(session.cwd, file, session.home), { cred, follow: true });
+          const refAbs = vfs.resolve(session.cwd, file, session.home);
+          vfs.checkSlash(file, refAbs, cred);
+          ref = vfs.inspect(refAbs, { cred, follow: true });
         } catch (e) {
           if (!(e instanceof VfsError)) throw e;
           throw new FindError(`find: ${q(file)}: ${vfsMessage(e.code)}`);

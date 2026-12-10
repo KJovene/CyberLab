@@ -22,6 +22,9 @@
  *   ne comptent pas (`for …; do echo x >> f; done` : un seul `file_modified`). Sauf `hint_used`, que le
  *   score compte (`MissionRun.hintsUsed`) : chaque indice demandé reste journalisé.
  * - `command_run` : au plus `MAX_COMMAND_RUN_EVENTS` par journal (Ruling P7-R8 ; aucune mission ne s'en sert).
+ * - au plus `MAX_EVENTS` événements par partie (Ruling P7-R10) : au-delà, ils sont ignorés, `full()` est
+ *   vrai, et le shell interrompt la ligne puis refuse les suivantes (`EVENT_LIMIT_MESSAGE`). Chaque
+ *   événement gardé dépense aussi une unité du travail de la ligne (`ShellSession`).
  */
 export type GameEvent =
   | { type: "command_run"; name: string }
@@ -56,6 +59,11 @@ function sameEvent(a: GameEvent, b: GameEvent): boolean {
   return ka.every((k) => a[k] === b[k]);
 }
 
+/** Événements gardés par partie au plus (Ruling P7-R10). */
+export const MAX_EVENTS = 200_000;
+/** Message de la ligne interrompue, puis de chaque ligne refusée, quand le journal est plein. */
+export const EVENT_LIMIT_MESSAGE = "(CyberLab) trop d'événements dans cette partie : recommence la mission";
+
 /** Événements `command_run` gardés par journal : les suivants sont ignorés (mémoire bornée). */
 export const MAX_COMMAND_RUN_EVENTS = 10_000;
 
@@ -63,16 +71,26 @@ export class EventLog {
   private events: GameEvent[] = [];
   private listeners = new Set<(e: GameEvent) => void>();
   private commandRuns = 0;
+  private overflow = false;
   /** Dernier événement gardé autre que `command_run` (comparé au suivant, P7-R9). */
   private lastOther: GameEvent | undefined;
 
   emit(e: GameEvent): void {
+    if (this.events.length >= MAX_EVENTS) {
+      this.overflow = true;
+      return;
+    }
     const previous = e.type === "command_run" ? this.events[this.events.length - 1] : this.lastOther;
     if (previous !== undefined && e.type !== "hint_used" && sameEvent(previous, e)) return;
     if (e.type === "command_run" && ++this.commandRuns > MAX_COMMAND_RUN_EVENTS) return;
     if (e.type !== "command_run") this.lastOther = e;
     this.events.push(e);
     for (const fn of [...this.listeners]) fn(e);
+  }
+
+  /** Le journal a atteint `MAX_EVENTS` : des événements ont été ignorés. */
+  full(): boolean {
+    return this.overflow;
   }
 
   all(): readonly GameEvent[] {

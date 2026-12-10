@@ -209,6 +209,7 @@ const chmod: Command = {
     const change = (abs: string, shown: string) => {
       let info: NodeInfo;
       try {
+        host.vfs.checkSlash(shown, abs, cred);
         info = host.vfs.inspect(abs, { cred });
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;
@@ -298,7 +299,10 @@ function ownership(tool: "chown" | "chgrp"): Command["run"] {
     const describe = (i: NodeInfo) => (tool === "chown" ? `${userName(host, i.owner)}:${groupName(host, i.group)}` : groupName(host, i.group));
     const change = (abs: string, shown: string, follow: boolean) => {
       let before: NodeInfo;
+      // `lien/` désigne le dossier pointé, même avec -h.
+      follow = follow || shown.endsWith("/");
       try {
+        host.vfs.checkSlash(shown, abs, cred);
         before = host.vfs.inspect(abs, { cred, follow });
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;

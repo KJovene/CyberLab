@@ -667,6 +667,17 @@ export class Vfs {
     return out;
   }
 
+  /** Chemin actuel du nœud d'inode `ino` (parcours de toute la machine), ou `null` s'il n'existe plus. */
+  pathOfIno(ino: number): string | null {
+    const stack: { node: VNode; path: string }[] = [{ node: this.root, path: "/" }];
+    while (stack.length > 0) {
+      const { node, path } = stack.pop()!;
+      if (node.ino === ino) return path;
+      if (node.kind === "dir") for (const [name, child] of node.children) stack.push({ node: child, path: join(path, name) });
+    }
+    return null;
+  }
+
   /** Composants de chemin parcourus jusqu'ici (un chemin profond coûte à chaque accès). */
   walkSteps(): number {
     return this.steps;
