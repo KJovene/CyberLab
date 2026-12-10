@@ -334,16 +334,13 @@ export class ShellSession {
    * journalisée) : pas de développement de l'historique, la ligne est déjà celle qui a été exécutée.
    */
   executeLine(line: string, opts: { history?: boolean } = {}): { output: ExecOutput; line: string | null } {
-    // Journal plein (P7-R10) : plus aucune ligne n'est exécutée, au rejeu comme en jeu, sauf une commande
-    // de jeu seule (`submit`, `hint`) dont les événements sont toujours gardés.
     this.gameLineAtCap = false;
-    if (this.events.full() && line.trim() !== "") {
-      if (this.mode || !loneGameCommand(line)) {
-        this.lastStatus = 1;
-        return { output: { stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1, clear: false }, line };
-      }
-      this.gameLineAtCap = true;
-    }
+    const refused = (journaled: string) => {
+      this.lastStatus = 1;
+      return { output: { stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1, clear: false }, line: journaled };
+    };
+    // Journal plein (P7-R10) : une ligne lue par un programme interactif est refusée.
+    if (this.events.full() && this.mode && line.trim() !== "") return refused(line);
     const mode = this.mode;
     if (mode) {
       // Ligne lue par un programme (mot de passe de sudo…) : elle peut lancer une commande, budget neuf.
@@ -372,6 +369,13 @@ export class ShellSession {
         run = h.line;
         echo = run;
       }
+    }
+    // Journal plein (P7-R10) : plus aucune ligne n'est exécutée, au rejeu comme en jeu, sauf une commande
+    // de jeu seule (`submit`, `hint`) dont les événements sont toujours gardés. Décidé sur la ligne
+    // développée (`!!`, `!n`) : celle qui s'exécute et qui est journalisée, donc la même au rejeu.
+    if (this.events.full()) {
+      if (!loneGameCommand(run)) return refused(run);
+      this.gameLineAtCap = true;
     }
     this.history.push(run);
 

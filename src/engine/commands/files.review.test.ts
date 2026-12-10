@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { EVENT_LIMIT_MESSAGE, MAX_COMMAND_RUN_EVENTS, MAX_EVENTS } from "../events/eventLog";
 import { MAX_LINE_WORK } from "../limits";
-import type { ShellSession } from "../shell/session";
+import { EVENT_LIMIT_MESSAGE, EventLog, MAX_COMMAND_RUN_EVENTS, MAX_EVENTS } from "../events/eventLog";
+import { ShellSession } from "../shell/session";
+import { createDefaultRegistry } from "./registry";
 import { makeAccountsSession, makeSession, makeTestWorld } from "../testing/fixtures";
 import { credFor } from "../world/users";
 import { MAX_NODES } from "../world/vfs";
@@ -306,6 +307,7 @@ describe("Fix round 2", () => {
       ["df f/", "df: f/: Not a directory", 1],
       ["./f/", "bash: ./f/: Not a directory", 126],
       ["./notes/", "bash: ./notes/: Is a directory", 126],
+      ["./absent/", "bash: ./absent/: No such file or directory", 127],
     ];
     for (const [line, stderr, exitCode] of cases) expect(s.execute(line), line).toMatchObject({ stderr, exitCode });
     expect(s.events.all().slice(before).filter((e) => e.type === "perm_changed")).toEqual([]);
@@ -336,5 +338,52 @@ describe("Fix round 2", () => {
     expect(s.execute("for i in 1; do rm r3; done < /dev/null")).toMatchObject({ stderr: "", exitCode: 0 });
     expect(s.execute("for i in 1; do rm r4; done").stderr).toContain("(CyberLab)");
     expect(out(s, "ls r1 r2 r3 r4 2>/dev/null")).toBe("r4\n");
+  });
+});
+
+describe("Fix round 4 : au plafond, la règle des commandes de jeu porte sur la ligne développée", () => {
+  /** Session avec crochets de jeu factices, historique « echo hello; touch zz », journal rempli au plafond. */
+  function atCap(): ShellSession {
+    const world = makeTestWorld();
+    const s = new ShellSession({
+      world,
+      events: new EventLog(),
+      registry: createDefaultRegistry(),
+      game: { submitFlag: (f) => f === "CYBERLAB{test}", requestHint: () => ({ objectiveLabel: "o", level: 1, text: "t" }) },
+    });
+    s.executeLine("echo hello; touch zz");
+    s.executeLine("rm zz");
+    s.executeLine("echo hello; touch zz");
+    world.attacker.vfs.remove(`${H}/zz`);
+    for (let i = 0; s.events.all().length < MAX_EVENTS; i++) s.events.emit({ type: "host_discovered", host: `h${i}` });
+    expect(s.events.full()).toBe(true);
+    return s;
+  }
+
+  for (const typed of ["submit !!", "hint !!", "submit !1", "submit !echo", "submit x!!"]) {
+    it(`« ${typed} » est refusé ; le rejeu de la ligne journalisée donne le même résultat`, () => {
+      const live = atCap();
+      const before = live.events.all().length;
+      const r = live.executeLine(typed);
+      expect(r.output).toMatchObject({ stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1 });
+      // La ligne journalisée est la ligne développée : c'est elle que le rejeu exécute (sans historique).
+      expect(r.line).not.toBe(typed);
+      expect(r.line).toContain("touch zz");
+      expect(live.events.all().length).toBe(before);
+      expect(live.world.attacker.vfs.lstat(`${H}/zz`)).toBeNull();
+      const replay = atCap();
+      const r2 = replay.executeLine(r.line!, { history: false });
+      expect(r2.output).toEqual(r.output);
+      expect(replay.events.all().length).toBe(live.events.all().length);
+      expect(replay.world.attacker.vfs.lstat(`${H}/zz`)).toBeNull();
+    });
+  }
+
+  it("submit littéral au plafond : exécuté et identique au rejeu", () => {
+    const live = atCap();
+    const r = live.executeLine("submit CYBERLAB{test}");
+    expect(r.output.stdout).toBe("[+] Flag valide ! Mission accomplie.");
+    const replay = atCap();
+    expect(replay.executeLine(r.line!, { history: false }).output).toEqual(r.output);
   });
 });

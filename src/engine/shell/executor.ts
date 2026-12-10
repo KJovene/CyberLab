@@ -546,7 +546,10 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean)
       if (!(e instanceof VfsError)) throw e;
       return { stdout: "", stderr: `bash: ${name}: ${vfsMessage(e.code)}`, exitCode: 126 };
     }
-    if (host.vfs.stat(abs, env.session.cred)?.kind === "dir") return { stdout: "", stderr: `bash: ${name}: Is a directory`, exitCode: 126 };
+    const info = host.vfs.stat(abs, env.session.cred);
+    if (info?.kind === "dir") return { stdout: "", stderr: `bash: ${name}: Is a directory`, exitCode: 126 };
+    // Un nom avec / n'est pas cherché dans PATH : absent, c'est « No such file or directory » (127).
+    if (info === null) return { stdout: "", stderr: `bash: ${name}: No such file or directory`, exitCode: 127 };
   }
   if (!cmd) {
     return {
