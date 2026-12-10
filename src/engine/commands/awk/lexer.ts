@@ -127,6 +127,10 @@ const OPERATORS = [
   "=",
 ];
 
+/** Longueur maximale d'une expression régulière littérale (celle des motifs de grep). */
+export const MAX_REGEX_LITERAL = 256;
+export const REGEX_TOO_LONG = `motif trop long (${MAX_REGEX_LITERAL} caractères au maximum dans CyberLab)`;
+
 export class AwkSyntaxError extends Error {
   constructor(
     message: string,
@@ -221,9 +225,11 @@ export function tokenize(src: string): Token[] {
     if (c === "/" && !endsOperand(tokens[tokens.length - 1])) {
       const start = i++;
       let raw = "";
-      let inBracket = false;
+      // Début de la liste `[…]` en cours dans `raw` (-1 : hors liste) ; `]` juste après `[` ou `[^` est un caractère.
+      let bracket = -1;
       for (;;) {
         if (i >= src.length || src[i] === "\n") throw new AwkSyntaxError("unterminated regexp", start);
+        if (raw.length > MAX_REGEX_LITERAL) throw new AwkSyntaxError(REGEX_TOO_LONG, start);
         const ch = src[i];
         if (ch === "\\" && i + 1 < src.length) {
           // `\/` : une barre oblique dans l'expression.
@@ -231,9 +237,10 @@ export function tokenize(src: string): Token[] {
           i += 2;
           continue;
         }
-        if (inBracket) {
-          if (ch === "]" && !/\[\^?$/.test(raw)) inBracket = false;
-        } else if (ch === "[") inBracket = true;
+        if (bracket !== -1) {
+          const first = raw.length === bracket + 1 || (raw.length === bracket + 2 && raw[bracket + 1] === "^");
+          if (ch === "]" && !first) bracket = -1;
+        } else if (ch === "[") bracket = raw.length;
         else if (ch === "/") {
           i++;
           break;
@@ -244,9 +251,18 @@ export function tokenize(src: string): Token[] {
       push("ere", raw, start);
       continue;
     }
+    if (c === "0" && (src[i + 1] === "x" || src[i + 1] === "X") && /[0-9A-Fa-f]/.test(src[i + 2] ?? "")) {
+      // Constante hexadécimale du programme (gawk, hors mode POSIX) ; les données restent décimales.
+      const m = /^0[xX][0-9A-Fa-f]+/.exec(src.slice(i, i + 400))!;
+      push("num", m[0], i, Number(m[0]));
+      i += m[0].length;
+      continue;
+    }
     if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(src[i + 1] ?? ""))) {
       const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(i, i + 400))!;
-      push("num", m[0], i, Number(m[0]));
+      // Constante octale du programme (`011` = 9, gawk) ; avec un 8 ou un 9, elle reste décimale.
+      const octal = /^0[0-7]+$/.test(m[0]);
+      push("num", m[0], i, octal ? parseInt(m[0], 8) : Number(m[0]));
       i += m[0].length;
       continue;
     }

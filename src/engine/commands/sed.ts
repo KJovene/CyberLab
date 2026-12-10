@@ -3,7 +3,7 @@ import { lines, parentOf } from "./fileutil";
 import { fileEvent, unsupportedOption } from "./fs";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, spendWork, tooManyArgs } from "./limits";
 import { compileTool, RegexAbort, RegexError, RegexMeter, type GrepRegex, type RegexMatch } from "./regex";
-import { chargeText, readInputs, readFile, TEXT_BYTES_PER_WORK, TextOutput, textWorkNotice } from "./textio";
+import { chargeText, readInputs, TEXT_BYTES_PER_WORK, TextOutput, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -271,10 +271,10 @@ class ScriptParser {
   /** Texte de `a`, `i`, `c` : jusqu'à la fin de la ligne (`\` final : la ligne continue). */
   private text(): string {
     this.skipBlanks();
+    // `a\` : le texte commence juste après (ligne suivante, ou même ligne avec ses blancs de tête, GNU).
     if (this.s[this.i] === "\\") {
       this.i++;
       if (this.s[this.i] === "\n") this.i++;
-      else this.skipBlanks();
     }
     let out = "";
     while (this.i < this.s.length) {
@@ -479,6 +479,8 @@ class Runner {
 
   /** Texte produit par `s` ou `y` : compté comme une sortie. */
   private produce(n: number): void {
+    // Un gros morceau (longue ligne) : le budget de temps est consulté aussitôt.
+    if (n >= 16384) checkBudget(this.ctx);
     this.produced += n;
     const units = Math.floor(this.produced / TEXT_BYTES_PER_WORK) - this.producedCharged;
     if (units > 0) {
@@ -540,11 +542,13 @@ class Runner {
       }
       count++;
       if (count >= nth) {
-        let piece = ps.slice(copyFrom, m.start);
-        for (const part of cmd.repl!) piece += typeof part === "number" ? (m.groups[part] ?? "") : part;
-        out += piece;
-        this.produce(piece.length);
-        if (out.length > MAX_OUTPUT) throw new SedStop(SPACE_LIMIT, 1);
+        // Taille du morceau calculée avant de le construire : un remplacement qui amplifie est refusé.
+        let size = m.start - copyFrom;
+        for (const part of cmd.repl!) size += typeof part === "number" ? (m.groups[part]?.length ?? 0) : part.length;
+        if (out.length + size > MAX_OUTPUT) throw new SedStop(SPACE_LIMIT, 1);
+        this.produce(size);
+        out += ps.slice(copyFrom, m.start);
+        for (const part of cmd.repl!) out += typeof part === "number" ? (m.groups[part] ?? "") : part;
         copyFrom = m.end;
         replaced = true;
         if (!cmd.global) break;
@@ -627,8 +631,11 @@ class Runner {
 
 // ———————————————————————————————————————— -i
 
+/** Noms essayés pour le fichier temporaire de `-i` avant d'abandonner (comme mkstemp, sans écraser). */
+export const TEMP_ATTEMPTS = 8;
+
 /** Nom du fichier temporaire de `-i` (`sedXXXXXX` de mkstemp), déterministe. */
-function tempName(seed: string, attempt: number): string {
+export function tempName(seed: string, attempt: number): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   let h = 2166136261 ^ attempt;
   for (let k = 0; k < seed.length; k++) h = Math.imul(h ^ seed.charCodeAt(k), 16777619);
@@ -647,59 +654,81 @@ function shownDir(name: string): string {
   return name.slice(0, k) || "/";
 }
 
-/** Remplace le fichier `abs` par `content` comme `sed -i` (temporaire puis `rename`) ; lève `SedStop`. */
-function replaceFile(ctx: CommandContext, name: string, abs: string, content: string): void {
+interface Temp {
+  abs: string;
+  shown: string;
+}
+
+/**
+ * Crée le fichier temporaire de `-i` dans le dossier de `abs` (vide, 0600, à l'identité du shell), sans
+ * jamais écraser un nœud existant ; lève `SedStop` comme sed (`couldn't open temporary file`).
+ */
+function openTemp(ctx: CommandContext, name: string, abs: string, seed: string): Temp {
+  const { vfs } = ctx.host;
+  const cred = ctx.session.cred;
+  const dirAbs = parentOf(abs);
+  let last: Temp | null = null;
+  for (let attempt = 0; attempt < TEMP_ATTEMPTS; attempt++) {
+    const t = tempName(seed, attempt);
+    const tmp = { abs: dirAbs === "/" ? `/${t}` : `${dirAbs}/${t}`, shown: `${shownDir(name)}/${t}`.replace(/^\/\//, "/") };
+    last = tmp;
+    if (vfs.lstat(tmp.abs) !== null) continue;
+    try {
+      vfs.write(tmp.abs, "", { cred, mode: 0o600 });
+    } catch (e) {
+      if (!(e instanceof VfsError)) throw e;
+      throw new SedStop(`sed: couldn't open temporary file ${tmp.shown}: ${vfsMessage(e.code)}`, 4);
+    }
+    return tmp;
+  }
+  throw new SedStop(`sed: couldn't open temporary file ${last!.shown}: ${vfsMessage("EEXIST")}`, 4);
+}
+
+/** Retire le fichier temporaire (créé par sed : son propriétaire peut toujours le retirer). */
+function dropTemp(ctx: CommandContext, tmp: Temp): void {
+  try {
+    ctx.host.vfs.remove(tmp.abs, ctx.session.cred);
+  } catch (e) {
+    if (!(e instanceof VfsError)) throw e;
+  }
+}
+
+/**
+ * Remplace le fichier `abs` par `content` comme `sed -i` : contenu écrit dans le temporaire, propriétaire
+ * et groupe de l'original si possible (sinon le groupe seul), ses droits, puis `rename` ; lève `SedStop`.
+ */
+function commitTemp(ctx: CommandContext, abs: string, tmp: Temp, content: string): void {
   const { vfs } = ctx.host;
   const cred = ctx.session.cred;
   const info = vfs.inspect(abs, { cred, follow: true });
-  const dirAbs = parentOf(abs);
-  let tmpAbs = "";
-  let tmpShown = "";
-  for (let attempt = 0; ; attempt++) {
-    const t = tempName(`${abs}:${content.length}`, attempt);
-    tmpAbs = dirAbs === "/" ? `/${t}` : `${dirAbs}/${t}`;
-    tmpShown = `${shownDir(name)}/${t}`.replace(/^\/\//, "/");
-    if (vfs.lstat(tmpAbs) === null || attempt >= 8) break;
-  }
   try {
-    vfs.write(tmpAbs, "", { cred, mode: 0o600 });
+    vfs.write(tmp.abs, content, { cred });
   } catch (e) {
     if (!(e instanceof VfsError)) throw e;
-    throw new SedStop(`sed: couldn't open temporary file ${tmpShown}: ${vfsMessage(e.code)}`, 4);
+    dropTemp(ctx, tmp);
+    throw new SedStop(`sed: couldn't write ${content.length} items to ${tmp.shown}: ${vfsMessage(e.code)}`, 4);
   }
   try {
-    vfs.write(tmpAbs, content, { cred });
-  } catch (e) {
-    if (!(e instanceof VfsError)) throw e;
-    vfs.remove(tmpAbs, cred);
-    throw new SedStop(`sed: couldn't write ${content.length} items to ${tmpShown}: ${vfsMessage(e.code)}`, 4);
-  }
-  // Propriétaire et groupe de l'original si possible (sinon le groupe seul), puis ses droits.
-  try {
-    vfs.chown(tmpAbs, info.owner, info.group, cred);
+    vfs.chown(tmp.abs, info.owner, info.group, cred);
   } catch (e) {
     if (!(e instanceof VfsError)) throw e;
     try {
-      vfs.chown(tmpAbs, null, info.group, cred);
+      vfs.chown(tmp.abs, null, info.group, cred);
     } catch (e2) {
       if (!(e2 instanceof VfsError)) throw e2;
     }
   }
   try {
-    vfs.chmod(tmpAbs, info.mode, cred);
+    vfs.chmod(tmp.abs, info.mode, cred);
   } catch (e) {
     if (!(e instanceof VfsError)) throw e;
   }
   try {
-    vfs.rename(tmpAbs, abs, cred);
+    vfs.rename(tmp.abs, abs, cred);
   } catch (e) {
     if (!(e instanceof VfsError)) throw e;
-    try {
-      vfs.remove(tmpAbs, cred);
-    } catch (e2) {
-      if (!(e2 instanceof VfsError)) throw e2;
-    }
-    throw new SedStop(`sed: cannot rename ${tmpShown}: ${vfsMessage(e.code)}`, 4);
+    dropTemp(ctx, tmp);
+    throw new SedStop(`sed: cannot rename ${tmp.shown}: ${vfsMessage(e.code)}`, 4);
   }
   fileEvent(ctx, "file_modified", abs);
 }
@@ -756,21 +785,37 @@ function runSed(ctx: CommandContext): CommandResult {
       }
       let content: string;
       let abs: string;
+      const { vfs } = ctx.host;
+      const cred = ctx.session.cred;
       try {
-        const info = name === "-" ? null : ctx.host.vfs.stat(ctx.host.vfs.resolve(ctx.session.cwd, name, ctx.session.home), ctx.session.cred);
+        abs = vfs.resolve(ctx.session.cwd, name, ctx.session.home);
+        const info = name === "-" ? null : vfs.stat(abs, cred);
         if (name === "-" || info?.device || info?.kind === "dir") {
           errors.push(`sed: couldn't edit ${name}: not a regular file`);
           status = 4;
           continue;
         }
-        ({ content, abs } = readFile(ctx, name));
+        if (name === "") throw new VfsError("ENOENT", name);
+        vfs.checkSlash(name, abs, cred);
+        // Lu sans événement : `file_read` n'est émis qu'une fois le fichier temporaire créé (comme GNU,
+        // qui s'arrête avant de traiter le fichier s'il ne peut pas le créer).
+        content = vfs.read(abs, cred);
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;
         errors.push(`sed: can't read ${name}: ${vfsMessage(e.code)}`);
         if (status === 0) status = 2;
         continue;
       }
+      let tmp: Temp;
+      try {
+        tmp = openTemp(ctx, name, abs, `${abs}:${content.length}`);
+      } catch (e) {
+        if (!stop(e)) throw e;
+        break;
+      }
+      ctx.events.emit({ type: "file_read", host: ctx.host.ip, path: abs });
       if (!chargeText(ctx, content.length)) {
+        dropTemp(ctx, tmp);
         errors.push(textWorkNotice("sed"));
         status = 1;
         break;
@@ -788,8 +833,11 @@ function runSed(ctx: CommandContext): CommandResult {
             break;
           }
         }
-        if (ok) replaceFile(ctx, name, abs, sink.text());
+        if (ok) commitTemp(ctx, abs, tmp, sink.text());
+        else dropTemp(ctx, tmp);
       } catch (e) {
+        // Arrêt (borne, budget de rejeu…) : le temporaire ne reste jamais (après un rename, il n'existe plus).
+        dropTemp(ctx, tmp);
         if (!stop(e)) throw e;
         break;
       }

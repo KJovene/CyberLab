@@ -326,6 +326,8 @@ export const MAX_ONLY_LINE_WORK = 5e7;
 export const ONLY_WORK_PER_UNIT = 2048;
 /** Coût fixe d'une recherche (préparation de l'automate), en plus du texte parcouru. */
 export const FIND_OVERHEAD = 64;
+/** Travail compté des recherches entre deux contrôles du budget de temps (quelques millisecondes). */
+const CHECK_WORK = 1e6;
 export const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
 
 /**
@@ -382,6 +384,7 @@ export class RegexMeter {
   private work = 0;
   private charged = 0;
   private finds = 0;
+  private checkedAt = 0;
 
   constructor(
     private readonly ctx: Pick<CommandContext, "session" | "host" | "shouldStop">,
@@ -411,7 +414,12 @@ export class RegexMeter {
       }
     };
     return (pos: number, wantGroups = false) => {
-      if (++this.finds % 16 === 0) checkBudget(this.ctx);
+      // Budget de temps : toutes les 16 recherches, ou dès que le travail compté depuis le dernier contrôle
+      // dépasse `CHECK_WORK` (une recherche sur une longue ligne peut coûter des dizaines de millisecondes).
+      if (++this.finds % 16 === 0 || this.work - this.checkedAt >= CHECK_WORK) {
+        checkBudget(this.ctx);
+        this.checkedAt = this.work;
+      }
       scan.max = pos;
       const found = m.find(pos);
       account(pos, found ? m.end(0) : pos);

@@ -1,4 +1,4 @@
-import { awkCommands } from "./awk/interp";
+import { awkCommands } from "./awk/command";
 import { builtinCommands } from "./builtins";
 import { copyCommands } from "./copy";
 import { dateCommands } from "./date";

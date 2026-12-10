@@ -4,6 +4,7 @@ import { canExec, canRead, canWrite, S_ISGID, S_ISUID, S_ISVTX } from "../world/
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { unsupportedOption } from "./fs";
 import { MAX_OUTPUT } from "./limits";
+import { formatFloat, formatInteger } from "./printfmt";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -544,46 +545,6 @@ function printfFloat(arg: string, errors: string[]): number {
   if (/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t) || /^[+-]?(inf|infinity|nan)$/i.test(t)) return Number(t.replace(/^([+-]?)inf(inity)?$/i, "$1Infinity"));
   errors.push(`bash: printf: ${arg}: invalid number`);
   return 0;
-}
-
-/** `%d %i %u %o %x %X` : chiffres, précision (zéros minimum), `#`, signe, zéros de remplissage. */
-export function formatInteger(conv: string, v: bigint, flags: string, width: number, precision: number | undefined): string {
-  const signed = conv === "d" || conv === "i";
-  const value = signed ? v : BigInt.asUintN(64, v);
-  const magnitude = value < BigInt(0) ? -value : value;
-  const radix = conv === "o" ? 8 : conv === "x" || conv === "X" ? 16 : 10;
-  let digits = magnitude.toString(radix);
-  if (conv === "X") digits = digits.toUpperCase();
-  if (precision !== undefined) digits = digits.padStart(precision, "0");
-  if (flags.includes("#") && conv === "o" && !digits.startsWith("0")) digits = `0${digits}`;
-  if (flags.includes("#") && radix === 16 && magnitude !== BigInt(0)) digits = (conv === "x" ? "0x" : "0X") + digits;
-  let sign = "";
-  if (value < BigInt(0)) sign = "-";
-  else if (signed && flags.includes("+")) sign = "+";
-  else if (signed && flags.includes(" ")) sign = " ";
-  if (flags.includes("0") && !flags.includes("-") && precision === undefined) digits = digits.padStart(width - sign.length, "0");
-  return sign + digits;
-}
-
-/** `%f %e %g` (précision 6 par défaut ; au-delà de 100 chiffres, des zéros). */
-function formatFloat(conv: string, n: number, flags: string, width: number, precision: number | undefined): string {
-  const p = precision ?? 6;
-  const abs = Math.abs(n);
-  const zeros = (k: number) => "0".repeat(Math.max(0, k - 100));
-  let body: string;
-  if (!Number.isFinite(abs)) body = Number.isNaN(abs) ? "nan" : "inf";
-  else if (conv === "f" || conv === "F") body = abs.toFixed(Math.min(p, 100)) + zeros(p);
-  else if (conv === "e" || conv === "E") {
-    body = abs.toExponential(Math.min(p, 100)).replace(/e([+-])(\d)$/, "e$10$2");
-    if (p > 100) body = body.replace("e", `${zeros(p)}e`);
-  } else body = String(Number(abs.toPrecision(Math.min(Math.max(p, 1), 100))));
-  if (conv === "E" || conv === "G" || conv === "F") body = body.toUpperCase();
-  let sign = "";
-  if (n < 0 || Object.is(n, -0)) sign = "-";
-  else if (flags.includes("+")) sign = "+";
-  else if (flags.includes(" ")) sign = " ";
-  if (flags.includes("0") && !flags.includes("-") && Number.isFinite(abs)) body = body.padStart(width - sign.length, "0");
-  return sign + body;
 }
 
 const printf: Command = {

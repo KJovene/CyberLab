@@ -194,5 +194,7 @@ débrief et une phase de correction quand elle a du sens :
   travail de 1 Mio ; `awk` : 1 000 000 instructions par appel, chaînes de 1 Mio, 100 000 éléments de
   tableaux ; `xargs` : 8 commandes imbriquées (avec `find -exec`), ligne construite de 128 Kio. Écarts
   assumés : sans `-n`, `xargs` lance des lots d'au plus 64 arguments (les commandes simulées refusent
-  davantage de fichiers) ; `length`/`substr`/`index` d'`awk` comptent en unités UTF-16 (un émoji compte
-  pour deux).
+  davantage de fichiers) ; `awk` compte les caractères en unités UTF-16 partout (`length`, `substr`,
+  `index`, `FS` vide, `split` vide : un émoji compte pour deux). Les nombres à virgule de `printf`
+  (bash et `awk`) sont mis en forme au chiffre près comme la glibc, à partir d'un double (bash utilise un
+  `long double` : au-delà de 17 chiffres significatifs, ses chiffres peuvent différer).

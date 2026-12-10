@@ -78,6 +78,8 @@ export class Parser {
   private nesting = 0;
   /** Dans la liste d'arguments de `print` (hors parenthèses) : `>` y est une redirection. */
   private inPrint = false;
+  /** Boucles englobantes (`break`/`continue` n'ont de sens que dedans, comme dans gawk). */
+  private loops = 0;
 
   constructor(src: string) {
     this.t = tokenize(src);
@@ -204,6 +206,16 @@ export class Parser {
     return this.statement();
   }
 
+  /** Corps d'une boucle : `break` et `continue` y sont permis. */
+  private loopBody(): Stmt {
+    this.loops++;
+    try {
+      return this.body();
+    } finally {
+      this.loops--;
+    }
+  }
+
   private statement(): Stmt {
     this.enter();
     try {
@@ -243,11 +255,11 @@ export class Parser {
             this.i++;
             return { k: "while", c, body: { k: "block", body: [] } };
           }
-          return { k: "while", c, body: this.body() };
+          return { k: "while", c, body: this.loopBody() };
         }
         case "do": {
           this.i++;
-          const body = this.body();
+          const body = this.loopBody();
           while (this.is("newline") || this.isOp(";")) this.i++;
           if (!this.is("kw", "while")) this.fail();
           this.i++;
@@ -267,6 +279,10 @@ export class Parser {
           throw new AwkUnsupported(NOT_SIMULATED("nextfile n'est pas simulé."));
         case "break":
         case "continue":
+          if (this.loops === 0) {
+            const what = t.value === "break" ? "`break' is not allowed outside a loop or switch" : "`continue' is not allowed outside a loop";
+            throw new AwkSyntaxError(`error: ${what}`, t.pos);
+          }
           this.i++;
           this.endSimple();
           return { k: t.value };
@@ -327,7 +343,7 @@ export class Parser {
       if (!paren && t[after]?.kind === "op" && t[after].value === ")") {
         this.i = after + 1;
         const v = { k: "var", name: t[k].value, d: 1 } as LValue;
-        return { k: "forin", v, arr: t[k + 2].value, body: this.body() };
+        return { k: "forin", v, arr: t[k + 2].value, body: this.loopBody() };
       }
     }
     const init = this.isOp(";") ? null : this.expr();
@@ -342,7 +358,7 @@ export class Parser {
       this.i++;
       return { k: "for", init, c, step, body: { k: "block", body: [] } };
     }
-    return { k: "for", init, c, step, body: this.body() };
+    return { k: "for", init, c, step, body: this.loopBody() };
   }
 
   /** Arguments de `print`/`printf` : liste (entre parenthèses ou non) où `>` est une redirection. */
@@ -648,8 +664,13 @@ export class Parser {
     if (this.isOp("-") || this.isOp("+") || this.isOp("!")) {
       const op = this.tok.value;
       this.i++;
-      const e = this.fieldOperand();
-      return this.node({ k: "unary", op, e }, e);
+      this.enter();
+      try {
+        const e = this.fieldOperand();
+        return this.node({ k: "unary", op, e }, e);
+      } finally {
+        this.leave();
+      }
     }
     return this.primary();
   }

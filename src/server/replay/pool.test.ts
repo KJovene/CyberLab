@@ -171,7 +171,8 @@ describe("ReplayPool : défauts du moteur contenus dans le processus de rejeu", 
       const elapsed = performance.now() - t0;
       expect(error).toBeInstanceOf(ReplayAbortedError);
       expect((error as ReplayAbortedError).reason).toBe("timeout");
-      expect(elapsed).toBeGreaterThanOrEqual(400);
+      // Les minuteries de Node peuvent se déclencher un peu avant l'heure mesurée par performance.now().
+      expect(elapsed).toBeGreaterThanOrEqual(395);
       expect(elapsed).toBeLessThan(3000);
       await new Promise((r) => (child.signalCode ? r(null) : child.once("exit", r)));
       expect(child.signalCode).toBe("SIGKILL");

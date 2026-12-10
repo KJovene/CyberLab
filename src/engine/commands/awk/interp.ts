@@ -1,13 +1,12 @@
 import { VfsError, vfsMessage } from "../../world/vfs";
-import { formatInteger } from "../builtins";
-import { lines } from "../fileutil";
-import { unsupportedOption } from "../fs";
+import { formatFloat, formatInteger } from "../printfmt";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, spendWork, tooManyArgs } from "../limits";
-import { compileTool, RegexAbort, RegexError, RegexMeter, type GrepRegex } from "../regex";
+import { compileTool, RegexError, RegexMeter, type GrepRegex } from "../regex";
 import { chargeText, readFile, TextOutput, textWorkNotice } from "../textio";
-import type { Command, CommandContext, CommandResult } from "../types";
-import { AwkSyntaxError, unescapeAwk } from "./lexer";
-import { AwkUnsupported, parseProgram, type Expr, type Item, type LValue, type Stmt } from "./parser";
+import type { CommandContext } from "../types";
+import { unescapeAwk } from "./lexer";
+import type { Expr, Item, LValue, Stmt } from "./parser";
+import { isNumeric, isSpace, parseRepl, scanInput, scanNumber, StrNum, toNum, truthy, type AwkArray, type V } from "./values";
 
 /**
  * Interpréteur d'`awk` (POSIX, messages de GNU awk) : enregistrements (`RS` d'un caractère ou vide),
@@ -42,20 +41,8 @@ const STEPS_MESSAGE = `awk: (CyberLab) arrêt : plus de ${MAX_AWK_STEPS} instruc
 const STRING_MESSAGE = "awk: (CyberLab) chaîne limitée à 1 Mio";
 const ELEMENTS_MESSAGE = `awk: (CyberLab) tableaux limités à ${MAX_AWK_ELEMENTS} éléments`;
 
-/** Valeur lue de l'entrée : texte qui a l'air d'un nombre (comparé comme un nombre). */
-class StrNum {
-  constructor(
-    readonly s: string,
-    readonly n: number,
-  ) {}
-}
-
-/** `undefined` : variable jamais affectée (à la fois "" et 0). */
-type V = number | string | StrNum | undefined;
-type AwkArray = Map<string, V>;
-
 /** Erreur qui arrête awk : message complet, code. */
-class AwkError extends Error {
+export class AwkError extends Error {
   constructor(
     message: string,
     readonly code = 2,
@@ -65,166 +52,11 @@ class AwkError extends Error {
 }
 
 /** Sortie pleine ou travail épuisé : awk s'arrête sans autre message. */
-class AwkHalt extends Error {}
+export class AwkHalt extends Error {}
 
 /** Suite d'une instruction : normale, `break`, `continue`, `next`, `exit`. */
 const Flow = { Normal: 0, Break: 1, Continue: 2, Next: 3, Exit: 4 } as const;
 type Flow = (typeof Flow)[keyof typeof Flow];
-
-const isSpace = (c: number) => c === 32 || c === 9 || c === 10 || c === 13 || c === 12 || c === 11;
-const isDigit = (c: number) => c >= 48 && c <= 57;
-
-/**
- * Nombre en tête d'un texte (`strtod` : blancs, signe, chiffres, point, exposant), sans expression
- * régulière (temps linéaire même sur 1 Mio) : sa valeur (`null` s'il n'y en a pas) et l'indice atteint
- * (le texte parcouru, compté par l'interpréteur).
- */
-function scanNumber(s: string): { n: number | null; end: number } {
-  let i = 0;
-  while (i < s.length && isSpace(s.charCodeAt(i))) i++;
-  const start = i;
-  if (s[i] === "+" || s[i] === "-") i++;
-  let digits = 0;
-  while (i < s.length && isDigit(s.charCodeAt(i))) {
-    i++;
-    digits++;
-  }
-  if (s[i] === ".") {
-    i++;
-    while (i < s.length && isDigit(s.charCodeAt(i))) {
-      i++;
-      digits++;
-    }
-  }
-  if (digits === 0) return { n: null, end: i };
-  if (s[i] === "e" || s[i] === "E") {
-    let j = i + 1;
-    if (s[j] === "+" || s[j] === "-") j++;
-    if (isDigit(s.charCodeAt(j))) {
-      while (j < s.length && isDigit(s.charCodeAt(j))) j++;
-      i = j;
-    }
-  }
-  return { n: Number(s.slice(start, i)), end: i };
-}
-
-/** Valeur d'un texte de l'entrée (nombre si tout le texte en est un, blancs autour permis) et texte parcouru. */
-function scanInput(s: string): { v: V; scanned: number } {
-  const m = scanNumber(s);
-  if (m.n === null) return { v: s, scanned: m.end };
-  let i = m.end;
-  while (i < s.length && isSpace(s.charCodeAt(i))) i++;
-  return { v: i === s.length ? new StrNum(s, m.n) : s, scanned: i };
-}
-
-const isNumeric = (v: V) => typeof v === "number" || v instanceof StrNum || v === undefined;
-
-/** Valeur numérique d'une valeur qui n'est pas un texte (les textes passent par `Interp.num`, compté). */
-function toNum(v: number | StrNum | undefined): number {
-  if (typeof v === "number") return v;
-  if (v === undefined) return 0;
-  return v.n;
-}
-
-function truthy(v: V): boolean {
-  if (typeof v === "number") return v !== 0;
-  if (v === undefined) return false;
-  if (v instanceof StrNum) return v.n !== 0;
-  return v !== "";
-}
-
-// ———————————————————————————————————————— mise en forme (printf de C)
-
-/** Chiffres décimaux exacts d'un double au plus (au-delà, son développement décimal ne contient que des zéros). */
-const EXACT_DIGITS = 1100;
-const big = (n: number) => BigInt(n);
-
-/** `a × 10^k` arrondi au plus proche, à égalité vers le pair (comme printf de C), pour `a` fini et positif. */
-function scaledRound(a: number, k: number): bigint {
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, a);
-  const hi = view.getUint32(0);
-  const exp = (hi >>> 20) & 0x7ff;
-  let m = (big(hi & 0xfffff) << big(32)) | big(view.getUint32(4));
-  let e = -1074;
-  if (exp !== 0) {
-    m |= big(1) << big(52);
-    e = exp - 1075;
-  }
-  let num = m;
-  let den = big(1);
-  if (e >= 0) num <<= big(e);
-  else den <<= big(-e);
-  if (k >= 0) num *= big(10) ** big(k);
-  else den *= big(10) ** big(-k);
-  const q = num / den;
-  const twice = (num % den) * big(2);
-  return twice > den || (twice === den && q % big(2) === big(1)) ? q + big(1) : q;
-}
-
-/** `%.pf` exact. */
-function fixed(a: number, p: number): string {
-  const exact = Math.min(p, EXACT_DIGITS);
-  let digits = scaledRound(a, exact).toString();
-  if (exact === 0) return digits;
-  digits = digits.padStart(exact + 1, "0");
-  return `${digits.slice(0, -exact)}.${digits.slice(-exact)}${"0".repeat(p - exact)}`;
-}
-
-/** `%.pe` exact : mantisse et exposant (au moins deux chiffres). */
-function expo(a: number, p: number): { text: string; x: number } {
-  const exact = Math.min(p, EXACT_DIGITS);
-  let x = a === 0 ? 0 : Number(a.toExponential().split("e")[1]);
-  let q = scaledRound(a, exact - x);
-  if (a !== 0 && q >= big(10) ** big(exact + 1)) q = scaledRound(a, exact - ++x);
-  else if (a !== 0 && q < big(10) ** big(exact)) q = scaledRound(a, exact - --x);
-  const digits = q.toString().padStart(exact + 1, "0");
-  const mantissa = exact === 0 && p === 0 ? digits : `${digits[0]}.${digits.slice(1)}${"0".repeat(p - exact)}`;
-  const ax = Math.abs(x);
-  return { text: `${mantissa}e${x < 0 ? "-" : "+"}${ax < 10 ? "0" : ""}${ax}`, x };
-}
-
-/** `%e %f %g` (et majuscules) de C. */
-function formatFloat(conv: string, n: number, flags: string, width: number, prec: number | undefined): string {
-  const lower = conv.toLowerCase();
-  let sign = n < 0 || Object.is(n, -0) ? "-" : flags.includes("+") ? "+" : flags.includes(" ") ? " " : "";
-  if (!Number.isFinite(n)) {
-    if (Number.isNaN(n)) sign = flags.includes("+") ? "+" : sign === "-" ? "-" : "";
-    const body = Number.isNaN(n) ? "nan" : "inf";
-    return sign + (conv === lower ? body : body.toUpperCase());
-  }
-  const a = Math.abs(n);
-  const p = prec ?? 6;
-  let body: string;
-  if (lower === "f") body = fixed(a, p);
-  else if (lower === "e") body = expo(a, p).text;
-  else {
-    const P = p === 0 ? 1 : p;
-    const e = expo(a, P - 1);
-    const x = e.x;
-    const alt = flags.includes("#");
-    if (x < -4 || x >= P) {
-      body = e.text;
-      if (!alt) body = body.replace(/\.?0+e/, "e");
-    } else {
-      body = fixed(a, Math.max(0, P - 1 - x));
-      if (!alt && body.includes(".")) body = body.replace(/\.?0+$/, "");
-    }
-  }
-  if (conv !== lower) body = body.toUpperCase();
-  if (flags.includes("0") && !flags.includes("-")) body = body.padStart(width - sign.length, "0");
-  return sign + body;
-}
-
-/** Texte d'un nombre : entier exact s'il est entier, sinon selon `fmt` (`CONVFMT`, `OFMT`). */
-function numToStr(n: number, fmt: string, format: (f: string, args: V[]) => string): string {
-  if (Number.isInteger(n)) return Math.abs(n) < 1e16 ? String(n) : BigInt(n).toString();
-  if (!Number.isFinite(n)) return Number.isNaN(n) ? "-nan" : n > 0 ? "+inf" : "-inf";
-  if (fmt === "%.6g") return formatFloat("g", n, "", 0, 6);
-  // Un seul format à virgule (`%.2f`…) ; tout autre `CONVFMT`/`OFMT` (`%s`, `%d`, plusieurs %) : le défaut.
-  if (!/^[^%]*%[-+ #0]*\d*(\.\d*)?[eEfFgG][^%]*$/.test(fmt)) return formatFloat("g", n, "", 0, 6);
-  return format(fmt, [n]);
-}
 
 // ———————————————————————————————————————— interpréteur
 
@@ -240,7 +72,7 @@ export interface AwkOptions {
   operands: string[];
 }
 
-class Interp {
+export class Interp {
   private readonly globals = new Map<string, V | AwkArray>();
   private record = "";
   private fields: string[] | null = [];
@@ -254,6 +86,8 @@ class Interp {
   private readonly meter: RegexMeter;
   readonly out: TextOutput;
   private phase: "begin" | "main" | "end" = "begin";
+  /** Conversion d'un nombre par `CONVFMT`/`OFMT` en cours (pas de récursion). */
+  private converting = false;
   exitCode: number | null = null;
   readonly errors: string[] = [];
 
@@ -328,12 +162,33 @@ class Interp {
     if (typeof v === "string") return v;
     if (v === undefined) return "";
     if (v instanceof StrNum) return v.s;
-    return numToStr(v, this.scalarStr("CONVFMT"), (f, a) => this.format(f, a));
+    return this.numStr(v, "CONVFMT");
   }
 
   private outStr(v: V): string {
-    if (typeof v === "number" && !Number.isInteger(v)) return numToStr(v, this.scalarStr("OFMT"), (f, a) => this.format(f, a));
+    if (typeof v === "number" && !Number.isInteger(v)) return this.numStr(v, "OFMT");
     return this.str(v);
+  }
+
+  /**
+   * Texte d'un nombre : entier exact s'il est entier, sinon mis en forme par `CONVFMT` ou `OFMT`, comme
+   * gawk : la valeur de la variable est le format (un nombre y est d'abord converti avec `%.6g`). Un
+   * format qui convertirait à nouveau le nombre en texte (`%s`) utilise `%.6g` : jamais de récursion.
+   */
+  private numStr(n: number, fmtVar: "CONVFMT" | "OFMT"): string {
+    if (Number.isInteger(n)) return Math.abs(n) < 1e16 ? String(n) : BigInt(n).toString();
+    if (!Number.isFinite(n)) return Number.isNaN(n) ? "-nan" : n > 0 ? "+inf" : "-inf";
+    const raw = this.globals.get(fmtVar);
+    let fmt: string;
+    if (typeof raw === "number") fmt = Number.isInteger(raw) ? String(raw) : formatFloat("g", raw, "", 0, 6);
+    else fmt = raw instanceof Map || raw === undefined ? "" : raw instanceof StrNum ? raw.s : raw;
+    if (fmt === "%.6g" || this.converting) return formatFloat("g", n, "", 0, 6);
+    this.converting = true;
+    try {
+      return this.made(this.format(fmt, [n]));
+    } finally {
+      this.converting = false;
+    }
   }
 
   private scalarStr(name: string): string {
@@ -413,7 +268,8 @@ class Interp {
       }
       return out;
     }
-    if (fs === "") return Array.from(s);
+    // Un champ par unité UTF-16, comme `length` et `substr` (une seule règle de comptage).
+    if (fs === "") return s.split("");
     if (fs.length === 1) {
       if (!paragraph) return s.split(fs);
       return s.split("\n").flatMap((l) => l.split(fs));
@@ -734,7 +590,9 @@ class Interp {
   /** `sub`/`gsub` : `&` = le texte trouvé, `\&` = `&`, `\\` = `\`. */
   private substitute(args: Expr[], global: boolean): number {
     const re = this.regexOf(args[0]);
-    const repl = this.str(this.eval(args[1]));
+    const replText = this.str(this.eval(args[1]));
+    this.tick(Math.floor(replText.length / CHARS_PER_STEP));
+    const repl = parseRepl(replText);
     const target: LValue = (args[2] as LValue | undefined) ?? { k: "field", e: { k: "num", v: 0, d: 1 }, d: 2 };
     const s = this.str(this.read(target));
     const find = this.meter.scanner(re, s);
@@ -751,16 +609,14 @@ class Interp {
         continue;
       }
       count++;
-      let piece = s.slice(copyFrom, m.start);
+      // Taille du morceau calculée avant de le construire : un remplacement qui amplifie est refusé.
+      const matchLen = m.end - m.start;
+      const size = m.start - copyFrom + repl.literal + repl.uses * matchLen;
+      if (out.length + size > MAX_AWK_STRING) throw new AwkError(STRING_MESSAGE);
+      this.tick(Math.floor(size / CHARS_PER_STEP));
       const matched = s.slice(m.start, m.end);
-      for (let k = 0; k < repl.length; k++) {
-        const c = repl[k];
-        if (c === "\\" && (repl[k + 1] === "&" || repl[k + 1] === "\\")) piece += repl[++k];
-        else if (c === "&") piece += matched;
-        else piece += c;
-      }
-      out += this.made(piece);
-      if (out.length > MAX_AWK_STRING) throw new AwkError(STRING_MESSAGE);
+      out += s.slice(copyFrom, m.start);
+      for (const part of repl.parts) out += part === null ? matched : part;
       copyFrom = m.end;
       prevEnd = m.end;
       if (!global) break;
@@ -817,6 +673,8 @@ class Interp {
         prec = p < 0 ? undefined : p;
       }
       if (width > MAX_AWK_STRING || (prec ?? 0) > MAX_AWK_STRING) throw new AwkError(STRING_MESSAGE);
+      // Largeur et précision coûtent le texte qu'elles peuvent produire, avant de le produire.
+      this.tick(Math.floor((width + (prec ?? 0)) / CHARS_PER_STEP));
       const v = next();
       let piece: string;
       if (conv === "s") {
@@ -828,8 +686,11 @@ class Interp {
           piece = n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "";
         } else piece = this.str(v).slice(0, 1);
       } else if ("diouxX".includes(conv)) {
-        const n = this.num(v);
-        piece = Number.isFinite(n) ? formatInteger(conv === "i" ? "d" : conv, BigInt(Math.trunc(n)), flags, width, prec) : formatFloat("f", n, flags, width, 0);
+        const n = Math.trunc(this.num(v));
+        // Comme gawk : %d/%i écrivent l'entier exact ; %o %u %x %X hors de 64 bits passent en %g.
+        const unsigned = !"di".includes(conv);
+        if (!Number.isFinite(n) || (unsigned && (n >= 2 ** 64 || n < -(2 ** 63)))) piece = formatFloat("g", n, flags, width, prec);
+        else piece = formatInteger(conv === "i" ? "d" : conv, BigInt(n), flags, width, prec);
       } else piece = formatFloat(conv, this.num(v), flags, width, prec);
       if (piece.length < width) piece = flags.includes("-") ? piece.padEnd(width, " ") : piece.padStart(width, " ");
       out += piece;
@@ -1028,7 +889,7 @@ class Interp {
     }
     if (!exited && this.items.some((i) => i.kind !== "begin")) {
       this.phase = "main";
-      this.readAll(o.operands);
+      this.readAll(this.operandsFromArgv());
     }
     this.phase = "end";
     // Après `exit` dans BEGIN ou une règle, les règles END s'exécutent quand même (exit dans END arrête tout).
@@ -1036,6 +897,21 @@ class Interp {
       if (item.kind !== "end") continue;
       if (this.runAction(item.action) === Flow.Exit) break;
     }
+  }
+
+  /** Opérandes tels que BEGIN les a laissés : `ARGV[1]` à `ARGV[ARGC-1]`, vides et supprimés sautés. */
+  private operandsFromArgv(): string[] {
+    const argv = this.array("ARGV");
+    const argc = Math.trunc(this.num(this.getVar("ARGC")));
+    const ops: string[] = [];
+    for (let k = 1; k < argc; k++) {
+      this.tick();
+      const v = argv.get(String(k));
+      if (v === undefined) continue;
+      const op = this.str(v);
+      if (op !== "") ops.push(op);
+    }
+    return ops;
   }
 
   private readAll(operands: string[]): Flow {
@@ -1078,156 +954,3 @@ class Interp {
     return Flow.Normal;
   }
 }
-
-// ———————————————————————————————————————— options et commande
-
-const USAGE = "Usage: awk [POSIX or GNU style options] -f progfile [--] file ...\nUsage: awk [POSIX or GNU style options] [--] 'program' file ...";
-
-/** Message de gawk pour une erreur de syntaxe : la ligne du programme et un `^` sous l'erreur. */
-function syntaxMessage(src: string, e: AwkSyntaxError): string {
-  const before = src.slice(0, e.pos);
-  const lineNo = before.split("\n").length;
-  const lineStart = before.lastIndexOf("\n") + 1;
-  const lineEnd = src.indexOf("\n", e.pos);
-  const text = src.slice(lineStart, lineEnd === -1 ? undefined : lineEnd);
-  const col = e.pos - lineStart;
-  const prefix = `awk: cmd. line:${lineNo}: `;
-  if (e.message !== "syntax error") return `${prefix}${e.message}`;
-  return `${prefix}${text}\n${prefix}${" ".repeat(Math.max(0, col))}^ syntax error`;
-}
-
-function parseArgs(ctx: CommandContext): { o: AwkOptions; progFiles: string[] } | CommandResult {
-  const args = ctx.argv.slice(1);
-  const o: AwkOptions = { program: "", assigns: [], fs: null, operands: [] };
-  const progFiles: string[] = [];
-  let i = 0;
-  const value = (a: string): string | null => (a.length > 2 ? a.slice(2) : (args[++i] ?? null));
-  const missing = (flag: string): CommandResult => ({ stdout: "", stderr: `awk: option requires an argument -- ${flag}\n${USAGE}`, exitCode: 2 });
-  const setFs = (v: string) => {
-    o.fs = v === "t" ? "\t" : unescapeAwk(v);
-  };
-  const addAssign = (v: string): CommandResult | null => {
-    const eq = v.indexOf("=");
-    if (eq <= 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.slice(0, eq))) {
-      return { stdout: "", stderr: `awk: \`${v}' argument to \`-v' not in \`var=value' form\n${USAGE}`, exitCode: 2 };
-    }
-    o.assigns.push([v.slice(0, eq), v.slice(eq + 1)]);
-    return null;
-  };
-  for (; i < args.length; i++) {
-    const a = args[i];
-    if (a === "--") {
-      i++;
-      break;
-    }
-    if (!a.startsWith("-") || a === "-") break;
-    if (a.startsWith("--")) {
-      const eq = a.indexOf("=");
-      const name = eq === -1 ? a : a.slice(0, eq);
-      const v = eq === -1 ? args[++i] : a.slice(eq + 1);
-      if (!["--field-separator", "--assign", "--file"].includes(name)) return unsupportedOption("awk", name);
-      if (v === undefined) return missing(name);
-      if (name === "--field-separator") setFs(v);
-      else if (name === "--assign") {
-        const err = addAssign(v);
-        if (err) return err;
-      } else progFiles.push(v);
-      continue;
-    }
-    const flag = a[1];
-    if (flag === "F" || flag === "v" || flag === "f") {
-      const v = value(a);
-      if (v === null) return missing(flag);
-      if (flag === "F") setFs(v);
-      else if (flag === "v") {
-        const err = addAssign(v);
-        if (err) return err;
-      } else progFiles.push(v);
-      continue;
-    }
-    return unsupportedOption("awk", `-${flag}`);
-  }
-  if (progFiles.length === 0) {
-    if (i >= args.length) return { stdout: "", stderr: USAGE, exitCode: 2 };
-    o.program = args[i++];
-  }
-  o.operands = args.slice(i);
-  return { o, progFiles };
-}
-
-function runAwk(ctx: CommandContext): CommandResult {
-  const parsed = parseArgs(ctx);
-  if ("exitCode" in parsed) return parsed;
-  const { o, progFiles } = parsed;
-  if (progFiles.length > 0) {
-    const parts: string[] = [];
-    for (const f of progFiles) {
-      try {
-        parts.push(readFile(ctx, f).content);
-      } catch (e) {
-        if (!(e instanceof VfsError)) throw e;
-        return { stdout: "", stderr: `awk: fatal: can't open source file \`${f}' for reading: ${vfsMessage(e.code)}`, exitCode: 2 };
-      }
-    }
-    o.program = parts.join("\n");
-  }
-  if (o.program.length > MAX_AWK_PROGRAM) return { stdout: "", stderr: `awk: (CyberLab) programme limité à ${MAX_AWK_PROGRAM} caractères`, exitCode: 2 };
-  if (!chargeText(ctx, o.program.length)) return { stdout: "", stderr: textWorkNotice("awk"), exitCode: 2 };
-  let items: Item[];
-  try {
-    items = parseProgram(o.program);
-  } catch (e) {
-    if (e instanceof AwkSyntaxError) return { stdout: "", stderr: syntaxMessage(o.program, e), exitCode: e.message.startsWith("fatal:") ? 2 : 1 };
-    if (e instanceof AwkUnsupported) return { stdout: "", stderr: e.message, exitCode: 2 };
-    throw e;
-  }
-  const interp = new Interp(ctx, items);
-  let errorCode: number | null = null;
-  try {
-    interp.run(o);
-  } catch (e) {
-    if (e instanceof AwkError) {
-      interp.errors.push(e.message);
-      errorCode = e.code;
-    } else if (e instanceof RegexAbort) {
-      interp.errors.push(e.stopped ? e.message : `awk: ${e.message}`);
-      errorCode = 2;
-    } else if (!(e instanceof AwkHalt)) throw e;
-  }
-  const errors = [...interp.errors, ...interp.out.notice()];
-  const exitCode = errorCode ?? (interp.out.stopped ? 2 : (interp.exitCode ?? 0));
-  return { stdout: interp.out.text(), stderr: errors.join("\n"), exitCode };
-}
-
-export const awk: Command = {
-  name: "awk",
-  summary: "Traite un texte colonne par colonne (extraire, filtrer, compter, additionner).",
-  manual: lines([
-    "awk [options] 'programme' [fichier...]",
-    "",
-    "À quoi ça sert : découper chaque ligne en colonnes ($1, $2… ; $0 = la ligne entière, NF = nombre",
-    "de colonnes, NR = numéro de ligne) et agir dessus. Un programme est une suite de « motif { action } ».",
-    "",
-    "Options :",
-    "  -F sep      séparateur de colonnes (défaut : espaces)   Exemple : awk -F: '{print $1}' /etc/passwd",
-    "  -v n=val    définit une variable avant de commencer      Exemple : awk -v seuil=100 '$2>seuil'",
-    "  -f fichier  lit le programme dans un fichier",
-    "",
-    "Motifs : /regex/, une condition ($3 >= 1000, NR%2==0), BEGIN (avant), END (après), a,b (plage).",
-    "Actions : print, printf, variables, tableaux (c[$1]++), if/else, while, for, for (k in tableau),",
-    "next, exit. Fonctions : length, substr, index, split, tolower, toupper, sprintf, sub, gsub, match, int.",
-    "",
-    "Exemples :",
-    "  awk -F: '$3 >= 1000 {print $1}' /etc/passwd            comptes « humains »",
-    "  awk '{c[$1]++} END {for (ip in c) print c[ip], ip}' access.log | sort -rn | head -3",
-    "  awk '{s += $5} END {print s}' fichier                   somme d'une colonne",
-    "  awk 'NR%2==0' fichier                                   une ligne sur deux",
-    "  awk '{printf \"%-15s %5d\\n\", $1, $2}' fichier           colonnes alignées",
-    "",
-    "Limites dans CyberLab : au plus 1 000 000 instructions par commande ; non simulés : getline, system(),",
-    "les fonctions définies (function), print > fichier ou | commande, rand().",
-  ]),
-  run: runAwk,
-};
-
-export const awkCommands: Command[] = [awk];

@@ -156,6 +156,17 @@ describe("echo et printf", () => {
     expect(s.execute("printf")).toMatchObject({ stderr: "printf: usage: printf [-v var] format [arguments]", exitCode: 2 });
   });
 
+  it("printf : nombres à virgule de C, arrondi exact à égalité vers le pair (formateur partagé avec awk)", () => {
+    const s = makeSession();
+    expect(out(s, "printf '%.0f %.0f %.1f %.2f %.0e|\\n' 2.5 3.5 0.25 0.125 25")).toBe("2 4 0.2 0.12 2e+01|\n");
+    expect(out(s, "printf '%g %g %g %G %e %#g %+.3f\\n' 1e20 100000 0.0001 1e-10 0 1 3.14159")).toBe("1e+20 100000 0.0001 1E-10 0.000000e+00 1.00000 +3.142\n");
+    expect(out(s, "printf '%f %f %g\\n' inf -inf nan")).toBe("inf -inf nan\n");
+    const t = performance.now();
+    const r = s.execute("for i in $(seq 1 200); do printf '%.1000000g' 0.1; done | wc -c");
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(r.stdout).toBe("11400\n");
+  });
+
   it("true, false, :", () => {
     const s = makeSession();
     expect(out(s, "false; echo $?; true; echo $?; false; :; echo $?")).toBe("1\n0\n0\n");
