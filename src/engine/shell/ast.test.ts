@@ -114,7 +114,7 @@ describe("parseScript", () => {
     expect(parseScript("a &")).toEqual(bg);
     expect(parseScript("sleep 1 & ls")).toEqual(bg);
     expect(parseScript("(cd /tmp; ls)")).toEqual({ ok: false, error: "(CyberLab) les sous-shells « ( … ) » ne sont pas simulés." });
-    for (const kw of ["for", "while", "if", "case", "until", "function", "{", "!", "[["]) {
+    for (const kw of ["while", "if", "case", "until", "function", "{", "!", "[["]) {
       expect(parseScript(`${kw} x`)).toEqual({ ok: false, error: `(CyberLab) le mot-clé « ${kw} » n'est pas simulé.` });
     }
     // Entre guillemets ou après la commande, ce n'est plus un mot-clé.
@@ -125,5 +125,45 @@ describe("parseScript", () => {
     expect(parseScript("a 3> f")).toEqual({ ok: false, error: "(CyberLab) les descripteurs de fichier autres que 0, 1 et 2 ne sont pas simulés." });
     expect(parseScript("a 2< f")).toEqual({ ok: false, error: "(CyberLab) l'opérateur « 2< » n'est pas simulé." });
     expect(parseScript("a 0> f")).toEqual({ ok: false, error: "(CyberLab) l'opérateur « 0> » n'est pas simulé." });
+  });
+});
+
+describe("boucles for", () => {
+  function loop(text: string) {
+    const c = script(text).items[0].pipeline.commands[0];
+    if (c.kind !== "for") throw new Error("boucle attendue");
+    return c;
+  }
+
+  it("for NOM in MOTS; do LISTE; done", () => {
+    const f = loop("for i in a 'b c' $X; do echo $i; ls; done");
+    expect(f.name).toBe("i");
+    expect(f.items?.map((w) => w.raw)).toEqual(["a", "'b c'", "$X"]);
+    expect(f.body.items.map((i) => i.pipeline.commands.map((c) => (c.kind === "simple" ? c.words.map((w) => w.raw) : "for")))).toEqual([
+      [["echo", "$i"]],
+      [["ls"]],
+    ]);
+  });
+
+  it("sans in : $@ ; retours à la ligne ; redirections et tube après done ; imbrication", () => {
+    expect(loop("for x; do :; done").items).toBeNull();
+    expect(loop("for x in 1 2\ndo\n echo $x\ndone").body.items).toHaveLength(1);
+    const s = script("for x in 1; do echo $x; done > f | cat; echo fin");
+    expect(s.items).toHaveLength(2);
+    const [f, cat] = s.items[0].pipeline.commands;
+    expect(f.kind === "for" && f.redirects.map((r) => r.target.raw)).toEqual(["f"]);
+    expect(cat.kind).toBe("simple");
+    const outer = loop("for a in 1; do for b in 2; do echo $a$b; done; done");
+    expect(outer.body.items[0].pipeline.commands[0].kind).toBe("for");
+  });
+
+  it("erreurs de syntaxe", () => {
+    expect(parseScript("for")).toEqual(NEAR("newline"));
+    expect(parseScript("for i in 1 2; do echo $i")).toEqual(EOF);
+    expect(parseScript("for i in 1 2; echo $i; done")).toEqual(NEAR("echo"));
+    expect(parseScript("for i in 1; do done")).toEqual(NEAR("done"));
+    expect(parseScript("for 1x in a; do :; done")).toEqual({ ok: false, error: "bash: `1x': not a valid identifier" });
+    expect(parseScript("done")).toEqual(NEAR("done"));
+    expect(parseScript("for i in 1; do :; done x")).toEqual(NEAR("x"));
   });
 });

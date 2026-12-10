@@ -8,32 +8,6 @@ function lines(manual: string[]): string {
   return manual.join("\n");
 }
 
-const echo: Command = {
-  name: "echo",
-  summary: "Affiche du texte.",
-  manual: lines([
-    "echo [-n] [texte...]",
-    "",
-    "À quoi ça sert : afficher du texte, ou en envoyer à une autre commande avec un pipe (|).",
-    "",
-    "Options courantes :",
-    "  -n  n'ajoute pas de retour à la ligne final",
-    "      Exemple : echo -n bonjour | base64",
-    "",
-    "Exemple : echo Salut le monde",
-  ]),
-  run({ argv }) {
-    let args = argv.slice(1);
-    let newline = true;
-    while (args.length > 0 && /^-[neE]+$/.test(args[0])) {
-      if (args[0] !== "-n" && /^-n+$/.test(args[0]) === false) return unsupportedOption("echo", args[0]);
-      newline = false;
-      args = args.slice(1);
-    }
-    return { stdout: args.join(" ") + (newline ? "\n" : ""), exitCode: 0 };
-  },
-};
-
 /** Lit les fichiers donnés (ou stdin si aucun) ; renvoie les contenus ou une erreur. */
 function readInputs(
   tool: string,
@@ -393,4 +367,4 @@ const history: Command = {
   },
 };
 
-export const textCommands: Command[] = [echo, grep, head, tail, base64, whoami, id, clear, history];
+export const textCommands: Command[] = [grep, head, tail, base64, whoami, id, clear, history];

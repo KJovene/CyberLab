@@ -81,7 +81,12 @@ export function complete(session: ShellSession, line: string): Completion {
   const isCommand = atCommandPosition(line);
 
   let candidates: string[];
-  if (isCommand) {
+  const variable = /^\$(\{?)([A-Za-z_][A-Za-z0-9_]*)?$/.exec(word);
+  if (variable) {
+    // `$NOM` / `${NOM` : variables du shell courant.
+    const [, brace, prefix = ""] = variable;
+    candidates = [...session.env.keys()].filter((n) => n.startsWith(prefix)).map((n) => (brace ? `\${${n}}` : `$${n}`));
+  } else if (isCommand) {
     candidates = session.registry.names().filter((n) => n.startsWith(word));
   } else {
     candidates = pathCandidates(session, word);

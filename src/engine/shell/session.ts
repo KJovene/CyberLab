@@ -6,6 +6,7 @@ import { ReplayBudgetError } from "./budget";
 import type { HostFrame, ShellMode } from "./modes";
 import type { Script } from "./ast";
 import { cap, executeScript, type ScriptIo } from "./executor";
+import { expandHistory } from "./expand";
 import { parseScript } from "./parser";
 
 /** Morceau de sortie, dans l'ordre d'affichage. */
@@ -42,6 +43,32 @@ export function outputChunks(out: ExecOutput): OutputChunk[] {
 
 const EMPTY: ExecOutput = { stdout: "", stderr: "", exitCode: 0, clear: false };
 
+export const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+/** Environnement d'un shell qui démarre (connexion) : variables exportées, `OLDPWD` exportée sans valeur. */
+function initialEnv(f: { host: Host; user: string; home: string; cwd: string }): { env: Map<string, string>; exported: Set<string> } {
+  const env = new Map<string, string>([
+    ["HOME", f.home],
+    ["USER", f.user],
+    ["LOGNAME", f.user],
+    ["PWD", f.cwd],
+    ["PATH", DEFAULT_PATH],
+    ["SHELL", "/bin/bash"],
+    ["HOSTNAME", f.host.hostname],
+    ["TERM", "xterm-256color"],
+    ["LANG", "C.UTF-8"],
+  ]);
+  return { env, exported: new Set([...env.keys(), "OLDPWD"]) };
+}
+
+/** État d'un shell recopié par un sous-shell (`$(…)`, maillon d'un tube) : rien n'en ressort. */
+export interface ShellState {
+  cwd: string;
+  env: Map<string, string>;
+  exported: Set<string>;
+  lastStatus: number;
+}
+
 export class ShellSession {
   readonly world: World;
   readonly events: EventLog;
@@ -54,6 +81,8 @@ export class ShellSession {
   private readonly modes: ShellMode[] = [];
   /** Historique de la partie (partagé entre les hôtes) ; les lignes lues par un mode n'y entrent pas. */
   history: string[] = [];
+  /** `$?` : code de sortie de la dernière commande. */
+  lastStatus = 0;
 
   constructor(opts: { world: World; events: EventLog; registry: CommandRegistry; game?: GameHooks; shouldStop?: () => boolean }) {
     this.shouldStop = opts.shouldStop;
@@ -62,7 +91,8 @@ export class ShellSession {
     this.registry = opts.registry;
     this.game = opts.game;
     const attacker = opts.world.attacker;
-    this.frames = [{ host: attacker, user: "recrue", home: "/home/recrue", cwd: "/home/recrue", label: attacker.ip }];
+    const start = { host: attacker, user: "recrue", home: "/home/recrue", cwd: "/home/recrue", label: attacker.ip };
+    this.frames = [{ ...start, ...initialEnv(start) }];
   }
 
   private get frame(): HostFrame {
@@ -90,13 +120,42 @@ export class ShellSession {
     return this.frame.user;
   }
 
+  /** Variables du shell de la session courante (`NOM=valeur`, `export`, `$NOM`). */
+  get env(): Map<string, string> {
+    return this.frame.env;
+  }
+
+  /** Noms exportés de la session courante (`env`, `export`). */
+  get exported(): Set<string> {
+    return this.frame.exported;
+  }
+
+  /** Copie de l'état du shell, avant un sous-shell. */
+  snapshot(): ShellState {
+    const f = this.frame;
+    return { cwd: f.cwd, env: new Map(f.env), exported: new Set(f.exported), lastStatus: this.lastStatus };
+  }
+
+  /** Rétablit l'état d'avant un sous-shell (`snapshot`). */
+  restore(state: ShellState): void {
+    const f = this.frame;
+    f.cwd = state.cwd;
+    // Mêmes objets (le développement en cours garde une référence à `env`), contenu d'avant.
+    f.env.clear();
+    for (const [k, v] of state.env) f.env.set(k, v);
+    f.exported.clear();
+    for (const k of state.exported) f.exported.add(k);
+    this.lastStatus = state.lastStatus;
+  }
+
   /** Vrai dans une session ouverte par `ssh` (hors de la machine d'attaque). */
   get remote(): boolean {
     return this.frames.length > 1;
   }
 
-  pushHost(frame: HostFrame): void {
-    this.frames.push(frame);
+  /** Nouvelle session (connexion `ssh`) : son shell part d'un environnement neuf. */
+  pushHost(frame: Omit<HostFrame, "env" | "exported">): void {
+    this.frames.push({ ...frame, ...initialEnv(frame) });
   }
 
   /** Ferme la session distante courante (`exit`) ; `null` sur la machine d'attaque, qui reste ouverte. */
@@ -154,7 +213,18 @@ export class ShellSession {
     return this.finish({ ...EMPTY, exitCode: 130 });
   }
 
+  /** Ligne tapée à l'invite (ou lue par le programme interactif en cours). */
   execute(line: string): ExecOutput {
+    return this.executeLine(line).output;
+  }
+
+  /**
+   * Exécute une ligne et renvoie aussi la ligne à journaliser : celle d'après le développement de
+   * l'historique (`!!`, `!n` : affichée avant sa sortie, comme bash, et gardée dans l'historique), ou
+   * `null` quand rien n'a été exécuté (événement introuvable). `history: false` (rejeu d'une ligne
+   * journalisée) : pas de développement de l'historique, la ligne est déjà celle qui a été exécutée.
+   */
+  executeLine(line: string, opts: { history?: boolean } = {}): { output: ExecOutput; line: string | null } {
     const mode = this.mode;
     if (mode) {
       let out: ExecOutput;
@@ -168,14 +238,37 @@ export class ShellSession {
         out = { stdout: "", stderr: "erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
       }
       if (this.shouldStop?.()) throw new ReplayBudgetError();
-      return this.finish({ ...out, stdout: cap(out.stdout) });
+      return { output: this.finish({ ...out, stdout: cap(out.stdout) }), line };
     }
-    if (line.trim() === "") return { ...EMPTY };
-    this.history.push(line);
+    if (line.trim() === "") return { output: { ...EMPTY }, line };
 
-    const parsed = parseScript(line);
-    if (!parsed.ok) return { stdout: "", stderr: parsed.error, exitCode: 2, clear: false };
-    return this.finish(this.runScript(parsed.script, { stdin: "", interactive: true }));
+    let run = line;
+    let echo = "";
+    if (opts.history !== false) {
+      const h = expandHistory(line, this.history);
+      if (!h.ok) return { output: { stdout: "", stderr: h.error, exitCode: 1, clear: false }, line: null };
+      if (h.changed) {
+        run = h.line;
+        echo = `${run}\n`;
+      }
+    }
+    this.history.push(run);
+
+    const parsed = parseScript(run);
+    let out: ExecOutput;
+    if (!parsed.ok) {
+      this.lastStatus = 2;
+      out = { stdout: "", stderr: parsed.error, exitCode: 2, clear: false };
+    } else {
+      out = this.runScript(parsed.script, { stdin: "", interactive: true });
+    }
+    if (echo !== "" && !out.clear) {
+      const [first, ...others] = outputChunks(out);
+      const chunks: OutputChunk[] =
+        first?.stream === "stdout" ? [{ stream: "stdout", text: echo + first.text }, ...others] : [{ stream: "stdout", text: echo }, ...(first ? [first] : []), ...others];
+      out = { ...out, stdout: echo + out.stdout, chunks };
+    }
+    return { output: this.finish(out), line: run };
   }
 
   /**

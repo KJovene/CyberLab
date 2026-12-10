@@ -101,14 +101,28 @@ describe("exécuteur : redirections", () => {
   });
 });
 
-describe("exécuteur : développements pas encore simulés", () => {
-  it("$ et affectations refusés pour toute la ligne, sans rien exécuter", () => {
+describe("exécuteur : développements", () => {
+  it("$, affectations et substitutions sont exécutés ; les formes protégées restent littérales", () => {
     const s = makeSession();
-    const msg = "(CyberLab) les variables et substitutions « $ » ne sont pas simulées.";
-    for (const line of ["echo $HOME", 'echo "$(id)"', "echo `id`", "echo a; echo ${X}", "A=1", "A=1 ls", "echo a > $F"]) {
-      expect(s.execute(line)).toMatchObject({ stdout: "", stderr: msg, exitCode: 2, clear: false });
-    }
+    expect(out(s, "A=1; echo $A ${A} \"$(echo x)\" `echo y`")).toBe("1 1 x y\n");
+    expect(out(s, "A=1 ls notes")).toBe("todo.txt\n");
+    s.execute("F=sortie; echo a > $F");
+    expect(out(s, "cat sortie")).toBe("a\n");
     expect(out(s, "echo '$HOME' \\$x \"a$\" $")).toBe("$HOME $x a$ $\n");
+  });
+
+  it("redirection vers un mot vide ou multiple : ambiguous redirect", () => {
+    const s = makeSession();
+    expect(s.execute("echo a > $NOPE")).toMatchObject({ stderr: "bash: $NOPE: ambiguous redirect", exitCode: 1 });
+    expect(s.execute('L="a b"; echo a > $L')).toMatchObject({ stderr: "bash: $L: ambiguous redirect", exitCode: 1 });
+    expect(out(s, 'echo z > "$L"; cat "a b"')).toBe("z\n");
+  });
+
+  it("la sortie d'une affectation seule : rien ; redirection seule : crée le fichier", () => {
+    const s = makeSession();
+    expect(s.execute("A=$(echo x)")).toMatchObject({ stdout: "", stderr: "", exitCode: 0 });
+    s.execute("> vide");
+    expect(s.currentHost.vfs.read("/home/recrue/vide")).toBe("");
   });
 });
 

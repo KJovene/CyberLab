@@ -29,6 +29,10 @@ export interface HostFrame {
   cwd: string;
   /** Nom tapé pour se connecter (`Connection to <label> closed.`). */
   label: string;
+  /** Variables du shell de cette session (ordre d'insertion = ordre affiché par `env`). */
+  env: Map<string, string>;
+  /** Variables exportées (visibles par `env`) ; un nom peut y être sans valeur (`declare -x OLDPWD`). */
+  exported: Set<string>;
 }
 
 /** Sortie d'une ligne traitée par un mode. */

@@ -116,35 +116,6 @@ const ls: Command = {
   },
 };
 
-const cd: Command = {
-  name: "cd",
-  summary: "Change de répertoire courant.",
-  manual: [
-      "cd [chemin]",
-      "",
-      "À quoi ça sert : se déplacer dans l'arborescence de fichiers.",
-      "",
-      "Exemples :",
-      "  cd notes   entre dans le dossier « notes »",
-      "  cd ..      remonte d'un dossier",
-      "  cd /etc    va à un chemin absolu",
-      "  cd         sans argument, retourne dans ton dossier personnel (~)",
-      "",
-      "Tape « pwd » pour savoir où tu es.",
-    ].join("\n"),
-  run({ argv, session, host, subshell }) {
-    if (argv.length > 2) return { stdout: "", stderr: "bash: cd: too many arguments", exitCode: 1 };
-    const target = argv[1] ?? "~";
-    const abs = host.vfs.resolve(session.cwd, target, session.home);
-    const kind = host.vfs.stat(abs);
-    if (kind === null) return { stdout: "", stderr: `bash: cd: ${target}: No such file or directory`, exitCode: 1 };
-    if (kind === "file") return { stdout: "", stderr: `bash: cd: ${target}: Not a directory`, exitCode: 1 };
-    // Dans un tube, cd s'exécute dans un sous-shell : le dossier du shell ne change pas.
-    if (!subshell) session.cwd = abs;
-    return { stdout: "", exitCode: 0 };
-  },
-};
-
 const pwd: Command = {
   name: "pwd",
   summary: "Affiche le répertoire courant.",
@@ -211,4 +182,4 @@ const catCommand: Command = {
   run: cat,
 };
 
-export const fsCommands: Command[] = [ls, cd, pwd, catCommand];
+export const fsCommands: Command[] = [ls, pwd, catCommand];

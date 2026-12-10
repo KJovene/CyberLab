@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { makeSession } from "../testing/fixtures";
+
+const out = (s: ReturnType<typeof makeSession>, line: string) => s.execute(line).stdout;
+
+describe("cd", () => {
+  it("cd - revient au dossier précédent et l'affiche ; PWD et OLDPWD suivent", () => {
+    const s = makeSession();
+    expect(s.execute("cd -")).toMatchObject({ stderr: "bash: cd: OLDPWD not set", exitCode: 1 });
+    expect(out(s, "cd /tmp; cd -")).toBe("/home/recrue\n");
+    expect(s.cwd).toBe("/home/recrue");
+    expect(out(s, "echo $PWD $OLDPWD")).toBe("/home/recrue /tmp\n");
+    expect(out(s, "cd -; pwd")).toBe("/tmp\n/tmp\n");
+  });
+
+  it("cd sans argument : $HOME ; HOME vide ou absent", () => {
+    const s = makeSession();
+    expect(out(s, "cd /tmp; cd; pwd")).toBe("/home/recrue\n");
+    expect(s.execute("unset HOME; cd")).toMatchObject({ stderr: "bash: cd: HOME not set", exitCode: 1 });
+  });
+
+  it("erreurs", () => {
+    const s = makeSession();
+    expect(s.execute("cd /nope")).toMatchObject({ stderr: "bash: cd: /nope: No such file or directory", exitCode: 1 });
+    expect(s.execute("cd mission.txt")).toMatchObject({ stderr: "bash: cd: mission.txt: Not a directory", exitCode: 1 });
+    expect(s.execute("cd a b")).toMatchObject({ stderr: "bash: cd: too many arguments", exitCode: 1 });
+  });
+});
+
+describe("export, unset, env, set", () => {
+  it("export : visible par env ; une variable simple ne l'est pas", () => {
+    const s = makeSession();
+    expect(out(s, "export A=b; env | grep A=")).toBe("A=b\n");
+    expect(out(s, "X=1; env | grep X=")).toBe("");
+    expect(out(s, "export X; env | grep X=")).toBe("X=1\n");
+  });
+
+  it("env initial", () => {
+    expect(out(makeSession(), "env")).toBe(
+      [
+        "HOME=/home/recrue",
+        "USER=recrue",
+        "LOGNAME=recrue",
+        "PWD=/home/recrue",
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "SHELL=/bin/bash",
+        "HOSTNAME=kali",
+        "TERM=xterm-256color",
+        "LANG=C.UTF-8",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("affectation devant une commande : seulement pour elle", () => {
+    const s = makeSession();
+    expect(out(s, "A=1 env | grep A=")).toBe("A=1\n");
+    expect(out(s, "echo [$A]")).toBe("[]\n");
+  });
+
+  it("export sans argument : declare -x, triés", () => {
+    const s = makeSession();
+    const lines = out(s, 'export Z="a\\"b"; export').split("\n");
+    expect(lines).toContain('declare -x Z="a\\"b"');
+    expect(lines).toContain("declare -x OLDPWD");
+    expect(lines).toContain('declare -x HOME="/home/recrue"');
+    expect([...lines].filter(Boolean)).toEqual([...lines].filter(Boolean).sort());
+  });
+
+  it("unset, noms invalides", () => {
+    const s = makeSession();
+    expect(out(s, "A=1; unset A; echo [$A]")).toBe("[]\n");
+    expect(s.execute("export 1a=b")).toMatchObject({ stderr: "bash: export: `1a=b': not a valid identifier", exitCode: 1 });
+    expect(s.execute("unset 1a")).toMatchObject({ stderr: "bash: unset: `1a': not a valid identifier", exitCode: 1 });
+  });
+
+  it("set et env avec commande : non simulés", () => {
+    const s = makeSession();
+    expect(s.execute("set").stderr).toContain("(CyberLab)");
+    expect(s.execute("set").exitCode).toBe(2);
+    expect(s.execute("env A=1 ls").stderr).toContain("(CyberLab)");
+  });
+});
+
+describe("test et [", () => {
+  it("fichiers", () => {
+    const s = makeSession();
+    s.currentHost.vfs.write("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\n");
+    expect(out(s, "[ -f /etc/passwd ] && echo oui")).toBe("oui\n");
+    expect(s.execute("[ -f /etc ]").exitCode).toBe(1);
+    expect(s.execute("[ -d /etc ]").exitCode).toBe(0);
+    expect(s.execute("[ -e /nope ]").exitCode).toBe(1);
+    expect(s.execute("[ ! -e /nope ]").exitCode).toBe(0);
+    expect(s.execute("test -s mission.txt").exitCode).toBe(0);
+    expect(s.execute("test -s /dev/null").exitCode).toBe(1);
+  });
+
+  it("entiers, chaînes, -a / -o, parenthèses", () => {
+    const s = makeSession();
+    expect(s.execute("test 3 -gt 2").exitCode).toBe(0);
+    expect(s.execute("test 2 -gt 3").exitCode).toBe(1);
+    expect(s.execute("[ 2 -le 2 -a 1 -eq 1 ]").exitCode).toBe(0);
+    expect(s.execute("[ 1 -eq 2 -o a = a ]").exitCode).toBe(0);
+    expect(s.execute("[ \\( a = b \\) -o b != c ]").exitCode).toBe(0);
+    expect(s.execute('[ -z "" ] && [ -n x ] && [ abc ] && [ a == a ]').exitCode).toBe(0);
+    expect(s.execute("[ ]").exitCode).toBe(1);
+    expect(s.execute("[ a \\< b ]").exitCode).toBe(0);
+  });
+
+  it("erreurs : code 2", () => {
+    const s = makeSession();
+    expect(s.execute("test abc -gt 1")).toMatchObject({ stderr: "bash: test: abc: integer expression expected", exitCode: 2 });
+    expect(s.execute("[ 1 -eq 1")).toMatchObject({ stderr: "bash: [: missing `]'", exitCode: 2 });
+    expect(s.execute("[ a b ]")).toMatchObject({ stderr: "bash: [: a: unary operator expected", exitCode: 2 });
+    expect(s.execute("[ a -x b ]")).toMatchObject({ stderr: "bash: [: -x: binary operator expected", exitCode: 2 });
+  });
+});
+
+describe("echo et printf", () => {
+  it("echo -n, -e, -E", () => {
+    const s = makeSession();
+    expect(out(s, "echo -e 'a\\tb'")).toBe("a\tb\n");
+    expect(out(s, "echo -n a")).toBe("a");
+    expect(out(s, "echo -ne 'x\\n'")).toBe("x\n");
+    expect(out(s, "echo -E 'a\\tb'")).toBe("a\\tb\n");
+    expect(out(s, "echo -e 'a\\cb'")).toBe("a");
+    expect(out(s, "echo -x")).toBe("-x\n");
+  });
+
+  it("printf : conversions, réutilisation du format, erreurs", () => {
+    const s = makeSession();
+    expect(out(s, "printf '%s-%d\\n' a 4")).toBe("a-4\n");
+    expect(out(s, "printf '%s\\n' a b c")).toBe("a\nb\nc\n");
+    expect(out(s, "printf '[%5s|%-3s|%03d|%x|%o|%5.2f|%%|%c]\\n' ab c 7 255 8 3.14159 xyz")).toBe("[   ab|c  |007|ff|10| 3.14|%|x]\n");
+    expect(out(s, "printf '%b' 'a\\tb\\n'")).toBe("a\tb\n");
+    expect(out(s, "printf '%d %s|\\n'")).toBe("0 |\n");
+    expect(s.execute("printf '%d\\n' abc")).toMatchObject({ stdout: "0\n", stderr: "bash: printf: abc: invalid number", exitCode: 1 });
+    expect(s.execute("printf")).toMatchObject({ stderr: "printf: usage: printf [-v var] format [arguments]", exitCode: 2 });
+  });
+
+  it("true, false, :", () => {
+    const s = makeSession();
+    expect(s.execute(":").exitCode).toBe(0);
+    expect(s.execute(": a b c").exitCode).toBe(0);
+  });
+});
+
+describe("exit", () => {
+  it("sans argument : code de la dernière commande", () => {
+    const s = makeSession();
+    expect(s.execute("false; exit").exitCode).toBe(1);
+  });
+});

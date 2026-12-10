@@ -39,6 +39,13 @@ describe("complete", () => {
     expect(complete(session(), "echo a >no").replacement).toBe("echo a >notes/");
   });
   it("ignore les espaces en début de ligne", () => expect(complete(session(), "  nm").replacement).toBe("  nmap "));
+  it("variables : $NOM", () => {
+    const s = session();
+    expect(complete(s, "echo $HO").suggestions).toEqual(["$HOME", "$HOSTNAME"]);
+    expect(complete(s, "echo $LOGN").replacement).toBe("echo $LOGNAME ");
+    s.execute("MAVAR=1");
+    expect(complete(s, "cd ${MAV").replacement).toBe("cd ${MAVAR} ");
+  });
   it("aucun résultat", () => expect(complete(session(), "cat zz")).toEqual({ replacement: "cat zz", suggestions: [] }));
 });
 

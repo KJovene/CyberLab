@@ -82,7 +82,7 @@ describe("ShellSession", () => {
 
   it("formes non simulées : message sur stderr, code 2, rien n'est exécuté", () => {
     const s = makeSession();
-    for (const line of ["cd /tmp && echo $HOME", "cd /tmp; for x", "cd /tmp &", "cd /tmp <<< x"]) {
+    for (const line of ["cd /tmp; while x", "cd /tmp; if x", "cd /tmp &", "cd /tmp <<< x"]) {
       expect(s.execute(line)).toMatchObject({ stdout: "", exitCode: 2 });
       expect(s.execute(line).stderr).toContain("(CyberLab)");
     }

@@ -171,6 +171,41 @@ describe("MissionRun", () => {
   });
 });
 
+describe("rejeu du shell : variables, substitutions, historique", () => {
+  it("X=$(cat secret.txt); echo $X > copie se rejoue à l'identique (VFS et événements)", () => {
+    const run = new MissionRun(def);
+    run.execute("echo s3cret > secret.txt");
+    run.execute("X=$(cat secret.txt); echo $X > copie");
+    run.execute("for f in secret.txt copie; do cat $f; done | grep -c s3cret");
+    const r = MissionRun.restore(def, JSON.parse(JSON.stringify(run.actions())));
+    const vfs = r.session.world.attacker.vfs;
+    expect(vfs.read("/home/recrue/copie")).toBe("s3cret\n");
+    expect(vfs.read("/home/recrue/copie")).toBe(run.session.world.attacker.vfs.read("/home/recrue/copie"));
+    expect(r.events.all()).toEqual(run.events.all());
+    expect(r.session.env.get("X")).toBe("s3cret");
+  });
+
+  it("!! : la ligne développée est journalisée (le rejeu ne dépend pas de l'historique)", () => {
+    const run = new MissionRun(def);
+    run.execute("echo a");
+    // Ligne prise en charge par l'interface (script) : dans l'historique, mais jamais journalisée.
+    run.session.history.push("ls ~/scripts");
+    expect(run.execute("!-2").stdout).toBe("echo a\na\n");
+    expect(run.execute("!99")).toMatchObject({ stderr: "bash: !99: event not found", exitCode: 1 });
+    expect(run.actions()).toEqual([
+      { type: "cmd", line: "echo a" },
+      { type: "cmd", line: "echo a" },
+    ]);
+    const r = MissionRun.restore(def, run.actions());
+    expect(r.events.all()).toEqual(run.events.all());
+  });
+
+  it("rejeu : une ligne journalisée n'est jamais redéveloppée (sauvegardes d'avant !!)", () => {
+    const r = MissionRun.restore(def, [{ type: "cmd", line: "echo a" }, { type: "cmd", line: "echo !!" }]);
+    expect(r.transcript()[1].output.stdout).toBe("!!\n");
+  });
+});
+
 describe("restore : budget", () => {
   it("shouldStop interrompt le rejeu avec ReplayBudgetError", () => {
     const actions = [{ type: "cmd" as const, line: "ls" }, { type: "cmd" as const, line: "ls" }];

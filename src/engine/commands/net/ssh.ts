@@ -293,7 +293,8 @@ const exit: Command = {
   ].join("\n"),
   run({ argv, session, subshell }) {
     if (argv.length > 2) return { stdout: "", stderr: "bash: exit: too many arguments", exitCode: 1 };
-    let exitCode = 0;
+    // Sans argument : le code de la dernière commande, comme bash.
+    let exitCode = session.lastStatus;
     let stderr = "";
     const arg = argv[1];
     if (arg !== undefined) {
@@ -303,8 +304,8 @@ const exit: Command = {
         exitCode = 2;
       }
     }
-    // Dans un tube, exit ne quitte qu'un sous-shell. Sinon, le reste de la ligne n'est pas exécuté.
-    if (subshell) return { stdout: "", stderr, exitCode };
+    // Dans un sous-shell (tube, $(…)), exit ne termine que lui. Sinon, le reste de la ligne n'est pas exécuté.
+    if (subshell) return { stdout: "", stderr, exitCode, exitShell: true };
     const frame = session.popHost();
     if (!frame) return { stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode, exitShell: true };
     return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode, exitShell: true };

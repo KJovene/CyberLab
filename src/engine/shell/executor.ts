@@ -4,8 +4,11 @@ import type { EventLog } from "../events/eventLog";
 import { MAX_OUTPUT } from "../limits";
 import type { World } from "../world/types";
 import { DEV_NULL, VfsError, type VfsErrorCode } from "../world/vfs";
-import { hasExpansion, literalText, type Pipeline, type Redirect, type Script, type SimpleCommand, type Word } from "./ast";
+import type { ForLoop, Pipeline, Redirect, Script, SimpleCommand, Word } from "./ast";
 import { ReplayBudgetError } from "./budget";
+import { expandAssignment, expandWords, ExpansionError, type ExpandContext } from "./expand";
+import { limitMessage, MAX_LOOP_ITERATIONS, MAX_SUBSTITUTION_DEPTH } from "./limits";
+import { parseScript } from "./parser";
 import type { ExecOutput, OutputChunk, ShellSession } from "./session";
 
 /** Ce dont l'exécuteur a besoin de la session (et que les commandes reçoivent dans leur contexte). */
@@ -23,9 +26,15 @@ export interface ScriptIo {
   stdin: string;
   /** Ligne tapée à l'invite : une commande seule sur sa ligne peut y ouvrir un mode interactif. */
   interactive?: boolean;
+  /**
+   * Exécuté dans un sous-shell (script lancé par `bash`…) : variables, dossier courant et `$?` sont
+   * rétablis à la fin, et `exit` n'y termine que lui.
+   */
+  subshell?: boolean;
+  /** `$0` et paramètres positionnels (`$1`…, `$#`, `$@`) ; par défaut `bash` sans paramètre. */
+  args?: { zero: string; params: readonly string[] };
 }
 
-export const EXPANSION_MESSAGE = "(CyberLab) les variables et substitutions « $ » ne sont pas simulées.";
 const TRUNCATED = "\n(CyberLab) sortie tronquée à 1 Mio\n";
 
 export function cap(text: string): string {
@@ -48,12 +57,12 @@ function vfsReason(code: VfsErrorCode): string {
   return "No such file or directory";
 }
 
-/** Destination d'une sortie : le tube (ou la sortie de la ligne), les erreurs de la ligne, un fichier, /dev/null. */
-type Target = { kind: "pipe" } | { kind: "err" } | { kind: "null" } | { kind: "file"; abs: string };
+/** Les messages d'erreur n'ont pas de fin de ligne : elle est ajoutée quand ils vont dans un flux (tube, fichier). */
+const asStream = (s: string) => (s === "" || s.endsWith("\n") ? s : `${s}\n`);
 
 /**
- * Sorties de toute la ligne, dans l'ordre où elles apparaissent : les erreurs de chaque commande quand elle
- * s'exécute, la sortie de chaque tube quand il se termine. Chaque flux est borné à `MAX_OUTPUT`.
+ * Sorties de toute la ligne, dans l'ordre où elles apparaissent à l'écran. Chaque flux est borné à
+ * `MAX_OUTPUT`.
  */
 class LineOutput {
   chunks: OutputChunk[] = [];
@@ -95,65 +104,179 @@ class LineOutput {
   }
 }
 
+/**
+ * Destination d'un descripteur de sortie : l'écran (sortie ou erreurs de la ligne), un tube ou une
+ * substitution (texte capturé), un fichier, /dev/null. `write` renvoie l'erreur d'écriture d'un fichier.
+ */
+interface Stream {
+  write(text: string, fromStderr: boolean): VfsError | null;
+  /** Sortie standard de l'écran : `clear` y efface ce qui précède. */
+  readonly screen?: boolean;
+}
+
+/** Texte capturé (tube, substitution), borné à `MAX_OUTPUT` (la suite est perdue, comme `cap`). */
+class Capture implements Stream {
+  text = "";
+  write(text: string, fromStderr: boolean): null {
+    if (this.text.length <= MAX_OUTPUT) this.text += fromStderr ? asStream(text) : text;
+    return null;
+  }
+}
+
+const NULL_STREAM: Stream = { write: () => null };
+
 class RedirectError extends Error {}
 
-function words(cmd: Extract<SimpleCommand, { kind: "simple" }>): Word[] {
-  return [...cmd.assignments, ...cmd.words, ...cmd.redirects.map((r) => r.target)];
+/** État partagé par toute une ligne (ou un script lancé par la session). */
+interface LineState {
+  env: ExecEnv;
+  screen: LineOutput;
+  /** Itérations de boucles déjà faites (`MAX_LOOP_ITERATIONS` pour toute la ligne). */
+  iterations: number;
 }
 
-/** Variables et substitutions : pas encore simulées (toute la ligne est refusée, rien n'est exécuté). */
-function usesExpansion(script: Script): boolean {
-  return script.items.some((it) =>
-    it.pipeline.commands.some((c) => c.kind !== "simple" || c.assignments.length > 0 || words(c).some(hasExpansion)),
-  );
+/** Contexte d'exécution d'une liste : sous-shell ou non, profondeur de substitution, paramètres. */
+interface Ctx {
+  line: LineState;
+  subshell: boolean;
+  /** Une commande seule sur la ligne tapée peut ouvrir un mode interactif. */
+  interactive: boolean;
+  depth: number;
+  args: { zero: string; params: readonly string[] };
 }
 
-/** Mot après suppression des guillemets (les développements sont refusés avant l'exécution). */
-function text(word: Word): string {
-  return literalText(word) ?? word.raw;
+interface Streams {
+  out: Stream;
+  err: Stream;
 }
 
-/** Les messages d'erreur n'ont pas de fin de ligne : elle est ajoutée quand ils vont dans un flux (tube, fichier). */
-const asStream = (s: string) => (s === "" || s.endsWith("\n") ? s : `${s}\n`);
+type Outcome = { status: number; exitShell: boolean };
+
+/** Borne de travail d'une ligne dépassée : toute la ligne s'arrête, avec ce message. */
+class LineAbort extends Error {}
+
+function checkStop(ctx: Ctx): void {
+  if (ctx.line.env.shouldStop?.()) throw new ReplayBudgetError();
+}
 
 /** Exécute une liste : `&&`/`||` selon le code de la dernière commande exécutée, `;` toujours. */
 export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecOutput {
-  if (usesExpansion(script)) {
-    return { stdout: "", stderr: EXPANSION_MESSAGE, exitCode: 2, clear: false, chunks: [{ stream: "stderr", text: EXPANSION_MESSAGE }] };
-  }
   const single = script.items.length === 1 ? script.items[0].pipeline.commands : [];
   const lone = single.length === 1 && single[0].kind === "simple" && single[0].redirects.length === 0 && single[0].assignments.length === 0;
-  const interactive = io.interactive === true && lone;
 
-  const out = new LineOutput();
+  const screen = new LineOutput();
+  const streams: Streams = {
+    out: { screen: true, write: (t, fromErr) => (screen.add("stdout", fromErr ? asStream(t) : t), null) },
+    err: { write: (t) => (screen.add("stderr", t), null) },
+  };
+  const ctx: Ctx = {
+    line: { env, screen, iterations: 0 },
+    subshell: io.subshell === true,
+    interactive: io.interactive === true && lone,
+    depth: 0,
+    args: io.args ?? { zero: "bash", params: [] },
+  };
+  const state = io.subshell ? env.session.snapshot() : null;
+  let status: number;
+  try {
+    status = runList(ctx, script, io.stdin, streams).status;
+  } catch (e) {
+    if (!(e instanceof LineAbort)) throw e;
+    screen.add("stderr", e.message);
+    status = 1;
+    env.session.lastStatus = status;
+  } finally {
+    if (state) env.session.restore(state);
+  }
+  return screen.result(status);
+}
+
+function runList(ctx: Ctx, script: Script, stdin: string, streams: Streams): Outcome {
+  const session = ctx.line.env.session;
   let status = 0;
-  let stdin: string | null = io.stdin;
+  let input: string | null = stdin;
   for (const item of script.items) {
     if (item.op === "&&" && status !== 0) continue;
     if (item.op === "||" && status === 0) continue;
-    const r = runPipeline(env, item.pipeline, stdin ?? "", out, interactive);
-    stdin = null;
-    out.add("stdout", r.stdout);
-    status = r.exitCode;
-    if (r.exitShell) break;
+    const r = runPipeline(ctx, item.pipeline, input ?? "", streams);
+    input = null;
+    status = r.status;
+    session.lastStatus = status;
+    if (r.exitShell) return { status, exitShell: true };
   }
-  return out.result(status);
+  return { status, exitShell: false };
 }
 
-type Outcome = { stdout: string; exitCode: number; exitShell: boolean };
-
-function runPipeline(env: ExecEnv, pipeline: Pipeline, stdin: string, out: LineOutput, interactive: boolean): Outcome {
-  const subshell = pipeline.commands.length > 1;
+/**
+ * Tube : chaque maillon écrit dans un texte capturé, lu par le suivant ; le dernier écrit directement
+ * dans la sortie de la liste. Dans un tube de plusieurs commandes, chacune s'exécute dans un sous-shell.
+ */
+function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Streams): Outcome {
+  const session = ctx.line.env.session;
+  const sub = pipeline.commands.length > 1;
+  const elementCtx: Ctx = sub ? { ...ctx, subshell: true } : ctx;
   let input = stdin;
-  let last: Outcome = { stdout: "", exitCode: 0, exitShell: false };
+  let last: Outcome = { status: 0, exitShell: false };
   pipeline.commands.forEach((cmd, i) => {
-    if (cmd.kind !== "simple") throw new Error("boucle for : pas encore prise en charge");
-    const toTerminal = i === pipeline.commands.length - 1;
-    last = runCommand(env, cmd, input, out, { interactive, subshell, toTerminal });
-    input = last.stdout;
-    if (env.shouldStop?.()) throw new ReplayBudgetError();
+    const isLast = i === pipeline.commands.length - 1;
+    const pipe = isLast ? null : new Capture();
+    const io: Streams = { out: pipe ?? streams.out, err: streams.err };
+    const state = sub ? session.snapshot() : null;
+    try {
+      last = cmd.kind === "for" ? runFor(elementCtx, cmd, input, io) : runCommand(elementCtx, cmd, input, io);
+    } finally {
+      if (state) session.restore(state);
+    }
+    input = pipe ? cap(pipe.text) : "";
+    checkStop(ctx);
   });
-  return last;
+  return { status: last.status, exitShell: !sub && last.exitShell };
+}
+
+/** Contexte de développement des mots : variables de la session, substitutions exécutées ici. */
+function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number | null } {
+  const session = ctx.line.env.session;
+  const x = {
+    vars: session.env,
+    lastStatus: session.lastStatus,
+    args: ctx.args,
+    user: session.user,
+    home: session.home,
+    cwd: session.cwd,
+    vfs: session.currentHost.vfs,
+    substStatus: null as number | null,
+    substitute: (source: string): string => {
+      if (ctx.depth >= MAX_SUBSTITUTION_DEPTH) {
+        throw new ExpansionError(limitMessage("niveau d'imbrication des substitutions", MAX_SUBSTITUTION_DEPTH));
+      }
+      const parsed = parseScript(source);
+      if (!parsed.ok) throw new ExpansionError(parsed.error, 2);
+      const capture = new Capture();
+      const state = session.snapshot();
+      let r: Outcome;
+      try {
+        r = runList({ ...ctx, subshell: true, interactive: false, depth: ctx.depth + 1 }, parsed.script, "", { out: capture, err });
+      } finally {
+        session.restore(state);
+      }
+      x.substStatus = r.status;
+      return capture.text.slice(0, MAX_OUTPUT).replace(/\n+$/, "");
+    },
+  };
+  return x;
+}
+
+/** Mot cible d'une redirection : exactement un mot après développement, sinon « ambiguous redirect ». */
+function redirectTarget(word: Word, x: ExpandContext): string {
+  let fields: string[];
+  try {
+    fields = expandWords([word], x);
+  } catch (e) {
+    if (e instanceof ExpansionError) throw new RedirectError(e.message);
+    throw e;
+  }
+  if (fields.length !== 1) throw new RedirectError(`bash: ${word.raw}: ambiguous redirect`);
+  return fields[0];
 }
 
 /** Résout le chemin d'une redirection sur l'hôte courant. */
@@ -163,10 +286,11 @@ function resolve(env: ExecEnv, path: string): string {
 }
 
 /** Ouvre un fichier en écriture (tronqué sauf `>>`), comme le shell avant de lancer la commande. */
-function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): Target {
-  if (abs === DEV_NULL) return { kind: "null" };
+function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): Stream {
+  if (abs === DEV_NULL) return NULL_STREAM;
   if (path === "") throw new RedirectError("bash: : No such file or directory");
-  const vfs = env.session.currentHost.vfs;
+  const session = env.session;
+  const vfs = session.currentHost.vfs;
   try {
     const kind = vfs.stat(abs);
     if (kind === "dir") throw new VfsError("EISDIR", abs);
@@ -175,7 +299,17 @@ function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): Ta
     if (!(e instanceof VfsError)) throw e;
     throw new RedirectError(`bash: ${path}: ${vfsReason(e.code)}`);
   }
-  return { kind: "file", abs };
+  return {
+    write(text, fromStderr) {
+      try {
+        session.currentHost.vfs.write(abs, fromStderr ? asStream(text) : text, true);
+      } catch (e) {
+        if (!(e instanceof VfsError)) throw e;
+        return e;
+      }
+      return null;
+    },
+  };
 }
 
 function openRead(env: ExecEnv, path: string, abs: string): string {
@@ -194,8 +328,8 @@ function openRead(env: ExecEnv, path: string, abs: string): string {
 
 interface Fds {
   in: string | null;
-  out: Target;
-  err: Target;
+  out: Stream;
+  err: Stream;
 }
 
 /**
@@ -203,16 +337,17 @@ interface Fds {
  * d'échec, `error` est renvoyé avec les descripteurs tels qu'ils étaient : le message va là où pointe déjà
  * la sortie d'erreur (`cat 2>/dev/null < absent` ne dit rien).
  */
-function applyRedirects(env: ExecEnv, redirects: Redirect[]): { fds: Fds; error?: string } {
-  const fds: Fds = { in: null, out: { kind: "pipe" }, err: { kind: "err" } };
+function applyRedirects(ctx: Ctx, redirects: Redirect[], streams: Streams, x: ExpandContext): { fds: Fds; error?: string } {
+  const env = ctx.line.env;
+  const fds: Fds = { in: null, out: streams.out, err: streams.err };
   const dup = (fd: 1 | 2) => (fd === 1 ? fds.out : fds.err);
-  const assign = (fd: 1 | 2 | "&", t: Target) => {
+  const assign = (fd: 1 | 2 | "&", t: Stream) => {
     if (fd === 1 || fd === "&") fds.out = t;
     if (fd === 2 || fd === "&") fds.err = t;
   };
   try {
     for (const r of redirects) {
-      const target = text(r.target);
+      const target = redirectTarget(r.target, x);
       if (r.op === "<") {
         const abs = resolve(env, target);
         // `< /dev/stdin` : l'entrée reste la même.
@@ -244,67 +379,133 @@ function applyRedirects(env: ExecEnv, redirects: Redirect[]): { fds: Fds; error?
   return { fds };
 }
 
-function runCommand(
-  env: ExecEnv,
-  cmd: Extract<SimpleCommand, { kind: "simple" }>,
-  stdin: string,
-  out: LineOutput,
-  opts: { interactive: boolean; subshell: boolean; toTerminal: boolean },
-): Outcome {
-  const vfs = env.session.currentHost.vfs;
-  let pipe = "";
-  /** Écrit `content` vers `target` ; l'erreur du système de fichiers si l'écriture a échoué (disque plein…). */
-  const write = (target: Target, content: string, stream: OutputChunk["stream"]): VfsError | null => {
-    if (content === "") return null;
-    if (target.kind === "pipe") pipe += stream === "stderr" ? asStream(content) : content;
-    else if (target.kind === "err") out.add("stderr", content);
-    else if (target.kind === "file") {
-      try {
-        vfs.write(target.abs, stream === "stderr" ? asStream(content) : content, true);
-      } catch (e) {
-        if (!(e instanceof VfsError)) throw e;
-        return e;
-      }
-    }
-    return null;
+/** Valeur d'une variable avant une affectation temporaire (`A=1 commande`), pour la rétablir. */
+type Saved = { name: string; value: string | undefined; exported: boolean };
+
+function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, stdin: string, streams: Streams): Outcome {
+  const env = ctx.line.env;
+  const session = env.session;
+  const x = expander(ctx, streams.err);
+  const fail = (message: string, status: number): Outcome => {
+    streams.err.write(message, true);
+    return { status, exitShell: false };
   };
 
-  const { fds, error } = applyRedirects(env, cmd.redirects);
-  if (error !== undefined) {
-    write(fds.err, error, "stderr");
-    return { stdout: pipe, exitCode: 1, exitShell: false };
+  let argv: string[];
+  try {
+    argv = expandWords(cmd.words, x);
+  } catch (e) {
+    if (e instanceof ExpansionError) return fail(e.message, e.status);
+    throw e;
   }
-  if (cmd.words.length === 0) return { stdout: "", exitCode: 0, exitShell: false };
 
-  const argv = cmd.words.map(text);
-  const name = argv[0];
-  env.events.emit({ type: "command_run", name });
-  const result = invoke(env, argv, fds.in ?? stdin, opts);
+  const { fds, error } = applyRedirects(ctx, cmd.redirects, streams, x);
+  if (error !== undefined) {
+    fds.err.write(error, true);
+    return { status: 1, exitShell: false };
+  }
+
+  let assignments: { name: string; value: string; append: boolean }[];
+  try {
+    assignments = cmd.assignments.map((w) => expandAssignment(w, x));
+  } catch (e) {
+    if (e instanceof ExpansionError) return fail(e.message, e.status);
+    throw e;
+  }
+  const assign = (a: { name: string; value: string; append: boolean }) =>
+    session.env.set(a.name, a.append ? (session.env.get(a.name) ?? "") + a.value : a.value);
+
+  if (argv.length === 0) {
+    // Affectations seules : elles restent dans le shell ; code = celui de la dernière substitution.
+    for (const a of assignments) assign(a);
+    return { status: x.substStatus ?? 0, exitShell: false };
+  }
+
+  // `A=1 commande` : la variable n'existe (exportée) que pendant la commande.
+  const saved: Saved[] = assignments.map((a) => ({ name: a.name, value: session.env.get(a.name), exported: session.exported.has(a.name) }));
+  for (const a of assignments) {
+    assign(a);
+    session.exported.add(a.name);
+  }
+  let result: CommandResult;
+  try {
+    env.events.emit({ type: "command_run", name: argv[0] });
+    result = invoke(ctx, argv, fds.in ?? stdin);
+  } finally {
+    for (const s of saved.reverse()) {
+      if (s.value === undefined) session.env.delete(s.name);
+      else session.env.set(s.name, s.value);
+      if (!s.exported) session.exported.delete(s.name);
+    }
+  }
 
   let stdout = result.stdout;
-  // `clear` vers le terminal : l'écran est effacé. Vers un fichier ou un tube : sa séquence d'échappement, comme bash.
-  if (result.clear && fds.out.kind === "pipe" && opts.toTerminal) {
-    out.reset();
+  // `clear` vers l'écran : il est effacé. Vers un fichier ou un tube : sa séquence d'échappement, comme bash.
+  if (result.clear && fds.out.screen) {
+    ctx.line.screen.reset();
     stdout = "";
   }
 
   let exitCode = result.exitCode;
-  const failure = write(fds.out, cap(stdout), "stdout");
-  if (failure) {
-    exitCode = 1;
-    // Vers le même fichier plein, ce message est perdu, comme dans bash.
-    write(fds.err, `${name === "echo" ? "bash: echo" : name}: write error: ${vfsReason(failure.code)}`, "stderr");
+  const writeOut = () => {
+    const failure = fds.out.write(cap(stdout), false);
+    if (failure) {
+      exitCode = 1;
+      // Vers le même fichier plein, ce message est perdu, comme dans bash.
+      fds.err.write(`${argv[0] === "echo" ? "bash: echo" : argv[0]}: write error: ${vfsReason(failure.code)}`, true);
+    }
+  };
+  const writeErr = () => {
+    if (result.stderr && fds.err.write(result.stderr, true)) exitCode = 1;
+  };
+  // À l'écran, les erreurs d'une commande précèdent sa sortie ; dans un fichier, la sortie vient d'abord.
+  if (fds.out.screen) {
+    writeErr();
+    writeOut();
+  } else {
+    writeOut();
+    writeErr();
   }
-  if (write(fds.err, result.stderr ?? "", "stderr")) exitCode = 1;
-  return { stdout: cap(pipe), exitCode, exitShell: result.exitShell === true };
+  return { status: exitCode, exitShell: result.exitShell === true };
 }
 
-function invoke(
-  env: ExecEnv,
-  argv: string[],
-  stdin: string,
-  opts: { interactive: boolean; subshell: boolean },
-): CommandResult {
+/** `for NOM in MOTS; do LISTE; done` : la liste est exécutée pour chaque mot, dans le shell courant. */
+function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outcome {
+  const session = ctx.line.env.session;
+  const x = expander(ctx, streams.err);
+  let items: readonly string[];
+  try {
+    items = loop.items === null ? ctx.args.params : expandWords(loop.items, x);
+  } catch (e) {
+    if (!(e instanceof ExpansionError)) throw e;
+    streams.err.write(e.message, true);
+    return { status: e.status, exitShell: false };
+  }
+  const { fds, error } = applyRedirects(ctx, loop.redirects, streams, x);
+  if (error !== undefined) {
+    fds.err.write(error, true);
+    return { status: 1, exitShell: false };
+  }
+  const body: Ctx = { ...ctx, interactive: false };
+  let status = 0;
+  let input = fds.in ?? stdin;
+  for (const item of items) {
+    if (ctx.line.iterations >= MAX_LOOP_ITERATIONS) {
+      throw new LineAbort(limitMessage("nombre d'itérations de boucle", MAX_LOOP_ITERATIONS));
+    }
+    ctx.line.iterations++;
+    session.env.set(loop.name, item);
+    const r = runList(body, loop.body, input, { out: fds.out, err: fds.err });
+    input = "";
+    status = r.status;
+    if (r.exitShell) return { status, exitShell: true };
+    checkStop(ctx);
+  }
+  return { status, exitShell: false };
+}
+
+function invoke(ctx: Ctx, argv: string[], stdin: string): CommandResult {
+  const env = ctx.line.env;
   const name = argv[0];
   const cmd = env.registry.get(name);
   if (!cmd) {
@@ -324,8 +525,8 @@ function invoke(
       events: env.events,
       game: env.game,
       shouldStop: env.shouldStop,
-      interactive: opts.interactive,
-      subshell: opts.subshell,
+      interactive: ctx.interactive,
+      subshell: ctx.subshell,
     });
   } catch (e) {
     if (e instanceof ReplayBudgetError) throw e;

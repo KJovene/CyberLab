@@ -1,4 +1,4 @@
-import { literalText, type Pipeline, type Redirect, type Script, type SimpleCommand, type Word } from "./ast";
+import { literalText, type ForLoop, type Pipeline, type Redirect, type Script, type SimpleCommand, type Word } from "./ast";
 import { lex, type RedirOperator, type Token } from "./lexer";
 
 export type ParseResult = { ok: true; script: Script } | { ok: false; error: string };
@@ -11,13 +11,15 @@ const unsimulated = (op: string) => new ParseError(`(CyberLab) l'opérateur « $
 
 export const BACKGROUND_MESSAGE = "(CyberLab) les tâches de fond (&) ne sont pas simulées";
 
-/** Mots réservés de bash en tête de commande : structures pas (encore) simulées. */
+/** Mots réservés de bash en tête de commande : structures pas (encore) simulées (`for` l'est). */
 const RESERVED = new Set([
-  "for", "while", "until", "if", "then", "else", "elif", "fi", "do", "done", "case", "esac",
+  "while", "until", "if", "then", "else", "elif", "fi", "case", "esac",
   "select", "function", "time", "coproc", "{", "}", "!", "[[", "]]",
 ]);
 
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** `NOM=valeur` ou `NOM+=valeur`. */
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function tokenText(t: Token): string {
   if (t.kind === "word") return t.word.raw;
@@ -28,6 +30,11 @@ function tokenText(t: Token): string {
 function isAssignment(w: Word): boolean {
   const first = w.segments[0];
   return first?.kind === "literal" && ASSIGNMENT.test(first.text);
+}
+
+/** Mot littéral sans guillemets ni développement égal à `text` (mot-clé possible). */
+function isKeyword(w: Word, text: string): boolean {
+  return w.segments.length === 1 && w.segments[0].kind === "literal" && w.segments[0].text === text;
 }
 
 function isReserved(w: Word): boolean {
@@ -72,12 +79,26 @@ class Parser {
     while (this.isOp("\n")) this.pos++;
   }
 
-  script(): Script {
+  /** Mot-clé `text` à la position courante. */
+  private isWord(text: string): boolean {
+    const t = this.peek();
+    return t?.kind === "word" && isKeyword(t.word, text);
+  }
+
+  /** Erreur au jeton courant (fin de texte : `unexpected end of file`). */
+  private unexpected(): ParseError {
+    const t = this.peek();
+    return t ? near(tokenText(t)) : unexpectedEof();
+  }
+
+  /** Liste de commandes ; s'arrête avant le mot-clé `end` (`done` d'une boucle) s'il est donné. */
+  script(end?: string): Script {
     const items: Script["items"] = [];
     let op: ";" | null = null;
     for (;;) {
       this.skipNewlines();
       if (!this.peek()) break;
+      if (end !== undefined && this.isWord(end)) break;
       items.push({ op, pipeline: this.pipeline() });
       while (this.isOp("&&") || this.isOp("||")) {
         const andOr = (this.tokens[this.pos++] as { op: "&&" | "||" }).op;
@@ -110,12 +131,58 @@ class Parser {
     }
   }
 
+  /** `for NOM [in MOTS] ; do LISTE ; done [redirections]` (le `for` est le jeton courant). */
+  private forLoop(): ForLoop {
+    this.pos++;
+    const nameTok = this.peek();
+    if (!nameTok) throw near("newline");
+    if (nameTok.kind !== "word") throw near(tokenText(nameTok));
+    const name = literalText(nameTok.word);
+    if (name === null || !NAME.test(name)) throw new ParseError(`bash: \`${nameTok.word.raw}': not a valid identifier`);
+    this.pos++;
+    let items: Word[] | null = null;
+    this.skipNewlines();
+    if (this.isWord("in")) {
+      this.pos++;
+      items = [];
+      for (let t = this.peek(); t?.kind === "word"; t = this.peek()) {
+        items.push(t.word);
+        this.pos++;
+      }
+      if (!this.isOp(";") && !this.isOp("\n")) throw this.unexpected();
+      this.pos++;
+    } else if (this.isOp(";")) {
+      this.pos++;
+    }
+    this.skipNewlines();
+    if (!this.isWord("do")) throw this.unexpected();
+    this.pos++;
+    const body = this.script("done");
+    if (!this.isWord("done")) throw this.unexpected();
+    if (body.items.length === 0) throw near("done");
+    this.pos++;
+    const redirects: Redirect[] = [];
+    for (let t = this.peek(); t?.kind === "redir"; t = this.peek()) {
+      this.pos++;
+      const target = this.peek();
+      if (!target) throw near("newline");
+      if (target.kind !== "word") throw near(tokenText(target));
+      this.pos++;
+      redirects.push(toRedirect(t.op, t.fd, target.word));
+    }
+    const after = this.peek();
+    if (after?.kind === "word" || (after?.kind === "op" && after.op === "(")) throw near(tokenText(after));
+    return { kind: "for", name, items, body, redirects };
+  }
+
   private command(): SimpleCommand {
     const first = this.peek();
     if (first?.kind === "op") {
       if (first.op === "(") throw new ParseError("(CyberLab) les sous-shells « ( … ) » ne sont pas simulés.");
       throw near(tokenText(first));
     }
+    if (first?.kind === "word" && isKeyword(first.word, "for")) return this.forLoop();
+    if (first?.kind === "word" && (isKeyword(first.word, "do") || isKeyword(first.word, "done"))) throw near(first.word.raw);
     const assignments: Word[] = [];
     const words: Word[] = [];
     const redirects: Redirect[] = [];

@@ -4,6 +4,7 @@ import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type Ru
 import { FIX_SECRET, FIX_TARGET, GOOD_FIX, makeFixMission, REFERENCE_FIX, SITE_CONF } from "@/engine/testing/fixMission";
 import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
+import { MAX_HISTORY_LINE } from "@/engine/shell/limits";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { maxMissionXp, progressXp } from "@/engine/game/scoring";
 import { missions } from "@/missions";
@@ -572,5 +573,11 @@ describe("script sauvegardé puis relu", () => {
     const again = await saveRun(t.db, A, "initiation", run.actions, NOW);
     expect(again).toEqual(first);
     expect(first.done).toBeGreaterThan(1);
+  });
+});
+
+describe("ligne développée par l'historique (!!, !n)", () => {
+  it("bornée comme une ligne tapée : la ligne journalisée reste valide pour le serveur", () => {
+    expect(MAX_HISTORY_LINE).toBe(MAX_COMMAND_LENGTH);
   });
 });

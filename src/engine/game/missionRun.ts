@@ -95,6 +95,8 @@ export class MissionRun implements GameHooks {
   /** Transcript depuis le dernier `clear`, limité aux `MAX_TRANSCRIPT_ENTRIES` dernières entrées. */
   private entries: TranscriptEntry[] = [];
   private depth = 0;
+  /** Rejeu d'un journal (`restore`) : les lignes journalisées sont déjà développées (`!!`, `!n`). */
+  private replaying = false;
   private readonly keepTranscript: boolean;
   private script: ActiveScript | null = null;
   /** Appels réseau des actions `script` du journal (sans le script en cours). */
@@ -173,9 +175,12 @@ export class MissionRun implements GameHooks {
     if (line.trim() === "" && !this.session.inMode()) return this.nested(() => this.session.execute(line));
     return this.journaled(
       () => {
-        const output = this.session.execute(line);
+        // Ligne du joueur : `!!`/`!n` développés ici, et c'est la ligne développée qui est journalisée.
+        // Le rejeu ne dépend donc jamais de l'historique (qui contient aussi les lignes prises en charge
+        // par l'interface, absentes du journal) ; il ne redéveloppe rien.
+        const { output, line: executed } = this.session.executeLine(line, { history: outer && !this.replaying });
         if (outer && this.keepTranscript) this.record({ prompt, line: shown, output });
-        return { result: output, action: { type: "cmd", line } };
+        return { result: output, action: executed === null ? null : { type: "cmd", line: executed } };
       },
       () => ({ stdout: "", stderr: SCRIPT_RUNNING_MESSAGE, exitCode: 1, clear: false }),
     );
@@ -354,6 +359,7 @@ export class MissionRun implements GameHooks {
     opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
   ): MissionRun {
     const run = new MissionRun(def, opts);
+    run.replaying = true;
     for (const a of actions) {
       if (opts.shouldStop?.()) throw new ReplayBudgetError();
       const known = asRunAction(a);
@@ -388,6 +394,7 @@ export class MissionRun implements GameHooks {
           assertNever(known);
       }
     }
+    run.replaying = false;
     return run;
   }
 

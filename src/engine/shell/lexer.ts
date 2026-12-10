@@ -1,4 +1,6 @@
 import type { DoubleQuotedPart, ParamSegment, SubstSegment, Word, WordSegment } from "./ast";
+import { decodeEscapes } from "./escapes";
+import { limitMessage } from "./limits";
 
 export type Operator = ";" | ";;" | "&" | "&&" | "|" | "||" | "|&" | "(" | ")" | "\n";
 export type RedirOperator = ">" | ">>" | ">|" | "<" | ">&" | "&>" | "&>>" | "<<" | "<<<" | "<&" | "<>";
@@ -18,9 +20,35 @@ class LexError extends Error {}
 const DQ_ESCAPABLE = new Set(['"', "\\", "$", "`"]);
 const SPECIAL_PARAMS = /[0-9?#@*$!-]/;
 
-/** Indice de la `)` qui ferme une `$(` ouverte juste avant `from` (guillemets et imbrication suivis). */
-function matchParen(text: string, from: number): number {
-  let depth = 1;
+/** Imbrication maximale de guillemets et de substitutions lue par l'analyse (pile JavaScript bornée). */
+const MAX_NESTING = 64;
+
+function nested(depth: number): void {
+  if (depth > MAX_NESTING) throw new LexError(limitMessage("niveau d'imbrication des guillemets et substitutions", MAX_NESTING));
+}
+
+/** Indice qui suit le `"` fermant d'un `"…"` ouvert à l'indice `i` (substitutions intérieures suivies), ou -1. */
+function skipDouble(text: string, i: number, depth: number): number {
+  nested(depth);
+  for (let k = i + 1; k < text.length; k++) {
+    const c = text[k];
+    if (c === "\\") k++;
+    else if (c === '"') return k + 1;
+    else if (c === "`") {
+      k = matchBacktick(text, k + 1);
+      if (k === -1) return -1;
+    } else if (c === "$" && (text[k + 1] === "(" || text[k + 1] === "{")) {
+      k = text[k + 1] === "(" ? matchParen(text, k + 2, depth + 1) : matchBrace(text, k + 2, depth + 1, true);
+      if (k === -1) return -1;
+    }
+  }
+  return -1;
+}
+
+/** Indice de la `)` qui ferme une `$(` ouverte juste avant `from` (guillemets et imbrication suivis), ou -1. */
+function matchParen(text: string, from: number, depth = 0): number {
+  nested(depth);
+  let open = 1;
   for (let k = from; k < text.length; k++) {
     const c = text[k];
     if (c === "\\") k++;
@@ -28,11 +56,44 @@ function matchParen(text: string, from: number): number {
       k = text.indexOf("'", k + 1);
       if (k === -1) return -1;
     } else if (c === '"') {
-      k++;
-      while (k < text.length && text[k] !== '"') k += text[k] === "\\" ? 2 : 1;
-      if (k >= text.length) return -1;
-    } else if (c === "(") depth++;
-    else if (c === ")" && --depth === 0) return k;
+      k = skipDouble(text, k, depth + 1) - 1;
+      if (k === -2) return -1;
+    } else if (c === "`") {
+      k = matchBacktick(text, k + 1);
+      if (k === -1) return -1;
+    } else if (c === "$" && text[k + 1] === "{") {
+      k = matchBrace(text, k + 2, depth + 1, false);
+      if (k === -1) return -1;
+    } else if (c === "(") open++;
+    else if (c === ")" && --open === 0) return k;
+  }
+  return -1;
+}
+
+/**
+ * Indice de la `}` qui ferme un `${` ouvert juste avant `from` (accolades, guillemets et substitutions
+ * suivis), ou -1. Entre guillemets doubles (`inDouble`), l'apostrophe est un caractère ordinaire.
+ */
+function matchBrace(text: string, from: number, depth: number, inDouble: boolean): number {
+  nested(depth);
+  let open = 1;
+  for (let k = from; k < text.length; k++) {
+    const c = text[k];
+    if (c === "\\") k++;
+    else if (c === "'" && !inDouble) {
+      k = text.indexOf("'", k + 1);
+      if (k === -1) return -1;
+    } else if (c === '"') {
+      k = skipDouble(text, k, depth + 1) - 1;
+      if (k === -2) return -1;
+    } else if (c === "`") {
+      k = matchBacktick(text, k + 1);
+      if (k === -1) return -1;
+    } else if (c === "$" && (text[k + 1] === "(" || text[k + 1] === "{")) {
+      k = text[k + 1] === "(" ? matchParen(text, k + 2, depth + 1) : matchBrace(text, k + 2, depth + 1, inDouble);
+      if (k === -1) return -1;
+    } else if (c === "{") open++;
+    else if (c === "}" && --open === 0) return k;
   }
   return -1;
 }
@@ -50,10 +111,10 @@ function matchBacktick(text: string, from: number): number {
  * Développement qui commence par `$` à l'indice `i` : segment et indice suivant ; `null` si le `$` est
  * littéral (suivi d'une espace, d'un guillemet, de la fin…).
  */
-function readDollar(text: string, i: number): { seg: ParamSegment | SubstSegment; next: number } | null {
+function readDollar(text: string, i: number, inDouble: boolean): { seg: ParamSegment | SubstSegment; next: number } | null {
   const c = text[i + 1];
   if (c === "{") {
-    const end = text.indexOf("}", i + 2);
+    const end = matchBrace(text, i + 2, 0, inDouble);
     if (end === -1) throw new LexError(eof("}"));
     return { seg: { kind: "param", name: text.slice(i + 2, end), braced: true }, next: end + 1 };
   }
@@ -71,6 +132,14 @@ function readDollar(text: string, i: number): { seg: ParamSegment | SubstSegment
     return { seg: { kind: "param", name: c, braced: false }, next: i + 2 };
   }
   return null;
+}
+
+/** `$'…'` ouvert à l'indice `i` : texte décodé (séquences ANSI-C), jamais développé. */
+function readAnsi(text: string, i: number): { text: string; next: number } {
+  let k = i + 2;
+  while (k < text.length && text[k] !== "'") k += text[k] === "\\" ? 2 : 1;
+  if (k >= text.length) throw new LexError(eof("'"));
+  return { text: decodeEscapes(text.slice(i + 2, k), "ansi").text, next: k + 1 };
 }
 
 function readBacktick(text: string, i: number): { seg: SubstSegment; next: number } {
@@ -105,7 +174,7 @@ function readDouble(text: string, i: number): { parts: DoubleQuotedPart[]; next:
         k++;
       }
     } else if (c === "$") {
-      const d = readDollar(text, k);
+      const d = readDollar(text, k, true);
       if (d) {
         flushLit();
         parts.push(d.seg);
@@ -194,9 +263,22 @@ function tokenize(text: string): Token[] {
       const d = readDouble(text, i);
       segments.push({ kind: "double", parts: d.parts });
       i = d.next;
+    } else if (c === "$" && n === "'") {
+      begin(i);
+      pushLit();
+      const a = readAnsi(text, i);
+      segments.push({ kind: "single", text: a.text });
+      i = a.next;
+    } else if (c === "$" && n === '"') {
+      // $"…" : traduction selon la langue, sans effet avec LANG=C.UTF-8.
+      begin(i);
+      pushLit();
+      const d = readDouble(text, i + 1);
+      segments.push({ kind: "double", parts: d.parts });
+      i = d.next;
     } else if (c === "$") {
       begin(i);
-      const d = readDollar(text, i);
+      const d = readDollar(text, i, false);
       if (d) {
         pushLit();
         segments.push(d.seg);
@@ -263,4 +345,100 @@ function tokenize(text: string): Token[] {
   }
   flush(text.length);
   return tokens;
+}
+
+/**
+ * Lit tout `text` comme un seul mot (espaces et opérateurs compris) : le mot d'un `${X:-mot}` ou d'un
+ * `$((…))`. Avec `inDouble`, comme entre guillemets doubles : seuls `$`, `` ` `` et `\\` sont spéciaux
+ * (les `"` intérieurs sont retirés).
+ */
+export function lexWord(text: string, inDouble: boolean): { ok: true; segments: WordSegment[] } | { ok: false; error: string } {
+  try {
+    return { ok: true, segments: inDouble ? doubleBody(text) : wordBody(text) };
+  } catch (e) {
+    if (e instanceof LexError) return { ok: false, error: e.message };
+    throw e;
+  }
+}
+
+function doubleBody(text: string): WordSegment[] {
+  const parts: DoubleQuotedPart[] = [];
+  let lit = "";
+  const flush = () => {
+    if (lit !== "") parts.push({ kind: "literal", text: lit });
+    lit = "";
+  };
+  for (let k = 0; k < text.length; ) {
+    const c = text[k];
+    if (c === "\\" && k + 1 < text.length && DQ_ESCAPABLE.has(text[k + 1])) {
+      lit += text[k + 1];
+      k += 2;
+    } else if (c === '"') {
+      k++;
+    } else if (c === "$" && readDollar(text, k, true)) {
+      const d = readDollar(text, k, true)!;
+      flush();
+      parts.push(d.seg);
+      k = d.next;
+    } else if (c === "`") {
+      const b = readBacktick(text, k);
+      flush();
+      parts.push(b.seg);
+      k = b.next;
+    } else {
+      lit += c;
+      k++;
+    }
+  }
+  flush();
+  return [{ kind: "double", parts }];
+}
+
+function wordBody(text: string): WordSegment[] {
+  const segments: WordSegment[] = [];
+  let lit = "";
+  const flush = () => {
+    if (lit !== "") segments.push({ kind: "literal", text: lit });
+    lit = "";
+  };
+  for (let k = 0; k < text.length; ) {
+    const c = text[k];
+    const n = text[k + 1];
+    if (c === "\\") {
+      flush();
+      segments.push({ kind: "escaped", text: n ?? "\\" });
+      k += n === undefined ? 1 : 2;
+    } else if (c === "'") {
+      const end = text.indexOf("'", k + 1);
+      if (end === -1) throw new LexError(eof("'"));
+      flush();
+      segments.push({ kind: "single", text: text.slice(k + 1, end) });
+      k = end + 1;
+    } else if (c === '"') {
+      flush();
+      const d = readDouble(text, k);
+      segments.push({ kind: "double", parts: d.parts });
+      k = d.next;
+    } else if (c === "$" && n === "'") {
+      flush();
+      const a = readAnsi(text, k);
+      segments.push({ kind: "single", text: a.text });
+      k = a.next;
+    } else if (c === "$" && readDollar(text, k, false)) {
+      const d = readDollar(text, k, false)!;
+      flush();
+      segments.push(d.seg);
+      k = d.next;
+    } else if (c === "`") {
+      flush();
+      const b = readBacktick(text, k);
+      segments.push(b.seg);
+      k = b.next;
+    } else {
+      lit += c;
+      k++;
+    }
+  }
+  flush();
+  return segments;
 }
