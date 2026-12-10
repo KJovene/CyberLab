@@ -65,3 +65,13 @@ Demande de l'utilisateur (10 déc. 2026), après la mise en ligne de la V1. Le t
 
 - Autres paramètres (taille de police, raccourcis…) : plus tard.
 - Thème personnalisé par l'utilisateur.
+
+## Limites connues (après revue)
+
+- Première visite sur un nouvel appareil : thème par défaut, puis celui du compte une fois la session lue
+  (cache navigateur vide). Ensuite, plus de flash.
+- Autocomplétion : la liste s'ouvre à partir de 2 lettres (aussi après un point) ; pas de liste pour un
+  mot déjà présent dans le fichier ni sur les lignes `import` / `from` (sauf continuation d'un import
+  multi-ligne). Entrée accepte une proposition seulement quand la liste est ouverte.
+- À vérifier sur un vrai téléphone : clavier qui reste ouvert en touchant un symbole (iOS, Android),
+  position de la rangée de symboles au-dessus du clavier, toucher d'une proposition d'autocomplétion.
