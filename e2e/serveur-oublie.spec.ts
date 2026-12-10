@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { card, goTab, INITIATION_SOLUTION, saveRun, startMission, type } from "./helpers";
+import { card, goHome, goTab, INITIATION_SOLUTION, saveRun, startMission, type } from "./helpers";
 
 /** Parties réussies des missions précédentes, sauvegardées par l'API (le serveur rejoue les commandes). */
 const PREREQUISITES: [string, string[]][] = [
@@ -74,6 +74,6 @@ test("mission 2 par la clé oubliée dans le FTP anonyme, puis correction valid�
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
   // Accueil : 250 XP de base + 150 de correction et de renforcement.
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
   await expect(card(page, "Le serveur oublié").getByText("400 XP", { exact: true })).toBeVisible();
 });

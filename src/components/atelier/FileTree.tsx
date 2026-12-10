@@ -258,7 +258,7 @@ export function FileTree({
                 onClick={() => onOpen(n.path)}
                 style={indent}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-control border-l-2 pr-2 text-left font-mono text-base transition-colors ${
-                  isCurrent ? "border-sodium bg-trait/25 text-papier" : "border-transparent text-brume hover:bg-trait/20 hover:text-papier"
+                  isCurrent ? "border-sodium bg-trait/25 text-papier hover:bg-trait/40" : "border-transparent text-brume hover:bg-trait/20 hover:text-papier"
                 }`}
               >
                 <span aria-hidden="true" className="w-4 shrink-0" />

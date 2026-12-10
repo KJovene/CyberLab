@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { card, expectNoPageScroll, goTab, INITIATION_SOLUTION as SOLUTION, missionReady, run, startMission } from "./helpers";
+import { card, expectNoPageScroll, goHome, goTab, INITIATION_SOLUTION as SOLUTION, missionReady, run, startMission } from "./helpers";
 
 async function openMission(page: Page) {
   await page.goto("/");
@@ -164,6 +164,6 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
   await expect(reference.locator("visible=true")).toHaveCount(1);
 
   // Accueil : 100 XP de base + 50 de correction + 10 de renforcement.
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
   await expect(card(page, "Premier contact").getByText("160 XP", { exact: true })).toBeVisible();
 });

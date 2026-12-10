@@ -3,9 +3,10 @@ import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "reac
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
-const variants: Record<Variant, string> = {
-  primary: "bg-sodium text-encre font-bold hover:bg-sodium/90",
-  secondary: "border border-trait text-papier hover:bg-trait/20",
+/** Classes de chaque variante : un survol visible (jetons seulement), distinct du focus (contour global). */
+export const BUTTON_VARIANTS: Record<Variant, string> = {
+  primary: "bg-sodium text-encre font-bold hover:bg-sodium/90 hover:ring-2 hover:ring-sodium/40",
+  secondary: "border border-trait text-papier hover:border-brume hover:bg-trait/20",
   ghost: "text-brume hover:bg-trait/20 hover:text-papier",
   danger: "border border-alerte text-alerte hover:bg-alerte/10",
 };
@@ -20,7 +21,7 @@ type Props = {
 
 /** `data-variant` : variante rendue (l'action principale d'un écran est `primary`), lisible par les tests. */
 export function Button({ variant = "secondary", href, type = "button", className = "", children, ...props }: Props) {
-  const classes = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-base transition-colors disabled:opacity-50 ${variants[variant]} ${className}`;
+  const classes = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-base transition-colors disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${className}`;
   if (href) {
     // Les props compatibles (aria-*, id, data-*, onClick…) sont transmises au lien.
     const { disabled, ...rest } = props;

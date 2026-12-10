@@ -1,9 +1,8 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { SignOutButton } from "@/components/auth/SignOutButton";
 import { MissionCard } from "@/components/home/MissionCard";
 import { PlayerSummary } from "@/components/home/PlayerSummary";
-import { Button } from "@/components/ui/Button";
+import { MenuButton } from "@/components/shell/MenuButton";
 import { missions } from "@/missions";
 import { getDb } from "@/server/db/client";
 import { getDashboard } from "@/server/progress";
@@ -28,20 +27,7 @@ async function Dashboard() {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
-        <nav aria-label="Navigation" className="flex flex-wrap items-center gap-2">
-          <Button href="/atelier" variant="secondary">
-            Atelier
-          </Button>
-          <SignOutButton />
-        </nav>
-      </header>
-      <p className="mt-3 text-base text-brume">
-        Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires
-        fictifs.
-      </p>
-      <div className="mt-6">
+      <div className="mt-6 max-w-3xl">
         <PlayerSummary
           username={user.username}
           totalXp={dashboard.totalXp}
@@ -51,9 +37,10 @@ async function Dashboard() {
         />
       </div>
       <h2 className="mt-10 mb-3 text-lg font-bold text-papier">Missions</h2>
-      <ol className="grid gap-3">
+      {/* Grille : autant de colonnes d'au moins 22 rem que la largeur le permet (une seule sur téléphone). */}
+      <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
         {dashboard.missions.map((m) => (
-          <li key={m.id}>
+          <li key={m.id} className="grid">
             <MissionCard
               mission={m}
               lockedBy={(requires.get(m.id) ?? []).filter((id) => !done.has(id)).map((id) => titles.get(id) ?? id)}
@@ -68,8 +55,17 @@ async function Dashboard() {
 
 export default function Home() {
   return (
-    <main className="mx-auto w-full max-w-[720px] px-4 py-10 sm:py-16">
-      <Suspense fallback={<h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>}>
+    // Pleine largeur à droite de la barre latérale ; le texte courant garde des lignes lisibles (≤ 80 car.).
+    <main className="w-full px-4 pt-3 pb-10 sm:px-6 md:pt-10 lg:px-10 lg:pb-16">
+      <header className="flex items-center gap-2">
+        <MenuButton className="-ml-2" />
+        <h1 className="font-mono text-[36px] leading-tight font-bold text-papier">CyberLab</h1>
+      </header>
+      <p className="mt-3 max-w-[80ch] text-base text-brume">
+        Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires
+        fictifs.
+      </p>
+      <Suspense fallback={null}>
         <Dashboard />
       </Suspense>
     </main>

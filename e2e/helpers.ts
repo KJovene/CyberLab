@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, type Response } from "@playwright/test";
+import { expect, type Locator, type Page, type Response } from "@playwright/test";
 import type { Account } from "./fixtures";
 
 export type Tab = "Mission" | "Terminal" | "Objectifs" | "Correction";
@@ -12,6 +12,36 @@ export const INITIATION_SOLUTION = [
   'curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login',
   "submit CYBERLAB{premier_contact_reussi}",
 ];
+
+/** Téléphone (sous 768 px, `md`) : pas de barre latérale, la navigation s'ouvre en tiroir (« Menu »). */
+export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
+
+/** Barre latérale (tablette, ordinateur) : navigation, nom du joueur, déconnexion. */
+export const sidebar = (page: Page) => page.locator("#barre-laterale");
+
+/**
+ * Navigation principale affichée : la barre latérale, ou sur téléphone le tiroir ouvert par le bouton
+ * « Menu » de la page visible (Next garde les pages précédentes, masquées, en cache).
+ */
+export async function openNavigation(page: Page): Promise<Locator> {
+  if (!isPhone(page)) return sidebar(page);
+  await page.getByRole("button", { name: "Menu" }).locator("visible=true").click();
+  const drawer = page.getByRole("dialog", { name: "Menu" });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+/** Va sur une page par la navigation principale (barre latérale ou tiroir). */
+export async function navigate(page: Page, item: "Missions" | "Atelier" | "Paramètres") {
+  const nav = await openNavigation(page);
+  await nav.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: item, exact: true }).click();
+}
+
+/** Retour à l'accueil (liste des missions) depuis n'importe quelle page connectée. */
+export async function goHome(page: Page) {
+  await navigate(page, "Missions");
+  await expect(page).toHaveURL(/\/$/);
+}
 
 /** Carte d'une mission sur l'accueil, retrouvée par son titre. */
 export const card = (page: Page, title: string) =>
