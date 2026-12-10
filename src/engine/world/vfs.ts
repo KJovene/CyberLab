@@ -43,13 +43,15 @@ export interface NodeInfo {
   ino: number;
 }
 
-export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST" | "ENOSPC" | "EACCES" | "EPERM" | "ELOOP";
+export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST" | "ENOSPC" | "EACCES" | "EPERM" | "ELOOP" | "ENAMETOOLONG";
 
 /** Taille maximale d'un fichier (caractères) et capacité totale d'un hôte : borne la mémoire d'une partie. */
 export const MAX_FILE_SIZE = 256 * 1024;
 export const MAX_TOTAL_SIZE = 4 * 1024 * 1024;
 /** Périphérique nul, présent sur chaque machine : se lit vide, ce qu'on y écrit est perdu. */
 export const DEV_NULL = "/dev/null";
+/** Longueur maximale d'un chemin, et donc de la cible d'un lien (`PATH_MAX` de Linux). */
+export const PATH_MAX = 4096;
 /** Liens symboliques suivis au plus pour résoudre un chemin (comme Linux). */
 const MAX_SYMLINKS = 40;
 /** Date d'un nœud créé avant que l'horloge du monde ne soit branchée (`useClock` la remplace). */
@@ -75,6 +77,8 @@ export function vfsMessage(code: VfsErrorCode): string {
       return "Operation not permitted";
     case "ELOOP":
       return "Too many levels of symbolic links";
+    case "ENAMETOOLONG":
+      return "File name too long";
   }
 }
 
@@ -108,8 +112,14 @@ function byteLength(s: string): number {
   return n;
 }
 
-/** Taille comptée dans la capacité de l'hôte. */
-const weight = (n: VNode) => (n.kind === "file" ? n.content.length : n.kind === "symlink" ? n.target.length : 0);
+/** Taille comptée dans la capacité de l'hôte (un dossier : tout son contenu). */
+function treeWeight(n: VNode): number {
+  if (n.kind === "file") return n.content.length;
+  if (n.kind === "symlink") return n.target.length;
+  let total = 0;
+  for (const c of n.children.values()) total += treeWeight(c);
+  return total;
+}
 
 export interface WriteOptions {
   /** Ajoute à la fin (`>>`) au lieu de remplacer. */
@@ -354,13 +364,30 @@ export class Vfs {
       existing.bytes = (opts.append ? existing.bytes : 0) + byteLength(content);
       existing.content = (opts.append ? existing.content : "") + content;
       if (!opts.append || content !== "") existing.mtime = this.now();
+      this.used += size - old;
     } else {
       const owner = this.creator(opts.cred, parent);
       const group = parent.mode & S_ISGID ? parent.group : owner.gid;
-      parent.children.set(name, { ...this.meta(owner, opts.mode ?? 0o644, group), kind: "file", content, bytes: byteLength(content) });
-      parent.mtime = this.now();
+      this.attach(parent, name, { ...this.meta(owner, opts.mode ?? 0o644, group), kind: "file", content, bytes: byteLength(content) });
     }
-    this.used += size - old;
+  }
+
+  /** Ajoute un nœud à un dossier : place occupée, nombre de sous-dossiers, date du dossier. */
+  private attach(parent: DirNode, name: string, node: VNode): void {
+    parent.children.set(name, node);
+    if (node.kind === "dir") parent.subdirs++;
+    this.used += treeWeight(node);
+    parent.mtime = this.now();
+  }
+
+  /** Retire un nœud (et tout son contenu) d'un dossier : place libérée, sous-dossiers, date du dossier. */
+  private detach(parent: DirNode, name: string): void {
+    const node = parent.children.get(name);
+    if (!node) return;
+    parent.children.delete(name);
+    if (node.kind === "dir") parent.subdirs--;
+    this.used -= treeWeight(node);
+    parent.mtime = this.now();
   }
 
   /**
@@ -376,9 +403,7 @@ export class Vfs {
     if (parent.mode & 0o1000 && cred.uid !== 0 && cred.uid !== node.owner && cred.uid !== parent.owner) {
       throw new VfsError("EPERM", abs);
     }
-    parent.children.delete(name);
-    parent.mtime = this.now();
-    this.used -= weight(node);
+    this.detach(parent, name);
   }
 
   /** Crée les dossiers manquants du chemin (le dernier avec `mode`, 0755 par défaut ; propriétaire `cred`). */
@@ -403,21 +428,22 @@ export class Vfs {
       const owner = this.creator(opts.cred, parent);
       // Comme `mkdir -p -m` : seul le dernier dossier reçoit `mode`, les intermédiaires 0755.
       const last = walked === "/" + parts(abs).join("/");
-      parent.children.set(name, this.newDir(owner, ((last ? opts.mode : undefined) ?? 0o755) | sgid, sgid ? parent.group : owner.gid));
-      parent.subdirs++;
-      parent.mtime = this.now();
+      this.attach(parent, name, this.newDir(owner, ((last ? opts.mode : undefined) ?? 0o755) | sgid, sgid ? parent.group : owner.gid));
     }
   }
 
-  /** Crée un lien symbolique `abs` vers `target` (droits 0777, comme Linux). */
-  symlink(target: string, abs: string, cred: Cred = ROOT): void {
-    const { parent, name } = this.walkParent(abs, cred);
+  /**
+   * Crée un lien symbolique `abs` vers `target` (droits 0777, comme Linux ; cible de `PATH_MAX` octets au
+   * plus). Sans `cred` (le monde), il prend le propriétaire du dossier, comme un fichier.
+   */
+  symlink(target: string, abs: string, cred?: Cred): void {
+    const who = cred ?? ROOT;
+    if (byteLength(target) >= PATH_MAX) throw new VfsError("ENAMETOOLONG", abs);
+    const { parent, name } = this.walkParent(abs, who);
     if (parent.children.has(name)) throw new VfsError("EEXIST", abs);
-    if (!canWrite(parent, cred)) throw new VfsError("EACCES", abs);
+    if (!canWrite(parent, who)) throw new VfsError("EACCES", abs);
     if (this.used + target.length > MAX_TOTAL_SIZE) throw new VfsError("ENOSPC", abs);
-    parent.children.set(name, { ...this.meta(cred, 0o777), kind: "symlink", target });
-    parent.mtime = this.now();
-    this.used += target.length;
+    this.attach(parent, name, { ...this.meta(this.creator(cred, parent), 0o777), kind: "symlink", target });
   }
 
   /**
@@ -440,10 +466,10 @@ export class Vfs {
   chown(abs: string, owner: number | null, group: number | null, cred: Cred = ROOT, follow = true): void {
     const { node } = this.walk(abs, cred, follow);
     if (cred.uid !== 0) {
+      // Comme Linux : seul le propriétaire (ou root) appelle chown, même sans rien changer.
+      if (cred.uid !== node.owner) throw new VfsError("EPERM", abs);
       if (owner !== null && owner !== node.owner) throw new VfsError("EPERM", abs);
-      if (group !== null && group !== node.group) {
-        if (cred.uid !== node.owner || (cred.gid !== group && !cred.groups.includes(group))) throw new VfsError("EPERM", abs);
-      }
+      if (group !== null && group !== node.group && cred.gid !== group && !cred.groups.includes(group)) throw new VfsError("EPERM", abs);
     }
     if (owner !== null) node.owner = owner;
     if (group !== null) node.group = group;

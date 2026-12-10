@@ -1,6 +1,7 @@
 import { ROOT, type Cred } from "./perm";
 import { readText } from "./readText";
 import type { Account, Host, World } from "./types";
+import { VfsError } from "./vfs";
 
 /**
  * Comptes et groupes d'une machine, comme sur Linux : `/etc/passwd`, `/etc/group` et `/etc/shadow`,
@@ -342,7 +343,9 @@ export interface SudoEntry {
   /** `(ALL : ALL)` tel qu'affiché par `sudo -l` ; `null` : root seulement (`(root)`). */
   runas: { users: string[]; groups: string[] } | null;
   nopasswd: boolean;
-  /** Commande telle qu'écrite (`ALL`, `/usr/bin/cat`, `/usr/bin/cat /var/log/*`). */
+  /** `!commande` : interdit ce que d'autres entrées autorisent (la dernière entrée qui correspond l'emporte). */
+  negated: boolean;
+  /** Commande telle qu'écrite, sans `!` (`ALL`, `/usr/bin/cat`, `/usr/bin/cat /var/log/*`). */
   cmd: string;
 }
 
@@ -356,18 +359,28 @@ export interface Sudoers {
   /** Options `Defaults` (comme les affiche `sudo -l`). */
   defaults: string[];
   rules: SudoRule[];
+  /**
+   * Règles non simulées (alias, négation d'utilisateur ou d'hôte, plusieurs hôtes par règle…) : elles sont
+   * écartées — jamais élargies — et sudo l'annonce (`fichier, ligne N : raison`).
+   */
+  ignored: string[];
 }
 
 const TAG = /^(NOPASSWD|PASSWD|NOEXEC|EXEC|SETENV|NOSETENV|LOG_INPUT|NOLOG_INPUT|LOG_OUTPUT|NOLOG_OUTPUT|MAIL|NOMAIL|FOLLOW|NOFOLLOW)\s*:\s*/;
+/** Fichiers inclus au plus (profondeur d'inclusion), comme la limite de sudo. */
+const MAX_INCLUDE_DEPTH = 8;
 
-/** Découpe sur les virgules hors des guillemets. */
+/** Découpe sur les virgules hors des guillemets et des parenthèses (`(alice, bob : ALL)`). */
 function splitCommas(s: string): string[] {
   const out: string[] = [];
   let cur = "";
   let quoted = false;
+  let depth = 0;
   for (const c of s) {
     if (c === '"') quoted = !quoted;
-    if (c === "," && !quoted) {
+    if (!quoted && c === "(") depth++;
+    if (!quoted && c === ")") depth = Math.max(0, depth - 1);
+    if (c === "," && !quoted && depth === 0) {
       out.push(cur.trim());
       cur = "";
     } else cur += c;
@@ -376,33 +389,100 @@ function splitCommas(s: string): string[] {
   return out.filter(Boolean);
 }
 
-/** Règles de `/etc/sudoers` (sans alias ni fichiers inclus) ; `null` si le fichier n'existe pas. */
-export function parseSudoers(text: string): Sudoers {
-  const defaults: string[] = [];
-  const rules: SudoRule[] = [];
-  const joined = text.replace(/\\\n/g, " ");
-  for (const raw of joined.split("\n")) {
-    const line = raw.replace(/#.*/, "").trim();
-    if (line === "" || line.startsWith("@")) continue;
-    if (/^Defaults\s/.test(line)) {
-      for (const d of splitCommas(line.slice("Defaults".length))) {
-        const m = /^(\S+?)\s*([+-]?=)\s*(.*)$/.exec(d);
-        defaults.push(m ? `${m[1]}${m[2]}${m[3].replace(/^"(.*)"$/, "$1").replace(/:/g, "\\:")}` : d);
+/** Nom (utilisateur, groupe, hôte) non simulé : négation, alias (MAJUSCULES), netgroup, uid/gid numérique. */
+function unsupportedName(name: string): string | null {
+  const bare = name.startsWith("%") ? name.slice(1) : name;
+  if (name.startsWith("!")) return `négation « ${name} »`;
+  if (bare.startsWith("+") || bare.startsWith(":") || bare.startsWith("#")) return `nom « ${name} »`;
+  if (bare !== "ALL" && /^[A-Z][A-Z0-9_]*$/.test(bare)) return `alias « ${name} »`;
+  return null;
+}
+
+/** Lecture des fichiers inclus (`@include`, `@includedir`, ou leur forme ancienne en `#`). */
+export interface SudoersReader {
+  file(path: string): string | null;
+  dir(path: string): string[];
+}
+
+/**
+ * Règles de sudoers : `Defaults`, règles `utilisateurs hôtes = (runas) ÉTIQUETTES: commandes`, avec
+ * `%groupe`, `ALL`, listes, `!commande` et fichiers inclus (avec `reader`). Les alias et les autres formes
+ * non simulées écartent leur règle (`ignored`).
+ */
+export function parseSudoers(text: string, source = SUDOERS_PATH, reader: SudoersReader | null = null): Sudoers {
+  const out: Sudoers = { defaults: [], rules: [], ignored: [] };
+  parseInto(text, source, out, reader, 0);
+  return out;
+}
+
+function parseInto(text: string, source: string, out: Sudoers, reader: SudoersReader | null, depth: number): void {
+  const raw = text.split("\n");
+  for (let n = 0; n < raw.length; n++) {
+    const lineNo = n + 1;
+    let line = raw[n];
+    while (line.endsWith("\\") && n + 1 < raw.length) line = line.slice(0, -1) + " " + raw[++n];
+    line = line.trim();
+    const include = /^[#@]include(dir)?\s+(\S+)$/.exec(line);
+    if (include) {
+      if (!reader || depth >= MAX_INCLUDE_DEPTH) continue;
+      const base = source.slice(0, source.lastIndexOf("/")) || "/";
+      const path = include[2].startsWith("/") ? include[2] : `${base}/${include[2]}`;
+      if (include[1]) {
+        // Comme sudo : les noms qui finissent par « ~ » ou contiennent un point sont ignorés.
+        for (const name of reader.dir(path).filter((x) => !x.endsWith("~") && !x.includes(".")).sort()) {
+          const sub = `${path}/${name}`;
+          const content = reader.file(sub);
+          if (content !== null) parseInto(content, sub, out, reader, depth + 1);
+        }
+      } else {
+        const content = reader.file(path);
+        if (content !== null) parseInto(content, path, out, reader, depth + 1);
       }
       continue;
     }
-    if (/^(User|Runas|Host|Cmnd|Cmd)_Alias\s/.test(line)) continue;
-    const m = /^(\S+)\s+([^=\s]+)\s*=\s*(.*)$/.exec(line);
-    if (!m) continue;
+    line = line.replace(/#.*/, "").trim();
+    if (line === "") continue;
+    const ignore = (reason: string) => out.ignored.push(`${source}, ligne ${lineNo} : ${reason}`);
+    if (/^Defaults\s/.test(line)) {
+      for (const d of splitCommas(line.slice("Defaults".length))) {
+        const m = /^(\S+?)\s*([+-]?=)\s*(.*)$/.exec(d);
+        out.defaults.push(m ? `${m[1]}${m[2]}${m[3].replace(/^"(.*)"$/, "$1").replace(/:/g, "\\:")}` : d);
+      }
+      continue;
+    }
+    // Définitions d'alias : sans effet tant qu'aucune règle ne s'en sert (une règle qui s'en sert est écartée).
+    if (/^(User|Runas|Host|Cmnd|Cmd)_Alias\s/.test(line) || /^Defaults[:@>!]/.test(line)) continue;
+    const eq = line.indexOf("=");
+    if (eq === -1) {
+      ignore("syntaxe non reconnue");
+      continue;
+    }
+    const left = line.slice(0, eq).replace(/\s*,\s*/g, ",").trim().split(/\s+/);
+    const right = line.slice(eq + 1);
+    if (left.length !== 2) {
+      ignore("syntaxe non reconnue");
+      continue;
+    }
+    if (/:\s*[^\s=:,()]+\s*=/.test(right)) {
+      ignore("plusieurs hôtes dans une même règle");
+      continue;
+    }
+    const [who, hosts] = left.map((x) => x.split(",").filter(Boolean));
     const entries: SudoEntry[] = [];
     let runas: SudoEntry["runas"] = null;
     let nopasswd = false;
-    for (let item of splitCommas(m[3])) {
+    let problem: string | null = null;
+    for (const name of [...who, ...hosts]) problem ??= unsupportedName(name);
+    for (let item of splitCommas(right)) {
       if (item.startsWith("(")) {
         const end = item.indexOf(")");
-        if (end === -1) break;
-        const [users, groups] = item.slice(1, end).split(":").map((s) => s.trim());
+        if (end === -1) {
+          problem ??= "parenthèse non fermée";
+          break;
+        }
+        const [users, groups] = item.slice(1, end).split(":").map((x) => x.trim());
         runas = { users: users === "" ? [] : users.split(/\s*,\s*/), groups: groups ? groups.split(/\s*,\s*/) : [] };
+        for (const name of [...runas.users, ...runas.groups]) problem ??= unsupportedName(name);
         item = item.slice(end + 1).trim();
       }
       for (let t = TAG.exec(item); t; t = TAG.exec(item)) {
@@ -410,16 +490,32 @@ export function parseSudoers(text: string): Sudoers {
         if (t[1] === "PASSWD") nopasswd = false;
         item = item.slice(t[0].length);
       }
-      if (item !== "") entries.push({ runas, nopasswd, cmd: item.trim() });
+      item = item.trim();
+      if (item === "") continue;
+      const negated = item.startsWith("!");
+      const cmd = negated ? item.slice(1).trim() : item;
+      if (cmd !== "ALL" && !cmd.startsWith("/")) problem ??= `commande « ${item} » (alias ou chemin relatif)`;
+      entries.push({ runas, nopasswd, negated, cmd });
     }
-    rules.push({ who: m[1].split(","), hosts: m[2].split(","), entries });
+    if (problem) ignore(problem);
+    else out.rules.push({ who, hosts, entries });
   }
-  return { defaults, rules };
 }
 
-/** Règles de sudo de la machine (fichier absent : aucune règle). */
+/** Règles de sudo de la machine, fichiers inclus compris (fichier absent : aucune règle). */
 export function readSudoers(host: Host): Sudoers {
-  return parseSudoers(readText(host, SUDOERS_PATH) ?? "");
+  const reader: SudoersReader = {
+    file: (path) => (host.vfs.kind(path) === "file" ? readText(host, path) : null),
+    dir: (path) => {
+      try {
+        return host.vfs.list(path);
+      } catch (e) {
+        if (e instanceof VfsError) return [];
+        throw e;
+      }
+    },
+  };
+  return parseSudoers(readText(host, SUDOERS_PATH) ?? "", SUDOERS_PATH, reader);
 }
 
 /** `who` d'une règle désigne l'utilisateur (`nom`, `%groupe`, `ALL`). */
@@ -460,7 +556,10 @@ function argsMatch(pattern: string, args: string): boolean {
   return p === pattern.length;
 }
 
-/** L'entrée autorise `argv` (commande `/usr/bin/<nom>`) en tant que `target`. */
+/**
+ * L'entrée correspond à `argv` (commande `/usr/bin/<nom>`) lancée en tant que `target` ; une entrée
+ * `negated` qui correspond interdit la commande (à l'appelant d'en tenir compte).
+ */
 export function entryAllows(entry: SudoEntry, argv: string[], target: string): boolean {
   const runasOk = entry.runas === null ? target === "root" : entry.runas.users.includes("ALL") || entry.runas.users.includes(target) || (entry.runas.users.length === 0 && target === "root");
   if (!runasOk) return false;

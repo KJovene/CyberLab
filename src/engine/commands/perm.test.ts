@@ -218,3 +218,89 @@ describe("umask dans un sous-shell", () => {
     expect(out(s, "umask")).toBe("0022\n");
   });
 });
+
+describe("revue, tour 1", () => {
+  it("chown/chgrp par un non-propriétaire : EPERM même sans changement, aucun événement, setuid gardé", () => {
+    const s = session();
+    s.currentHost.vfs.mkdirp("/usr/bin");
+    s.currentHost.vfs.write("/usr/bin/passwd", "elf");
+    s.currentHost.vfs.chmod("/usr/bin/passwd", 0o4755);
+    expect(s.execute("chown root /etc/passwd")).toMatchObject({ stderr: "chown: changing ownership of '/etc/passwd': Operation not permitted", exitCode: 1 });
+    expect(s.execute("chgrp root /etc/passwd")).toMatchObject({ stderr: "chgrp: changing group of '/etc/passwd': Operation not permitted", exitCode: 1 });
+    expect(s.execute("chown root:shadow /etc/shadow")).toMatchObject({ stderr: "chown: changing ownership of '/etc/shadow': Operation not permitted", exitCode: 1 });
+    expect(s.execute("chown root /usr/bin/passwd").exitCode).toBe(1);
+    expect(s.currentHost.vfs.stat("/usr/bin/passwd")?.mode).toBe(0o4755);
+    expect(s.events.all().some((e) => e.type === "perm_changed")).toBe(false);
+    // Le propriétaire peut, lui, rappeler son propre nom.
+    expect(s.execute("chown recrue mission.txt").exitCode).toBe(0);
+  });
+
+  it("horodatage de sudo propre à chaque utilisateur : sudo imbriqué sous admin redemande le mot de passe d'admin", () => {
+    const s = session("recrue ALL=(admin) ALL\nadmin ALL=(ALL:ALL) ALL\n");
+    s.execute("sudo -u admin id");
+    expect(s.execute("recrue").stdout).toBe("uid=1001(admin) gid=1001(admin) groups=1001(admin)\n");
+    expect(s.execute("sudo -u admin sudo cat /etc/shadow").stdout).toBe("");
+    expect(s.prompt()).toBe("[sudo] password for admin: ");
+    expect(s.execute("recrue").stderr).toBe("Sorry, try again.");
+    expect(s.execute("Adm1n-pw").stdout).toMatch(/^root:\*:/);
+  });
+
+  it("chmod : copie des droits d'une classe (g=u, u+g, o=g)", () => {
+    const s = session();
+    s.execute("echo x > f; chmod 640 f; chmod g=u f");
+    expect(out(s, "stat -c %a f")).toBe("660\n");
+    s.execute("chmod 604 f; chmod u+o,o=g f");
+    expect(out(s, "stat -c %a f")).toBe("600\n");
+  });
+
+  it("umask -S avec un masque l'affiche ; exit d'un shell de connexion affiche logout", () => {
+    const s = session();
+    expect(out(s, "umask -S 027")).toBe("u=rwx,g=rx,o=\n");
+    expect(out(s, "umask")).toBe("0027\n");
+    s.execute("su - admin");
+    s.execute("Adm1n-pw");
+    expect(out(s, "exit")).toBe("logout\n");
+    s.execute("su admin");
+    s.execute("Adm1n-pw");
+    expect(out(s, "exit")).toBe("exit\n");
+    s.execute("sudo -i");
+    s.execute("recrue");
+    expect(out(s, "exit")).toBe("logout\n");
+    s.execute("sudo -s");
+    expect(out(s, "exit")).toBe("exit\n");
+  });
+
+  it("sudoers : @includedir, négation, listes avec espaces ; règle non simulée écartée et annoncée", () => {
+    const sudoers = [
+      "Defaults env_reset",
+      "Cmnd_Alias SHELLS = /bin/bash, /bin/sh",
+      "recrue ALL=(ALL) NOPASSWD: ALL, !SHELLS",
+      "recrue , admin ALL = (root) NOPASSWD: /usr/bin/id, /usr/bin/cat, !/usr/bin/cat /etc/shadow",
+      "@includedir /etc/sudoers.d",
+      "",
+    ].join("\n");
+    const s = session(sudoers);
+    const vfs = s.currentHost.vfs;
+    vfs.mkdirp("/etc/sudoers.d");
+    vfs.write("/etc/sudoers.d/recrue", "recrue ALL=(root) NOPASSWD: /usr/bin/head\n");
+    vfs.write("/etc/sudoers.d/ignore.me", "recrue ALL=(root) NOPASSWD: ALL\n");
+    vfs.write("/etc/sudoers.d/vieux~", "recrue ALL=(root) NOPASSWD: ALL\n");
+    const warning = "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « !SHELLS » (alias ou chemin relatif))";
+    expect(s.execute("sudo id")).toMatchObject({ stdout: "uid=0(root) gid=0(root) groups=0(root)\n", stderr: warning });
+    expect(s.execute("sudo cat /etc/hosts 2>/dev/null; sudo cat /etc/shadow").stderr).toContain(
+      "(CyberLab) tape « sudo » seule sur sa ligne",
+    );
+    expect(out(s, "sudo head -n 1 /etc/shadow 2>/dev/null")).toMatch(/^root:\*:/);
+    expect(out(s, "sudo -l 2>/dev/null")).toBe(
+      [
+        "Matching Defaults entries for recrue on kali:",
+        "    env_reset",
+        "",
+        "User recrue may run the following commands on kali:",
+        "    (root) NOPASSWD: /usr/bin/id, /usr/bin/cat, !/usr/bin/cat /etc/shadow",
+        "    (root) NOPASSWD: /usr/bin/head",
+        "",
+      ].join("\n"),
+    );
+  });
+});

@@ -39,8 +39,13 @@ export interface HostFrame {
   umask: number;
   /** Comment le shell a été ouvert : connexion (`ssh`, machine du joueur) ou changement d'utilisateur. */
   via: "login" | "su";
-  /** Dernière authentification réussie de `sudo` dans ce shell (ms de l'horloge du monde). */
-  sudoAt?: number;
+  /** Shell de connexion ouvert par `su -` ou `sudo -i` : `exit` y affiche `logout`. */
+  loginShell?: boolean;
+  /**
+   * Dernière authentification réussie de `sudo` dans ce shell, par uid de l'utilisateur qui l'a lancé
+   * (ms de l'horloge du monde) : comme les fichiers d'horodatage de sudo, propres à chaque utilisateur.
+   */
+  sudoAt?: Map<number, number>;
   /** Variables du shell de cette session (ordre d'insertion = ordre affiché par `env`). */
   env: Map<string, string>;
   /** Variables exportées (visibles par `env`) ; un nom peut y être sans valeur (`declare -x OLDPWD`). */

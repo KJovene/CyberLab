@@ -186,3 +186,14 @@ describe("droits : aucun détour vers un fichier 0600 d'un autre utilisateur", (
     expect(s.execute("[ -k /tmp ] && [ -O f ] && echo ok").stdout).toBe("ok\n");
   });
 });
+
+describe("ls -R : sous-dossier illisible", () => {
+  it("code 1 (2 seulement pour un argument de la ligne de commande)", () => {
+    const s = makeAccountsSession();
+    const r = s.execute("ls -R /srv");
+    expect(r.stderr).toBe("ls: cannot open directory '/srv/prive': Permission denied");
+    expect(r.exitCode).toBe(1);
+    expect(r.stdout).toContain("/srv/partage:\npublic.txt\nsecret.txt\n");
+    expect(s.execute("ls -R /srv/prive").exitCode).toBe(2);
+  });
+});

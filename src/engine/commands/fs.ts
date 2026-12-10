@@ -187,14 +187,15 @@ const ls: Command = {
     };
 
     /** Contenu d'un dossier ; `null` s'il ne peut pas être ouvert (message déjà écrit). */
-    const listDir = (abs: string, shown: string): { body: string; subdirs: { abs: string; shown: string }[] } | null => {
+    const listDir = (abs: string, shown: string, top: boolean): { body: string; subdirs: { abs: string; shown: string }[] } | null => {
       let names: string[];
       try {
         names = vfs.list(abs, cred);
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;
         stderr.push(`ls: cannot open directory '${shown}': ${vfsMessage(e.code)}`);
-        exitCode = 2;
+        // Comme GNU : 2 pour un argument de la ligne de commande, 1 pour un sous-dossier de -R.
+        exitCode = top ? 2 : Math.max(exitCode, 1);
         return null;
       }
       const child = (name: string) => (name === "." ? abs : name === ".." ? vfs.resolve(abs, "..", "/") : abs === "/" ? `/${name}` : `${abs}/${name}`);
@@ -252,17 +253,17 @@ const ls: Command = {
     const sections: string[] = [];
     if (files.length > 0) sections.push(render(sort(files), false));
     const header = explicit && paths.length > 1;
-    const queue = sort(dirs).map((d) => ({ abs: d.abs, shown: d.name }));
+    const queue = sort(dirs).map((d) => ({ abs: d.abs, shown: d.name, top: true }));
     while (queue.length > 0) {
       checkBudget(ctx);
       const d = queue.shift()!;
-      const listed = listDir(d.abs, d.shown);
+      const listed = listDir(d.abs, d.shown, d.top);
       if (!listed) continue;
       const body = header || opts.recursive || sections.length > 0 ? `${d.shown}:\n${listed.body}` : listed.body;
       sections.push(body);
       produced += body.length;
       if (produced > MAX_OUTPUT) break;
-      queue.unshift(...listed.subdirs);
+      queue.unshift(...listed.subdirs.map((sd) => ({ ...sd, top: false })));
     }
     return { stdout: sections.join("\n"), stderr: stderr.join("\n"), exitCode };
   },

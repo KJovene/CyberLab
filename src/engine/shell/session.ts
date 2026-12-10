@@ -151,13 +151,16 @@ export class ShellSession {
     this.frame.umask = mask & 0o777;
   }
 
-  /** Dernière authentification réussie de `sudo` dans le shell courant (ms), ou `undefined`. */
-  get sudoAt(): number | undefined {
-    return this.frame.sudoAt;
+  /** Dernière authentification réussie de `sudo` de l'utilisateur `uid` dans le shell courant (ms). */
+  sudoTimestamp(uid: number): number | undefined {
+    return this.frame.sudoAt?.get(uid);
   }
 
-  set sudoAt(at: number | undefined) {
-    this.frame.sudoAt = at;
+  /** Enregistre (ou oublie, `undefined`) l'authentification de sudo de `uid` dans le shell courant. */
+  setSudoTimestamp(uid: number, at: number | undefined): void {
+    const f = this.frame;
+    if (at === undefined) f.sudoAt?.delete(uid);
+    else (f.sudoAt ??= new Map()).set(uid, at);
   }
 
   /** Variables du shell de la session courante (`NOM=valeur`, `export`, `$NOM`). */
@@ -202,6 +205,7 @@ export class ShellSession {
     frame: Pick<HostFrame, "host" | "user" | "home" | "cwd" | "label"> & {
       cred?: Cred;
       via?: HostFrame["via"];
+      loginShell?: boolean;
       env?: { env: Map<string, string>; exported: Set<string> };
     },
   ): void {

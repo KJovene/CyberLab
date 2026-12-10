@@ -327,8 +327,8 @@ const exit: Command = {
     if (subshell) return { stdout: "", stderr, exitCode, exitShell: true };
     const frame = session.popHost();
     if (!frame) return { stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode, exitShell: true };
-    // Shell ouvert par su (ou sudo -i/-s) : bash affiche seulement « exit ».
-    if (frame.via === "su") return { stdout: "exit\n", stderr, exitCode, exitShell: true };
+    // Shell ouvert par su (ou sudo -s) : bash affiche « exit » ; shell de connexion (su -, sudo -i) : « logout ».
+    if (frame.via === "su") return { stdout: frame.loginShell ? "logout\n" : "exit\n", stderr, exitCode, exitShell: true };
     return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode, exitShell: true };
   },
 };

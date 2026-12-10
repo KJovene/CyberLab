@@ -190,3 +190,16 @@ describe("Vfs : propriétaires, droits, liens", () => {
     expect(vfs.stat("/srv/a.txt")).not.toBeNull();
   });
 });
+
+describe("Vfs : liens (revue)", () => {
+  it("un lien créé par le monde prend le propriétaire du dossier ; cible de PATH_MAX octets ou plus refusée", () => {
+    const vfs = Vfs.fromRecord({});
+    vfs.mkdirp("/home/alice");
+    vfs.chown("/home/alice", 1001, 1001);
+    vfs.symlink("/etc", "/home/alice/lien");
+    expect(vfs.lstat("/home/alice/lien")).toMatchObject({ kind: "symlink", owner: 1001, group: 1001 });
+    expect(codeOf(() => vfs.symlink("x".repeat(4096), "/tmp/long"))).toBe("ENAMETOOLONG");
+    vfs.symlink("x".repeat(4095), "/tmp/limite");
+    expect(vfs.lstat("/tmp/limite")?.size).toBe(4095);
+  });
+});

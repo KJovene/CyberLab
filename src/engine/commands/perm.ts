@@ -62,7 +62,8 @@ export function applyMode(spec: string, old: number, isDir: boolean, umask: numb
       const op = rest[0];
       if (op !== "+" && op !== "-" && op !== "=") return null;
       rest = rest.slice(1);
-      const pm = /^([rwxXst]*|[ugo])/.exec(rest)!;
+      // Copie des droits d'une classe (`g=u`, `o+g`) ou liste de droits.
+      const pm = /^([ugo]|[rwxXst]*)/.exec(rest)!;
       const perms = pm[1];
       rest = rest.slice(perms.length);
       let bits = 0;
@@ -415,7 +416,8 @@ const umask: Command = {
     if (/^\d+$/.test(spec)) {
       if (!/^[0-7]+$/.test(spec) || parseInt(spec, 8) > 0o777) return fail(`bash: umask: ${spec}: octal number out of range`);
       session.umask = parseInt(spec, 8);
-      return { stdout: "", exitCode: 0 };
+      // Comme bash : avec -S, le nouveau masque est affiché.
+      return { stdout: symbolic ? show(session.umask) : "", exitCode: 0 };
     }
     const allowed = applyMode(spec, ~session.umask & 0o777, true, 0);
     if (allowed === null) {
@@ -663,7 +665,7 @@ function switchUser(session: ShellSession, host: Host, target: Cred, login: bool
       warning = `su: warning: cannot change directory to ${home}: No such file or directory`;
       cwd = "/";
     }
-    session.pushHost({ host, user: target.user, home, cwd, label: host.ip, cred: target, via: "su" });
+    session.pushHost({ host, user: target.user, home, cwd, label: host.ip, cred: target, via: "su", loginShell: true });
     return warning;
   }
   const env = session.copyEnv();
@@ -761,10 +763,10 @@ function listRules(entries: SudoEntry[][]): string[] {
       const r = runasText(e);
       if (r !== runas) {
         if (line !== "") out.push(line);
-        line = `    ${r} ${e.nopasswd ? "NOPASSWD: " : ""}${e.cmd}`;
+        line = `    ${r} ${e.nopasswd ? "NOPASSWD: " : ""}${e.negated ? "!" : ""}${e.cmd}`;
         runas = r;
       } else {
-        line += `, ${e.nopasswd !== nopasswd ? (e.nopasswd ? "NOPASSWD: " : "PASSWD: ") : ""}${e.cmd}`;
+        line += `, ${e.nopasswd !== nopasswd ? (e.nopasswd ? "NOPASSWD: " : "PASSWD: ") : ""}${e.negated ? "!" : ""}${e.cmd}`;
       }
       nopasswd = e.nopasswd;
     }
@@ -831,7 +833,8 @@ const sudo: Command = {
       }
     }
     const command = args.slice(k);
-    if (reset) session.sudoAt = undefined;
+    // `-k` : oublie l'authentification de l'utilisateur qui lance sudo.
+    if (reset) session.setSudoTimestamp(session.cred.uid, undefined);
     if (!list && shell === null && command.length === 0) return reset ? { stdout: "", exitCode: 0 } : fail(SUDO_USAGE);
     if (shell !== null && command.length > 0) {
       return fail(`(CyberLab) « sudo -${shell === "login" ? "i" : "s"} commande » n'est pas simulé : tape « sudo ${command.join(" ")} ».`, 2);
@@ -845,9 +848,14 @@ const sudo: Command = {
     const rules = sudoers.rules.filter((r) => ruleAppliesTo(host, r, me));
     const entries = rules.flatMap((r) => r.entries);
     let allowed: SudoEntry | undefined;
-    for (const e of entries) if (entryAllows(e, argv, target)) allowed = e;
+    // La dernière entrée qui correspond l'emporte ; `!commande` interdit.
+    for (const e of entries) if (entryAllows(e, argv, target)) allowed = e.negated ? undefined : e;
+    const warning = sudoers.ignored.map((m) => `sudo: (CyberLab) règle non simulée, écartée (${m})`).join("\n");
+    const withWarning = (r: CommandResult): CommandResult =>
+      warning === "" ? r : { ...r, stderr: r.stderr ? `${warning}\n${r.stderr}` : warning };
     const now = world.clock().getTime();
-    const cached = session.sudoAt !== undefined && session.sudoAt <= now && now - session.sudoAt < SUDO_TIMEOUT_MS;
+    const at = session.sudoTimestamp(me.uid);
+    const cached = at !== undefined && at <= now && now - at < SUDO_TIMEOUT_MS;
     const passwordless = me.uid === 0 || cached || (list ? entries.some((e) => e.nopasswd) : allowed?.nopasswd === true);
     const hostName = shortName(host);
 
@@ -885,10 +893,10 @@ const sudo: Command = {
 
     if (passwordless) {
       // Authentification encore valable : sudo la prolonge (une règle NOPASSWD n'en crée pas).
-      if (cached) session.sudoAt = now;
-      return proceed();
+      if (cached) session.setSudoTimestamp(me.uid, now);
+      return withWarning(proceed());
     }
-    if (!ctx.interactive) return fail(aloneOnLine("sudo", `sudo ${argv.join(" ") || "-l"}`));
+    if (!ctx.interactive) return withWarning(fail(aloneOnLine("sudo", `sudo ${argv.join(" ") || "-l"}`)));
     let failures = 0;
     session.pushMode({
       masked: true,
@@ -903,13 +911,13 @@ const sudo: Command = {
         }
         s.popMode();
         // Authentification retenue (15 min) pour un utilisateur de sudoers seulement.
-        if (rules.length > 0) s.sudoAt = world.clock().getTime();
+        if (rules.length > 0) s.setSudoTimestamp(me.uid, world.clock().getTime());
         const r = proceed();
         s.lastStatus = r.exitCode;
         return toExec(r);
       },
     });
-    return { stdout: "", exitCode: 0 };
+    return withWarning({ stdout: "", exitCode: 0 });
   },
 };
 
