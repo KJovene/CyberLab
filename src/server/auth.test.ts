@@ -276,6 +276,47 @@ describe("URL publique (BETTER_AUTH_URL)", () => {
     },
   );
 
+  it.each([
+    "https://cyberlab.example/app",
+    "https://cyberlab.example/app/",
+    "https://cyberlab.example//",
+    "https://cyberlab.example/?x=1",
+    "https://cyberlab.example?",
+    "https://cyberlab.example/#haut",
+    "https://cyberlab.example#",
+    "https://admin:motdepasse@cyberlab.example",
+  ])("refuse en production une URL qui n'est pas une origine seule : %j", (value) => {
+    expect(() => getAuthBaseUrl({ NODE_ENV: "production", BETTER_AUTH_URL: value })).toThrow(
+      /BETTER_AUTH_URL est invalide/,
+    );
+  });
+
+  it.each([undefined, "", "   "])("distingue une URL absente (%j) d'une URL invalide", (value) => {
+    let message = "";
+    try {
+      getAuthBaseUrl({ NODE_ENV: "production", BETTER_AUTH_URL: value });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/BETTER_AUTH_URL est absente/);
+    expect(message).not.toMatch(/invalide/);
+  });
+
+  it.each(["pas une url", "http://cyberlab.example", "https://cyberlab.example/app"])(
+    "signale une URL invalide (%j), pas absente, avec la valeur reçue",
+    (value) => {
+      let message = "";
+      try {
+        getAuthBaseUrl({ NODE_ENV: "production", BETTER_AUTH_URL: value });
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      expect(message).toMatch(/BETTER_AUTH_URL est invalide/);
+      expect(message).not.toMatch(/absente/);
+      expect(message).toContain(JSON.stringify(value));
+    },
+  );
+
   it.each(["https://cyberlab.example", "https://cyberlab.example/", "http://localhost", "http://localhost:3000"])(
     "accepte en production %j",
     (value) => {

@@ -64,8 +64,15 @@ describe("startServer", () => {
   });
 
   it("refuse de démarrer sans BETTER_AUTH_URL", () => {
-    expectRefused({ ...PROD, BETTER_AUTH_URL: undefined }, /BETTER_AUTH_URL/);
+    expectRefused({ ...PROD, BETTER_AUTH_URL: undefined }, /BETTER_AUTH_URL est absente/);
   });
+
+  it.each(["https://cyberlab.example/cyberlab", "https://cyberlab.example/?a=1", "https://cyberlab.example/#a"])(
+    "refuse de démarrer avec un chemin, des paramètres ou une ancre : BETTER_AUTH_URL=%s",
+    (url) => {
+      expectRefused({ ...PROD, BETTER_AUTH_URL: url }, /BETTER_AUTH_URL est invalide/);
+    },
+  );
 
   it.each(["http://cyberlab.example", "cyberlab.example"])("refuse de démarrer avec BETTER_AUTH_URL=%s", (url) => {
     expectRefused({ ...PROD, BETTER_AUTH_URL: url }, /BETTER_AUTH_URL.*https:\/\//);

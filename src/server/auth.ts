@@ -57,24 +57,35 @@ export function getAuthSecret(env: Env = process.env): string {
 
 /**
  * URL publique de l'application (`BETTER_AUTH_URL`) : origine de confiance de Better Auth et origine
- * de la CSP des workers. En production, obligatoire et en `https://` (seul `http://localhost` est
- * admis, pour essayer un build de production en local). Hors production : `http://localhost:3000` par défaut.
+ * de la CSP des workers. En production, obligatoire, en `https://` (seul `http://localhost` est
+ * admis, pour essayer un build de production en local) et réduite à une origine : ni chemin (la barre
+ * oblique finale est admise), ni paramètres, ni ancre, ni identifiants. Hors production :
+ * `http://localhost:3000` par défaut.
  */
 export function getAuthBaseUrl(env: Env = process.env): string {
   const value = env.BETTER_AUTH_URL?.trim();
   if (env.NODE_ENV !== "production") return value || DEFAULT_BASE_URL;
+  const expected =
+    "l'origine publique du site, en https://, sans chemin, paramètres ni ancre " +
+    "(par exemple https://cyberlab.example ; seul http://localhost est admis en http)";
+  if (!value) {
+    throw new Error(`BETTER_AUTH_URL est absente : obligatoire en production, ${expected}.`);
+  }
   let url: URL | null = null;
   try {
-    url = value ? new URL(value) : null;
+    url = new URL(value);
   } catch {}
-  const allowed = url && (url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost"));
+  const allowed =
+    url &&
+    (url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost")) &&
+    url.pathname === "/" &&
+    !/[?#]/.test(value) &&
+    !url.username &&
+    !url.password;
   if (!allowed) {
-    throw new Error(
-      "BETTER_AUTH_URL est obligatoire en production : l'URL publique du site, en https:// " +
-        `(par exemple https://cyberlab.example ; seul http://localhost est admis en http). Valeur reçue : ${JSON.stringify(value ?? "")}.`,
-    );
+    throw new Error(`BETTER_AUTH_URL est invalide : attendu ${expected}. Valeur reçue : ${JSON.stringify(value)}.`);
   }
-  return value!;
+  return value;
 }
 
 /**

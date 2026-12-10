@@ -33,6 +33,9 @@ export function publicOrigin(url: string | undefined): string | null {
  * refusé). Restreindre un chemin exige un hôte : `origin` est l'origine publique (`BETTER_AUTH_URL`) ;
  * sans elle (développement), repli sur `'self'`, sans restriction de chemin.
  * `unsafe-eval` : le code JS du joueur est évalué ; `wasm-unsafe-eval` : Pyodide compile son WebAssembly.
+ * Un import de module JSON relève de `connect-src` sous Chromium et de `worker-src` sous WebKit
+ * (depuis un worker) : `worker-src 'none'` est donc aussi une barrière, pas seulement l'interdiction
+ * de sous-workers (voir e2e/runtime.spec.ts).
  * Sans effet sur les scripts chargés par les pages (une CSP ne s'applique qu'à un document ou un worker).
  */
 export function workerScriptCsp(origin: string | null): string {

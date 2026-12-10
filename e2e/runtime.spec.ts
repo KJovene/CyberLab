@@ -148,6 +148,29 @@ test.describe("bac à sable des workers", () => {
     expect(out).toMatch(/violation : script-src/);
   });
 
+  test("JavaScript : pas d'import JSON de la session (module JSON soumis à la CSP)", async ({ page, browserName }) => {
+    await openHarness(page);
+    const out = await runToEnd(
+      page,
+      "JavaScript",
+      [
+        "let violation = 'aucune';",
+        "self.addEventListener('securitypolicyviolation', (e) => { violation = e.effectiveDirective; });",
+        "try { await import('/api/auth/get-session', { with: { type: 'json' } }); console.log('import réussi'); }",
+        "catch { console.log('import refusé'); }",
+        "await new Promise((r) => setTimeout(r, 200));",
+        "console.log('violation : ' + violation);",
+      ].join("\n"),
+      0,
+    );
+    // Un module JSON n'est pas un script : Chromium soumet sa requête à connect-src ; WebKit, depuis un
+    // worker, à worker-src. Vérifié en relâchant chaque directive : connect-src 'self' → l'import réussit
+    // sous Chromium (réponse de get-session lisible, cookie compris) ; worker-src 'self' → il réussit
+    // sous WebKit. Les deux restrictions (chemin de connect-src, worker-src 'none') sont donc nécessaires.
+    expect(out).toContain("import refusé");
+    expect(out).toMatch(browserName === "webkit" ? /violation : worker-src/ : /violation : connect-src/);
+  });
+
   test("Python : ni js.fetch, ni XMLHttpRequest, ni pyodide.http, ni loadPackage", async ({ page }) => {
     test.setTimeout(120_000);
     const probes: string[] = [];
