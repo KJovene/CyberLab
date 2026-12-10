@@ -4,8 +4,14 @@
  * de 4 espaces, coloration Python / JavaScript, et légère (analyseurs ligne à ligne) pour le HTML et les
  * fichiers de configuration ; texte brut sans coloration. Sous `lg` (téléphone, tablette), ou sur demande
  * (`wrap`), les longues lignes sont renvoyées à la ligne : pas de défilement horizontal du code au doigt.
+ * Autocomplétion en Python et JavaScript ; clavier virtuel ouvert, la ligne du curseur reste au-dessus de
+ * la barre de symboles.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { StateEffect, StateField } from "@codemirror/state";
+import { tooltips, ViewPlugin } from "@codemirror/view";
+import { completionFor } from "./completion";
+import { keyboardBand, subscribeKeyboardBand } from "./keyboard";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import {
@@ -151,6 +157,108 @@ function languageOf(lang: EditorLanguage): Extension {
   }
 }
 
+/**
+ * Liste d'autocomplétion : uniquement les variables CSS des jetons (chaque thème les redéfinit), police
+ * mono 16 px, lignes d'au moins 44 px au doigt, survol distinct de l'option choisie (Sodium).
+ */
+const OPTION = ".cm-tooltip.cm-tooltip-autocomplete > ul > li";
+const completionTheme = EditorView.theme({
+  ".cm-tooltip": {
+    backgroundColor: "var(--color-ardoise)",
+    color: "var(--color-papier)",
+    border: "1px solid var(--color-trait)",
+    borderRadius: "var(--radius-control)",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "16px",
+    maxHeight: "15em",
+    minWidth: "12em",
+    padding: "4px",
+  },
+  [OPTION]: {
+    display: "flex",
+    alignItems: "center",
+    gap: "1em",
+    padding: "4px 8px",
+    lineHeight: "1.5",
+    borderRadius: "4px",
+    color: "var(--color-papier)",
+  },
+  [`${OPTION}:hover`]: { backgroundColor: "color-mix(in srgb, var(--color-trait) 35%, transparent)" },
+  [`${OPTION}[aria-selected]`]: { backgroundColor: "var(--color-sodium)", color: "var(--color-encre)" },
+  ".cm-completionLabel": { flex: "1 1 auto" },
+  ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "bold" },
+  ".cm-completionDetail": { marginLeft: "auto", fontStyle: "normal", fontFamily: "var(--font-sans)", fontSize: "14px", color: "var(--color-brume)" },
+  [`${OPTION}[aria-selected] .cm-completionDetail`]: { color: "var(--color-encre)" },
+  "@media (pointer: coarse)": { [OPTION]: { minHeight: "44px" } },
+});
+
+/** Coloration du langage et, pour Python et JavaScript, autocomplétion. */
+const languageSupport = (lang: EditorLanguage): Extension => [languageOf(lang), completionFor(lang)];
+
+/**
+ * Clavier virtuel ouvert (bande publiée par la barre de symboles qui flotte au-dessus) : pour l'éditeur
+ * focalisé, la zone sous le haut de la barre compte comme couverte — le curseur est ramené au-dessus — et
+ * le contenu reçoit autant de marge basse, pour que les dernières lignes puissent remonter jusque-là.
+ */
+const CONTENT_PADDING = 8;
+const setKeyboardPadding = StateEffect.define<number>();
+const keyboardPadding = StateField.define<number>({
+  create: () => 0,
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setKeyboardPadding)) value = e.value;
+    return value;
+  },
+  provide: (field) =>
+    EditorView.contentAttributes.compute([field], (state): Record<string, string> => {
+      const padding = state.field(field);
+      return padding > 0 ? { style: `padding-bottom: ${padding}px` } : {};
+    }),
+});
+
+const focusedBand = (view: EditorView) => (view.hasFocus ? keyboardBand() : null);
+
+const keyboardAvoidance: Extension = [
+  keyboardPadding,
+  EditorView.coveredMargins.of((view) => {
+    const band = focusedBand(view);
+    return band ? { top: band.visibleTop, bottom: band.barTop, elt: view.dom } : null;
+  }),
+  // Les listes (autocomplétion) restent dans la bande visible, au-dessus de la barre.
+  tooltips({
+    tooltipSpace(view) {
+      const root = view.dom.ownerDocument.documentElement;
+      const band = focusedBand(view);
+      return { top: band?.visibleTop ?? 0, left: 0, right: root.clientWidth, bottom: band?.barTop ?? root.clientHeight };
+    },
+  }),
+  ViewPlugin.define((view) => {
+    const sync = () => {
+      const band = focusedBand(view);
+      const covered = band ? Math.round(view.scrollDOM.getBoundingClientRect().bottom - band.barTop) : 0;
+      const padding = covered > 0 ? covered + CONTENT_PADDING : 0;
+      if (padding === view.state.field(keyboardPadding)) return;
+      const head = view.state.selection.main.head;
+      view.dispatch({
+        effects: [setKeyboardPadding.of(padding), ...(band ? [EditorView.scrollIntoView(head, { y: "nearest", yMargin: 8 })] : [])],
+      });
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = subscribeKeyboardBand(sync);
+    return {
+      // Focus perdu sans que la barre le signale : la marge disparaît (hors du cycle de mise à jour).
+      update(u) {
+        if (u.focusChanged) timer = setTimeout(sync);
+      },
+      destroy() {
+        stop();
+        clearTimeout(timer);
+      },
+    };
+  }),
+];
+
 /** Même seuil que le `lg` de Tailwind (64rem) : en dessous, les lignes sont renvoyées à la ligne. */
 const NARROW_QUERY = "(max-width: 63.99rem)";
 
@@ -193,11 +301,13 @@ export function createEditor(options: {
         bracketMatching(),
         EditorState.tabSize.of(4),
         indentUnit.of("    "),
-        // Tab indente ; Échap puis Tab sort de l'éditeur au clavier (comportement de CodeMirror).
+        // Tab indente (ou accepte la proposition ouverte) ; Échap puis Tab sort de l'éditeur au clavier.
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         syntaxHighlighting(highlight),
         theme,
-        language.of(languageOf(options.language)),
+        completionTheme,
+        language.of(languageSupport(options.language)),
+        keyboardAvoidance,
         wrapping.of(wrapFor(narrow?.matches ?? false)),
         label.of(EditorView.contentAttributes.of({ "aria-label": options.label })),
         EditorView.contentAttributes.of({ autocapitalize: "off", autocorrect: "off", spellcheck: "false" }),
@@ -216,7 +326,7 @@ export function createEditor(options: {
       view.destroy();
     },
     setLanguage(lang) {
-      view.dispatch({ effects: language.reconfigure(languageOf(lang)) });
+      view.dispatch({ effects: language.reconfigure(languageSupport(lang)) });
     },
     setLabel(text) {
       view.dispatch({ effects: label.reconfigure(EditorView.contentAttributes.of({ "aria-label": text })) });
