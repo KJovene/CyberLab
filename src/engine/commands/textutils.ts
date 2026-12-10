@@ -428,15 +428,14 @@ const sort: Command = {
         flags[ch]();
       }
     }
-    if (keySpecs.length > MAX_SORT_KEYS) {
-      return { stdout: "", stderr: `sort: (CyberLab) nombre de clés -k limité à ${MAX_SORT_KEYS}`, exitCode: 2 };
-    }
+    // Chaque spécification est d'abord validée (message de coreutils), puis leur nombre est borné.
     const keys: SortKey[] = [];
     for (const spec of keySpecs) {
       const k = parseKey(spec, g);
       if (!k) return { stdout: "", stderr: `sort: invalid field specification ${q(spec)}`, exitCode: 2 };
       keys.push(k);
     }
+    if (keys.length > MAX_SORT_KEYS) return { stdout: "", stderr: `sort: (CyberLab) nombre de clés -k limité à ${MAX_SORT_KEYS}`, exitCode: 2 };
     if (keys.length === 0) keys.push({ ...g, sword: 0, schar: 0, echar: 0, eblanks: g.blanks });
     const whole = keySpecs.length === 0;
     // coreutils vérifie que chaque fichier est lisible avant de trier : la première erreur arrête tout.

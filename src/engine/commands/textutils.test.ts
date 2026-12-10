@@ -595,7 +595,7 @@ describe("coût piloté par les arguments et la sortie (fix round 1, Ruling P7-R
     expect(fast(s, "echo 'aaa bbb' | grep -o 'a*'").stdout).toBe("aaa\n");
     expect(count(fast(s, "cat x x x x | grep -o x | wc -c"))).toBeGreaterThan(0);
     // Le travail compté de -o dépense aussi celui de la ligne : des lignes coûteuses répétées s'arrêtent.
-    const loop = fast(s, "printf '%05000d\\n' 0 > l; for i in $(seq 1 200); do grep -o . l > /dev/null; done");
+    const loop = fast(s, "printf '%03500d\\n' 0 | tr 0 x > l; for i in $(seq 1 200); do grep -o '\\(x*y\\)*' l > /dev/null; done");
     expect(loop.stderr).toContain("grep: (CyberLab) arrêt : trop de texte traité");
   });
 
@@ -687,5 +687,67 @@ describe("fix round 1 : écarts mineurs", () => {
     const r = s.execute("grep -r zzz d");
     expect(r.stderr).toBe("(CyberLab) entrée limitée à 1 Mio par commande");
     expect(fileReads(s)).toEqual([1, 2, 3, 4, 5].map((i) => `${H}/d/f${i}`));
+  });
+});
+
+describe("fix round 2 : grep -o compté sur le texte réellement lu (Ruling P7-R15)", () => {
+  /** Page HTML minifiée sur une seule ligne (générateur déterministe). */
+  function minified(n: number): string {
+    let x = 7;
+    const r = () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0);
+    let t = "<!doctype html><html><head><meta charset=utf-8><title>Intranet</title>";
+    for (let i = 1; t.length < n; i++) {
+      const k = r() % 5;
+      if (k === 0) t += `<a href="https://intra.corp.local/app/page${i}?id=${r() % 9999}&t=${r().toString(36)}" class="nav">Lien ${i}</a>`;
+      else if (k === 1) t += `<script src="http://cdn.example.com/js/lib${i}.min.js"></script>`;
+      else if (k === 2) t += `<div class="row col-md-${r() % 12}"><span data-x="${r().toString(16)}">texte ${r()} lorem ipsum</span></div>`;
+      else if (k === 3) t += `<img src="https://img.corp.local/${r().toString(36)}.png" alt="i${i}">`;
+      else t += `<p>Paragraphe ${i} : ${"abcdefghij ".repeat(r() % 8)}</p>`;
+    }
+    return t.slice(0, n);
+  }
+  const timed = (s: ShellSession, line: string) => {
+    const t = performance.now();
+    const r = s.execute(line);
+    expect(performance.now() - t, line).toBeLessThan(1000);
+    return r;
+  };
+
+  it("extraction réaliste : toutes les URL d'une page minifiée de 200 Ko", () => {
+    const s = makeSession();
+    const page = minified(200_000);
+    put(s, "page.html", `${page}\n`);
+    const expected = page.match(/https?:\/\/[^" ]+/g)!;
+    expect(expected.length).toBeGreaterThan(1000);
+    const r = timed(s, `grep -oE 'https?://[^" ]+' page.html`);
+    expect(r).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(r.stdout).toBe(expected.map((u) => `${u}\n`).join(""));
+  });
+
+  it("grep -o . sur une ligne de 100 Ko", () => {
+    const s = makeSession();
+    put(s, "l", `${minified(100_000)}\n`);
+    expect(timed(s, "grep -o . l | wc -l").stdout).toBe("100000\n");
+  });
+
+  it("motif adverse toujours refusé vite ; résultats identiques en jeu et au rejeu", () => {
+    const outcomes = [undefined, () => false].map((shouldStop) => {
+      const s = makeSession(undefined, shouldStop ? { shouldStop } : {});
+      put(s, "adv", ("x".repeat(3_500) + "\n").repeat(10));
+      put(s, "page.html", `${minified(50_000)}\n`);
+      const one = timed(s, "printf '%0100000d\\n' 0 | tr 0 x | grep -o '\\(x*y\\)*'");
+      expect(one).toMatchObject({ exitCode: 2, stderr: "(CyberLab) motif trop coûteux pour une ligne aussi longue" });
+      return [one, timed(s, "grep -o '\\(x*y\\)*' adv"), timed(s, `grep -oE 'https?://[^" ]+' page.html | wc -l`)].map((r) => [r.stdout, r.stderr, r.exitCode]);
+    });
+    expect(outcomes[1]).toEqual(outcomes[0]);
+    // Plusieurs lignes coûteuses à la suite : le travail de la ligne s'épuise (le même point d'arrêt).
+    expect(outcomes[0][1][1]).toContain("grep: (CyberLab) arrêt : trop de texte traité");
+  });
+
+  it("sort : chaque -k est validé avant la borne du nombre de clés", () => {
+    const s = makeSession();
+    expect(s.execute(`sort ${Array(33).fill("-k0").join(" ")} mission.txt`)).toMatchObject({ stderr: "sort: invalid field specification '0'", exitCode: 2 });
+    expect(s.execute(`sort ${Array(40).fill("-k1").join(" ")} -kx mission.txt`)).toMatchObject({ stderr: "sort: invalid field specification 'x'", exitCode: 2 });
+    expect(s.execute(`sort ${Array(33).fill("-k1").join(" ")} mission.txt`).stderr).toBe("sort: (CyberLab) nombre de clés -k limité à 32");
   });
 });

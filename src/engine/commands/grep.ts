@@ -23,8 +23,9 @@ import { matchPattern } from "../shell/glob";
  */
 const MAX_REGEX_LINE_WORK = 5e6;
 /**
- * Travail maximal de `-o` sur une ligne, compté au pire (voir `matchesOf`) : moins d'une demi-seconde
- * dans le pire cas réel. Une ligne courante (moins de quelques milliers de caractères) en est très loin.
+ * Travail maximal de `-o` sur une ligne, compté sur le texte réellement lu (voir `matchesOf`) : moins
+ * d'une demi-seconde dans le pire cas ; une extraction réaliste (URL d'une page minifiée de 200 Ko,
+ * `grep -o .` sur 300 Ko) en est très loin.
  */
 const MAX_ONLY_LINE_WORK = 5e7;
 /** Travail compté de `-o` pour une unité du travail de la ligne de commande. */
@@ -279,20 +280,59 @@ function fileError(s: Search, shown: string, code: string): void {
 }
 
 /**
- * Toutes les correspondances non vides d'une ligne (`-o`), passées à `emit` (faux : arrêt). Chaque
- * recherche peut parcourir la ligne jusqu'au bout (`\(x*y\)*` sur des x : correspondance vide, mais
- * l'automate reste vivant) : son coût est compté au pire, (longueur restante + 1) × taille du programme,
- * et la ligne est refusée au-delà de `MAX_ONLY_LINE_WORK`, avant que le travail ne soit fait. Faux si la
+ * Texte d'une ligne qui retient la position la plus lointaine lue par re2js (Ruling P7-R15). re2js
+ * accepte un objet `String` et ne lit le texte UTF-16 que par `charCodeAt` et `indexOf` (préfiltre
+ * littéral) : la portée mesurée est exacte et déterministe (la même en jeu et au rejeu).
+ */
+class ScanString extends String {
+  max = 0;
+  private readonly text: string;
+
+  constructor(text: string) {
+    super(text);
+    this.text = text;
+  }
+
+  override charCodeAt(i: number): number {
+    if (i > this.max) this.max = i;
+    return this.text.charCodeAt(i);
+  }
+
+  override indexOf(needle: string, from?: number): number {
+    const k = this.text.indexOf(needle, from);
+    const reach = k === -1 ? this.text.length : k + needle.length;
+    if (reach > this.max) this.max = reach;
+    return k;
+  }
+}
+
+/** Coût fixe d'une recherche (préparation de l'automate), en plus du texte parcouru. */
+const FIND_OVERHEAD = 64;
+
+/**
+ * Toutes les correspondances non vides d'une ligne (`-o`), passées à `emit` (faux : arrêt). Une
+ * recherche peut parcourir la ligne bien au-delà de sa correspondance (`\(x*y\)*` sur des x :
+ * correspondance vide, mais l'automate reste vivant jusqu'au bout) : chacune est comptée sur le texte
+ * réellement lu, (portée − position + 1) × taille du programme + `FIND_OVERHEAD`, et la ligne est
+ * refusée au-delà de `MAX_ONLY_LINE_WORK`. Une seule recherche coûte au plus longueur × taille, déjà
+ * bornée par `MAX_REGEX_LINE_WORK`. Si re2js lisait le texte autrement (portée mesurée en deçà de la
+ * fin de la correspondance), la recherche est comptée au pire, jusqu'au bout de la ligne. Faux si la
  * ligne est trop coûteuse.
  */
 function matchesOf(s: Search, regex: GrepRegex, line: string, emit: (m: string) => boolean): boolean {
-  const m = regex.re.matcher(line);
+  const scan = new ScanString(line);
+  const m = regex.re.matcher(scan as unknown as string);
   let pos = 0;
   let work = 0;
   let charged = 0;
   let finds = 0;
   while (pos <= line.length) {
-    work += (line.length - pos + 1) * regex.size;
+    if (++finds % 16 === 0) checkBudget(s.ctx);
+    scan.max = pos;
+    const found = m.find(pos);
+    const end0 = found ? m.end(0) : pos;
+    const reach = scan.max + 1 < end0 ? line.length : Math.min(scan.max, line.length);
+    work += (reach - pos + 1) * regex.size + FIND_OVERHEAD;
     if (work > MAX_ONLY_LINE_WORK) return false;
     // Le même travail compté dépense aussi celui de la ligne de commande : beaucoup de lignes coûteuses
     // à la suite s'arrêtent avec le message de travail épuisé.
@@ -306,8 +346,7 @@ function matchesOf(s: Search, regex: GrepRegex, line: string, emit: (m: string) 
         return true;
       }
     }
-    if (++finds % 16 === 0) checkBudget(s.ctx);
-    if (!m.find(pos)) break;
+    if (!found) break;
     const start = m.start(regex.group);
     const end = m.end(regex.group);
     if (end > start && !emit(line.slice(start, end))) return true;
