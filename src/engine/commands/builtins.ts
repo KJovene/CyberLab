@@ -547,7 +547,7 @@ function printfFloat(arg: string, errors: string[]): number {
 }
 
 /** `%d %i %u %o %x %X` : chiffres, précision (zéros minimum), `#`, signe, zéros de remplissage. */
-function formatInteger(conv: string, v: bigint, flags: string, width: number, precision: number | undefined): string {
+export function formatInteger(conv: string, v: bigint, flags: string, width: number, precision: number | undefined): string {
   const signed = conv === "d" || conv === "i";
   const value = signed ? v : BigInt.asUintN(64, v);
   const magnitude = value < BigInt(0) ? -value : value;

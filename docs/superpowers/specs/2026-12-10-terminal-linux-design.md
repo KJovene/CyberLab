@@ -187,3 +187,12 @@ débrief et une phase de correction quand elle a du sens :
   comportements suivent désormais bash et peuvent changer leur rejeu : une redirection de sortie qui
   échoue (`> dossier/inexistant/f`) n'exécute plus la commande, et `cat f > f` vide le fichier avant
   lecture.
+- `sed`, `awk`, `xargs` (Task 7) : sous-ensembles courants (`man sed`, `man awk`, `man xargs`) ; le reste
+  refuse avec un message « non simulé », jamais un no-op. Ni `sed` ni `awk` n'écrivent de fichier hors
+  de `sed -i` (`w`, `s///w`, `print > f` refusés) ni ne lancent de commande (`e`, `system()`, `getline`
+  refusés) ; pas de fonctions définies dans `awk`. Bornes : 1 000 commandes par script `sed`, espace de
+  travail de 1 Mio ; `awk` : 1 000 000 instructions par appel, chaînes de 1 Mio, 100 000 éléments de
+  tableaux ; `xargs` : 8 commandes imbriquées (avec `find -exec`), ligne construite de 128 Kio. Écarts
+  assumés : sans `-n`, `xargs` lance des lots d'au plus 64 arguments (les commandes simulées refusent
+  davantage de fichiers) ; `length`/`substr`/`index` d'`awk` comptent en unités UTF-16 (un émoji compte
+  pour deux).

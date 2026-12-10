@@ -1,12 +1,12 @@
-import { ReplayBudgetError } from "../shell/budget";
 import type { PatChar } from "../shell/glob";
 import { matchPattern } from "../shell/glob";
 import { findGroup, findUser } from "../world/users";
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { baseName } from "./fileutil";
 import { fileEvent, q } from "./fs";
-import { checkBudget, MAX_FILE_ARGS, MAX_OUTPUT, spendWork } from "./limits";
-import { applyMode, SHELL_ONLY } from "./perm";
+import { MAX_FILE_ARGS, MAX_OUTPUT } from "./limits";
+import { applyMode } from "./perm";
+import { deepNotice, runChild } from "./exec";
 import type { CommandContext, CommandResult } from "./types";
 
 /**
@@ -109,24 +109,12 @@ const SIZE_UNITS: Record<string, number> = { c: 1, w: 2, b: 512, k: 1024, M: 102
 
 /** Lance une commande du terminal pour `-exec` (identité et budget de la session, jamais interactive). */
 function runExec(run: Run, argv: string[]): CommandResult {
-  const { ctx } = run;
-  checkBudget(ctx);
-  if (!spendWork(ctx)) {
-    run.stopped = true;
-    return { stdout: "", exitCode: 1 };
-  }
-  const name = argv[0];
-  const cmd = ctx.session.registry.get(name);
-  if (!cmd || SHELL_ONLY.has(name)) return { stdout: "", stderr: `find: ${q(name)}: No such file or directory`, exitCode: 1 };
-  ctx.events.emit({ type: "command_run", name });
-  try {
-    // Processus à part : ni mode interactif, ni terminal en entrée (rm ne pose pas de question).
-    return cmd.run({ ...ctx, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false });
-  } catch (e) {
-    if (e instanceof ReplayBudgetError) throw e;
-    console.error(e);
-    return { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
-  }
+  const o = runChild(run.ctx, argv);
+  if (o.kind === "ran") return o.result;
+  if (o.kind === "missing") return { stdout: "", stderr: `find: ${q(argv[0])}: No such file or directory`, exitCode: 1 };
+  if (o.kind === "deep") return { stdout: "", stderr: deepNotice("find"), exitCode: 1 };
+  run.stopped = true;
+  return { stdout: "", exitCode: 1 };
 }
 
 function emitOutput(run: Run, r: CommandResult): void {

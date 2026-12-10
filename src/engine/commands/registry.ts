@@ -1,3 +1,4 @@
+import { awkCommands } from "./awk/interp";
 import { builtinCommands } from "./builtins";
 import { copyCommands } from "./copy";
 import { dateCommands } from "./date";
@@ -17,9 +18,11 @@ import { pingCommands } from "./net/ping";
 import { permCommands } from "./perm";
 import { sshCommands } from "./net/ssh";
 import { scriptCommands } from "./script";
+import { sedCommands } from "./sed";
 import { sumCommands } from "./sums";
 import { textCommands } from "./text";
 import { textUtilCommands } from "./textutils";
+import { xargsCommands } from "./xargs";
 import type { Command } from "./types";
 
 export class CommandRegistry {
@@ -45,10 +48,13 @@ export function createDefaultRegistry(): CommandRegistry {
     ...fileCommands,
     ...copyCommands,
     ...findCommands,
+    ...xargsCommands,
     ...fileTypeCommands,
     ...fileInfoCommands,
     ...textCommands,
     ...textUtilCommands,
+    ...sedCommands,
+    ...awkCommands,
     ...diffCommands,
     ...sumCommands,
     ...dateCommands,

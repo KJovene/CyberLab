@@ -1,5 +1,6 @@
 import { RE2JS } from "re2js";
-import { estimateRegexSize } from "./limits";
+import { checkBudget, estimateRegexSize, spendWork } from "./limits";
+import type { CommandContext } from "./types";
 
 /**
  * Expressions régulières POSIX de grep, traduites pour le moteur RE2 (`re2js`, temps linéaire : aucun
@@ -281,4 +282,154 @@ export function compileGrep(patterns: string[], opts: RegexOptions): GrepRegex {
   }
   if (re.programSize() > MAX_PROGRAM_SIZE) throw new RegexError("expression régulière trop grosse (limite CyberLab)");
   return { re, size: Math.max(1, re.programSize()), group };
+}
+
+/**
+ * `\n`, `\t`, `\r`, `\f`, `\v`, `\a` d'une expression de `sed` ou `awk` : les caractères eux-mêmes (GNU
+ * les accepte partout, listes comprises). Les autres `\x` restent tels quels pour la traduction POSIX.
+ */
+export function regexCEscapes(p: string): string {
+  if (!p.includes("\\")) return p;
+  const map: Record<string, string> = { n: "\n", t: "\t", r: "\r", f: "\f", v: "\v", a: "\x07" };
+  let out = "";
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i];
+    if (c !== "\\" || i + 1 >= p.length) {
+      out += c;
+      continue;
+    }
+    const d = p[++i];
+    out += map[d] ?? `\\${d}`;
+  }
+  return out;
+}
+
+/** Expression de `sed` (BRE, ou ERE avec `-E`) ou d'`awk` (ERE), mêmes bornes que grep ; lève `RegexError`. */
+export function compileTool(pattern: string, mode: "G" | "E", ignoreCase = false): GrepRegex {
+  return compileGrep([regexCEscapes(pattern)], { mode, ignoreCase, word: false, line: false });
+}
+
+// ———————————————————————————————————————— coût des recherches (Ruling P7-R15)
+
+/**
+ * Travail maximal d'une recherche simple dans un texte : longueur × taille du programme. Un `find` n'est
+ * pas interruptible ; au pire (DFA de re2js qui s'effondre), 5e6 unités coûtent quelques centaines de
+ * millisecondes, ce qui borne l'écart entre deux contrôles du budget.
+ */
+export const MAX_REGEX_LINE_WORK = 5e6;
+/**
+ * Travail maximal de toutes les recherches dans un même texte (`grep -o`, `s///g`, `gsub`), compté sur
+ * le texte réellement lu : moins d'une demi-seconde dans le pire cas.
+ */
+export const MAX_ONLY_LINE_WORK = 5e7;
+/** Travail compté des recherches pour une unité du travail de la ligne de commande. */
+export const ONLY_WORK_PER_UNIT = 2048;
+/** Coût fixe d'une recherche (préparation de l'automate), en plus du texte parcouru. */
+export const FIND_OVERHEAD = 64;
+export const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
+
+/**
+ * Texte qui retient la position la plus lointaine lue par re2js (Ruling P7-R15). re2js accepte un objet
+ * `String` et ne lit le texte UTF-16 que par `charCodeAt` et `indexOf` (préfiltre littéral) : la portée
+ * mesurée est exacte et déterministe (la même en jeu et au rejeu).
+ */
+export class ScanString extends String {
+  max = 0;
+  private readonly text: string;
+
+  constructor(text: string) {
+    super(text);
+    this.text = text;
+  }
+
+  override charCodeAt(i: number): number {
+    if (i > this.max) this.max = i;
+    return this.text.charCodeAt(i);
+  }
+
+  override indexOf(needle: string, from?: number): number {
+    const k = this.text.indexOf(needle, from);
+    const reach = k === -1 ? this.text.length : k + needle.length;
+    if (reach > this.max) this.max = reach;
+    return k;
+  }
+}
+
+/** Recherche arrêtée : texte trop coûteux (`LINE_TOO_COSTLY`) ou travail de la ligne épuisé (`stopped`). */
+export class RegexAbort extends Error {
+  constructor(
+    message: string,
+    readonly stopped: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** Une correspondance : début, fin, et les groupes (`undefined` pour un groupe qui n'a pas participé). */
+export interface RegexMatch {
+  start: number;
+  end: number;
+  groups: (string | undefined)[];
+}
+
+/**
+ * Recherches d'une commande (`sed`, `awk`) comptées comme `grep -o` (Ruling P7-R15) : chaque recherche
+ * coûte le texte réellement lu × la taille du programme ; un même texte est refusé au-delà de
+ * `MAX_ONLY_LINE_WORK` (ou d'emblée si longueur × taille dépasse `MAX_REGEX_LINE_WORK`), et le travail
+ * compté dépense celui de la ligne de commande. Les arrêts lèvent `RegexAbort`.
+ */
+export class RegexMeter {
+  private work = 0;
+  private charged = 0;
+  private finds = 0;
+
+  constructor(
+    private readonly ctx: Pick<CommandContext, "session" | "host" | "shouldStop">,
+    private readonly stopMessage: string,
+  ) {}
+
+  /**
+   * Recherches successives dans `text` (positions croissantes ou non : chacune est comptée). Les groupes
+   * (`groups[1…]`) ne sont calculés que sur demande : re2js relance alors l'automate depuis le début de
+   * la correspondance, ce qui est compté de la même façon.
+   */
+  scanner(regex: GrepRegex, text: string): (pos: number, wantGroups?: boolean) => RegexMatch | null {
+    if (text.length * regex.size > MAX_REGEX_LINE_WORK) throw new RegexAbort(LINE_TOO_COSTLY, false);
+    const scan = new ScanString(text);
+    const m = regex.re.matcher(scan as unknown as string);
+    let textWork = 0;
+    const account = (from: number, end0: number) => {
+      const reach = scan.max + 1 < end0 ? text.length : Math.min(scan.max, text.length);
+      const cost = (reach - from + 1) * regex.size + FIND_OVERHEAD;
+      textWork += cost;
+      this.work += cost;
+      if (textWork > MAX_ONLY_LINE_WORK) throw new RegexAbort(LINE_TOO_COSTLY, false);
+      const units = Math.floor(this.work / ONLY_WORK_PER_UNIT) - this.charged;
+      if (units > 0) {
+        this.charged += units;
+        if (!spendWork(this.ctx, units)) throw new RegexAbort(this.stopMessage, true);
+      }
+    };
+    return (pos: number, wantGroups = false) => {
+      if (++this.finds % 16 === 0) checkBudget(this.ctx);
+      scan.max = pos;
+      const found = m.find(pos);
+      account(pos, found ? m.end(0) : pos);
+      if (!found) return null;
+      const start = m.start(0);
+      const end = m.end(0);
+      const groups: (string | undefined)[] = [text.slice(start, end)];
+      if (wantGroups && regex.re.groupCount() > 0) {
+        scan.max = start;
+        for (let g = 1; g <= regex.re.groupCount(); g++) groups.push(m.group(g) ?? undefined);
+        account(start, end);
+      }
+      return { start, end, groups };
+    };
+  }
+
+  /** Première correspondance dans `text`. */
+  first(regex: GrepRegex, text: string): RegexMatch | null {
+    return this.scanner(regex, text)(0);
+  }
 }

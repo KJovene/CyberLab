@@ -28,6 +28,8 @@ export interface CommandContext {
   stdinTerminal?: boolean;
   /** L'entrée standard vient d'une redirection `<` d'un fichier ordinaire (`fstat` : sa taille en octets). */
   stdinFile?: { size: number };
+  /** Commandes imbriquées en cours (`find -exec`, `xargs`) au-dessus de celle-ci (`MAX_EXEC_DEPTH`). */
+  execDepth?: number;
 }
 
 export interface CommandResult {

@@ -267,6 +267,11 @@ export class ShellSession {
     return { env: new Map(this.frame.env), exported: new Set(this.frame.exported) };
   }
 
+  /** Shells ouverts (la machine d'attaque comprise). */
+  get shellDepth(): number {
+    return this.frames.length;
+  }
+
   /** Ferme le shell courant (`exit`) ; `null` sur la machine d'attaque, qui reste ouverte. */
   popHost(): HostFrame | null {
     return this.frames.length > 1 ? this.frames.pop()! : null;

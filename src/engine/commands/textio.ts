@@ -32,6 +32,8 @@ export class TextOutput {
   /** Travail de la ligne épuisé : `notice()` donne le message. */
   stopped = false;
   private charged = 0;
+  /** Caractères comptés sans être gardés (`charge`). */
+  private elsewhere = 0;
 
   constructor(
     private readonly ctx: Pick<CommandContext, "session" | "host">,
@@ -48,12 +50,27 @@ export class TextOutput {
     }
     this.chunks.push(s);
     this.length += s.length;
-    const units = Math.floor(this.length / TEXT_BYTES_PER_WORK) - this.charged;
+    const units = Math.floor((this.length + this.elsewhere) / TEXT_BYTES_PER_WORK) - this.charged;
     if (units > 0) {
       this.charged += units;
       if (!spendWork(this.ctx, units)) this.stopped = true;
     }
     return !this.full && !this.stopped;
+  }
+
+  /**
+   * Compte `n` caractères écrits ailleurs qu'à l'écran (fichier de `sed -i`) : même travail qu'une
+   * sortie, sans la borne de `MAX_OUTPUT`. Faux quand le travail est épuisé.
+   */
+  charge(n: number): boolean {
+    if (this.stopped) return false;
+    this.elsewhere += n;
+    const units = Math.floor((this.length + this.elsewhere) / TEXT_BYTES_PER_WORK) - this.charged;
+    if (units > 0) {
+      this.charged += units;
+      if (!spendWork(this.ctx, units)) this.stopped = true;
+    }
+    return !this.stopped;
   }
 
   get done(): boolean {

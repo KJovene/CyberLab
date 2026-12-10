@@ -2,7 +2,18 @@ import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { baseName, joinShown, lines } from "./fileutil";
 import { unsupportedOption } from "./fs";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, spendWork, tooManyArgs, workNotice } from "./limits";
-import { compileGrep, RegexError, type GrepRegex, type RegexMode } from "./regex";
+import {
+  compileGrep,
+  FIND_OVERHEAD,
+  LINE_TOO_COSTLY,
+  MAX_ONLY_LINE_WORK,
+  MAX_REGEX_LINE_WORK,
+  ONLY_WORK_PER_UNIT,
+  RegexError,
+  ScanString,
+  type GrepRegex,
+  type RegexMode,
+} from "./regex";
 import { chargeText, readFile, splitLines, TextOutput, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 import { matchPattern } from "../shell/glob";
@@ -16,21 +27,6 @@ import { matchPattern } from "../shell/glob";
  * Les couleurs (`--color`, sauf `never`) ne sont pas simulées.
  */
 
-/**
- * Travail maximal par ligne : longueur de la ligne × taille du programme. Un test() n'est pas
- * interruptible ; au pire (DFA de re2js qui s'effondre), 5e6 unités coûtent quelques centaines de
- * millisecondes, ce qui borne l'écart entre deux contrôles du budget.
- */
-const MAX_REGEX_LINE_WORK = 5e6;
-/**
- * Travail maximal de `-o` sur une ligne, compté sur le texte réellement lu (voir `matchesOf`) : moins
- * d'une demi-seconde dans le pire cas ; une extraction réaliste (URL d'une page minifiée de 200 Ko,
- * `grep -o .` sur 300 Ko) en est très loin.
- */
-const MAX_ONLY_LINE_WORK = 5e7;
-/** Travail compté de `-o` pour une unité du travail de la ligne de commande. */
-const ONLY_WORK_PER_UNIT = 2048;
-const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
 const STDIN_NAME = "(standard input)";
 
 interface GrepOptions {
@@ -278,36 +274,6 @@ function fileError(s: Search, shown: string, code: string): void {
   s.failed = true;
   if (!s.o.silent) s.errors.push(`grep: ${shown}: ${code}`);
 }
-
-/**
- * Texte d'une ligne qui retient la position la plus lointaine lue par re2js (Ruling P7-R15). re2js
- * accepte un objet `String` et ne lit le texte UTF-16 que par `charCodeAt` et `indexOf` (préfiltre
- * littéral) : la portée mesurée est exacte et déterministe (la même en jeu et au rejeu).
- */
-class ScanString extends String {
-  max = 0;
-  private readonly text: string;
-
-  constructor(text: string) {
-    super(text);
-    this.text = text;
-  }
-
-  override charCodeAt(i: number): number {
-    if (i > this.max) this.max = i;
-    return this.text.charCodeAt(i);
-  }
-
-  override indexOf(needle: string, from?: number): number {
-    const k = this.text.indexOf(needle, from);
-    const reach = k === -1 ? this.text.length : k + needle.length;
-    if (reach > this.max) this.max = reach;
-    return k;
-  }
-}
-
-/** Coût fixe d'une recherche (préparation de l'automate), en plus du texte parcouru. */
-const FIND_OVERHEAD = 64;
 
 /**
  * Toutes les correspondances non vides d'une ligne (`-o`), passées à `emit` (faux : arrêt). Une
