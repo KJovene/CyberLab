@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { getMission } from "@/missions";
 import { getDb } from "@/server/db/client";
@@ -15,6 +16,9 @@ import {
 import { jsonError, readJsonBody } from "@/server/http/readJsonBody";
 import { getCurrentUser, type CurrentUser } from "@/server/session";
 
+
+/** Date de début de la partie (horloge simulée du navigateur), au format de `Date.toISOString()`. */
+const StartedAtSchema = z.iso.datetime().optional();
 
 /** Une sauvegarde à la fois par utilisateur (le rejeu est synchrone et coûteux). */
 const inFlight = new Set<string>();
@@ -56,15 +60,20 @@ export async function PUT(request: Request, ctx: Ctx) {
     const read = await readJsonBody(request, MAX_BODY_BYTES);
     if ("response" in read) return read.response;
     const body = read.body;
-    const raw = typeof body === "object" && body !== null ? (body as { actions?: unknown }).actions : undefined;
+    const fields = typeof body === "object" && body !== null ? (body as { actions?: unknown; startedAt?: unknown }) : {};
+    const raw = fields.actions;
     if (!Array.isArray(raw)) return fail("Le champ « actions » doit être une liste.", 400);
+    const started = StartedAtSchema.safeParse(fields.startedAt);
+    if (!started.success) return fail("Le champ « startedAt » doit être une date ISO 8601.", 400);
     if (raw.length > MAX_ACTIONS) return fail(`Trop d'actions (${MAX_ACTIONS} au maximum).`, 413);
     const parsed = RunActionsSchema.safeParse(raw);
     if (!parsed.success) return fail("Actions invalides (commande de 500 caractères au maximum).", 400);
 
-    // Seules les actions comptent : le serveur rejoue tout avec le moteur.
+    // Seules les actions comptent : le serveur rejoue tout avec le moteur. La date de début n'est retenue
+    // qu'à la première sauvegarde, si elle est plausible (voir `saveRun`).
     try {
-      return NextResponse.json(await saveRun(db, auth.user.id, auth.def.id, parsed.data, new Date()));
+      const startedAt = started.data === undefined ? null : new Date(started.data);
+      return NextResponse.json(await saveRun(db, auth.user.id, auth.def.id, parsed.data, new Date(), { startedAt }));
     } catch (e) {
       if (e instanceof ReplayBudgetError) return fail("Cette partie est trop lourde à vérifier.", 422);
       console.error("Échec de la sauvegarde d'une partie", e);

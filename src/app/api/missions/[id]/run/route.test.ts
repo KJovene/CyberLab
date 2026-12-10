@@ -187,6 +187,20 @@ describe("/api/missions/[id]/run", () => {
     expect(t.client.prepare("select count(*) n from mission_progress").get()).toEqual({ n: 0 });
   });
 
+  it("startedAt du navigateur : retenu à la première sauvegarde, puis ignoré ; mal formé : 400", async () => {
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
+    expect((await put({ actions: SOLUTION.slice(0, 1), startedAt })).status).toBe(200);
+    expect((await (await GET(new Request(url()), ctx())).json()).startedAt).toBe(startedAt);
+    const later = new Date(Date.now() - 1_000).toISOString();
+    expect((await put({ actions: SOLUTION.slice(0, 2), startedAt: later })).status).toBe(200);
+    expect((await (await GET(new Request(url()), ctx())).json()).startedAt).toBe(startedAt);
+    for (const bad of ["hier", 12, null, "2026-13-45T00:00:00Z"]) {
+      const r = await put({ actions: SOLUTION.slice(0, 2), startedAt: bad });
+      expect(r.status, String(bad)).toBe(400);
+      expect(await r.json()).toEqual({ error: expect.any(String) });
+    }
+  });
+
   it("422 si le rejeu dépasse le budget", async () => {
     saveHook = async () => {
       throw new ReplayBudgetError();

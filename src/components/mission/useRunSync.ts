@@ -12,6 +12,11 @@ const RETRY_429_DELAY_MS = 400;
 /** Budget d'une requête `keepalive` (64 Ko pour toutes celles en cours, marge pour l'enveloppe), comme l'Atelier. */
 const KEEPALIVE_BUDGET_BYTES = 60_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/**
+ * Corps d'une sauvegarde : le journal et la date de début de la partie (départ de son horloge simulée),
+ * retenue par le serveur à la première sauvegarde seulement.
+ */
+const saveBody = (run: MissionRun, json: string) => `{"actions":${json},"startedAt":${JSON.stringify(run.startedAt.toISOString())}}`;
 
 /**
  * Le journal contient la capture : flag accepté et aucun script en cours (les événements d'un script
@@ -20,7 +25,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const hasCapture = (run: MissionRun) => run.phase() !== "attack" && !run.scriptRunning();
 
 /**
- * Sauvegarde automatique de la partie : après chaque événement, envoie TOUTE la liste d'actions.
+ * Sauvegarde automatique de la partie : après chaque événement, envoie TOUTE la liste d'actions (et la
+ * date de début de la partie).
  * Une requête à la fois ; si la liste change pendant l'envoi, la plus récente part ensuite.
  * `restart` attend la fin de l'envoi en cours puis supprime la sauvegarde (aucune écriture après).
  *
@@ -67,7 +73,7 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
         const res = await fetch(url, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: `{"actions":${json}}`,
+          body: saveBody(run, json),
         });
         if (res.ok) {
           saved.current = json;
@@ -140,7 +146,7 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
       if (c.stopped) return { sent: true, drafts };
       const json = JSON.stringify(run.actions());
       if (json === saved.current || json === exitSent.current) return { sent: true, drafts };
-      const body = `{"actions":${json}}`;
+      const body = saveBody(run, json);
       // Une requête en cours (l'ordre ne serait plus garanti) ou un journal trop gros : envoi normal.
       if (c.busy || new TextEncoder().encode(body).length > KEEPALIVE_BUDGET_BYTES) {
         kick();

@@ -8,7 +8,7 @@ const fetchMock = vi.fn();
 const ok = (status = 200, body: unknown = {}) =>
   Promise.resolve(new Response(status === 204 ? null : JSON.stringify(body), { status }));
 const calls = (method: string) => fetchMock.mock.calls.filter(([, init]) => init?.method === method);
-const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string) as { actions: RunAction[] };
+const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string) as { actions: RunAction[]; startedAt?: string };
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -156,6 +156,51 @@ describe("MissionScreen — « Mission suivante » après l'enregistrement de la
     render(<MissionScreen missionId="initiation" initialActions={SOLUTION.map((line) => ({ type: "cmd" as const, line }))} />);
     expect(nextLink()).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("MissionScreen — horloge de la partie (startedAt)", () => {
+  const SERVER_START = "2026-12-08T13:32:00.000Z";
+  const HEAD: RunAction = { type: "cmd", line: "curl -sI http://10.10.0.10/" };
+
+  it("partie neuve : sa date de début (maintenant) part avec chaque sauvegarde, inchangée", async () => {
+    const user = userEvent.setup();
+    const before = Date.now();
+    render(<MissionScreen missionId="initiation" />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    const [first, second] = calls("PUT").map((c) => bodyOf(c).startedAt);
+    expect(first).toBe(new Date(first!).toISOString());
+    expect(new Date(first!).getTime()).toBeGreaterThanOrEqual(before);
+    expect(new Date(first!).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(second).toBe(first);
+  });
+
+  it("partie reprise : horloge et sauvegardes partent de la date de début enregistrée par le serveur", async () => {
+    const user = userEvent.setup();
+    render(<MissionScreen missionId="initiation" initialActions={[HEAD]} startedAt={SERVER_START} />);
+    expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:01 GMT");
+    await user.type(screen.getByLabelText("Commande"), "curl -sI http://10.10.0.10/{Enter}");
+    expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:02 GMT");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    expect(bodyOf(calls("PUT")[0]).startedAt).toBe(SERVER_START);
+  });
+
+  it("Recommencer : la partie neuve a sa propre date de début", async () => {
+    const user = userEvent.setup();
+    render(<MissionScreen missionId="initiation" initialActions={[HEAD]} startedAt={SERVER_START} />);
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    const before = Date.now();
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    await waitFor(() => expect(calls("DELETE")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("log")).not.toHaveTextContent("Date:"));
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    const startedAt = bodyOf(calls("PUT")[0]).startedAt!;
+    expect(new Date(startedAt).getTime()).toBeGreaterThanOrEqual(before);
+    expect(new Date(startedAt).getTime()).toBeLessThanOrEqual(Date.now());
   });
 });
 

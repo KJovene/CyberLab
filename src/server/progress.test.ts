@@ -7,6 +7,7 @@ import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { MAX_HISTORY_LINE } from "@/engine/shell/limits";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { maxMissionXp, progressXp } from "@/engine/game/scoring";
+import { MissionRun } from "@/engine/game/missionRun";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
 import { missionProgress, missionRuns, user } from "./db/schema";
@@ -22,6 +23,7 @@ import {
   ReplayBudgetError,
   RunActionsSchema,
   saveRun,
+  START_SKEW_MS,
 } from "./progress";
 
 let t: ReturnType<typeof createTestDb>;
@@ -116,7 +118,7 @@ describe("saveRun / getRun / clearRun", () => {
   });
 
   it("dépassement du budget de rejeu : ReplayBudgetError, rien n'est enregistré", async () => {
-    await expect(saveRun(t.db, A, "initiation", SOLUTION, NOW, undefined, -1)).rejects.toBeInstanceOf(ReplayBudgetError);
+    await expect(saveRun(t.db, A, "initiation", SOLUTION, NOW, { budgetMs: -1 })).rejects.toBeInstanceOf(ReplayBudgetError);
     expect(await getRun(t.db, A, "initiation")).toBeNull();
   });
 
@@ -129,12 +131,142 @@ describe("saveRun / getRun / clearRun", () => {
       cmd(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`),
     ];
     const t0 = performance.now();
-    await expect(saveRun(t.db, A, "initiation", actions, NOW, undefined, 100)).rejects.toBeInstanceOf(ReplayBudgetError);
+    await expect(saveRun(t.db, A, "initiation", actions, NOW, { budgetMs: 100 })).rejects.toBeInstanceOf(ReplayBudgetError);
     expect(performance.now() - t0).toBeLessThan(1000);
   });
 
   it("refuse une mission inconnue", async () => {
     await expect(saveRun(t.db, A, "inconnue", [], NOW)).rejects.toThrow();
+  });
+});
+
+describe("saveRun : horloge de la partie (startedAt)", () => {
+  const ACCOUNT = new Date("2026-12-01T09:00:00Z");
+  const CLIENT = new Date("2026-12-08T09:58:30.123Z");
+  const storedStart = (uid = A, missionId = "initiation") =>
+    t.db.select().from(missionRuns).where(eq(missionRuns.userId, uid)).all().find((r) => r.missionId === missionId)?.startedAt;
+  beforeEach(() => {
+    t.db.update(user).set({ createdAt: ACCOUNT }).run();
+  });
+
+  it("première sauvegarde : date de début du navigateur, jamais écrasée par les suivantes", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: CLIENT });
+    expect(storedStart()).toEqual(CLIENT);
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), new Date("2026-12-09T10:00:00Z"), { startedAt: new Date("2026-12-09T09:00:00Z") });
+    expect(storedStart()).toEqual(CLIENT);
+    expect((await getRun(t.db, A, "initiation"))?.startedAt).toBe(CLIENT.toISOString());
+  });
+
+  it("sans date du navigateur (ancien client) : l'heure du serveur", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    expect(storedStart()).toEqual(NOW);
+  });
+
+  it.each([
+    ["dans le futur au-delà du décalage toléré", new Date(NOW.getTime() + START_SKEW_MS + 1), NOW],
+    ["avant la création du compte (au-delà du décalage)", new Date(ACCOUNT.getTime() - START_SKEW_MS - 1), NOW],
+    ["invalide", new Date(Number.NaN), NOW],
+    ["légèrement dans le futur (horloge en avance)", new Date(NOW.getTime() + START_SKEW_MS), new Date(NOW.getTime() + START_SKEW_MS)],
+    ["peu avant la création du compte (horloge en retard)", new Date(ACCOUNT.getTime() - START_SKEW_MS), new Date(ACCOUNT.getTime() - START_SKEW_MS)],
+    ["à la création du compte", ACCOUNT, ACCOUNT],
+  ])("date du navigateur %s", async (_name, requested, stored) => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: requested });
+    expect(storedStart()).toEqual(stored);
+  });
+
+  it("partie recommencée (sauvegarde effacée) : nouvelle date de début", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: CLIENT });
+    await clearRun(t.db, A, "initiation");
+    const again = new Date("2026-12-08T09:59:00Z");
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: again });
+    expect(storedStart()).toEqual(again);
+  });
+
+  it("le rejeu suit l'horloge de la partie : date de début enregistrée + une seconde par action", async () => {
+    const clocks: (() => Date)[] = [];
+    const spy: MissionDefinition = {
+      ...missions[0],
+      createWorld: (clock) => {
+        clocks.push(clock);
+        return missions[0].createWorld(clock);
+      },
+    };
+    const list = [spy];
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), NOW, { startedAt: CLIENT, list });
+    expect(clocks.at(-1)!().toISOString()).toBe("2026-12-08T09:58:32.123Z");
+    // Sauvegarde suivante : la date envoyée est ignorée, le rejeu reprend la date enregistrée.
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 3), NOW, { startedAt: new Date("2026-12-08T09:00:00Z"), list });
+    expect(clocks.at(-1)!().toISOString()).toBe("2026-12-08T09:58:33.123Z");
+  });
+
+  describe("parties d'exemple des missions 0 à 2 : mêmes résultats et chemins qu'avec l'ancienne horloge fixe du serveur", () => {
+    const BOULANGERIE_LOGIN = "http://10.10.1.10/gestion/connexion.php";
+    const EXAMPLES: [string, RunAction[]][] = [
+      ["initiation", SOLUTION],
+      ["initiation", [hint, ...SOLUTION.slice(0, 3)]],
+      [
+        "boulangerie",
+        [cmd("curl http://10.10.1.10/gestion/LISEZMOI.txt"), cmd(`curl -d "identifiant=admin&motdepasse=admin123" ${BOULANGERIE_LOGIN}`), cmd("submit CYBERLAB{fournil_grand_ouvert}")],
+      ],
+      [
+        "boulangerie",
+        [
+          cmd("curl http://10.10.1.10/sauvegardes/site-config.bak"),
+          cmd(`curl -d "identifiant=martin&motdepasse=Chouquette1987" ${BOULANGERIE_LOGIN}`),
+          cmd("submit CYBERLAB{fournil_grand_ouvert}"),
+        ],
+      ],
+      [
+        "serveur-oublie",
+        [
+          hint,
+          cmd("nmap -sV 10.10.3.10 > scan.txt"),
+          cmd("ftp 10.10.3.10"),
+          cmd("anonymous"),
+          cmd("moi@kali"),
+          cmd("get pub/old/deploy_id_ed25519"),
+          cmd("bye"),
+          cmd("ssh -i deploy_id_ed25519 deploy@10.10.3.10"),
+          cmd("yes"),
+          cmd("ls -la > liste.txt"),
+          cmd("cat flag.txt"),
+          cmd("exit"),
+          cmd("submit CYBERLAB{cle_sous_le_paillasson}"),
+        ],
+      ],
+      [
+        "serveur-oublie",
+        [
+          cmd("ftp 10.10.3.10"),
+          cmd("anonymous"),
+          cmd("x"),
+          cmd("get pub/notes-migration.txt"),
+          cmd("quit"),
+          cmd("ssh deploy@srv-sauvegarde.local"),
+          cmd("yes"),
+          cmd("Deploy2023!"),
+          cmd("cat flag.txt"),
+          cmd("submit CYBERLAB{cle_sous_le_paillasson}"),
+        ],
+      ],
+    ];
+    const OLD_REPLAY_CLOCK = () => new Date("2026-01-01T00:00:00Z");
+
+    it.each(EXAMPLES.map(([id, actions], i) => [`${id} #${i}`, id, actions] as const))("%s", async (_name, id, actions) => {
+      const def = missions.find((m) => m.id === id)!;
+      const before = MissionRun.restore(def, actions, { clock: OLD_REPLAY_CLOCK, keepTranscript: false });
+      const expected = { ...before.progress(), hintsUsed: before.hintsUsed() };
+      for (const [uid, startedAt] of [
+        [A, CLIENT],
+        [B, new Date("2026-12-08T09:59:59.999Z")],
+      ] as const) {
+        expect(await saveRun(t.db, uid, id, actions, NOW, { startedAt })).toMatchObject(expected);
+        expect(storedStart(uid, id)).toEqual(startedAt);
+        const paths = progressRow(uid)?.pathsFound;
+        expect(paths === undefined ? [] : JSON.parse(paths)).toEqual(before.progress().captured ? before.pathsAchieved() : []);
+      }
+      expect(before.pathsAchieved().length > 0).toBe(before.progress().captured);
+    });
   });
 });
 
@@ -286,7 +418,7 @@ describe("saveRun : actions script", () => {
     const now = vi.spyOn(Date, "now");
     const t0 = 1_000_000;
     now.mockImplementation(() => t0 + checks++);
-    await expect(saveRun(t.db, A, "initiation", actions, NOW, missions, 100)).rejects.toThrow(ReplayBudgetError);
+    await expect(saveRun(t.db, A, "initiation", actions, NOW, { list: missions, budgetMs: 100 })).rejects.toThrow(ReplayBudgetError);
     now.mockRestore();
     expect(checks).toBeLessThan(200);
   });
@@ -334,7 +466,7 @@ describe("saveRun : phase de correction", () => {
   const fixEdit = (content: string): RunAction => ({ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content });
   const check: RunAction = { type: "fix-check" };
   const reveal: RunAction = { type: "fix-reveal" };
-  const save = (actions: RunAction[]) => saveRun(t.db, A, def.id, actions, NOW, list);
+  const save = (actions: RunAction[]) => saveRun(t.db, A, def.id, actions, NOW, { list });
 
   it("capture seule : XP de base, aucune correction enregistrée", async () => {
     expect(await save(CAPTURE)).toMatchObject({ captured: true, xpEarned: 100 });

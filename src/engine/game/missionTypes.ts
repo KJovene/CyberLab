@@ -5,7 +5,9 @@ export type Domain = "bases" | "web" | "reseau";
 
 /**
  * Objectif d'une mission. `isDone` ne lit que les événements : objectives, paths and events must
- * never depend on the clock (le serveur rejoue avec une horloge fixe, le navigateur avec l'heure réelle).
+ * never depend on the clock. Navigateur et serveur partagent l'horloge simulée de la partie (`SimClock`),
+ * mais une partie peut se rejouer avec un autre départ (partie enregistrée avant cette horloge, date du
+ * navigateur refusée par le serveur) : seules les dates affichées peuvent alors changer.
  */
 export interface Objective {
   id: string;
@@ -27,7 +29,9 @@ export interface FlagPath {
 /**
  * Définition d'une mission. Invariant du rejeu serveur : objectives, paths and events must never
  * depend on the clock. L'horloge (`createWorld`) ne sert qu'aux sorties affichées (dates nmap,
- * en-tête HTTP Date, `ls -l`) ; vérifié par `src/missions/00-initiation/replay.test.ts`.
+ * en-tête HTTP Date, `ls -l`) et à ce qui en découle dans le monde (noms ou contenus de fichiers) ;
+ * vérifié par `src/missions/00-initiation/replay.test.ts`. En partie, c'est l'horloge simulée de
+ * `MissionRun` (départ `startedAt`, un pas par action journalisée) ; en vérification, `FIX_CLOCK`.
  */
 export interface MissionDefinition {
   id: string;

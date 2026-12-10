@@ -35,7 +35,10 @@ export interface FixDeps {
   shouldStop?: () => boolean;
 }
 
-/** Horloge des mondes de vérification : fixe, le rapport ne dépend jamais de l'heure. */
+/**
+ * Horloge des mondes de vérification : fixe (pas l'horloge simulée de la partie), le rapport ne dépend
+ * jamais de l'heure ni du nombre d'actions de la partie.
+ */
 export const FIX_CLOCK = () => new Date("2026-01-01T00:00:00Z");
 
 /** Messages des actions de correction refusées (sans effet ni journal). */

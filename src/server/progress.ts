@@ -29,7 +29,7 @@ import { isValidNetCall, MAX_RUN_SCRIPT_CALLS, MAX_SCRIPT_CALLS, type NetCall } 
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
-import { missionProgress, missionRuns } from "./db/schema";
+import { missionProgress, missionRuns, user } from "./db/schema";
 
 export { ReplayBudgetError };
 
@@ -192,8 +192,27 @@ export type Dashboard = {
   maxXp: number;
 };
 
-// Horloge fixe : le rejeu serveur ne dépend pas de l'heure.
-const REPLAY_CLOCK = () => new Date("2026-01-01T00:00:00Z");
+/**
+ * Décalage toléré entre l'horloge du navigateur et celle du serveur pour la date de début d'une partie
+ * (horloge un peu en avance, ou en retard pour un compte tout juste créé).
+ */
+export const START_SKEW_MS = 5 * 60_000;
+
+/**
+ * Date de début d'une partie neuve : celle du navigateur (départ de son horloge simulée) si elle est
+ * plausible — après la création du compte et pas dans le futur, au décalage `START_SKEW_MS` près —, sinon
+ * l'heure du serveur. Une date hors limites n'est pas une erreur : une horloge système déréglée ne doit pas
+ * empêcher de sauvegarder. Le navigateur affiche alors d'autres dates jusqu'au rechargement (il reprend la
+ * date enregistrée) ; objectifs et chemins n'en dépendent jamais.
+ */
+function acceptedStart(db: Db, userId: string, requested: Date | null | undefined, now: Date): Date {
+  const t = requested?.getTime();
+  if (t === undefined || !Number.isFinite(t)) return now;
+  const account = db.select({ createdAt: user.createdAt }).from(user).where(eq(user.id, userId)).get();
+  const earliest = (account?.createdAt ?? now).getTime() - START_SKEW_MS;
+  const latest = now.getTime() + START_SKEW_MS;
+  return t >= earliest && t <= latest ? new Date(t) : now;
+}
 
 function parseList(json: string): string[] {
   try {
@@ -254,22 +273,33 @@ export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition
   return isUnlocked(def, getCompletedIds(db, userId));
 }
 
-/** Rejoue les actions avec le moteur, enregistre la partie et, si capturée, la progression. */
+const runKey = (userId: string, missionId: string) => and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId));
+
+/**
+ * Rejoue les actions avec le moteur, enregistre la partie et, si capturée, la progression.
+ *
+ * `startedAt` : date de début envoyée par le navigateur, retenue à la première sauvegarde de la partie
+ * (voir `acceptedStart`) puis jamais remplacée. Le rejeu part de la date enregistrée : même horloge
+ * simulée qu'au navigateur.
+ */
 export async function saveRun(
   db: Db,
   userId: string,
   missionId: string,
   actions: readonly SavedAction[],
   now: Date,
-  list: readonly MissionDefinition[] = registry,
-  budgetMs: number = REPLAY_BUDGET_MS,
+  opts: { startedAt?: Date | null; list?: readonly MissionDefinition[]; budgetMs?: number } = {},
 ): Promise<SavedRunState> {
+  const { list = registry, budgetMs = REPLAY_BUDGET_MS } = opts;
   const def = list.find((m) => m.id === missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
+  const stored = db.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
+  const startedAt = stored?.startedAt ?? acceptedStart(db, userId, opts.startedAt, now);
+
   const deadline = Date.now() + budgetMs;
   const run = MissionRun.restore(def, actions, {
-    clock: REPLAY_CLOCK,
+    startedAt,
     keepTranscript: false,
     shouldStop: () => Date.now() > deadline,
   });
@@ -279,11 +309,8 @@ export async function saveRun(
   const fix = run.fixState();
 
   return db.transaction((tx) => {
-    const existing = tx
-      .select({ startedAt: missionRuns.startedAt })
-      .from(missionRuns)
-      .where(and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId)))
-      .get();
+    // Relue dans la transaction : la date déjà enregistrée n'est jamais remplacée.
+    const existing = tx.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
     const values = {
       actions: JSON.stringify(actions),
       schemaVersion: RUN_SCHEMA_VERSION,
@@ -294,7 +321,7 @@ export async function saveRun(
       updatedAt: now,
     };
     tx.insert(missionRuns)
-      .values({ userId, missionId, startedAt: existing?.startedAt ?? now, ...values })
+      .values({ userId, missionId, startedAt: existing?.startedAt ?? startedAt, ...values })
       .onConflictDoUpdate({ target: [missionRuns.userId, missionRuns.missionId], set: values })
       .run();
 

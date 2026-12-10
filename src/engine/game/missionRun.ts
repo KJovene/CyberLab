@@ -1,6 +1,7 @@
 import { createDefaultRegistry } from "../commands/registry";
 import type { GameHooks } from "../commands/types";
 import { EventLog } from "../events/eventLog";
+import { SimClock } from "../world/clock";
 import { outputChunks, ShellSession, type ExecOutput } from "../shell/session";
 import { performNetCall } from "../net/netCalls";
 import {
@@ -81,6 +82,19 @@ export type FixActionResult = { ok: true } | { ok: false; message: string };
 
 const fixKey = (host: string, path: string) => `${host}\n${path}`;
 
+/** Options d'une partie (neuve ou rejouée). */
+export interface RunOptions {
+  /**
+   * Date de début de la partie : départ de l'horloge simulée (`SimClock`), la même au navigateur et au
+   * serveur (enregistrée avec la partie). Par défaut : maintenant.
+   */
+  startedAt?: Date;
+  /** Horloge imposée (tests) : remplace l'horloge simulée. */
+  clock?: () => Date;
+  keepTranscript?: boolean;
+  shouldStop?: () => boolean;
+}
+
 /** Taille du JSON d'une action `script` sans appels ni sortie (code de sortie à 3 chiffres au pire). */
 function scriptSkeletonChars(lang: ScriptLang, file: string): number {
   return JSON.stringify({ type: "script", lang, file, calls: [], stdout: "", stderr: "", exitCode: 255 } satisfies ScriptAction)
@@ -106,6 +120,9 @@ export class MissionRun implements GameHooks {
   /** Abonnés de `subscribe` : prévenus à chaque événement, à la fin d'un script et à chaque action de correction. */
   private readonly listeners = new Set<() => void>();
   private readonly shouldStop?: () => boolean;
+  /** Date de début de la partie (départ de l'horloge simulée). */
+  readonly startedAt: Date;
+  private readonly clock: SimClock;
 
   /** Phase de correction : dernière version de chaque fichier modifié (ordre de première modification). */
   private readonly edits = new Map<string, FixEdit>();
@@ -125,19 +142,26 @@ export class MissionRun implements GameHooks {
 
   constructor(
     private readonly def: MissionDefinition,
-    opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
+    opts: RunOptions = {},
   ) {
     this.keepTranscript = opts.keepTranscript ?? true;
     this.shouldStop = opts.shouldStop;
-    const clock = opts.clock ?? (() => new Date());
+    this.startedAt = new Date(opts.startedAt ?? new Date());
+    const sim = new SimClock(this.startedAt);
+    this.clock = sim;
     this.events = new EventLog();
     this.session = new ShellSession({
-      world: def.createWorld(clock),
+      world: def.createWorld(opts.clock ?? (() => sim.now())),
       events: this.events,
       registry: createDefaultRegistry(),
       game: this,
       shouldStop: opts.shouldStop,
     });
+  }
+
+  /** Partie neuve commencée à `startedAt` (le navigateur l'envoie à la première sauvegarde). */
+  static create(def: MissionDefinition, opts: RunOptions & { startedAt: Date }): MissionRun {
+    return new MissionRun(def, opts);
   }
 
   phase(): MissionPhase {
@@ -226,9 +250,22 @@ export class MissionRun implements GameHooks {
   private journaled<T>(perform: () => { result: T; action: PlayerAction | null }, refused: () => T): T {
     const outer = this.depth === 0;
     if (outer && this.script !== null) return refused();
+    if (outer) this.tick();
     const { result, action } = this.nested(perform);
     if (outer && action) this.log.push(action);
     return result;
+  }
+
+  /**
+   * Horloge de l'action du joueur qui commence : un pas après la dernière action du journal. L'heure ne
+   * dépend que de `startedAt` et du nombre d'actions du journal (la n-ième s'exécute à `startedAt` + n pas),
+   * au navigateur comme au rejeu : une entrée finalement non journalisée (ligne refusée, Ctrl+C sans
+   * programme), une modification de correction fusionnée ou retirée du journal (`editFix`) n'avancent
+   * pas l'heure des actions suivantes.
+   */
+  private tick(): void {
+    this.clock.rewind(this.log.length);
+    this.clock.tick();
   }
 
   private record(entry: TranscriptEntry): void {
@@ -265,6 +302,8 @@ export class MissionRun implements GameHooks {
     const blocked = this.scriptBlocked();
     if (blocked !== null) throw new Error(blocked);
     if (scriptPathLang(file) !== lang) throw new Error(`Chemin de script invalide : ${file}`);
+    // Le script est une action : ses appels voient l'heure de l'action qu'il ajoutera au journal.
+    this.tick();
     this.script = { lang, file, calls: [], callChars: 0 };
   }
 
@@ -324,6 +363,7 @@ export class MissionRun implements GameHooks {
 
   /** Rejoue les appels réseau enregistrés d'un script (jamais son code). */
   private replayScript(action: ScriptAction, shouldStop?: () => boolean): void {
+    this.tick();
     for (const call of action.calls) {
       if (shouldStop?.()) throw new ReplayBudgetError();
       performNetCall(this.session.world, this.events, call);
@@ -356,7 +396,7 @@ export class MissionRun implements GameHooks {
   static restore(
     def: MissionDefinition,
     actions: readonly SavedAction[],
-    opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
+    opts: RunOptions = {},
   ): MissionRun {
     const run = new MissionRun(def, opts);
     run.replaying = true;

@@ -35,6 +35,7 @@ async function SavedMission({ id }: { id: string }) {
       key={key}
       missionId={id}
       initialActions={saved?.readable ? saved.actions : []}
+      startedAt={saved?.readable ? saved.startedAt : undefined}
       unreadable={saved?.readable === false}
       progress={getProgress(db, user.id, def)}
       completedIds={[...getCompletedIds(db, user.id)]}

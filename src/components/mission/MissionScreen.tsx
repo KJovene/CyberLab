@@ -33,6 +33,11 @@ const endLine = (text: string) => (text === "" || text.endsWith("\n") ? text : `
 type ScreenProps = {
   missionId: string;
   initialActions?: SavedAction[];
+  /**
+   * Date de début de la partie sauvegardée (ISO 8601, enregistrée par le serveur) : départ de l'horloge
+   * simulée, la même qu'au rejeu serveur. Absente pour une partie neuve (elle commence maintenant).
+   */
+  startedAt?: string;
   /** La partie sauvegardée n'a pas pu être relue : rien n'est joué ni sauvegardé tant que le joueur n'a pas choisi. */
   unreadable?: boolean;
   /**
@@ -49,7 +54,7 @@ const NONE: readonly string[] = [];
 /** Ce que la partie apporte à la progression si elle est capturée (mêmes données que le rejeu serveur). */
 const capturedRun = (run: MissionRun): CapturedRun => ({ hintsUsed: run.hintsUsed(), paths: run.pathsAchieved(), fix: run.fixState() });
 
-export function MissionScreen({ missionId, initialActions = [], unreadable = false, progress = null, completedIds = NONE }: ScreenProps) {
+export function MissionScreen({ missionId, initialActions = [], startedAt, unreadable = false, progress = null, completedIds = NONE }: ScreenProps) {
   // Chaque « Rejouer » / « Recommencer » change la clé : tout l'état (run, terminal, onglet, indice) est recréé.
   const [runKey, setRunKey] = useState(0);
   const [blocked, setBlocked] = useState(unreadable);
@@ -80,6 +85,7 @@ export function MissionScreen({ missionId, initialActions = [], unreadable = fal
       missionId={missionId}
       hydrated={hydrated}
       initialActions={hydrated && runKey === 0 ? initialActions : []}
+      startedAt={hydrated && runKey === 0 ? startedAt : undefined}
       earlier={earlier}
       completedIds={completedIds}
       onReplay={(record) => {
@@ -146,6 +152,8 @@ interface ViewProps {
   missionId: string;
   hydrated: boolean;
   initialActions: SavedAction[];
+  /** Date de début de la partie reprise ; absente : partie neuve, commencée maintenant. */
+  startedAt: string | undefined;
   /** Progression des parties précédentes (serveur, puis parties rejouées dans cette page). */
   earlier: MissionProgress | null;
   completedIds: readonly string[];
@@ -153,11 +161,13 @@ interface ViewProps {
   onReplay: (record: MissionProgress | null) => void;
 }
 
-function MissionView({ missionId, hydrated, initialActions, earlier, completedIds, onReplay }: ViewProps) {
+function MissionView({ missionId, hydrated, initialActions, startedAt, earlier, completedIds, onReplay }: ViewProps) {
   const def = getMission(missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
-  const [run] = useState(() => MissionRun.restore(def, initialActions));
+  // Horloge simulée : même départ que le rejeu serveur (date enregistrée, ou maintenant pour une partie neuve,
+  // envoyée avec ses sauvegardes et retenue par le serveur à la première).
+  const [run] = useState(() => MissionRun.restore(def, initialActions, { startedAt: startedAt ? new Date(startedAt) : new Date() }));
   // Avant `useRunSync` : au démontage, le script en cours est terminé (action journalisée) pendant que la
   // sauvegarde automatique écoute encore (les nettoyages d'effets suivent l'ordre de déclaration).
   const scripts = useScriptRunner(run);
