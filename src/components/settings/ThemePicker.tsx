@@ -74,7 +74,7 @@ function ThemeTile({
   return (
     <label
       className={`flex cursor-pointer flex-col gap-3 rounded-panel border-2 p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-sodium ${
-        checked ? "border-sodium bg-ardoise" : "border-trait bg-ardoise hover:border-brume hover:bg-trait/20"
+        checked ? "border-sodium bg-ardoise hover:bg-trait/20" : "border-trait bg-ardoise hover:border-brume hover:bg-trait/20"
       }`}
     >
       <input

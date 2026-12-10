@@ -99,7 +99,7 @@ export function RuntimeHarness() {
           <option value="js">JavaScript</option>
         </select>
       </label>
-      <label className="flex min-h-11 items-center gap-2">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-1 hover:bg-trait/20">
         <input type="checkbox" checked={missionNet} onChange={(e) => setMissionNet(e.target.checked)} className="size-5" />
         <span className="text-brume">Réseau de la mission (initiation)</span>
       </label>
