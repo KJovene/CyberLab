@@ -305,6 +305,7 @@ describe("Fix round 2", () => {
       ["find . -newer f/", "find: 'f/': Not a directory", 1],
       ["df f/", "df: f/: Not a directory", 1],
       ["./f/", "bash: ./f/: Not a directory", 126],
+      ["./notes/", "bash: ./notes/: Is a directory", 126],
     ];
     for (const [line, stderr, exitCode] of cases) expect(s.execute(line), line).toMatchObject({ stderr, exitCode });
     expect(s.events.all().slice(before).filter((e) => e.type === "perm_changed")).toEqual([]);

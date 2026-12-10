@@ -49,6 +49,18 @@ const EMPTY: ExecOutput = { stdout: "", stderr: "", exitCode: 0, clear: false };
 
 export const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
+/** Ligne réduite à une commande de jeu (`submit …`, `hint`), sans tube, liste, redirection ni substitution. */
+function loneGameCommand(line: string): boolean {
+  const parsed = parseScript(line);
+  if (!parsed.ok || parsed.script.items.length !== 1) return false;
+  const cmds = parsed.script.items[0].pipeline.commands;
+  if (cmds.length !== 1 || cmds[0].kind !== "simple") return false;
+  const c = cmds[0];
+  // Mots littéraux seulement : aucune substitution ne lance d'autre commande.
+  const literal = c.words.every((w) => !/[`$]/.test(w.raw));
+  return literal && c.redirects.length === 0 && c.assignments.length === 0 && ["submit", "hint"].includes(c.words[0]?.raw ?? "");
+}
+
 /** Environnement d'un shell qui démarre (connexion) : variables exportées, `OLDPWD` exportée sans valeur. */
 function initialEnv(f: { host: Host; user: string; home: string; cwd: string }): { env: Map<string, string>; exported: Set<string> } {
   const env = new Map<string, string>([
@@ -104,6 +116,8 @@ export class ShellSession {
    * commandes et scripts qu'elle lance (`spendWork`).
    */
   work: LineWork = { left: MAX_LINE_WORK };
+  /** Ligne en cours : commande de jeu seule exécutée malgré le journal plein (P7-R10). */
+  gameLineAtCap = false;
   /** Scripts en cours d'exécution (une ligne tapée, puis les scripts qu'elle lance). */
   private running = 0;
 
@@ -320,10 +334,15 @@ export class ShellSession {
    * journalisée) : pas de développement de l'historique, la ligne est déjà celle qui a été exécutée.
    */
   executeLine(line: string, opts: { history?: boolean } = {}): { output: ExecOutput; line: string | null } {
-    // Journal plein (P7-R10) : plus aucune ligne n'est exécutée, au rejeu comme en jeu.
+    // Journal plein (P7-R10) : plus aucune ligne n'est exécutée, au rejeu comme en jeu, sauf une commande
+    // de jeu seule (`submit`, `hint`) dont les événements sont toujours gardés.
+    this.gameLineAtCap = false;
     if (this.events.full() && line.trim() !== "") {
-      this.lastStatus = 1;
-      return { output: { stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1, clear: false }, line };
+      if (this.mode || !loneGameCommand(line)) {
+        this.lastStatus = 1;
+        return { output: { stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1, clear: false }, line };
+      }
+      this.gameLineAtCap = true;
     }
     const mode = this.mode;
     if (mode) {

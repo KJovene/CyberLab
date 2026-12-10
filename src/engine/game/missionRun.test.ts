@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeSshWorld, makeTestWorld, TEST_PRIVATE_KEY } from "../testing/fixtures";
 import { sshPublicKey } from "../services/ssh";
 import { createDefaultRegistry } from "../commands/registry";
-import { EventLog } from "../events/eventLog";
+import { EVENT_LIMIT_MESSAGE, EventLog, MAX_EVENTS } from "../events/eventLog";
 import { ShellSession } from "../shell/session";
 import { MissionRun, ReplayBudgetError, SCRIPT_DURING_MODE_MESSAGE, SCRIPT_REMOTE_MESSAGE } from "./missionRun";
 import { MAX_RUN_SCRIPT_CHARS, MAX_SCRIPT_OUTPUT, MAX_TRANSCRIPT_ENTRIES } from "./runActions";
@@ -670,5 +670,41 @@ describe("sessions interactives (ssh)", () => {
     run.interrupt();
     run.endScript({ stdout: "", stderr: "", exitCode: 0 });
     expect(run.actions().map((a) => a.type)).toEqual(["cmd", "cmd", "cmd", "cmd", "script"]);
+  });
+});
+
+describe("P7-R10 : journal plein, flag et indices toujours gardés", () => {
+  const filled = (n: number) => {
+    const run = new MissionRun(def, AT);
+    for (let i = 0; i < n; i++) run.events.emit({ type: "host_discovered", host: `h${i}` });
+    return run;
+  };
+
+  for (const n of [MAX_EVENTS - 1, MAX_EVENTS]) {
+    it(`submit d'un flag correct avec ${n} événements ordinaires : capturé, « Flag valide » seulement si enregistré`, () => {
+      const run = filled(n);
+      const r = run.execute("submit CYBERLAB{test}");
+      expect(r.stdout).toBe("[+] Flag valide ! Mission accomplie.");
+      expect(run.events.all()).toContainEqual({ type: "flag_submitted", correct: true });
+      expect(run.phase()).toBe("captured");
+      expect(run.events.full()).toBe(true);
+      expect(run.execute("echo hi")).toMatchObject({ stdout: "", stderr: EVENT_LIMIT_MESSAGE, exitCode: 1 });
+      // Avec une substitution ou dans une liste, même submit est refusé (aucune autre commande ne tourne).
+      expect(run.execute("submit $(echo CYBERLAB{test})").stderr).toBe(EVENT_LIMIT_MESSAGE);
+      expect(run.execute("submit x; echo y").stderr).toBe(EVENT_LIMIT_MESSAGE);
+    });
+  }
+
+  it("indices demandés par l'interface au plafond : hintsUsed et niveau augmentent ; hint au terminal aussi", () => {
+    const run = filled(MAX_EVENTS);
+    expect(run.requestHint()?.level).toBe(1);
+    expect(run.requestHint()?.level).toBe(2);
+    expect(run.hintsUsed()).toBe(2);
+    expect(run.execute("hint").exitCode).toBe(0);
+    expect(run.hintsUsed()).toBe(3);
+    // Mauvais flags répétés : chacun reste journalisé.
+    run.execute("submit faux");
+    run.execute("submit faux");
+    expect(run.events.all().filter((e) => e.type === "flag_submitted")).toHaveLength(2);
   });
 });

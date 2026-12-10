@@ -161,7 +161,7 @@ type Outcome = { status: number; exitShell: boolean };
 function checkStop(ctx: Ctx): void {
   if (ctx.line.env.shouldStop?.()) throw new ReplayBudgetError();
   // Journal plein (P7-R10) : la ligne s'arrête là.
-  if (ctx.line.env.events.full()) throw new LimitExceeded(EVENT_LIMIT_MESSAGE);
+  if (ctx.line.env.events.full() && !ctx.line.env.session.gameLineAtCap) throw new LimitExceeded(EVENT_LIMIT_MESSAGE);
 }
 
 /** Exécute une liste : `&&`/`||` selon le code de la dernière commande exécutée, `;` toujours. */
@@ -536,15 +536,17 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean)
   const env = ctx.line.env;
   const name = argv[0];
   const cmd = env.registry.get(name);
-  // `./f/` : comme execve, un chemin fini par / vers un fichier donne « Not a directory » (code 126).
+  // `./f/` (fichier) : « Not a directory » ; `./dd/` (dossier) : « Is a directory », code 126 comme bash.
   if (!cmd && name.includes("/") && name.endsWith("/")) {
     const host = env.session.currentHost;
+    const abs = host.vfs.resolve(env.session.cwd, name, env.session.home);
     try {
-      host.vfs.checkSlash(name, host.vfs.resolve(env.session.cwd, name, env.session.home), env.session.cred);
+      host.vfs.checkSlash(name, abs, env.session.cred);
     } catch (e) {
       if (!(e instanceof VfsError)) throw e;
       return { stdout: "", stderr: `bash: ${name}: ${vfsMessage(e.code)}`, exitCode: 126 };
     }
+    if (host.vfs.stat(abs, env.session.cred)?.kind === "dir") return { stdout: "", stderr: `bash: ${name}: Is a directory`, exitCode: 126 };
   }
   if (!cmd) {
     return {

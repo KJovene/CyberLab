@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EventLog, MAX_COMMAND_RUN_EVENTS } from "./eventLog";
+import { EventLog, MAX_COMMAND_RUN_EVENTS, MAX_EVENTS } from "./eventLog";
 
 describe("EventLog", () => {
   it("conserve les événements dans l'ordre", () => {
@@ -64,5 +64,23 @@ describe("EventLog", () => {
       { type: "hint_used", objectiveId: "o", level: 3 },
     ]);
     expect(seen).toHaveLength(7);
+  });
+
+  it("P7-R10 : full() dès MAX_EVENTS événements ordinaires ; flag_submitted et hint_used jamais ignorés ni fusionnés", () => {
+    const log = new EventLog();
+    for (let i = 0; i < MAX_EVENTS - 1; i++) log.emit({ type: "host_discovered", host: `h${i}` });
+    expect(log.full()).toBe(false);
+    log.emit({ type: "host_discovered", host: "dernier" });
+    expect(log.full()).toBe(true);
+    log.emit({ type: "host_discovered", host: "ignoré" });
+    log.emit({ type: "flag_submitted", correct: false });
+    log.emit({ type: "flag_submitted", correct: false });
+    log.emit({ type: "hint_used", objectiveId: "o", level: 1 });
+    expect(log.all()).toHaveLength(MAX_EVENTS + 3);
+    expect(log.all().slice(-3)).toEqual([
+      { type: "flag_submitted", correct: false },
+      { type: "flag_submitted", correct: false },
+      { type: "hint_used", objectiveId: "o", level: 1 },
+    ]);
   });
 });
