@@ -7,7 +7,7 @@ import type { Vfs } from "../world/vfs";
 import { ensureAccount, prepareWorld } from "../world/users";
 import { addProc, freePts, prepareSystems, procTable, recordLogin, removeProcs, unitMainPid } from "../world/processes";
 import { MAX_LINE_WORK } from "../limits";
-import { ReplayBudgetError, ShellClosed } from "./budget";
+import { ReplayBudgetError, ShellClosed, UnboundShellError } from "./budget";
 import type { FrameProc, HostFrame, ShellMode } from "./modes";
 import type { Script } from "./ast";
 import { cap, executeScript, type ScriptIo } from "./executor";
@@ -47,6 +47,9 @@ export function outputChunks(out: ExecOutput): OutputChunk[] {
 }
 
 const EMPTY: ExecOutput = { stdout: "", stderr: "", exitCode: 0, clear: false };
+
+/** Refus d'une ligne qui aurait lu une identité hors de son shell (P7-R18, hors tests). */
+const UNBOUND_MESSAGE = "(CyberLab) erreur interne du simulateur : commande arrêtée (shell introuvable). Recommence la commande.";
 
 export const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
@@ -107,6 +110,12 @@ export class ShellSession {
   private readonly frames: HostFrame[];
   /** Shells des commandes en cours (`bind`, Ruling P7-R17). */
   private readonly bound: HostFrame[] = [];
+  /** Lignes (ou Ctrl+C) en cours de traitement : pendant ce temps, lire l'identité exige un shell lié. */
+  private executing = 0;
+  /** Session de test : une lecture hors shell lié lève `UnboundShellError` au lieu d'être refusée. */
+  readonly strictBinding: boolean;
+  /** Shell où chaque mode interactif a été ouvert : ses saisies s'y exécutent (P7-R18). */
+  private readonly modeFrames = new WeakMap<ShellMode, HostFrame>();
   /** Identités imposées le temps d'une commande (`sudo commande`). */
   private readonly overrides: Cred[] = [];
   /** Pile des modes interactifs (le dernier reçoit les lignes). */
@@ -126,7 +135,8 @@ export class ShellSession {
   /** Scripts en cours d'exécution (une ligne tapée, puis les scripts qu'elle lance). */
   private running = 0;
 
-  constructor(opts: { world: World; events: EventLog; registry: CommandRegistry; game?: GameHooks; shouldStop?: () => boolean }) {
+  constructor(opts: { world: World; events: EventLog; registry: CommandRegistry; game?: GameHooks; shouldStop?: () => boolean; strictBinding?: boolean }) {
+    this.strictBinding = opts.strictBinding === true;
     this.shouldStop = opts.shouldStop;
     this.world = opts.world;
     this.events = opts.events;
@@ -220,17 +230,31 @@ export class ShellSession {
    * lus ici : une commande et ses enfants gardent ceux de leur lancement.
    */
   private get active(): HostFrame {
-    return this.bound[this.bound.length - 1] ?? this.frame;
+    const bound = this.bound[this.bound.length - 1];
+    if (bound) return bound;
+    // Pendant une ligne, tout tourne lié à un shell choisi (P7-R18) : jamais « celui du dessus » par défaut.
+    if (this.executing > 0) throw new UnboundShellError();
+    // Hors de toute ligne (invite, interface, complétion) : le shell du dessus.
+    return this.frame;
   }
 
-  /** Exécute `fn` (une commande) liée au shell courant (`active`). */
-  bind<T>(fn: () => T): T {
-    this.bound.push(this.frame);
+  /** Exécute `fn` lié au shell `frame` (identité, machine, dossier, variables). */
+  bindTo<T>(frame: HostFrame, fn: () => T): T {
+    this.bound.push(frame);
     try {
       return fn();
     } finally {
       this.bound.pop();
     }
+  }
+
+  /**
+   * Exécute une commande tapée (ou un maillon de la ligne) liée au shell du dessus : celui de la ligne,
+   * ou un shell que cette même ligne vient d'ouvrir (`sudo -s`). Un shell fermé par un signal arrête tout.
+   */
+  bind<T>(fn: () => T): T {
+    if (this.frame.closed) throw new ShellClosed();
+    return this.bindTo(this.frame, fn);
   }
 
   /** Le shell où tourne la commande en cours a été fermé (la commande doit s'arrêter : `ShellClosed`). */
@@ -437,8 +461,29 @@ export class ShellSession {
     return closed;
   }
 
+  /** Ouvre un mode : ses saisies seront traitées liées au shell de la commande qui l'ouvre. */
   pushMode(mode: ShellMode): void {
+    this.modeFrames.set(mode, this.active);
     this.modes.push(mode);
+  }
+
+  /** Shell où `mode` a été ouvert. */
+  private modeFrame(mode: ShellMode): HostFrame {
+    return this.modeFrames.get(mode) ?? this.frame;
+  }
+
+  /** Traitement d'une ligne ou d'un Ctrl+C : lectures d'identité liées, erreur de liaison refusée. */
+  private guarded<T>(fn: () => T, refused: () => T): T {
+    this.executing++;
+    try {
+      return fn();
+    } catch (e) {
+      if (!(e instanceof UnboundShellError) || this.strictBinding) throw e;
+      console.error(e);
+      return refused();
+    } finally {
+      this.executing--;
+    }
   }
 
   popMode(): ShellMode | undefined {
@@ -482,7 +527,13 @@ export class ShellSession {
   interrupt(): ExecOutput {
     const mode = this.mode;
     if (!mode) return { ...EMPTY };
-    if (mode.onInterrupt) return this.finish(mode.onInterrupt());
+    if (mode.onInterrupt) {
+      const handler = mode.onInterrupt.bind(mode);
+      return this.guarded(
+        () => this.finish(this.bindTo(this.modeFrame(mode), handler)),
+        () => this.finish({ ...EMPTY, stderr: UNBOUND_MESSAGE, exitCode: 1 }),
+      );
+    }
     this.popMode();
     return this.finish({ ...EMPTY, exitCode: 130 });
   }
@@ -499,6 +550,16 @@ export class ShellSession {
    * journalisée) : pas de développement de l'historique, la ligne est déjà celle qui a été exécutée.
    */
   executeLine(line: string, opts: { history?: boolean } = {}): { output: ExecOutput; line: string | null } {
+    return this.guarded(
+      () => this.executeGuarded(line, opts),
+      () => {
+        this.lastStatus = 1;
+        return { output: this.finish({ stdout: "", stderr: UNBOUND_MESSAGE, exitCode: 1, clear: false }), line };
+      },
+    );
+  }
+
+  private executeGuarded(line: string, opts: { history?: boolean }): { output: ExecOutput; line: string | null } {
     this.gameLineAtCap = false;
     const refused = (journaled: string) => {
       this.lastStatus = 1;
@@ -512,8 +573,10 @@ export class ShellSession {
       this.work = { left: MAX_LINE_WORK };
       let out: ExecOutput;
       try {
-        out = mode.handle(line, this);
+        // La saisie est traitée dans le shell où le programme a été lancé (P7-R18), même s'il a été fermé.
+        out = this.bindTo(this.modeFrame(mode), () => mode.handle(line, this));
       } catch (e) {
+        if (e instanceof UnboundShellError) throw e;
         if (e instanceof ReplayBudgetError) throw e;
         if (e instanceof ShellClosed) {
           // Commande lancée après un mot de passe (sudo) qui a fermé son shell : message de fermeture.
@@ -557,7 +620,8 @@ export class ShellSession {
       this.lastStatus = 2;
       out = { stdout: "", stderr: parsed.error, exitCode: 2, clear: false };
     } else {
-      out = this.runScript(parsed.script, { stdin: "", interactive: true });
+      // La ligne s'exécute dans le shell du dessus, où elle a été tapée.
+      out = this.bindTo(this.frame, () => this.runScript(parsed.script, { stdin: "", interactive: true }));
     }
     if (echo !== "" && !out.clear) {
       // Ligne développée affichée avant sa sortie, sur la sortie d'erreur (comme bash).

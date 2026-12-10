@@ -1,4 +1,4 @@
-import { ReplayBudgetError, ShellClosed } from "../shell/budget";
+import { ReplayBudgetError, ShellClosed, UnboundShellError } from "../shell/budget";
 import { modeOutput, type ShellMode } from "../shell/modes";
 import type { ExecOutput, ShellSession } from "../shell/session";
 import { modeString, S_ISGID, S_ISUID, S_ISVTX, type Cred } from "../world/perm";
@@ -911,7 +911,7 @@ const sudo: Command = {
       try {
         return session.runAs(targetCred, () => cmd.run({ ...ctx, argv, asProgram: true }));
       } catch (e) {
-        if (e instanceof ReplayBudgetError || e instanceof ShellClosed) throw e;
+        if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError) throw e;
         console.error(e);
         return fail(`${argv[0]}: erreur interne du simulateur (CyberLab)`);
       }

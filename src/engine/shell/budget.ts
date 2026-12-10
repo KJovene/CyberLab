@@ -18,3 +18,15 @@ export class ShellClosed extends Error {
     this.name = "ShellClosed";
   }
 }
+
+/**
+ * Identité, machine ou dossier lus pendant une ligne hors de tout shell lié explicitement (Ruling
+ * P7-R18) : une erreur du simulateur. Sessions strictes (tests) : levée jusqu'à l'appelant ; sinon la
+ * ligne est refusée avec un message CyberLab (aucune commande ne prend l'identité d'un autre shell).
+ */
+export class UnboundShellError extends Error {
+  constructor() {
+    super("Commande exécutée sans shell lié.");
+    this.name = "UnboundShellError";
+  }
+}

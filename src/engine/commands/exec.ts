@@ -1,4 +1,4 @@
-import { ReplayBudgetError, ShellClosed } from "../shell/budget";
+import { ReplayBudgetError, ShellClosed, UnboundShellError } from "../shell/budget";
 import { checkBudget, spendWork } from "./limits";
 import { SHELL_ONLY } from "./perm";
 import type { CommandContext, CommandResult } from "./types";
@@ -48,7 +48,7 @@ export function runChild(ctx: CommandContext, argv: string[]): ChildOutcome {
     if (session.activeClosed) throw new ShellClosed();
     return { kind: "ran", result };
   } catch (e) {
-    if (e instanceof ReplayBudgetError || e instanceof ShellClosed) throw e;
+    if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError) throw e;
     console.error(e);
     return { kind: "ran", result: { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 } };
   } finally {

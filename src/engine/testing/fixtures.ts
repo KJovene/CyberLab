@@ -47,7 +47,8 @@ export function makeTestWorld(clock: () => Date = () => new Date("2026-12-08T13:
 }
 
 export function makeSession(world: World = makeTestWorld(), opts: { shouldStop?: () => boolean } = {}): ShellSession {
-  return new ShellSession({ world, events: new EventLog(), registry: createDefaultRegistry(), shouldStop: opts.shouldStop });
+  // Session stricte (P7-R18) : une commande qui lirait une identité hors de son shell fait échouer le test.
+  return new ShellSession({ world, events: new EventLog(), registry: createDefaultRegistry(), shouldStop: opts.shouldStop, strictBinding: true });
 }
 
 /** Clé privée factice (contenu fixe : aucune cryptographie, la clé publique en est dérivée). */

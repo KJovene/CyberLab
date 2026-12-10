@@ -5,7 +5,7 @@ import { MAX_OUTPUT } from "../limits";
 import type { World } from "../world/types";
 import { DEV_NULL, VfsError, vfsMessage, type VfsErrorCode } from "../world/vfs";
 import type { ForLoop, Pipeline, Redirect, Script, SimpleCommand, Word } from "./ast";
-import { ReplayBudgetError, ShellClosed } from "./budget";
+import { ReplayBudgetError, ShellClosed, UnboundShellError } from "./budget";
 import { expandAssignment, expandWords, ExpansionError, type ExpandContext } from "./expand";
 import type { PatternSteps } from "./glob";
 import { LimitExceeded, limitMessage, MAX_LOOP_ITERATIONS, MAX_PATTERN_STEPS, MAX_SUBSTITUTION_DEPTH } from "./limits";
@@ -633,7 +633,7 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean,
       ...(stdinFile ? { stdinFile } : {}),
     }));
   } catch (e) {
-    if (e instanceof ReplayBudgetError || e instanceof ShellClosed) throw e;
+    if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError) throw e;
     console.error(e);
     return { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
   }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { sshPublicKey } from "../services/ssh";
-import { makeSession, makeSshWorld, TEST_PRIVATE_KEY } from "../testing/fixtures";
+import { modeOutput } from "../shell/modes";
+import { ShellSession } from "../shell/session";
+import { EventLog } from "../events/eventLog";
+import { createDefaultRegistry } from "./registry";
+import { UnboundShellError } from "../shell/budget";
+import { makeFtpWorld, makeSession, makeSshWorld, TEST_PRIVATE_KEY } from "../testing/fixtures";
+
+const makeFtpLike = () => makeFtpWorld();
 import { ifaceOf, MAX_PROCS } from "../world/processes";
 import type { Host, Proc, World } from "../world/types";
 
@@ -833,6 +840,93 @@ describe("P7-R17 : un shell fermé arrête la commande et la ligne qui tournaien
       expect(s.prompt(), line).toBe("root@web01:~# ");
       expect(s.execute("whoami; hostname").stdout, line).toBe("root\nweb01.test.local\n");
     }
+  });
+});
+
+describe("P7-R18 : toute commande tourne liée à un shell choisi explicitement", () => {
+  /** kali, puis ssh admin@web01 (admin a droit à sudo sur web01) ; un secret de root sur kali. */
+  function sudoSetup() {
+    const w = makeSshWorld(sshPublicKey(TEST_PRIVATE_KEY)!, () => T0);
+    w.hosts[1].vfs.write("/etc/sudoers", "root ALL=(ALL:ALL) ALL\nadmin ALL=(ALL:ALL) ALL\n");
+    w.attacker.vfs.mkdirp("/root");
+    w.attacker.vfs.write("/root/kali-secret", "KALI-ROOT-SECRET\n");
+    const s = makeSession(w);
+    for (const l of ["ssh admin@10.10.0.10", "yes", "S3cret!"]) s.execute(l);
+    return s;
+  }
+  const R = String.raw;
+
+  it("sudo après son mot de passe : la commande garde le shell où sudo a été tapé et s'arrête à sa fermeture", () => {
+    for (const line of [
+      R`sudo find /etc/passwd /etc/group -exec kill -9 $$ \; -o -exec touch /root/pwned \;`,
+      R`sudo find /etc/passwd /etc/group -exec kill -9 $$ \; -o -exec cat /root/kali-secret /root/flag.txt \;`,
+      R`sudo find /etc/passwd /etc/group -exec kill -9 $$ \; -o -exec systemctl stop ssh \;`,
+      R`sudo find /etc/passwd /etc/group -exec kill -9 $$ \; -o -exec id \; -exec hostname \; -exec pwd \;`,
+      R`sudo find /etc/passwd /etc/group -exec kill -9 $$ \; -o -print`,
+    ]) {
+      const s = sudoSetup();
+      s.execute(line);
+      const mark = s.events.all().length;
+      const r = s.execute("S3cret!");
+      const out = r.stdout + r.stderr;
+      for (const leak of ["KALI-ROOT-SECRET", "CYBERLAB{root}", "uid=", "kali\n", "/etc/group"]) expect(out, line).not.toContain(leak);
+      expect(r.stdout, line).toContain("Connection to 10.10.0.10 closed.");
+      expect(s.events.all().slice(mark).filter((e) => e.type !== "command_run" && e.type !== "user_switched").map((e) => e.type), line).toEqual(["process_killed"]);
+      for (const h of s.world.hosts) expect(h.vfs.lstat("/root/pwned"), line).toBeNull();
+      expect(s.world.hosts[1].system!.units.ssh.state, line).toBe("active");
+      expect(s.prompt(), line).toBe("recrue@kali:~$ ");
+    }
+  });
+
+  it("sudo -u après son mot de passe : dossier et machine du shell où sudo a été tapé", () => {
+    const s = sudoSetup();
+    s.execute("cd /tmp");
+    s.execute(R`sudo -u deploy find /etc/passwd -exec id -un \; -exec pwd \; -exec touch rel-file \;`);
+    expect(s.execute("S3cret!").stdout).toBe("deploy\n/tmp\n");
+    expect(s.world.hosts[1].vfs.lstat("/tmp/rel-file")).not.toBeNull();
+    expect(s.world.attacker.vfs.lstat("/home/recrue/rel-file")).toBeNull();
+    expect(s.world.attacker.vfs.lstat("/tmp/rel-file")).toBeNull();
+  });
+
+  it("chaque mode (ssh, su, sudo, ftp, Ctrl+C) agit lié au shell qui l'a ouvert (session stricte)", () => {
+    const s = sudoSetup();
+    expect(s.strictBinding).toBe(true);
+    s.execute("su -");
+    s.execute("toor");
+    expect(s.prompt()).toBe("root@web01:~# ");
+    s.execute("exit");
+    s.execute("sudo -l");
+    expect(s.execute("S3cret!").stdout).toContain("User admin may run the following commands on web01:");
+    s.execute("sudo true");
+    s.interrupt();
+    s.execute("exit");
+    const f = makeSession(makeFtpLike());
+    f.execute("ftp 10.10.0.40");
+    f.execute("anonymous");
+    f.execute("");
+    f.execute("ls");
+    f.interrupt();
+    f.execute("bye");
+    expect(f.prompt()).toBe("recrue@kali:~$ ");
+  });
+
+  it("identité lue hors de tout shell lié pendant une ligne : erreur interne en test, refus en production", () => {
+    const strict = makeSession(sysWorld());
+    const bad = {
+      prompt: () => "> ",
+      handle(_line: string, sess: ShellSession) {
+        sess.popMode();
+        (sess as unknown as { bound: unknown[] }).bound.length = 0;
+        return modeOutput(`${sess.cred.user}\n`);
+      },
+    };
+    strict.pushMode(bad);
+    expect(() => strict.execute("x")).toThrow(UnboundShellError);
+    const prod = new ShellSession({ world: sysWorld(), events: new EventLog(), registry: createDefaultRegistry() });
+    prod.pushMode(bad);
+    const r = prod.execute("x");
+    expect(r).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(r.stderr).toContain("(CyberLab)");
   });
 });
 
