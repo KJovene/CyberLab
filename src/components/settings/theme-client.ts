@@ -42,6 +42,15 @@ function cacheTheme(theme: ThemeId) {
   }
 }
 
+/** Oublie le thème mis en cache (déconnexion : sur un appareil partagé, la personne suivante voit le défaut). */
+export function forgetCachedTheme(): void {
+  try {
+    localStorage.removeItem(THEME_STORAGE_KEY);
+  } catch {
+    // Stockage indisponible : rien n'était en cache.
+  }
+}
+
 /** Affiche un thème (sans l'enregistrer). */
 export function applyTheme(theme: ThemeId): void {
   const root = document.documentElement;

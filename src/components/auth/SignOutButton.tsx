@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { SignOutIcon } from "@/components/shell/icons";
 import { NAV_ALERT, NAV_ICON, NAV_ITEM, NAV_LABEL } from "@/components/shell/navClasses";
+import { forgetCachedTheme } from "@/components/settings/theme-client";
 import { Button } from "@/components/ui/Button";
 import { authClient } from "@/lib/auth-client";
 
@@ -14,7 +15,7 @@ type Props = {
   appearance?: "button" | "nav";
 };
 
-/** Bouton de déconnexion : supprime la session puis renvoie vers la page de connexion. */
+/** Bouton de déconnexion : supprime la session, oublie le thème en cache, puis renvoie vers la page de connexion. */
 export function SignOutButton({ className = "", appearance = "button" }: Props) {
   // Désactivé avant l'hydratation : un clic trop tôt serait perdu.
   const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
@@ -32,6 +33,8 @@ export function SignOutButton({ className = "", appearance = "button" }: Props) 
       setPending(false);
       return;
     }
+    // Le thème du compte ne doit pas suivre la personne suivante sur cet appareil (page de connexion).
+    forgetCachedTheme();
     // Navigation complète : vide le cache du routeur et les pages gardées en mémoire (état d'un autre compte).
     window.location.assign(new URL("/connexion", window.location.origin).href);
   }
