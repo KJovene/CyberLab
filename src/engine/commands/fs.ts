@@ -53,6 +53,88 @@ export function typeChar(info: NodeInfo): "-" | "d" | "l" | "c" {
   return info.device ? "c" : "-";
 }
 
+/** Nom entre apostrophes, comme les messages de GNU coreutils (`'a b'`, `"l'été"`). */
+export function q(name: string): string {
+  return name.includes("'") ? `"${name}"` : `'${name}'`;
+}
+
+/** Événement de fichier sur l'hôte de la commande (`file_created`, `file_modified`, `file_deleted`). */
+export function fileEvent(ctx: Pick<CommandContext, "events" | "host">, type: "file_created" | "file_modified" | "file_deleted", path: string): void {
+  ctx.events.emit({ type, host: ctx.host.ip, path });
+}
+
+/** `outil: missing operand` (ou `missing file operand`) suivi de l'invitation de GNU, code 1. */
+export function missingOperand(tool: string, what = "operand"): CommandResult {
+  return { stdout: "", stderr: `${tool}: missing ${what}\nTry '${tool} --help' for more information.`, exitCode: 1 };
+}
+
+/** Options reconnues par une commande. */
+export interface OptionSpec {
+  /** Lettres sans valeur (`-rf`). */
+  flags: string;
+  /** Lettres suivies d'une valeur (`-m 700`, `-m700`). */
+  valued?: string;
+  /** Options longues : `--recursive` → `r` ; avec `=` final, une valeur (`--max-depth=1`). */
+  long?: Record<string, string>;
+}
+
+export interface ParsedOptions {
+  flags: Set<string>;
+  values: Map<string, string>;
+  operands: string[];
+}
+
+/**
+ * Options à la GNU : regroupées (`-rf`), n'importe où avant `--`, valeur collée ou séparée. Une option
+ * inconnue donne le message « non simulée » (code 2).
+ */
+export function parseOptions(tool: string, args: string[], spec: OptionSpec): ParsedOptions | CommandResult {
+  const out: ParsedOptions = { flags: new Set(), values: new Map(), operands: [] };
+  const needValue = (opt: string): CommandResult => ({
+    stdout: "",
+    stderr: `${tool}: option requires an argument -- '${opt}'\nTry '${tool} --help' for more information.`,
+    exitCode: 1,
+  });
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") {
+      out.operands.push(...args.slice(i + 1));
+      break;
+    }
+    if (a.startsWith("--")) {
+      const long = spec.long ?? {};
+      const eq = a.indexOf("=");
+      if (eq !== -1) {
+        const name = a.slice(0, eq + 1);
+        if (!Object.hasOwn(long, name)) return unsupportedOption(tool, a.slice(0, eq));
+        out.values.set(long[name], a.slice(eq + 1));
+      } else if (Object.hasOwn(long, a)) {
+        out.flags.add(long[a]);
+      } else if (Object.hasOwn(long, `${a}=`)) {
+        if (i + 1 >= args.length) return { stdout: "", stderr: `${tool}: option '${a}' requires an argument\nTry '${tool} --help' for more information.`, exitCode: 1 };
+        out.values.set(long[`${a}=`], args[++i]);
+      } else return unsupportedOption(tool, a);
+      continue;
+    }
+    if (!a.startsWith("-") || a === "-") {
+      out.operands.push(a);
+      continue;
+    }
+    for (let j = 1; j < a.length; j++) {
+      const ch = a[j];
+      if (spec.valued?.includes(ch)) {
+        const v = j + 1 < a.length ? a.slice(j + 1) : args[++i];
+        if (v === undefined) return needValue(ch);
+        out.values.set(ch, v);
+        break;
+      }
+      if (!spec.flags.includes(ch)) return unsupportedOption(tool, `-${ch}`);
+      out.flags.add(ch);
+    }
+  }
+  return out;
+}
+
 /** Message d'erreur d'un outil GNU sur un fichier (`outil: nom: raison`). */
 export function fileError(tool: string, name: string, e: VfsError): string {
   return `${tool}: ${name}: ${vfsMessage(e.code)}`;
@@ -334,4 +416,61 @@ const catCommand: Command = {
   run: cat,
 };
 
-export const fsCommands: Command[] = [ls, pwd, catCommand];
+/** `less` et `more` : tout le texte d'un coup (comme `cat`), avec une note : la pagination n'est pas simulée. */
+function pager(tool: "less" | "more"): Command {
+  const note = `(CyberLab) ${tool} affiche tout le texte d'un coup : la pagination n'est pas simulée.`;
+  return {
+    name: tool,
+    summary: `Affiche un fichier (dans CyberLab : tout d'un coup, sans pagination).`,
+    manual: [
+      `${tool} [fichier...]`,
+      "",
+      tool === "less"
+        ? "À quoi ça sert : lire un long fichier page par page (flèches, espace, q pour quitter)."
+        : "À quoi ça sert : lire un long fichier écran par écran (espace pour avancer, q pour quitter).",
+      "Dans CyberLab, il affiche tout le texte d'un coup, comme cat : fais défiler le terminal.",
+      "",
+      "Exemples :",
+      `  ${tool} /var/log/auth.log        lit un journal`,
+      `  grep sshd /var/log/auth.log | ${tool}   lit ce qu'on lui envoie par un pipe`,
+      "",
+      `Les options de ${tool} (recherche, numéros de ligne…) ne sont pas simulées.`,
+    ].join("\n"),
+    run(ctx) {
+      const { argv, session, host, events, stdin } = ctx;
+      const args = argv.slice(1);
+      for (const a of args) if (a.startsWith("-") && a.length > 1) return unsupportedOption(tool, a);
+      if (args.length === 0) {
+        if (stdin === "") {
+          return tool === "less"
+            ? { stdout: "", stderr: 'Missing filename ("less --help" for help)', exitCode: 1 }
+            : { stdout: "", stderr: "more: bad usage\nTry 'more --help' for more information.", exitCode: 1 };
+        }
+        return { stdout: stdin, stderr: note, exitCode: 0 };
+      }
+      if (args.length > MAX_FILE_ARGS) return tooManyArgs(tool);
+      let stdout = "";
+      const errors: string[] = [];
+      for (const a of args) {
+        checkBudget(ctx);
+        if (stdout.length >= MAX_INPUT) {
+          errors.push(INPUT_LIMIT_NOTICE);
+          break;
+        }
+        const abs = host.vfs.resolve(session.cwd, a, session.home);
+        try {
+          stdout += host.vfs.read(abs, session.cred);
+          events.emit({ type: "file_read", host: host.ip, path: abs });
+        } catch (e) {
+          if (!(e instanceof VfsError)) throw e;
+          if (tool === "more") errors.push(`more: cannot open ${a}: ${vfsMessage(e.code)}`);
+          else errors.push(e.code === "EISDIR" ? `${a} is a directory` : `${a}: ${vfsMessage(e.code)}`);
+        }
+      }
+      const failed = errors.length > 0;
+      return { stdout, stderr: [...(stdout !== "" ? [note] : []), ...errors].join("\n"), exitCode: failed ? 1 : 0 };
+    },
+  };
+}
+
+export const fsCommands: Command[] = [ls, pwd, catCommand, pager("less"), pager("more")];

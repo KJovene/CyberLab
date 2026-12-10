@@ -203,3 +203,90 @@ describe("Vfs : liens (revue)", () => {
     expect(vfs.lstat("/tmp/limite")?.size).toBe(4095);
   });
 });
+
+describe("Vfs : opérations de fichiers (Task 5)", () => {
+  const user = { uid: 1000, gid: 1000, groups: [1000], user: "recrue" };
+  const other = { uid: 1001, gid: 1001, groups: [1001], user: "admin" };
+
+  it("mkdir : un seul niveau, parent requis, droits du dossier parent, nlink et date du parent", () => {
+    const vfs = Vfs.fromRecord({}, ["/home/recrue"]);
+    vfs.chown("/home/recrue", 1000, 1000);
+    expect(codeOf(() => vfs.mkdir("/home/recrue/a/b", { cred: user }))).toBe("ENOENT");
+    vfs.mkdir("/home/recrue/a", { cred: user, mode: 0o700 });
+    expect(vfs.stat("/home/recrue/a")).toMatchObject({ kind: "dir", owner: 1000, mode: 0o700, nlink: 2 });
+    expect(vfs.stat("/home/recrue")?.nlink).toBe(3);
+    expect(codeOf(() => vfs.mkdir("/home/recrue/a", { cred: user }))).toBe("EEXIST");
+    expect(codeOf(() => vfs.mkdir("/home/x", { cred: user }))).toBe("EACCES");
+  });
+
+  it("rmdir : dossier vide seulement ; nlink du parent et place occupée rétablis", () => {
+    const vfs = Vfs.fromRecord({ "/srv/d/f": "12345" });
+    const before = vfs.usage();
+    expect(vfs.stat("/srv")?.nlink).toBe(3);
+    expect(codeOf(() => vfs.rmdir("/srv/d"))).toBe("ENOTEMPTY");
+    expect(codeOf(() => vfs.rmdir("/srv/d/f"))).toBe("ENOTDIR");
+    expect(codeOf(() => vfs.rmdir("/srv/absent"))).toBe("ENOENT");
+    expect(codeOf(() => vfs.rmdir("/"))).toBe("EBUSY");
+    expect(codeOf(() => vfs.rmdir("/srv/d", user))).toBe("EACCES");
+    vfs.remove("/srv/d/f");
+    expect(vfs.usage()).toBe(before - 5);
+    vfs.rmdir("/srv/d");
+    expect(vfs.stat("/srv/d")).toBeNull();
+    expect(vfs.stat("/srv")?.nlink).toBe(2);
+  });
+
+  it("rmdir et rename dans un dossier sticky : seul le propriétaire (ou root)", () => {
+    const vfs = Vfs.fromRecord({});
+    vfs.mkdir("/tmp/d", { cred: other });
+    vfs.write("/tmp/f", "x", { cred: other });
+    expect(codeOf(() => vfs.rmdir("/tmp/d", user))).toBe("EPERM");
+    expect(codeOf(() => vfs.rename("/tmp/f", "/tmp/g", user))).toBe("EPERM");
+    vfs.rename("/tmp/f", "/tmp/g", other);
+    vfs.rmdir("/tmp/d", other);
+    expect(vfs.stat("/tmp/g")?.owner).toBe(1001);
+  });
+
+  it("rename : déplace un sous-arbre (nlink des deux parents, place inchangée), refuse les cas du noyau", () => {
+    const vfs = Vfs.fromRecord({ "/a/d/f": "abc", "/a/x": "1", "/b/vide/.keep": "" }, ["/b/plein/sous"]);
+    const used = vfs.usage();
+    expect([vfs.stat("/a")?.nlink, vfs.stat("/b")?.nlink]).toEqual([3, 4]);
+    vfs.rename("/a/d", "/b/d");
+    expect([vfs.stat("/a")?.nlink, vfs.stat("/b")?.nlink]).toEqual([2, 5]);
+    expect(vfs.read("/b/d/f")).toBe("abc");
+    expect(vfs.usage()).toBe(used);
+    expect(codeOf(() => vfs.rename("/b/d", "/b/d/sous"))).toBe("EINVAL");
+    expect(codeOf(() => vfs.rename("/a/x", "/b/d"))).toBe("EISDIR");
+    expect(codeOf(() => vfs.rename("/b/d", "/a/x"))).toBe("ENOTDIR");
+    expect(codeOf(() => vfs.rename("/b/d", "/b/plein"))).toBe("ENOTEMPTY");
+    expect(codeOf(() => vfs.rename("/a/absent", "/b/y"))).toBe("ENOENT");
+    expect(codeOf(() => vfs.rename("/a/x", "/nulle/part"))).toBe("ENOENT");
+    expect(codeOf(() => vfs.rename("/a/x", "/b/y", user))).toBe("EACCES");
+    // Remplace un fichier (place libérée) et un dossier vide.
+    vfs.write("/b/y", "123456");
+    vfs.rename("/a/x", "/b/y");
+    expect(vfs.read("/b/y")).toBe("1");
+    expect(vfs.usage()).toBe(used);
+  });
+
+  it("touch : crée (umask appliqué par l'appelant) ou met à jour la date ; droits de Linux", () => {
+    let now = new Date("2026-12-10T12:00:00Z");
+    const vfs = Vfs.fromRecord({ "/srv/f": "x" }, ["/home/recrue"]);
+    vfs.useClock(() => now);
+    vfs.chown("/home/recrue", 1000, 1000);
+    expect(vfs.touch("/home/recrue/n", { cred: user, mode: 0o600 })).toBe(true);
+    expect(vfs.stat("/home/recrue/n")).toMatchObject({ kind: "file", size: 0, mode: 0o600, owner: 1000 });
+    now = new Date("2026-12-11T08:00:00Z");
+    expect(vfs.touch("/home/recrue/n", { cred: user })).toBe(false);
+    expect(vfs.stat("/home/recrue/n")?.mtime).toEqual(now);
+    expect(codeOf(() => vfs.touch("/srv/f", { cred: user }))).toBe("EACCES");
+    expect(codeOf(() => vfs.touch("/srv/g", { cred: user }))).toBe("EACCES");
+    expect(codeOf(() => vfs.touch("/nulle/g", { cred: user }))).toBe("ENOENT");
+  });
+
+  it("chemins trop longs : ENAMETOOLONG (PATH_MAX, NAME_MAX)", () => {
+    const vfs = Vfs.fromRecord({});
+    expect(codeOf(() => vfs.mkdir("/tmp/" + "a".repeat(256)))).toBe("ENAMETOOLONG");
+    expect(codeOf(() => vfs.write("/tmp/" + "a/".repeat(2048) + "f", ""))).toBe("ENAMETOOLONG");
+    vfs.mkdir("/tmp/" + "a".repeat(255));
+  });
+});

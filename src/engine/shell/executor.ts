@@ -311,14 +311,18 @@ function resolve(env: ExecEnv, path: string): string {
 /**
  * Ouvre un fichier en écriture (tronqué sauf `>>`), comme le shell avant de lancer la commande, avec
  * l'identité du shell : droit d'écriture du fichier, ou du dossier pour le créer (droits 0666 moins l'umask).
+ * Un seul événement par ouverture : `file_created` (fichier créé), `file_modified` (fichier tronqué par
+ * `>`, ou complété par `>>` à la première écriture non vide).
  */
 function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): Stream {
   if (abs === DEV_NULL) return NULL_STREAM;
   if (path === "") throw new RedirectError("bash: : No such file or directory");
   const session = env.session;
-  const vfs = session.currentHost.vfs;
+  const host = session.currentHost;
+  const vfs = host.vfs;
   const cred = session.cred;
   const mode = 0o666 & ~session.umask;
+  const existed = vfs.stat(abs, cred) !== null;
   try {
     // Ouverture : un `>>` vers un fichier existant n'écrit rien mais vérifie le droit d'écriture.
     vfs.write(abs, "", { append, cred, mode });
@@ -326,13 +330,24 @@ function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): St
     if (!(e instanceof VfsError)) throw e;
     throw new RedirectError(`bash: ${path}: ${vfsReason(e.code)}`);
   }
+  // Fichier spécial (`/dev/null` par un lien…) : rien n'est créé ni modifié.
+  const device = vfs.stat(abs, cred)?.device !== undefined;
+  let reported = device;
+  if (!device && (!existed || !append)) {
+    env.events.emit({ type: existed ? "file_modified" : "file_created", host: host.ip, path: abs });
+    reported = true;
+  }
   return {
     write(text, fromStderr) {
       try {
-        session.currentHost.vfs.write(abs, fromStderr ? asStream(text) : text, { append: true, cred, mode });
+        vfs.write(abs, fromStderr ? asStream(text) : text, { append: true, cred, mode });
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;
         return e;
+      }
+      if (!reported && text !== "") {
+        reported = true;
+        env.events.emit({ type: "file_modified", host: host.ip, path: abs });
       }
       return null;
     },

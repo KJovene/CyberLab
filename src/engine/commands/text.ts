@@ -167,7 +167,7 @@ const grep: Command = {
   name: "grep",
   summary: "Cherche un motif dans des fichiers ou dans une sortie.",
   manual: lines([
-    "grep [-i] [-v] [-n] [-c] motif [fichier...]",
+    "grep [-i] [-v] [-n] [-c] [-l] motif [fichier...]",
     "",
     "À quoi ça sert : filtrer les lignes qui contiennent un motif (un mot, ou une expression régulière simple).",
     "",
@@ -180,6 +180,8 @@ const grep: Command = {
     "      Exemple : grep -n vis notes/todo.txt",
     "  -c  affiche seulement le nombre de lignes trouvées",
     "      Exemple : grep -c vis notes/todo.txt",
+    "  -l  affiche seulement le nom des fichiers qui contiennent le motif",
+    "      Exemple : grep -l ERROR app.log debug.log",
     "",
     "Sans fichier, grep lit ce qu'on lui envoie par un pipe.",
     "Exemple : cat notes/todo.txt | grep vis",
@@ -190,6 +192,7 @@ const grep: Command = {
     let invert = false;
     let numbers = false;
     let count = false;
+    let list = false;
     const positional: string[] = [];
     for (const a of ctx.argv.slice(1)) {
       if (positional.length === 0 && a.startsWith("-") && a.length > 1) {
@@ -198,6 +201,7 @@ const grep: Command = {
           else if (ch === "v") invert = true;
           else if (ch === "n") numbers = true;
           else if (ch === "c") count = true;
+          else if (ch === "l") list = true;
           else return unsupportedOption("grep", a.startsWith("--") ? a : `-${ch}`);
         }
       } else {
@@ -236,6 +240,10 @@ const grep: Command = {
         if (matcher.test(line) === invert) continue;
         found = true;
         matches++;
+        if (list) {
+          stdout += `${inp.name}\n`;
+          continue scan;
+        }
         if (count) continue;
         stdout += `${prefixFile ? inp.name + ":" : ""}${numbers ? i + 1 + ":" : ""}${ls[i]}\n`;
         if (stdout.length > MAX_OUTPUT) break scan;

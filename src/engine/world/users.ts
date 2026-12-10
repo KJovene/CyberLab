@@ -457,7 +457,8 @@ function parseInto(text: string, source: string, out: Sudoers, reader: SudoersRe
      */
     const drop = (reason: string, who: string[] | null, right: string | null) => {
       const items = right === null ? [] : splitCommas(right.replace(/\([^)]*\)/g, "")).map((x) => x.replace(/^(?:[A-Z_]+\s*:\s*)+/, "").trim());
-      const restrictive = right === null || items.some((x) => x.includes("!") || /^[A-Z][A-Z0-9_]*$/.test(x));
+      // `ALL` n'est pas un alias : une règle écartée qui n'accorde que `ALL` ne restreint rien.
+      const restrictive = right === null || items.some((x) => x.includes("!") || (x !== "ALL" && /^[A-Z][A-Z0-9_]*$/.test(x)));
       if (!restrictive) return ignore(reason);
       const exact = who !== null && who.every((w) => unsupportedName(w) === null || /^#\d+$/.test(w));
       out.blocked.push({ who: exact ? who : null, reason: where(reason) });

@@ -1,4 +1,4 @@
-import { canExec, canRead, canWrite, ROOT, S_ISGID, S_ISUID, type Cred } from "./perm";
+import { canExec, canRead, canWrite, ROOT, S_ISGID, S_ISUID, S_ISVTX, type Cred } from "./perm";
 
 export type { Cred } from "./perm";
 
@@ -43,7 +43,19 @@ export interface NodeInfo {
   ino: number;
 }
 
-export type VfsErrorCode = "ENOENT" | "EISDIR" | "ENOTDIR" | "EEXIST" | "ENOSPC" | "EACCES" | "EPERM" | "ELOOP" | "ENAMETOOLONG";
+export type VfsErrorCode =
+  | "ENOENT"
+  | "EISDIR"
+  | "ENOTDIR"
+  | "EEXIST"
+  | "ENOSPC"
+  | "EACCES"
+  | "EPERM"
+  | "ELOOP"
+  | "ENAMETOOLONG"
+  | "ENOTEMPTY"
+  | "EINVAL"
+  | "EBUSY";
 
 /** Taille maximale d'un fichier (caractères) et capacité totale d'un hôte : borne la mémoire d'une partie. */
 export const MAX_FILE_SIZE = 256 * 1024;
@@ -52,6 +64,8 @@ export const MAX_TOTAL_SIZE = 4 * 1024 * 1024;
 export const DEV_NULL = "/dev/null";
 /** Longueur maximale d'un chemin, et donc de la cible d'un lien (`PATH_MAX` de Linux). */
 export const PATH_MAX = 4096;
+/** Longueur maximale d'un nom (un composant de chemin, `NAME_MAX` de Linux). */
+export const NAME_MAX = 255;
 /** Liens symboliques suivis au plus pour résoudre un chemin (comme Linux). */
 const MAX_SYMLINKS = 40;
 /** Date d'un nœud créé avant que l'horloge du monde ne soit branchée (`useClock` la remplace). */
@@ -79,6 +93,12 @@ export function vfsMessage(code: VfsErrorCode): string {
       return "Too many levels of symbolic links";
     case "ENAMETOOLONG":
       return "File name too long";
+    case "ENOTEMPTY":
+      return "Directory not empty";
+    case "EINVAL":
+      return "Invalid argument";
+    case "EBUSY":
+      return "Device or resource busy";
   }
 }
 
@@ -112,13 +132,23 @@ function byteLength(s: string): number {
   return n;
 }
 
-/** Taille comptée dans la capacité de l'hôte (un dossier : tout son contenu). */
+/** Taille comptée dans la capacité de l'hôte (un dossier : tout son contenu ; parcours sans récursion). */
 function treeWeight(n: VNode): number {
-  if (n.kind === "file") return n.content.length;
-  if (n.kind === "symlink") return n.target.length;
   let total = 0;
-  for (const c of n.children.values()) total += treeWeight(c);
+  const stack: VNode[] = [n];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    if (cur.kind === "file") total += cur.content.length;
+    else if (cur.kind === "symlink") total += cur.target.length;
+    else for (const c of cur.children.values()) stack.push(c);
+  }
   return total;
+}
+
+/** Linux : un chemin de `PATH_MAX` octets ou plus, ou un nom de plus de `NAME_MAX` octets, est refusé. */
+function checkLength(abs: string, name: string | null): void {
+  if (abs.length >= PATH_MAX / 4 && byteLength(abs) >= PATH_MAX) throw new VfsError("ENAMETOOLONG", abs);
+  if (name !== null && name.length > NAME_MAX / 4 && byteLength(name) > NAME_MAX) throw new VfsError("ENAMETOOLONG", abs);
 }
 
 export interface WriteOptions {
@@ -206,6 +236,7 @@ export class Vfs {
    * suivis (le dernier composant seulement avec `follow`). Renvoie le nœud et son chemin réel.
    */
   private walk(abs: string, cred: Cred, follow: boolean): { node: VNode; path: string } {
+    checkLength(abs, null);
     let segs = parts(abs);
     let stack: DirNode[] = [this.root];
     let names: string[] = [];
@@ -225,6 +256,7 @@ export class Vfs {
         i++;
         continue;
       }
+      checkLength(abs, name);
       const child = dir.children.get(name);
       if (!child) throw new VfsError("ENOENT", abs);
       const last = i === segs.length - 1;
@@ -253,6 +285,7 @@ export class Vfs {
     const segs = parts(abs);
     const name = segs[segs.length - 1];
     if (name === undefined) throw new VfsError("EISDIR", abs);
+    checkLength(abs, name);
     const { node, path } = this.walk("/" + segs.slice(0, -1).join("/"), cred, true);
     if (node.kind !== "dir") throw new VfsError("ENOTDIR", abs);
     if (!canExec(node, cred)) throw new VfsError("EACCES", abs);
@@ -399,15 +432,112 @@ export class Vfs {
     const node = parent.children.get(name);
     if (!node) throw new VfsError("ENOENT", abs);
     if (node.kind === "dir") throw new VfsError("EISDIR", abs);
-    if (!canWrite(parent, cred)) throw new VfsError("EACCES", abs);
-    if (parent.mode & 0o1000 && cred.uid !== 0 && cred.uid !== node.owner && cred.uid !== parent.owner) {
-      throw new VfsError("EPERM", abs);
-    }
+    this.mayDelete(parent, node, cred, abs);
     this.detach(parent, name);
   }
 
-  /** Crée les dossiers manquants du chemin (le dernier avec `mode`, 0755 par défaut ; propriétaire `cred`). */
-  mkdirp(abs: string, opts: { cred?: Cred; mode?: number } = {}): void {
+  /** Droit de retirer `node` de `parent` (`unlink`, `rmdir`, `rename`) : écriture du dossier, règle du bit sticky. */
+  private mayDelete(parent: DirNode, node: VNode, cred: Cred, abs: string): void {
+    if (!canWrite(parent, cred)) throw new VfsError("EACCES", abs);
+    if (parent.mode & S_ISVTX && cred.uid !== 0 && cred.uid !== node.owner && cred.uid !== parent.owner) {
+      throw new VfsError("EPERM", abs);
+    }
+  }
+
+  /** Supprime un dossier vide (`rmdir`) : mêmes droits qu'un fichier ; `/` est occupé (`EBUSY`). */
+  rmdir(abs: string, cred: Cred = ROOT): void {
+    if (parts(abs).length === 0) throw new VfsError("EBUSY", abs);
+    const { parent, name } = this.walkParent(abs, cred);
+    const node = parent.children.get(name);
+    if (!node) throw new VfsError("ENOENT", abs);
+    if (node.kind !== "dir") throw new VfsError("ENOTDIR", abs);
+    this.mayDelete(parent, node, cred, abs);
+    if (node.children.size > 0) throw new VfsError("ENOTEMPTY", abs);
+    this.detach(parent, name);
+  }
+
+  /**
+   * Renomme ou déplace un nœud (`rename(2)`, liens non suivis) : droits d'écriture des deux dossiers, bit
+   * sticky, remplacement d'un fichier par un fichier ou d'un dossier vide par un dossier. Un dossier ne
+   * va pas dans son propre sous-arbre (`EINVAL`) ; un non-root qui le change de dossier doit pouvoir
+   * l'écrire (son `..` change). Place occupée inchangée (sauf le nœud remplacé, libéré).
+   */
+  rename(src: string, dst: string, cred: Cred = ROOT): void {
+    if (parts(src).length === 0) throw new VfsError("EBUSY", src);
+    if (parts(dst).length === 0) throw new VfsError("EBUSY", dst);
+    const from = this.walkParent(src, cred);
+    const node = from.parent.children.get(from.name);
+    if (!node) throw new VfsError("ENOENT", src);
+    const to = this.walkParent(dst, cred);
+    const srcReal = join(from.dirPath, from.name);
+    if (node.kind === "dir" && (to.dirPath === srcReal || to.dirPath.startsWith(srcReal + "/"))) throw new VfsError("EINVAL", dst);
+    const target = to.parent.children.get(to.name);
+    if (target === node) return;
+    if (target) {
+      if (node.kind === "dir" && target.kind !== "dir") throw new VfsError("ENOTDIR", dst);
+      if (node.kind !== "dir" && target.kind === "dir") throw new VfsError("EISDIR", dst);
+    }
+    this.mayDelete(from.parent, node, cred, src);
+    if (!canWrite(to.parent, cred)) throw new VfsError("EACCES", dst);
+    if (target) this.mayDelete(to.parent, target, cred, dst);
+    if (target?.kind === "dir" && target.children.size > 0) throw new VfsError("ENOTEMPTY", dst);
+    if (node.kind === "dir" && from.parent !== to.parent && cred.uid !== 0 && !canWrite(node, cred)) throw new VfsError("EACCES", src);
+    if (target) this.detach(to.parent, to.name);
+    // Déplacement sans recalcul de la place occupée : le sous-arbre reste sur la même machine.
+    from.parent.children.delete(from.name);
+    to.parent.children.set(to.name, node);
+    if (node.kind === "dir") {
+      from.parent.subdirs--;
+      to.parent.subdirs++;
+    }
+    from.parent.mtime = to.parent.mtime = this.now();
+  }
+
+  /** Crée un seul dossier (`mkdir`) : le parent doit exister ; propriétaire `cred`, droits `mode` (0755). */
+  mkdir(abs: string, opts: { cred?: Cred; mode?: number } = {}): void {
+    const cred = opts.cred ?? ROOT;
+    if (parts(abs).length === 0) throw new VfsError("EEXIST", abs);
+    const { parent, name } = this.walkParent(abs, cred);
+    if (parent.children.has(name)) throw new VfsError("EEXIST", abs);
+    if (!canWrite(parent, cred)) throw new VfsError("EACCES", abs);
+    const sgid = parent.mode & S_ISGID;
+    const owner = this.creator(opts.cred, parent);
+    this.attach(parent, name, this.newDir(owner, (opts.mode ?? 0o755) | sgid, sgid ? parent.group : owner.gid));
+  }
+
+  /**
+   * `touch` : met la date d'un nœud existant à maintenant (propriétaire, root ou droit d'écriture, comme
+   * `utimensat`), ou crée un fichier vide (`mode`, déjà masqué). Renvoie vrai si le fichier a été créé.
+   */
+  touch(abs: string, opts: { cred?: Cred; mode?: number } = {}): boolean {
+    const cred = opts.cred ?? ROOT;
+    const { node } = this.walkTarget(abs, cred);
+    if (!node) {
+      this.write(abs, "", { cred: opts.cred, mode: opts.mode });
+      return true;
+    }
+    if (cred.uid !== 0 && cred.uid !== node.owner && !canWrite(node, cred)) throw new VfsError("EACCES", abs);
+    node.mtime = this.now();
+    return false;
+  }
+
+  /** Date de modification imposée (`cp -p`, `touch -d`) : réservée au propriétaire et à root (lien suivi). */
+  utime(abs: string, mtime: Date, cred: Cred = ROOT): void {
+    const { node } = this.walk(abs, cred, true);
+    if (cred.uid !== 0 && cred.uid !== node.owner) throw new VfsError("EPERM", abs);
+    node.mtime = mtime.getTime();
+  }
+
+  /** Place occupée sur la machine (caractères des fichiers et cibles des liens), pour `df`. */
+  usage(): number {
+    return this.used;
+  }
+
+  /**
+   * Crée les dossiers manquants du chemin (le dernier avec `mode`, les autres avec `parentMode` ; 0755 par
+   * défaut ; propriétaire `cred`).
+   */
+  mkdirp(abs: string, opts: { cred?: Cred; mode?: number; parentMode?: number } = {}): void {
     const cred = opts.cred ?? ROOT;
     let walked = "";
     for (const seg of parts(abs)) {
@@ -428,7 +558,7 @@ export class Vfs {
       const owner = this.creator(opts.cred, parent);
       // Comme `mkdir -p -m` : seul le dernier dossier reçoit `mode`, les intermédiaires 0755.
       const last = walked === "/" + parts(abs).join("/");
-      this.attach(parent, name, this.newDir(owner, ((last ? opts.mode : undefined) ?? 0o755) | sgid, sgid ? parent.group : owner.gid));
+      this.attach(parent, name, this.newDir(owner, ((last ? opts.mode : opts.parentMode) ?? 0o755) | sgid, sgid ? parent.group : owner.gid));
     }
   }
 

@@ -148,12 +148,16 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
     // Le serveur a lu le fichier, même si l'écriture locale échoue ensuite.
     session.events.emit({ type: "file_read", host: c.target.ip, path: file.real });
     const dest = c.origin.vfs.resolve(session.cwd, localArg, session.home);
+    const existed = c.origin.vfs.stat(dest, session.cred) !== null;
     try {
       // Fichier local écrit avec l'identité du shell (droits 0666 moins l'umask, comme le client ftp).
       c.origin.vfs.write(dest, file.content, { cred: session.cred, mode: 0o666 & ~session.umask });
     } catch (e) {
       if (!(e instanceof VfsError)) throw e;
       return modeOutput(lines(head, PORT_OK, opening, `local: ${localArg}: ${vfsMessage(e.code)}`));
+    }
+    if (c.origin.vfs.stat(dest, session.cred)?.device === undefined) {
+      session.events.emit({ type: existed ? "file_modified" : "file_created", host: c.origin.ip, path: dest });
     }
     // Durée affichée fixe (0.00 s) : débit déterministe, octets / 1,024 ms.
     const rate = (bytes / 1.024).toFixed(4);

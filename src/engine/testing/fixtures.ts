@@ -146,10 +146,10 @@ export function makeFtpWorld(conf: string | null = "anonymous_enable=YES\n", clo
  * Droits et comptes : machine du joueur (horloge fixe, 10 décembre 2026 à 12:00) avec un deuxième compte
  * `admin` (mot de passe `Adm1n-pw`), un secret d'admin en 0600 dans un dossier lisible par tous
  * (`/srv/partage/secret.txt`, à côté de `public.txt`), un dossier privé d'admin (`/srv/prive`, 0700) et un
- * fichier de root de 1234 octets (`/srv/f`). `sudoers` remplace `/etc/sudoers` s'il est donné.
+ * fichier de root de 1234 octets (`/srv/f`). `sudoers` remplace `/etc/sudoers` s'il est donné ; `clock` : horloge du monde.
  */
-export function makeAccountsSession(sudoers?: string): ShellSession {
-  const world = makeTestWorld(() => new Date("2026-12-10T12:00:00Z"));
+export function makeAccountsSession(sudoers?: string, clock: () => Date = () => new Date("2026-12-10T12:00:00Z")): ShellSession {
+  const world = makeTestWorld(clock);
   const kali = world.attacker;
   kali.accounts.push({ user: "admin", password: "Adm1n-pw" });
   for (const d of ["/home/admin", "/srv/partage", "/srv/prive"]) kali.vfs.mkdirp(d);

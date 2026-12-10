@@ -1,4 +1,7 @@
 import { builtinCommands } from "./builtins";
+import { fileInfoCommands } from "./fileinfo";
+import { fileCommands } from "./files";
+import { findCommands } from "./find";
 import { fsCommands } from "./fs";
 import { gameCommands } from "./game";
 import { helpCommands } from "./help";
@@ -33,6 +36,9 @@ export function createDefaultRegistry(): CommandRegistry {
   const registry = new CommandRegistry();
   for (const c of [
     ...fsCommands,
+    ...fileCommands,
+    ...findCommands,
+    ...fileInfoCommands,
     ...textCommands,
     ...permCommands,
     ...helpCommands,

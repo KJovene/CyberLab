@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeSshWorld, makeTestWorld } from "../testing/fixtures";
+import { makeAccountsSession, makeSshWorld, makeTestWorld } from "../testing/fixtures";
 import { credFor, ensureAccount, entryAllows, groupName, parseSudoers, prepareWorld, runasText, userName } from "./users";
 
 describe("comptes générés", () => {
@@ -87,5 +87,25 @@ web ALL = /usr/bin/id, NOPASSWD: /usr/bin/whoami
     expect(entryAllows(cat, ["cat", "/var/log/syslog"], "admin")).toBe(false);
     expect(entryAllows(rules.rules[2].entries[0], ["tar", "-czf", "x"], "root")).toBe(true);
     expect(entryAllows(rules.rules[1].entries[0], ["anything"], "admin")).toBe(true);
+  });
+});
+
+describe("sudoers : règles écartées (revue Task 4)", () => {
+  it("une règle écartée qui n'accorde que ALL n'est pas restrictive : annoncée, sans bloquer sudo", () => {
+    const grantOnly = parseSudoers("ADMINS ALL=(ALL) ALL\n");
+    expect(grantOnly.blocked).toEqual([]);
+    expect(grantOnly.ignored).toEqual(["/etc/sudoers, ligne 1 : alias « ADMINS »"]);
+    const nopasswd = parseSudoers("ADMINS ALL=(ALL:ALL) NOPASSWD: ALL\n");
+    expect(nopasswd.blocked).toEqual([]);
+    // Un alias de commandes peut cacher une négation : toujours bloquant.
+    expect(parseSudoers("ADMINS ALL=(ALL) SHELLS\n").blocked).toHaveLength(1);
+    expect(parseSudoers("recrue ALL=(ALL) ALL, !SHELLS\n").blocked).toHaveLength(1);
+  });
+
+  it("sudo reste possible quand une telle règle est écartée", () => {
+    const s = makeAccountsSession("ADMINS ALL=(ALL) ALL\n%sudo ALL=(ALL:ALL) NOPASSWD: ALL\n");
+    const r = s.execute("sudo id -u");
+    expect(r.stdout).toBe("0\n");
+    expect(r.stderr).toBe("sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 1 : alias « ADMINS »)");
   });
 });

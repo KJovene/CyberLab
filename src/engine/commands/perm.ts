@@ -742,8 +742,8 @@ const su: Command = {
 /** Durée de validité d'une authentification de sudo (`timestamp_timeout`, 15 minutes). */
 const SUDO_TIMEOUT_MS = 15 * 60 * 1000;
 const SUDO_TRIES = 3;
-/** Commandes internes du shell : elles n'existent pas en tant que programmes (`sudo cd` échoue). */
-const SHELL_ONLY = new Set(["cd", "export", "unset", "set", "exit", "history", "umask"]);
+/** Commandes internes du shell : elles n'existent pas en tant que programmes (`sudo cd`, `find -exec cd` échouent). */
+export const SHELL_ONLY = new Set(["cd", "export", "unset", "set", "exit", "history", "umask"]);
 
 const SUDO_USAGE = lines([
   "usage: sudo -h | -K | -k | -V",
