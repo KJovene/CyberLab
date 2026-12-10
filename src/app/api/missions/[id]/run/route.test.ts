@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/server/db/client";
 import { ReplayBudgetError } from "@/engine/game/missionRun";
 import { user } from "@/server/db/schema";
+import { getReplayPool, ReplayAbortedError, ReplayBusyError } from "@/server/replay/pool";
 
 let t: ReturnType<typeof createTestDb>;
 let current: { id: string; username: string; email: string } | null;
@@ -208,6 +209,34 @@ describe("/api/missions/[id]/run", () => {
     const r = await put({ actions: [] });
     expect(r.status).toBe(422);
     expect(await r.json()).toEqual({ error: "Cette partie est trop lourde à vérifier." });
+  });
+
+  it.each(["memory", "timeout"] as const)("422 si le worker de rejeu est arrêté (%s), rien n'est enregistré", async (reason) => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    saveHook = async () => {
+      throw new ReplayAbortedError(reason);
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(422);
+    expect(await r.json()).toEqual({ error: "Cette partie est trop lourde à vérifier." });
+    expect(await (await GET(new Request(url()), ctx())).json()).toBeNull();
+    spy.mockRestore();
+  });
+
+  it("503 si la file des rejeux est pleine (serveur occupé), avec Retry-After", async () => {
+    saveHook = async () => {
+      throw new ReplayBusyError();
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(503);
+    expect(r.headers.get("retry-after")).toBe("2");
+    expect(await r.json()).toEqual({ error: "Le serveur est occupé, réessaie dans un instant." });
+  });
+
+  it("le rejeu d'une sauvegarde passe par le worker de production", async () => {
+    const before = getReplayPool().stats().completed;
+    expect((await put({ actions: SOLUTION })).status).toBe(200);
+    expect(getReplayPool().stats().completed).toBe(before + 1);
   });
 
   it("500 JSON français sur erreur interne", async () => {

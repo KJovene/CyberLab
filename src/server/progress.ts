@@ -9,7 +9,7 @@ import {
   rankFor,
   type MissionProgress,
 } from "@/engine/game/scoring";
-import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
+import { ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import {
   MAX_FIX_CONTENT_BYTES,
@@ -30,11 +30,10 @@ import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
 import { missionProgress, missionRuns } from "./db/schema";
+import { replayInWorker } from "./replay/pool";
+import { REPLAY_BUDGET_MS, type Replayer } from "./replay/replay";
 
-export { ReplayBudgetError };
-
-/** Durée maximale du rejeu serveur d'une sauvegarde. */
-export const REPLAY_BUDGET_MS = 3000;
+export { ReplayBudgetError, REPLAY_BUDGET_MS };
 
 export { MAX_ACTIONS, MAX_COMMAND_LENGTH };
 
@@ -276,7 +275,8 @@ export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition
 const runKey = (userId: string, missionId: string) => and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId));
 
 /**
- * Rejoue les actions avec le moteur, enregistre la partie et, si capturée, la progression.
+ * Rejoue les actions avec le moteur (dans un worker de rejeu, voir `replay/pool.ts`), enregistre la partie
+ * et, si capturée, la progression.
  *
  * `startedAt` : date de début envoyée par le navigateur, retenue à la première sauvegarde de la partie
  * (voir `acceptedStart`) puis jamais remplacée. Le rejeu part de la date enregistrée, renvoyée dans le
@@ -288,25 +288,31 @@ export async function saveRun(
   missionId: string,
   actions: readonly SavedAction[],
   now: Date,
-  opts: { startedAt?: Date | null; list?: readonly MissionDefinition[]; budgetMs?: number } = {},
+  opts: {
+    startedAt?: Date | null;
+    list?: readonly MissionDefinition[];
+    budgetMs?: number;
+    /**
+     * Rejeu des actions. Production : `replayInWorker` (worker borné en mémoire et en temps, jamais dans
+     * ce processus). Tests avec des missions de test (`list`) : `replayInProcess(list)`.
+     */
+    replay?: Replayer;
+  } = {},
 ): Promise<SavedRunState> {
-  const { list = registry, budgetMs = REPLAY_BUDGET_MS } = opts;
+  const { list = registry, budgetMs, replay = replayInWorker } = opts;
   const def = list.find((m) => m.id === missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
   const stored = db.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
   const startedAt = stored?.startedAt ?? acceptedStart(opts.startedAt, now);
 
-  const deadline = Date.now() + budgetMs;
-  const run = MissionRun.restore(def, actions, {
-    startedAt,
-    keepTranscript: false,
-    shouldStop: () => Date.now() > deadline,
+  // Refus du rejeu (budget, mémoire, délai, file pleine) : l'erreur remonte, rien n'est écrit.
+  const { done, total, captured, hintsUsed, paths, fix } = await replay({
+    missionId,
+    actions,
+    startedAt: startedAt.toISOString(),
+    budgetMs,
   });
-  const { done, total, captured } = run.progress();
-  const hintsUsed = run.hintsUsed();
-  const paths = run.pathsAchieved();
-  const fix = run.fixState();
 
   return db.transaction((tx) => {
     // Relue dans la transaction : la date déjà enregistrée n'est jamais remplacée.

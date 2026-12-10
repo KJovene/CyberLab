@@ -41,6 +41,7 @@ ENV NODE_ENV=production \
 
 # Code en lecture seule (propriété de root) ; seuls la base (/app/data) et le cache de Next
 # (/app/.next/cache) appartiennent à l'utilisateur non privilégié `node` de l'image officielle.
+# `standalone` contient aussi le worker de rejeu des sauvegardes (chunk « [worker thread] » compilé par Next).
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public

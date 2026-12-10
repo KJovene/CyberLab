@@ -68,9 +68,12 @@ describe("MissionScreen — reprise et sauvegarde", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
   });
 
-  it("422 : sauvegarde momentanément impossible, nouvel essai à la commande suivante", async () => {
+  it.each([
+    [422, "Cette partie est trop lourde à vérifier."],
+    [503, "Le serveur est occupé, réessaie dans un instant."],
+  ])("%i : sauvegarde momentanément impossible, nouvel essai à la commande suivante", async (status, error) => {
     const user = userEvent.setup();
-    fetchMock.mockImplementationOnce(() => ok(422, { error: "Cette partie est trop lourde à vérifier." }));
+    fetchMock.mockImplementationOnce(() => ok(status, { error }));
     render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
     await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
     await waitFor(() =>

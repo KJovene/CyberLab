@@ -14,13 +14,18 @@ import {
   saveRun,
 } from "@/server/progress";
 import { jsonError, readJsonBody } from "@/server/http/readJsonBody";
+import { ReplayAbortedError, ReplayBusyError } from "@/server/replay/pool";
 import { getCurrentUser, type CurrentUser } from "@/server/session";
 
 
 /** Date de début de la partie (horloge simulée du navigateur), au format de `Date.toISOString()`. */
 const StartedAtSchema = z.iso.datetime().optional();
 
-/** Une sauvegarde à la fois par utilisateur (le rejeu est synchrone et coûteux). */
+const TOO_COSTLY = "Cette partie est trop lourde à vérifier.";
+/** File des rejeux pleine (503) : délai suggéré avant un nouvel essai, en secondes. */
+const BUSY_RETRY_AFTER_S = 2;
+
+/** Une sauvegarde à la fois par utilisateur (le rejeu est coûteux). */
 const inFlight = new Set<string>();
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -75,7 +80,17 @@ export async function PUT(request: Request, ctx: Ctx) {
       const startedAt = started.data === undefined ? null : new Date(started.data);
       return NextResponse.json(await saveRun(db, auth.user.id, auth.def.id, parsed.data, new Date(), { startedAt }));
     } catch (e) {
-      if (e instanceof ReplayBudgetError) return fail("Cette partie est trop lourde à vérifier.", 422);
+      if (e instanceof ReplayBudgetError) return fail(TOO_COSTLY, 422);
+      // Worker de rejeu arrêté par sa limite de mémoire ou son délai dur : même refus, rien n'est écrit.
+      if (e instanceof ReplayAbortedError) {
+        console.warn(`[cyberlab] Rejeu arrêté (${e.reason}) : mission ${auth.def.id}, utilisateur ${auth.user.id}, ${parsed.data.length} actions.`);
+        return fail(TOO_COSTLY, 422);
+      }
+      if (e instanceof ReplayBusyError) {
+        const response = fail("Le serveur est occupé, réessaie dans un instant.", 503);
+        response.headers.set("Retry-After", String(BUSY_RETRY_AFTER_S));
+        return response;
+      }
       console.error("Échec de la sauvegarde d'une partie", e);
       return fail("Erreur interne, réessaie dans un instant.", 500);
     }

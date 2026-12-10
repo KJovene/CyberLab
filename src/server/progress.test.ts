@@ -10,6 +10,9 @@ import { maxMissionXp, progressXp } from "@/engine/game/scoring";
 import { MissionRun } from "@/engine/game/missionRun";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
+import { replayInProcess } from "./replay/replay";
+import { getReplayPool, ReplayAbortedError, ReplayBusyError } from "./replay/pool";
+import { cmd, EXAMPLE_RUNS, hint, INITIATION_SOLUTION } from "./testing/exampleRuns";
 import { missionProgress, missionRuns, user } from "./db/schema";
 import {
   ACTION_MAX_BYTES,
@@ -32,15 +35,7 @@ const NOW = new Date("2026-12-08T10:00:00Z");
 const A = "user-a";
 const B = "user-b";
 
-const cmd = (line: string): RunAction => ({ type: "cmd", line });
-const hint: RunAction = { type: "hint" };
-const SOLUTION: RunAction[] = [
-  cmd("cat mission.txt"),
-  cmd("nmap 10.10.0.10"),
-  cmd("curl http://10.10.0.10/"),
-  cmd('curl -d "user=webadmin&pass=Pixel2024!" http://10.10.0.10/login'),
-  cmd("submit CYBERLAB{premier_contact_reussi}"),
-];
+const SOLUTION = INITIATION_SOLUTION;
 
 function addUser(id: string) {
   t.db.insert(user).values({ id, name: id, email: `${id}@x.fr`, username: id }).run();
@@ -153,6 +148,27 @@ describe("saveRun / getRun / clearRun", () => {
   it("refuse une mission inconnue", async () => {
     await expect(saveRun(t.db, A, "inconnue", [], NOW)).rejects.toThrow();
   });
+
+  it("sans rejoueur injecté, le rejeu passe par le pool de workers (jamais dans le processus principal)", async () => {
+    const pool = getReplayPool();
+    const before = pool.stats().completed;
+    const r = await saveRun(t.db, A, "initiation", SOLUTION, NOW);
+    expect(r).toMatchObject({ captured: true, xpEarned: 100 });
+    expect(pool.stats().completed).toBe(before + 1);
+    expect(pool.stats().workers).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["mémoire", new ReplayAbortedError("memory")],
+    ["délai", new ReplayAbortedError("timeout")],
+    ["serveur occupé", new ReplayBusyError()],
+  ])("rejeu refusé (%s) : l'erreur remonte, rien n'est enregistré", async (_name, error) => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    const replay = () => Promise.reject(error);
+    await expect(saveRun(t.db, A, "initiation", SOLUTION, NOW, { replay })).rejects.toBe(error);
+    expect(await getRun(t.db, A, "initiation")).toMatchObject({ actions: SOLUTION.slice(0, 1) });
+    expect(progressRow(A)).toBeUndefined();
+  });
 });
 
 describe("saveRun : horloge de la partie (startedAt)", () => {
@@ -217,67 +233,21 @@ describe("saveRun : horloge de la partie (startedAt)", () => {
       },
     };
     const list = [spy];
-    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), NOW, { startedAt: CLIENT, list });
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), NOW, { startedAt: CLIENT, list, replay: replayInProcess(list) });
     expect(clocks.at(-1)!().toISOString()).toBe("2026-12-08T09:58:32.123Z");
     // Sauvegarde suivante : la date envoyée est ignorée, le rejeu reprend la date enregistrée.
-    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 3), NOW, { startedAt: new Date("2026-12-08T09:00:00Z"), list });
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 3), NOW, {
+      startedAt: new Date("2026-12-08T09:00:00Z"),
+      list,
+      replay: replayInProcess(list),
+    });
     expect(clocks.at(-1)!().toISOString()).toBe("2026-12-08T09:58:33.123Z");
   });
 
   describe("parties d'exemple des missions 0 à 2 : mêmes résultats et chemins qu'avec l'ancienne horloge fixe du serveur", () => {
-    const BOULANGERIE_LOGIN = "http://10.10.1.10/gestion/connexion.php";
-    const EXAMPLES: [string, RunAction[]][] = [
-      ["initiation", SOLUTION],
-      ["initiation", [hint, ...SOLUTION.slice(0, 3)]],
-      [
-        "boulangerie",
-        [cmd("curl http://10.10.1.10/gestion/LISEZMOI.txt"), cmd(`curl -d "identifiant=admin&motdepasse=admin123" ${BOULANGERIE_LOGIN}`), cmd("submit CYBERLAB{fournil_grand_ouvert}")],
-      ],
-      [
-        "boulangerie",
-        [
-          cmd("curl http://10.10.1.10/sauvegardes/site-config.bak"),
-          cmd(`curl -d "identifiant=martin&motdepasse=Chouquette1987" ${BOULANGERIE_LOGIN}`),
-          cmd("submit CYBERLAB{fournil_grand_ouvert}"),
-        ],
-      ],
-      [
-        "serveur-oublie",
-        [
-          hint,
-          cmd("nmap -sV 10.10.3.10 > scan.txt"),
-          cmd("ftp 10.10.3.10"),
-          cmd("anonymous"),
-          cmd("moi@kali"),
-          cmd("get pub/old/deploy_id_ed25519"),
-          cmd("bye"),
-          cmd("ssh -i deploy_id_ed25519 deploy@10.10.3.10"),
-          cmd("yes"),
-          cmd("ls -la > liste.txt"),
-          cmd("cat flag.txt"),
-          cmd("exit"),
-          cmd("submit CYBERLAB{cle_sous_le_paillasson}"),
-        ],
-      ],
-      [
-        "serveur-oublie",
-        [
-          cmd("ftp 10.10.3.10"),
-          cmd("anonymous"),
-          cmd("x"),
-          cmd("get pub/notes-migration.txt"),
-          cmd("quit"),
-          cmd("ssh deploy@srv-sauvegarde.local"),
-          cmd("yes"),
-          cmd("Deploy2023!"),
-          cmd("cat flag.txt"),
-          cmd("submit CYBERLAB{cle_sous_le_paillasson}"),
-        ],
-      ],
-    ];
     const OLD_REPLAY_CLOCK = () => new Date("2026-01-01T00:00:00Z");
 
-    it.each(EXAMPLES.map(([id, actions], i) => [`${id} #${i}`, id, actions] as const))("%s", async (_name, id, actions) => {
+    it.each(EXAMPLE_RUNS.map(([id, actions], i) => [`${id} #${i}`, id, actions] as const))("%s", async (_name, id, actions) => {
       const def = missions.find((m) => m.id === id)!;
       const before = MissionRun.restore(def, actions, { clock: OLD_REPLAY_CLOCK, keepTranscript: false });
       const expected = { ...before.progress(), hintsUsed: before.hintsUsed() };
@@ -443,7 +413,9 @@ describe("saveRun : actions script", () => {
     const now = vi.spyOn(Date, "now");
     const t0 = 1_000_000;
     now.mockImplementation(() => t0 + checks++);
-    await expect(saveRun(t.db, A, "initiation", actions, NOW, { list: missions, budgetMs: 100 })).rejects.toThrow(ReplayBudgetError);
+    // Horloge simulée dans ce processus : rejeu dans le processus (le worker a sa propre horloge).
+    const replay = replayInProcess(missions);
+    await expect(saveRun(t.db, A, "initiation", actions, NOW, { budgetMs: 100, replay })).rejects.toThrow(ReplayBudgetError);
     now.mockRestore();
     expect(checks).toBeLessThan(200);
   });
@@ -491,7 +463,7 @@ describe("saveRun : phase de correction", () => {
   const fixEdit = (content: string): RunAction => ({ type: "fix-edit", host: FIX_TARGET, path: SITE_CONF, content });
   const check: RunAction = { type: "fix-check" };
   const reveal: RunAction = { type: "fix-reveal" };
-  const save = (actions: RunAction[]) => saveRun(t.db, A, def.id, actions, NOW, { list });
+  const save = (actions: RunAction[]) => saveRun(t.db, A, def.id, actions, NOW, { list, replay: replayInProcess(list) });
 
   it("capture seule : XP de base, aucune correction enregistrée", async () => {
     expect(await save(CAPTURE)).toMatchObject({ captured: true, xpEarned: 100 });

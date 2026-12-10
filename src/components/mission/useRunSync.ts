@@ -116,8 +116,9 @@ export function useRunSync(
           c.dirty = true;
           await sleep(RETRY_429_DELAY_MS);
           continue;
-        } // Rejeu serveur hors budget (serveur chargé) : la commande suivante renvoie toute la liste.
-        else if (res.status === 422) next = { status: "error", message: RETRY_LATER };
+        } // Rejeu serveur refusé (hors budget, worker arrêté) ou file des rejeux pleine (503) : la commande
+        // suivante renvoie toute la liste.
+        else if (res.status === 422 || res.status === 503) next = { status: "error", message: RETRY_LATER };
         else if (res.status === 413) next = { status: "error", message: TOO_LONG };
         else if (res.status === 400) next = { status: "error", message: INVALID };
         else next = { status: "error" };

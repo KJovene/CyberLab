@@ -25,13 +25,36 @@ puis applique les migrations de la base (`drizzle/`) : une base vide est créée
   plus récent** (`docker version` sur le serveur ; Coolify installe une version récente) : le contrôle de
   santé de l'image utilise l'option `--start-interval`, apparue avec Docker 25 (avec une version plus
   ancienne, le build risque d'échouer sur cette option inconnue : mets Docker à jour). Pour le build de l'image,
-  prévois au moins **2 Go de mémoire** (ou de la mémoire d'échange) ; à l'exécution, quelques centaines
-  de Mo suffisent.
+  prévois au moins **2 Go de mémoire** (ou de la mémoire d'échange) ; à l'exécution, prévois **1 Go**
+  pour le conteneur (voir « Mémoire à prévoir »).
 - Un nom de domaine (ou sous-domaine) dont l'enregistrement DNS `A` (et `AAAA` si ton serveur a de
   l'IPv6) pointe vers le serveur, **avant** le premier déploiement (sinon Let's Encrypt échoue).
 - Les ports 80 et 443 du serveur ouverts (Traefik, le proxy de Coolify, les utilise).
 - Le dépôt GitHub de CyberLab (public : Coolify le lit sans clé ; privé : relie ton compte GitHub
   à Coolify par son application GitHub).
+
+### Mémoire à prévoir
+
+Le serveur ne fait jamais confiance au navigateur : à chaque sauvegarde, il rejoue toute la partie avec
+le moteur du jeu. Ce rejeu tourne dans des **workers** séparés (threads Node.js), bornés en mémoire et
+en temps : une commande qui coûterait trop cher (bogue du moteur, partie malveillante) fait échouer
+son worker — la sauvegarde est refusée (« Cette partie est trop lourde à vérifier », réessayée à la
+commande suivante) — sans faire tomber ni bloquer le site.
+
+| Poste | Mémoire |
+|---|---|
+| Processus principal (Next.js, base SQLite) | environ 120 Mo au repos ; compte 300 Mo en charge |
+| Worker de rejeu, **2 au plus** | environ 45 Mo chacun une fois chargé ; au pire **256 Mo** (anciennes générations) **+ 32 Mo** (jeunes générations) de tas JavaScript, plus 4 Mo de pile et le code, soit environ 330 Mo chacun avant d'être arrêté |
+| **Total au pire** | **environ 1 Go** (2 × 330 Mo + processus principal) |
+
+Si tu fixes une limite de mémoire au conteneur (Coolify : onglet *Resource Limits* de
+l'application ; Docker : `--memory`), ne descends pas **sous 1 Go** : en dessous, deux rejeux
+coûteux simultanés pourraient faire tuer tout le conteneur par le système au lieu du seul worker
+fautif. Les autres limites sont fixes : 3 s de budget par rejeu, arrêt forcé du worker à 5 s, au plus
+2 rejeux en même temps et 16 en attente ; au-delà, la sauvegarde est refusée (« Le serveur est
+occupé ») et le navigateur la renvoie à la commande suivante. Un worker arrêté est remplacé
+automatiquement ; une ligne `[cyberlab] Rejeu arrêté (memory | timeout)` apparaît alors dans les
+journaux.
 
 ## Variables d'environnement
 
@@ -220,6 +243,9 @@ plus la lire : restaure alors la sauvegarde faite avant la mise à jour.
   ouverture large au public).
 - **Une seule instance** : SQLite dans un volume, pas de répartition sur plusieurs conteneurs. La
   limitation des tentatives est gardée en mémoire et repart de zéro à chaque redémarrage.
+- **Limites des workers de rejeu** : elles portent sur le tas JavaScript ; la mémoire des tampons
+  binaires (`ArrayBuffer`) n'y est pas comptée. Le moteur plafonne déjà la taille de ses sorties, mais
+  c'est une raison de plus de garder la marge de 1 Go ci-dessus.
 - **Une seule adresse** : le site ne fonctionne que sous l'origine de `BETTER_AUTH_URL` (voir plus
   haut) ; utilise des redirections pour les autres adresses.
 - **Essai local en `http://localhost`** : en production, les cookies sont `Secure` ; Chromium les
