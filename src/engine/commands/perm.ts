@@ -17,7 +17,7 @@ import {
   type SudoEntry,
 } from "../world/users";
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
-import { typeChar, unsupportedOption } from "./fs";
+import { blocksOf, typeChar, unsupportedOption } from "./fs";
 import { aloneOnLine, checkBudget, MAX_FILE_ARGS, MAX_OUTPUT, tooManyArgs } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
 
@@ -445,7 +445,8 @@ function statTime(d: Date): string {
   return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}.000000000 +0000`;
 }
 
-const statBlocks = (i: NodeInfo) => (i.kind === "dir" ? 8 : i.kind === "symlink" || i.device ? 0 : Math.ceil(i.size / 4096) * 8);
+/** Blocs de 512 octets de `stat` : deux par bloc de 1 Kio. */
+const statBlocks = (i: NodeInfo) => blocksOf(i) * 2;
 
 function statFormat(format: string, host: Host, name: string, i: NodeInfo): string {
   return format.replace(/%(.)/g, (_, c: string) => {

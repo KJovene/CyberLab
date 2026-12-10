@@ -1,6 +1,8 @@
 import { builtinCommands } from "./builtins";
+import { copyCommands } from "./copy";
 import { fileInfoCommands } from "./fileinfo";
 import { fileCommands } from "./files";
+import { fileTypeCommands } from "./filetype";
 import { findCommands } from "./find";
 import { fsCommands } from "./fs";
 import { gameCommands } from "./game";
@@ -37,7 +39,9 @@ export function createDefaultRegistry(): CommandRegistry {
   for (const c of [
     ...fsCommands,
     ...fileCommands,
+    ...copyCommands,
     ...findCommands,
+    ...fileTypeCommands,
     ...fileInfoCommands,
     ...textCommands,
     ...permCommands,

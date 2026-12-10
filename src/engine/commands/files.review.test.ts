@@ -1,0 +1,231 @@
+import { describe, expect, it } from "vitest";
+import { MAX_COMMAND_RUN_EVENTS } from "../events/eventLog";
+import { MAX_LINE_WORK } from "../limits";
+import type { ShellSession } from "../shell/session";
+import { makeAccountsSession, makeSession, makeTestWorld } from "../testing/fixtures";
+import { credFor } from "../world/users";
+import { MAX_NODES } from "../world/vfs";
+import { MAX_OUTPUT } from "./limits";
+
+/** Revue de la Task 5 (fix round 1) : un test par point. */
+
+const out = (s: ShellSession, line: string) => s.execute(line).stdout;
+const H = "/home/recrue";
+const fileEvents = (s: ShellSession, from = 0) =>
+  s.events
+    .all()
+    .slice(from)
+    .filter((e) => e.type === "file_created" || e.type === "file_modified" || e.type === "file_deleted" || e.type === "file_read")
+    .map((e) => `${e.type.slice(5)} ${"path" in e ? e.path : ""}`);
+
+describe("1. chaîne de 2000 dossiers : parcours en temps linéaire", () => {
+  it("find, du, tree et rm -rf restent rapides", () => {
+    const s = makeAccountsSession();
+    const vfs = s.world.attacker.vfs;
+    const recrue = credFor(s.world.attacker, "recrue")!;
+    let p = "/tmp/c";
+    vfs.mkdir(p, { cred: recrue });
+    for (let i = 0; i < 2000; i++) vfs.mkdir((p += "/n"), { cred: recrue });
+    for (const line of ["find /tmp/c -name zz", "du -s /tmp/c", "tree /tmp/c", "rm -rf /tmp/c"]) {
+      const t = Date.now();
+      const r = s.execute(line);
+      expect(r.stderr, line).toBe("");
+      expect(r.exitCode, line).toBe(0);
+      expect(Date.now() - t, line).toBeLessThan(3000);
+    }
+    expect(vfs.lstat("/tmp/c")).toBeNull();
+  });
+});
+
+describe("2. opérande fini par / : un dossier existant est exigé", () => {
+  it("cp, mv, touch, rm, ln et les redirections refusent comme GNU et bash", () => {
+    const s = makeAccountsSession();
+    s.execute("echo f > f; echo fichier > nodir2; ln -s notes ln1; mkdir -p notes/sub");
+    expect(s.execute("cp f nodir/")).toMatchObject({ stderr: "cp: cannot create regular file 'nodir/': Not a directory", exitCode: 1 });
+    expect(s.world.attacker.vfs.lstat(`${H}/nodir`)).toBeNull();
+    expect(s.execute("mv f nodir2/")).toMatchObject({ stderr: "mv: cannot move 'f' to 'nodir2/': Not a directory", exitCode: 1 });
+    expect(out(s, "cat nodir2 f")).toBe("fichier\nf\n");
+    expect(s.execute("touch x/")).toMatchObject({ stderr: "touch: cannot touch 'x/': Not a directory", exitCode: 1 });
+    expect(s.execute("touch f/")).toMatchObject({ stderr: "touch: cannot touch 'f/': Not a directory", exitCode: 1 });
+    expect(s.world.attacker.vfs.lstat(`${H}/x`)).toBeNull();
+    expect(s.execute("echo a > y/")).toMatchObject({ stderr: "bash: y/: Is a directory", exitCode: 1 });
+    expect(s.execute("echo a > f/")).toMatchObject({ stderr: "bash: f/: Not a directory", exitCode: 1 });
+    expect(s.execute("cp f/ g")).toMatchObject({ stderr: "cp: cannot stat 'f/': Not a directory", exitCode: 1 });
+    expect(s.execute("rm f/")).toMatchObject({ stderr: "rm: cannot remove 'f/': Not a directory", exitCode: 1 });
+    expect(s.execute("rm ln1/")).toMatchObject({ stderr: "rm: cannot remove 'ln1/': Is a directory", exitCode: 1 });
+    expect(s.execute("ln -s f absent/")).toMatchObject({ stderr: "ln: failed to create symbolic link 'absent/': Not a directory", exitCode: 1 });
+    // `rm -r lien/` : le contenu du dossier pointé est supprimé, le lien reste (comme GNU).
+    expect(s.execute("rm -r ln1/")).toMatchObject({ stderr: "rm: cannot remove 'ln1/': Not a directory", exitCode: 1 });
+    expect(out(s, "ls notes; ls -l ln1")).toContain("ln1 -> notes");
+    expect(out(s, "ls notes")).toBe("");
+    // Un dossier écrit avec / se déplace et se copie normalement.
+    expect(s.execute("mv notes/ n2").exitCode).toBe(0);
+    expect(s.execute("cp -r n2 copie/").exitCode).toBe(0);
+    expect(out(s, "ls -d n2 copie")).toBe("copie\nn2\n");
+  });
+});
+
+describe("3. P7-R6 : au plus MAX_NODES nœuds par machine (ENOSPC)", () => {
+  it("une avalanche de touch s'arrête à la limite", () => {
+    const s = makeSession();
+    const vfs = s.world.attacker.vfs;
+    s.execute("mkdir d; cd d");
+    const r = s.execute("for i in {1..200}; do touch a$i-{1..60}; done");
+    expect(r.stderr).toContain("No space left on device");
+    expect(vfs.nodeCount()).toBe(MAX_NODES);
+    expect(s.execute("mkdir z").stderr).toBe("mkdir: cannot create directory 'z': No space left on device");
+    s.execute("cd; rm -rf d");
+    expect(vfs.nodeCount()).toBeLessThan(50);
+  });
+
+  it("cp -r d e ; mv e d/e$i (doublement) s'arrête à la limite, vite", () => {
+    const s = makeSession();
+    const vfs = s.world.attacker.vfs;
+    const t = Date.now();
+    s.execute("mkdir d; touch d/f");
+    const r = s.execute("for i in {1..20}; do cp -r d e; mv e d/e$i; done");
+    expect(r.stderr).toContain("No space left on device");
+    expect(vfs.nodeCount()).toBeLessThanOrEqual(MAX_NODES);
+    expect(Date.now() - t).toBeLessThan(5000);
+  });
+});
+
+describe("4. P7-R7 : contrat des événements de fichiers", () => {
+  it("mv d'un sous-arbre : un événement par nœud ; cible remplacée : file_modified", () => {
+    const s = makeAccountsSession();
+    s.execute("mkdir -p d/sub; echo x > d/sub/payload; echo y > b; echo z > c");
+    let from = s.events.all().length;
+    s.execute("mv d /tmp/trash");
+    expect(fileEvents(s, from)).toEqual([
+      `deleted ${H}/d/sub/payload`,
+      `deleted ${H}/d/sub`,
+      `deleted ${H}/d`,
+      "created /tmp/trash",
+      "created /tmp/trash/sub",
+      "created /tmp/trash/sub/payload",
+    ]);
+    from = s.events.all().length;
+    s.execute("mv b c");
+    expect(fileEvents(s, from)).toEqual([`deleted ${H}/b`, `modified ${H}/c`]);
+  });
+
+  it("cp lit chaque source (file_read), modifie une cible existante, ignore /dev/null ; ln -sf modifie", () => {
+    const s = makeAccountsSession();
+    let from = s.events.all().length;
+    s.execute("cp mission.txt copie; cp mission.txt copie; cp mission.txt /dev/null; ln -s /dev/null dn; cp mission.txt dn");
+    expect(fileEvents(s, from)).toEqual([
+      `read ${H}/mission.txt`,
+      `created ${H}/copie`,
+      `read ${H}/mission.txt`,
+      `modified ${H}/copie`,
+      `read ${H}/mission.txt`,
+      `created ${H}/dn`,
+      `read ${H}/mission.txt`,
+    ]);
+    from = s.events.all().length;
+    s.execute("cp -r notes n; ln -sf copie dn; touch /dev/null; echo a > dn");
+    expect(fileEvents(s, from)).toEqual([`created ${H}/n`, `read ${H}/notes/todo.txt`, `created ${H}/n/todo.txt`, `modified ${H}/dn`, `modified ${H}/dn`]);
+  });
+
+  it("P7-R8 : au plus MAX_COMMAND_RUN_EVENTS command_run par partie", () => {
+    const s = makeSession();
+    for (let k = 0; k < 11; k++) s.execute("for i in {1..1000}; do true; done");
+    expect(s.events.all().filter((e) => e.type === "command_run")).toHaveLength(MAX_COMMAND_RUN_EVENTS);
+    s.execute("echo a > f");
+    expect(s.events.all()).toContainEqual({ type: "file_created", host: "10.10.0.2", path: `${H}/f` });
+  });
+});
+
+describe("5. find -exec : erreurs bornées, travail partagé avec les commandes lancées", () => {
+  it("les erreurs gardées par find ne dépassent pas la sortie maximale", () => {
+    const world = makeTestWorld();
+    world.attacker.vfs.mkdirp("/data");
+    for (let f = 0; f < 4000; f++) world.attacker.vfs.write(`/data/f${f}`, "");
+    const s = makeSession(world);
+    const name = "x".repeat(400);
+    const find = s.registry.get("find")!;
+    const r = find.run({ argv: ["find", "/data", "-exec", name, ";"], stdin: "", session: s, world, host: world.attacker, events: s.events });
+    expect((r.stderr ?? "").length).toBeLessThanOrEqual(MAX_OUTPUT + 1000);
+    expect((r.stderr ?? "").length).toBeGreaterThan(MAX_OUTPUT / 2);
+  });
+
+  it("find . -type d -exec cp -r /etc {} \\; s'arrête vite (travail de la ligne)", () => {
+    const s = makeSession();
+    const t = Date.now();
+    const r = s.execute("find . -type d -exec cp -r /etc {} \\;");
+    expect(r.exitCode).toBe(1);
+    // Arrêt par le travail de la ligne (ou la limite de nœuds) ; le message final peut être tronqué à 1 Mio.
+    expect(s.work.left < 0 || s.world.attacker.vfs.nodeCount() === MAX_NODES).toBe(true);
+    expect(Date.now() - t).toBeLessThan(5000);
+    expect(MAX_LINE_WORK).toBe(100_000);
+    // La ligne suivante a de nouveau tout son budget.
+    expect(s.execute("find /etc -maxdepth 0").stdout).toBe("/etc\n");
+  });
+});
+
+describe("6. find : -newer illisible, {} unique avec +, dossier lisible mais non traversable", () => {
+  it("messages de GNU find", () => {
+    const s = makeAccountsSession();
+    expect(s.execute("find . -newer /srv/prive/f")).toMatchObject({ stderr: "find: '/srv/prive/f': Permission denied", exitCode: 1 });
+    expect(s.execute("find . -exec echo {} {} +")).toMatchObject({ stderr: "find: Only one instance of {} is supported with -exec ... +", exitCode: 1 });
+    s.execute("mkdir -p d/sous; touch d/a; chmod 644 d");
+    expect(s.execute("find d")).toMatchObject({
+      stdout: "d\n",
+      stderr: "find: 'd/a': Permission denied\nfind: 'd/sous': Permission denied",
+      exitCode: 1,
+    });
+  });
+});
+
+describe("7. -mtime et -mmin comme GNU findutils", () => {
+  it("bornes : -mmin 1 pour un fichier tout neuf (jamais -mmin 0), 24 h pile pour -mtime", () => {
+    const clock = { now: new Date("2026-12-10T12:00:00Z") };
+    const s = makeAccountsSession(undefined, () => clock.now);
+    s.execute("touch neuf jour");
+    s.world.attacker.vfs.setAttrs(`${H}/jour`, { mtime: new Date("2026-12-09T12:00:00Z") });
+    const names = (line: string) => out(s, line).split("\n").filter(Boolean).map((l) => l.replace("./", ""));
+    expect(names("find neuf -mmin 0")).toEqual([]);
+    expect(names("find neuf -mmin 1")).toEqual(["neuf"]);
+    expect(names("find neuf -mmin -1")).toEqual(["neuf"]);
+    expect(names("find jour -mmin +1439")).toEqual(["jour"]);
+    expect(names("find jour -mmin 1440")).toEqual([]);
+    expect(names("find jour -mmin 1441")).toEqual(["jour"]);
+    // Exactement 24 h : -mtime 1 et -mtime -1 (1 jour + 1 s), pas -mtime 0 ni -mtime +0.
+    expect(names("find jour -mtime 1")).toEqual(["jour"]);
+    expect(names("find jour -mtime -1")).toEqual(["jour"]);
+    expect(names("find jour -mtime 0")).toEqual([]);
+    expect(names("find jour -mtime +0")).toEqual([]);
+    clock.now = new Date("2026-12-10T12:00:01Z");
+    expect(names("find jour -mtime +0")).toEqual(["jour"]);
+    expect(names("find jour -mtime -1")).toEqual([]);
+  });
+});
+
+describe("8. petits écarts de GNU", () => {
+  it("grep -lc : -l l'emporte ; rm -rf // ; cp vers un lien cassé ; rm sans question hors du terminal", () => {
+    const s = makeAccountsSession();
+    expect(s.execute("grep -lc vis notes/todo.txt mission.txt")).toMatchObject({ stdout: "notes/todo.txt\n", exitCode: 0 });
+    expect(s.execute("rm -rf //")).toMatchObject({
+      stderr: "rm: it is dangerous to operate recursively on '//' (same as '/')\nrm: use --no-preserve-root to override this failsafe",
+      exitCode: 1,
+    });
+    s.execute("ln -s nulle-part casse");
+    expect(s.execute("cp mission.txt casse")).toMatchObject({ stderr: "cp: not writing through dangling symlink 'casse'", exitCode: 1 });
+    expect(s.world.attacker.vfs.lstat(`${H}/nulle-part`)).toBeNull();
+    s.execute("echo a > p1; echo a > p2; echo a > p3; chmod 444 p1 p2 p3");
+    expect(s.execute("rm p1").stderr).toContain("(CyberLab)");
+    expect(s.execute("echo y | rm p1")).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(s.execute("find . -name p2 -exec rm {} \\;")).toMatchObject({ stderr: "", exitCode: 0 });
+    expect(s.execute("rm p3 < mission.txt").exitCode).toBe(0);
+    expect(out(s, "ls")).toBe("casse\nmission.txt\nnotes\n");
+  });
+});
+
+describe("10. dossier courant déplacé", () => {
+  it("pwd garde l'ancien chemin, cd . échoue comme bash", () => {
+    const s = makeAccountsSession();
+    s.execute("mkdir d; cd d; mv ../d ../e");
+    expect(out(s, "pwd")).toBe(`${H}/d\n`);
+    expect(s.execute("cd .")).toMatchObject({ stderr: "bash: cd: .: No such file or directory", exitCode: 1 });
+  });
+});

@@ -322,7 +322,10 @@ function openWrite(env: ExecEnv, path: string, abs: string, append: boolean): St
   const vfs = host.vfs;
   const cred = session.cred;
   const mode = 0o666 & ~session.umask;
-  const existed = vfs.stat(abs, cred) !== null;
+  const before = vfs.stat(abs, cred);
+  // `> x/` : comme open(2), un nom fini par / ne peut pas être créé comme fichier.
+  if (path.endsWith("/") && abs !== "/") throw new RedirectError(`bash: ${path}: ${before && before.kind !== "dir" ? "Not a directory" : "Is a directory"}`);
+  const existed = before !== null;
   try {
     // Ouverture : un `>>` vers un fichier existant n'écrit rien mais vérifie le droit d'écriture.
     vfs.write(abs, "", { append, cred, mode });

@@ -60,6 +60,8 @@ export type VfsErrorCode =
 /** Taille maximale d'un fichier (caractères) et capacité totale d'un hôte : borne la mémoire d'une partie. */
 export const MAX_FILE_SIZE = 256 * 1024;
 export const MAX_TOTAL_SIZE = 4 * 1024 * 1024;
+/** Nœuds (fichiers, dossiers, liens) d'un hôte au plus (Ruling P7-R6) : comme un disque sans inode libre. */
+export const MAX_NODES = 10_000;
 /** Périphérique nul, présent sur chaque machine : se lit vide, ce qu'on y écrit est perdu. */
 export const DEV_NULL = "/dev/null";
 /** Longueur maximale d'un chemin, et donc de la cible d'un lien (`PATH_MAX` de Linux). */
@@ -132,23 +134,32 @@ function byteLength(s: string): number {
   return n;
 }
 
-/** Taille comptée dans la capacité de l'hôte (un dossier : tout son contenu ; parcours sans récursion). */
-function treeWeight(n: VNode): number {
-  let total = 0;
+/**
+ * Place comptée dans la capacité de l'hôte et nombre de nœuds d'un sous-arbre (un dossier : tout son
+ * contenu ; parcours sans récursion).
+ */
+function measure(n: VNode): { weight: number; nodes: number } {
+  let weight = 0;
+  let nodes = 0;
   const stack: VNode[] = [n];
   while (stack.length > 0) {
     const cur = stack.pop()!;
-    if (cur.kind === "file") total += cur.content.length;
-    else if (cur.kind === "symlink") total += cur.target.length;
+    nodes++;
+    if (cur.kind === "file") weight += cur.content.length;
+    else if (cur.kind === "symlink") weight += cur.target.length;
     else for (const c of cur.children.values()) stack.push(c);
   }
-  return total;
+  return { weight, nodes };
 }
 
-/** Linux : un chemin de `PATH_MAX` octets ou plus, ou un nom de plus de `NAME_MAX` octets, est refusé. */
-function checkLength(abs: string, name: string | null): void {
+/** Linux : un chemin de `PATH_MAX` octets ou plus est refusé (vérifié une fois par appel). */
+function checkPath(abs: string): void {
   if (abs.length >= PATH_MAX / 4 && byteLength(abs) >= PATH_MAX) throw new VfsError("ENAMETOOLONG", abs);
-  if (name !== null && name.length > NAME_MAX / 4 && byteLength(name) > NAME_MAX) throw new VfsError("ENAMETOOLONG", abs);
+}
+
+/** Linux : un nom (composant) de plus de `NAME_MAX` octets est refusé. */
+function checkName(abs: string, name: string): void {
+  if (name.length > NAME_MAX / 4 && byteLength(name) > NAME_MAX) throw new VfsError("ENAMETOOLONG", abs);
 }
 
 export interface WriteOptions {
@@ -168,6 +179,10 @@ export class Vfs {
   private clock: (() => Date) | null = null;
   private root: DirNode = this.newDir(ROOT, 0o755);
   private used = 0;
+  /** Nœuds de la machine (fichiers, dossiers, liens ; la racine exceptée). */
+  private nodes = 0;
+  /** Composants de chemin parcourus depuis la création (coût des résolutions, pour le budget d'une ligne). */
+  private steps = 0;
 
   static fromRecord(files: Record<string, string>, dirs: string[] = []): Vfs {
     const vfs = new Vfs();
@@ -175,7 +190,7 @@ export class Vfs {
     vfs.root.children.get("tmp")!.mode = 0o1777;
     vfs.mkdirp("/dev");
     const dev = vfs.root.children.get("dev") as DirNode;
-    dev.children.set("null", { ...vfs.meta(ROOT, 0o666), kind: "file", content: "", bytes: 0, device: { major: 1, minor: 3 } });
+    vfs.attach(dev, "null", { ...vfs.meta(ROOT, 0o666), kind: "file", content: "", bytes: 0, device: { major: 1, minor: 3 } });
     for (const d of dirs) vfs.mkdirp(d);
     for (const [path, content] of Object.entries(files)) {
       const segs = parts(path);
@@ -236,7 +251,7 @@ export class Vfs {
    * suivis (le dernier composant seulement avec `follow`). Renvoie le nœud et son chemin réel.
    */
   private walk(abs: string, cred: Cred, follow: boolean): { node: VNode; path: string } {
-    checkLength(abs, null);
+    checkPath(abs);
     let segs = parts(abs);
     let stack: DirNode[] = [this.root];
     let names: string[] = [];
@@ -244,6 +259,7 @@ export class Vfs {
     let hops = 0;
     let i = 0;
     while (i < segs.length) {
+      this.steps++;
       const dir = stack[stack.length - 1];
       if (!canExec(dir, cred)) throw new VfsError("EACCES", abs);
       const name = segs[i];
@@ -256,7 +272,7 @@ export class Vfs {
         i++;
         continue;
       }
-      checkLength(abs, name);
+      checkName(abs, name);
       const child = dir.children.get(name);
       if (!child) throw new VfsError("ENOENT", abs);
       const last = i === segs.length - 1;
@@ -285,7 +301,7 @@ export class Vfs {
     const segs = parts(abs);
     const name = segs[segs.length - 1];
     if (name === undefined) throw new VfsError("EISDIR", abs);
-    checkLength(abs, name);
+    checkName(abs, name);
     const { node, path } = this.walk("/" + segs.slice(0, -1).join("/"), cred, true);
     if (node.kind !== "dir") throw new VfsError("ENOTDIR", abs);
     if (!canExec(node, cred)) throw new VfsError("EACCES", abs);
@@ -405,11 +421,17 @@ export class Vfs {
     }
   }
 
-  /** Ajoute un nœud à un dossier : place occupée, nombre de sous-dossiers, date du dossier. */
+  /**
+   * Ajoute un nœud à un dossier : place occupée, nombre de nœuds (au-delà de `MAX_NODES`, `ENOSPC` comme
+   * un système de fichiers sans inode libre), sous-dossiers, date du dossier.
+   */
   private attach(parent: DirNode, name: string, node: VNode): void {
+    const m = measure(node);
+    if (this.nodes + m.nodes > MAX_NODES) throw new VfsError("ENOSPC", name);
     parent.children.set(name, node);
     if (node.kind === "dir") parent.subdirs++;
-    this.used += treeWeight(node);
+    this.used += m.weight;
+    this.nodes += m.nodes;
     parent.mtime = this.now();
   }
 
@@ -419,7 +441,9 @@ export class Vfs {
     if (!node) return;
     parent.children.delete(name);
     if (node.kind === "dir") parent.subdirs--;
-    this.used -= treeWeight(node);
+    const m = measure(node);
+    this.used -= m.weight;
+    this.nodes -= m.nodes;
     parent.mtime = this.now();
   }
 
@@ -621,11 +645,24 @@ export class Vfs {
   /** Chemins de tout le sous-arbre de `abs` (lui compris), dossiers avant leur contenu, liens non suivis. */
   tree(abs: string): string[] {
     const out: string[] = [];
-    const visit = (node: VNode, path: string) => {
+    const stack: { node: VNode; path: string }[] = [{ node: this.walk(abs, ROOT, false).node, path: abs }];
+    while (stack.length > 0) {
+      const { node, path } = stack.pop()!;
       out.push(path);
-      if (node.kind === "dir") for (const name of [...node.children.keys()].sort()) visit(node.children.get(name)!, join(path, name));
-    };
-    visit(this.walk(abs, ROOT, false).node, abs);
+      if (node.kind !== "dir") continue;
+      const names = [...node.children.keys()].sort();
+      for (let i = names.length - 1; i >= 0; i--) stack.push({ node: node.children.get(names[i])!, path: join(path, names[i]) });
+    }
     return out;
+  }
+
+  /** Composants de chemin parcourus jusqu'ici (un chemin profond coûte à chaque accès). */
+  walkSteps(): number {
+    return this.steps;
+  }
+
+  /** Nombre de nœuds de la machine (borné par `MAX_NODES`). */
+  nodeCount(): number {
+    return this.nodes;
   }
 }

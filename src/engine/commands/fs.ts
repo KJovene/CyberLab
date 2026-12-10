@@ -140,8 +140,8 @@ export function fileError(tool: string, name: string, e: VfsError): string {
   return `${tool}: ${name}: ${vfsMessage(e.code)}`;
 }
 
-/** Blocs de 1 Kio comme `ls -l` (allocation par blocs de 4 Kio, 4 par dossier) ; déterministe. */
-const blocksOf = (info: NodeInfo) => (info.kind === "dir" ? 4 : info.kind === "symlink" || info.device ? 0 : Math.ceil(info.size / 4096) * 4);
+/** Blocs de 1 Kio comme `ls -l`, `du` (allocation par blocs de 4 Kio, 4 par dossier) ; déterministe. */
+export const blocksOf = (info: NodeInfo) => (info.kind === "dir" ? 4 : info.kind === "symlink" || info.device ? 0 : Math.ceil(info.size / 4096) * 4);
 
 interface LsOptions {
   long: boolean;

@@ -3,7 +3,9 @@ import type { GameHooks } from "../commands/types";
 import type { EventLog } from "../events/eventLog";
 import { ROOT, type Cred } from "../world/perm";
 import type { Host, World } from "../world/types";
+import type { Vfs } from "../world/vfs";
 import { ensureAccount, prepareWorld } from "../world/users";
+import { MAX_LINE_WORK } from "../limits";
 import { ReplayBudgetError } from "./budget";
 import type { HostFrame, ShellMode } from "./modes";
 import type { Script } from "./ast";
@@ -63,6 +65,13 @@ function initialEnv(f: { host: Host; user: string; home: string; cwd: string }):
   return { env, exported: new Set([...env.keys(), "OLDPWD"]) };
 }
 
+/** Travail restant d'une ligne ; `vfs`/`mark` : composants de chemin déjà comptés sur cette machine. */
+export interface LineWork {
+  left: number;
+  vfs?: Vfs;
+  mark?: number;
+}
+
 /** État d'un shell recopié par un sous-shell (`$(…)`, maillon d'un tube) : rien n'en ressort. */
 export interface ShellState {
   cwd: string;
@@ -88,6 +97,14 @@ export class ShellSession {
   history: string[] = [];
   /** `$?` : code de sortie de la dernière commande. */
   lastStatus = 0;
+  /**
+   * Travail de fichiers restant pour la ligne en cours (nœuds parcourus par `find`, `cp -r`, `rm -r`,
+   * `du`, `tree`, commandes lancées par `find -exec`…) : renouvelé à chaque ligne, partagé par les
+   * commandes et scripts qu'elle lance (`spendWork`).
+   */
+  work: LineWork = { left: MAX_LINE_WORK };
+  /** Scripts en cours d'exécution (une ligne tapée, puis les scripts qu'elle lance). */
+  private running = 0;
 
   constructor(opts: { world: World; events: EventLog; registry: CommandRegistry; game?: GameHooks; shouldStop?: () => boolean }) {
     this.shouldStop = opts.shouldStop;
@@ -289,6 +306,8 @@ export class ShellSession {
   executeLine(line: string, opts: { history?: boolean } = {}): { output: ExecOutput; line: string | null } {
     const mode = this.mode;
     if (mode) {
+      // Ligne lue par un programme (mot de passe de sudo…) : elle peut lancer une commande, budget neuf.
+      this.work = { left: MAX_LINE_WORK };
       let out: ExecOutput;
       try {
         out = mode.handle(line, this);
@@ -339,10 +358,17 @@ export class ShellSession {
    * seule sur sa ligne (sans tube, redirection ni affectation) peut ouvrir un mode interactif.
    */
   runScript(script: Script, io: ScriptIo): ExecOutput {
-    return executeScript(
-      { session: this, world: this.world, events: this.events, registry: this.registry, game: this.game, shouldStop: this.shouldStop },
-      script,
-      io,
-    );
+    // Une nouvelle ligne (et non un script lancé par elle) reçoit un budget de travail neuf.
+    if (this.running === 0) this.work = { left: MAX_LINE_WORK };
+    this.running++;
+    try {
+      return executeScript(
+        { session: this, world: this.world, events: this.events, registry: this.registry, game: this.game, shouldStop: this.shouldStop },
+        script,
+        io,
+      );
+    } finally {
+      this.running--;
+    }
   }
 }

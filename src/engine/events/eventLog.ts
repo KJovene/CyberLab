@@ -1,11 +1,28 @@
+/**
+ * Événements du monde simulé : les missions valident leurs objectifs sur eux, jamais sur le texte des
+ * commandes.
+ *
+ * Contrat des événements de fichiers (Ruling P7-R7) — `host` : IP de la machine, `path` : chemin absolu
+ * tel que la commande l'a résolu (liens non résolus), un événement par nœud :
+ * - `file_read` : contenu lu par une commande ou une redirection `<` (`cat`, `less`, `grep`, `cp` pour
+ *   chaque fichier source qu'il lit…). `file` (qui ne regarde que la signature) n'en émet pas.
+ * - `file_created` : nœud qui n'existait pas (fichier, dossier, lien) : `mkdir`, `touch`, `>`, `cp`,
+ *   `ln -s`, et chaque nœud d'un sous-arbre déplacé par `mv`, à son nouveau chemin.
+ * - `file_modified` : nœud existant réécrit, complété ou remplacé : `>` (troncature à l'ouverture), `>>`
+ *   (à la première écriture non vide), `touch`, `cp` sur un fichier existant, cible remplacée par `mv`,
+ *   `ln -sf`, `cp -r` d'un lien.
+ * - `file_deleted` : chaque nœud retiré : `rm` (`-r` : contenu puis dossier), `rmdir`, `find -delete`, et
+ *   chaque nœud d'un sous-arbre déplacé par `mv`, à son ancien chemin.
+ * Une écriture dans un fichier spécial (`/dev/null`, aussi par un lien) ne crée ni ne modifie rien : aucun
+ * événement. Une seule émission par nœud et par opération.
+ *
+ * `command_run` : au plus `MAX_COMMAND_RUN_EVENTS` par journal (Ruling P7-R8 ; aucune mission ne s'en sert).
+ */
 export type GameEvent =
   | { type: "command_run"; name: string }
   | { type: "file_read"; host: string; path: string }
-  /** Nœud créé (fichier, dossier, lien) par une commande, une redirection ou un déplacement (`mv` : destination). */
   | { type: "file_created"; host: string; path: string }
-  /** Fichier existant réécrit ou complété (redirection, `cp` dessus), ou date changée (`touch`). */
   | { type: "file_modified"; host: string; path: string }
-  /** Nœud supprimé (`rm`, `rmdir`, `find -delete`) ou déplacé ailleurs (`mv` : source). */
   | { type: "file_deleted"; host: string; path: string }
   | { type: "host_discovered"; host: string }
   | { type: "port_discovered"; host: string; port: number }
@@ -26,11 +43,16 @@ export type GameEvent =
   | { type: "flag_submitted"; correct: boolean }
   | { type: "hint_used"; objectiveId: string; level: number };
 
+/** Événements `command_run` gardés par journal : les suivants sont ignorés (mémoire bornée). */
+export const MAX_COMMAND_RUN_EVENTS = 10_000;
+
 export class EventLog {
   private events: GameEvent[] = [];
   private listeners = new Set<(e: GameEvent) => void>();
+  private commandRuns = 0;
 
   emit(e: GameEvent): void {
+    if (e.type === "command_run" && ++this.commandRuns > MAX_COMMAND_RUN_EVENTS) return;
     this.events.push(e);
     for (const fn of [...this.listeners]) fn(e);
   }

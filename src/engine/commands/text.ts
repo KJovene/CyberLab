@@ -248,7 +248,8 @@ const grep: Command = {
         stdout += `${prefixFile ? inp.name + ":" : ""}${numbers ? i + 1 + ":" : ""}${ls[i]}\n`;
         if (stdout.length > MAX_OUTPUT) break scan;
       }
-      if (count) stdout += `${prefixFile ? inp.name + ":" : ""}${matches}\n`;
+      // Comme GNU, -l l'emporte sur -c.
+      if (count && !list) stdout += `${prefixFile ? inp.name + ":" : ""}${matches}\n`;
     }
     if (costly) return { stdout, stderr: [stderr, LINE_TOO_COSTLY].filter(Boolean).join("\n"), exitCode: 2 };
     const exitCode = readCode !== 0 ? 2 : found ? 0 : 1;
