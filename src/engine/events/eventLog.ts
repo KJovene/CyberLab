@@ -4,13 +4,14 @@
  *
  * Contrat des événements de fichiers (Ruling P7-R7) — `host` : IP de la machine, `path` : chemin absolu
  * tel que la commande l'a résolu (liens non résolus), un événement par nœud :
- * - `file_read` : contenu lu par une commande ou une redirection `<` (`cat`, `less`, `grep`, `cp` pour
+ * - `file_read` : contenu lu par une commande ou une redirection `<` (`cat`, `less`, `grep` — chaque
+ *   fichier lu par `grep -r` —, `sort`, `diff`, `sha256sum` et chaque fichier vérifié par `-c`, `cp` pour
  *   chaque fichier source qu'il lit…). `file` (qui ne regarde que la signature) n'en émet pas.
- * - `file_created` : nœud qui n'existait pas (fichier, dossier, lien) : `mkdir`, `touch`, `>`, `cp`,
- *   `ln -s`, et chaque nœud d'un sous-arbre déplacé par `mv`, à son nouveau chemin.
- * - `file_modified` : nœud existant réécrit, complété ou remplacé : `>` (troncature à l'ouverture), `>>`
- *   (à la première écriture non vide), `touch`, `cp` sur un fichier existant, cible remplacée par `mv`,
- *   `ln -sf`, `cp -r` d'un lien.
+ * - `file_created` : nœud qui n'existait pas (fichier, dossier, lien) : `mkdir`, `touch`, `>`, `tee`,
+ *   `cp`, `ln -s`, et chaque nœud d'un sous-arbre déplacé par `mv`, à son nouveau chemin.
+ * - `file_modified` : nœud existant réécrit, complété ou remplacé : `>` et `tee` (troncature à
+ *   l'ouverture), `>>` et `tee -a` (écriture non vide), `touch`, `cp` sur un fichier existant, cible
+ *   remplacée par `mv`, `ln -sf`, `cp -r` d'un lien.
  * - `file_deleted` : chaque nœud retiré : `rm` (`-r` : contenu puis dossier), `rmdir`, `find -delete`, et
  *   chaque nœud d'un sous-arbre déplacé par `mv`, à son ancien chemin.
  * Une écriture dans un fichier spécial (`/dev/null`, aussi par un lien) ne crée ni ne modifie rien : aucun

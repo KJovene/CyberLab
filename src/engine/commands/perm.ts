@@ -18,7 +18,7 @@ import {
 } from "../world/users";
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { blocksOf, typeChar, unsupportedOption } from "./fs";
-import { aloneOnLine, checkBudget, MAX_FILE_ARGS, MAX_OUTPUT, tooManyArgs } from "./limits";
+import { aloneOnLine, checkBudget, MAX_FILE_ARGS, MAX_OUTPUT, spendWork, tooManyArgs, workNotice } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -98,13 +98,20 @@ export function applyMode(spec: string, old: number, isDir: boolean, umask: numb
   return mode;
 }
 
-/** Fichiers d'une commande récursive (`-R`) : le chemin, puis son contenu (liens non suivis). */
+/**
+ * Fichiers d'une commande récursive (`-R`) : le chemin, puis son contenu (liens non suivis). Chaque nœud
+ * dépense le travail de la ligne ; épuisé, le parcours s'arrête avec `workNotice` dans `errors`.
+ */
 function* walkTree(ctx: CommandContext, abs: string, shown: string, errors: string[], tool: string): Generator<{ abs: string; shown: string; top: boolean }> {
   const { host, session } = ctx;
   const stack = [{ abs, shown, top: true }];
   let visited = 0;
   while (stack.length > 0) {
     if (++visited % 64 === 0) checkBudget(ctx);
+    if (!spendWork(ctx)) {
+      errors.push(workNotice(tool));
+      return;
+    }
     const cur = stack.pop()!;
     yield cur;
     const info = host.vfs.stat(cur.abs, session.cred);
@@ -121,6 +128,9 @@ function* walkTree(ctx: CommandContext, abs: string, shown: string, errors: stri
     for (const n of [...names].reverse()) stack.push({ abs: join(cur.abs, n), shown: `${cur.shown.replace(/\/$/, "")}/${n}`, top: false });
   }
 }
+
+/** Un parcours `-R` s'est arrêté faute de travail : les opérandes suivants ne sont pas traités. */
+const workStopped = (errors: string[], tool: string) => errors[errors.length - 1] === workNotice(tool);
 
 function emitPerm(ctx: CommandContext, abs: string): void {
   const info = ctx.host.vfs.stat(abs);
@@ -235,6 +245,7 @@ const chmod: Command = {
       emitPerm(ctx, abs);
     };
     for (const f of files) {
+      if (workStopped(errors, "chmod")) break;
       const abs = host.vfs.resolve(session.cwd, f, session.home);
       if (!flags.recursive) {
         change(abs, f);
@@ -327,6 +338,7 @@ function ownership(tool: "chown" | "chgrp"): Command["run"] {
       if (follow || after.kind !== "symlink") emitPerm(ctx, abs);
     };
     for (const f of files) {
+      if (workStopped(errors, tool)) break;
       const abs = host.vfs.resolve(session.cwd, f, session.home);
       if (!flags.recursive) {
         change(abs, f, !flags.noDeref);

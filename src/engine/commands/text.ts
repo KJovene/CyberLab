@@ -1,7 +1,7 @@
-import { RE2JS } from "re2js";
 import { VfsError, vfsMessage } from "../world/vfs";
 import { unsupportedOption } from "./fs";
-import { checkBudget, estimateRegexSize, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, tooManyArgs } from "./limits";
+import { grep } from "./grep";
+import { fromBytes, readInputs, textResult, toBytes } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 function lines(manual: string[]): string {
@@ -9,88 +9,126 @@ function lines(manual: string[]): string {
 }
 
 /** Message de l'outil GNU quand un fichier ne peut pas être lu. */
-function readError(tool: string, name: string, e: VfsError): string {
-  const reason = vfsMessage(e.code);
-  if (tool === "head" || tool === "tail") {
-    return e.code === "EISDIR" ? `${tool}: error reading '${name}': ${reason}` : `${tool}: cannot open '${name}' for reading: ${reason}`;
-  }
-  if (tool === "base64" && e.code === "EISDIR") return `base64: read error: ${reason}`;
-  return `${tool}: ${name}: ${reason}`;
+function readError(tool: string) {
+  return (name: string, e: VfsError): string => {
+    const reason = vfsMessage(e.code);
+    if (tool === "head" || tool === "tail") {
+      return e.code === "EISDIR" ? `${tool}: error reading '${name}': ${reason}` : `${tool}: cannot open '${name}' for reading: ${reason}`;
+    }
+    if (tool === "base64" && e.code === "EISDIR") return `base64: read error: ${reason}`;
+    return `${tool}: ${name}: ${reason}`;
+  };
 }
 
-/** Lit les fichiers donnés (ou stdin si aucun) avec l'identité du shell ; renvoie les contenus ou une erreur. */
-function readInputs(
-  tool: string,
-  ctx: CommandContext,
-  files: string[],
-): { inputs: { name: string; content: string }[]; stderr: string; exitCode: number } {
-  const { session, host, events, stdin } = ctx;
-  if (files.length === 0) return { inputs: [{ name: "(standard input)", content: stdin }], stderr: "", exitCode: 0 };
-  if (files.length > MAX_FILE_ARGS) return { inputs: [], ...tooManyArgs(tool) };
-  const inputs: { name: string; content: string }[] = [];
-  let stderr = "";
-  let exitCode = 0;
-  let total = 0;
-  for (const f of files) {
-    checkBudget(ctx);
-    if (total >= MAX_INPUT) {
-      stderr += INPUT_LIMIT_NOTICE + "\n";
-      break;
-    }
-    const abs = host.vfs.resolve(session.cwd, f, session.home);
-    try {
-      host.vfs.checkSlash(f, abs, session.cred);
-      const content = host.vfs.read(abs, session.cred);
-      total += content.length;
-      inputs.push({ name: f, content });
-      events.emit({ type: "file_read", host: host.ip, path: abs });
-    } catch (e) {
-      if (!(e instanceof VfsError)) throw e;
-      stderr += readError(tool, f, e) + "\n";
-      exitCode = 1;
-    }
+/** Position qui suit la `n`-ième fin de ligne (ou la fin du texte). */
+function afterLines(content: string, n: number): number {
+  let pos = 0;
+  for (let k = 0; k < n; k++) {
+    const idx = content.indexOf("\n", pos);
+    if (idx === -1) return content.length;
+    pos = idx + 1;
   }
-  return { inputs, stderr: stderr.replace(/\n$/, ""), exitCode };
+  return pos;
 }
 
-function splitLines(content: string): string[] {
-  if (content === "") return [];
-  const parts = content.split("\n");
-  if (parts[parts.length - 1] === "") parts.pop();
-  return parts;
+/** Nombre de lignes (une dernière ligne sans fin de ligne compte). */
+function countLines(content: string): number {
+  let n = 0;
+  for (let idx = content.indexOf("\n"); idx !== -1; idx = content.indexOf("\n", idx + 1)) n++;
+  return content !== "" && !content.endsWith("\n") ? n + 1 : n;
+}
+
+/** Les `n` dernières lignes, telles quelles. */
+function lastLines(content: string, n: number): string {
+  let pos = content.endsWith("\n") ? content.length - 1 : content.length;
+  for (let k = 0; k < n; k++) {
+    const idx = content.lastIndexOf("\n", pos - 1);
+    if (idx === -1 || pos === 0) return content;
+    pos = idx;
+  }
+  return content.slice(pos + 1);
+}
+
+/**
+ * Sélection de `head`/`tail` : `-n N` (lignes), `-c N` (octets) ; `head -n -N` (tout sauf les N
+ * dernières), `tail -n +N` (à partir de la N-ième). Le texte est rendu tel quel (sans fin de ligne ajoutée).
+ */
+interface Selection {
+  unit: "lines" | "bytes";
+  count: number;
+  /** `head -n -N` : tout sauf les N dernières ; `tail -n +N` : à partir de la N-ième. */
+  sign: "" | "-" | "+";
+}
+
+function pick(tool: "head" | "tail", p: Selection, content: string): string {
+  if (p.unit === "bytes") {
+    const bytes = toBytes(content);
+    let part: Uint8Array;
+    if (tool === "head") part = p.sign === "-" ? bytes.subarray(0, Math.max(0, bytes.length - p.count)) : bytes.subarray(0, p.count);
+    else part = p.sign === "+" ? bytes.subarray(Math.max(0, p.count - 1)) : bytes.subarray(Math.max(0, bytes.length - p.count));
+    return fromBytes(part);
+  }
+  if (tool === "head") {
+    const n = p.sign === "-" ? Math.max(0, countLines(content) - p.count) : p.count;
+    return content.slice(0, afterLines(content, n));
+  }
+  if (p.sign === "+") return content.slice(afterLines(content, Math.max(0, p.count - 1)));
+  return p.count === 0 ? "" : lastLines(content, p.count);
+}
+
+/** Valeur de `-n`/`-c` : signe facultatif, nombre avec suffixe de GNU (`1K`). */
+function parsePick(tool: "head" | "tail", unit: Selection["unit"], v: string): Selection | string {
+  const m = /^([+-]?)(\d+)(b|[kKMG]i?B?|kB|MB|GB)?$/.exec(v);
+  const what = unit === "lines" ? "lines" : "bytes";
+  if (!m) return `${tool}: invalid number of ${what}: '${v}'`;
+  const sign = m[1] as Selection["sign"];
+  const mult: Record<string, number> = { "": 1, b: 512, K: 1024, k: 1024, KiB: 1024, kB: 1000, KB: 1000, M: 1024 ** 2, MiB: 1024 ** 2, MB: 1e6, G: 1024 ** 3, GiB: 1024 ** 3, GB: 1e9 };
+  const f = mult[m[3] ?? ""];
+  if (f === undefined) return `${tool}: invalid number of ${what}: '${v}'`;
+  // `head -n +N` vaut `-n N` ; `tail -n -N` vaut `-n N`.
+  const effective = (tool === "head" && sign === "+") || (tool === "tail" && sign === "-") ? "" : sign;
+  return { unit, count: Math.min(Number(m[2]) * f, Number.MAX_SAFE_INTEGER), sign: effective };
 }
 
 function headTail(tool: "head" | "tail"): Command["run"] {
-  return (ctx) => {
-    let count = 10;
+  return (ctx: CommandContext): CommandResult => {
+    let p: Selection = { unit: "lines", count: 10, sign: "" };
+    let headers: boolean | undefined;
     const files: string[] = [];
     const args = ctx.argv.slice(1);
+    const set = (unit: Selection["unit"], v: string | undefined): CommandResult | null => {
+      if (v === undefined) return { stdout: "", stderr: `${tool}: option requires an argument -- '${unit === "lines" ? "n" : "c"}'\nTry '${tool} --help' for more information.`, exitCode: 1 };
+      const r = parsePick(tool, unit, v);
+      if (typeof r === "string") return { stdout: "", stderr: r, exitCode: 1 };
+      p = r;
+      return null;
+    };
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
-      if (a === "-n") {
-        const v = args[++i];
-        if (v === undefined || !/^\d+$/.test(v)) {
-          return { stdout: "", stderr: `${tool}: invalid number of lines: '${v ?? ""}'`, exitCode: 1 };
-        }
-        count = Number(v);
-      } else if (/^-\d+$/.test(a)) {
-        count = Number(a.slice(1));
-      } else if (a.startsWith("-") && a.length > 1) {
-        return unsupportedOption(tool, a);
-      } else {
-        files.push(a);
-      }
+      let err: CommandResult | null = null;
+      if (a === "--") {
+        files.push(...args.slice(i + 1));
+        break;
+      } else if (a === "-n" || a === "-c") err = set(a === "-n" ? "lines" : "bytes", args[++i]);
+      else if (/^-[nc]./.test(a)) err = set(a[1] === "n" ? "lines" : "bytes", a.slice(2));
+      else if (a.startsWith("--lines=") || a.startsWith("--bytes=")) err = set(a.startsWith("--lines") ? "lines" : "bytes", a.slice(8));
+      else if (/^-\d+$/.test(a)) p = { unit: "lines", count: Number(a.slice(1)), sign: "" };
+      else if (a === "-q" || a === "--quiet" || a === "--silent") headers = false;
+      else if (a === "-v" || a === "--verbose") headers = true;
+      else if (a.startsWith("-") && a.length > 1) return unsupportedOption(tool, a);
+      else files.push(a);
+      if (err) return err;
     }
-    const { inputs, stderr, exitCode } = readInputs(tool, ctx, files);
+    const read = readInputs(tool, ctx, files, { error: readError(tool) });
+    if ("exitCode" in read) return read;
+    const { inputs, errors } = read;
+    const showHeaders = headers ?? files.length > 1;
     let stdout = "";
     inputs.forEach((inp, idx) => {
-      checkBudget(ctx);
-      const ls = splitLines(inp.content);
-      const picked = count === 0 ? [] : tool === "head" ? ls.slice(0, count) : ls.slice(-count);
-      if (inputs.length > 1) stdout += `${idx > 0 ? "\n" : ""}==> ${inp.name} <==\n`;
-      stdout += picked.map((l) => l + "\n").join("");
+      if (showHeaders) stdout += `${idx > 0 ? "\n" : ""}==> ${inp.stdin ? "standard input" : inp.name} <==\n`;
+      stdout += pick(tool, p, inp.content);
     });
-    return { stdout, stderr, exitCode };
+    return textResult(stdout, errors);
   };
 }
 
@@ -98,17 +136,18 @@ const head: Command = {
   name: "head",
   summary: "Affiche les premières lignes d'un fichier.",
   manual: lines([
-    "head [-n N] [fichier...]",
+    "head [-n N] [-c N] [fichier...]",
     "",
     "À quoi ça sert : lire le début d'un fichier sans l'afficher en entier.",
     "Par défaut, head affiche les 10 premières lignes.",
     "",
     "Options courantes :",
-    "  -n N  affiche les N premières lignes",
-    "        Exemple : head -n 3 notes/todo.txt",
-    "  -N    raccourci de -n N",
-    "        Exemple : head -5 notes/todo.txt",
+    "  -n N   affiche les N premières lignes        Exemple : head -n 3 notes/todo.txt",
+    "  -N     raccourci de -n N                     Exemple : head -5 notes/todo.txt",
+    "  -n -N  tout sauf les N dernières lignes",
+    "  -c N   affiche les N premiers octets         Exemple : head -c 16 fichier.bin | xxd",
     "",
+    "Avec plusieurs fichiers, chacun est précédé de « ==> nom <== ».",
     "Sans fichier, head lit ce qu'on lui envoie par un pipe.",
     "Exemple : cat mission.txt | head -n 2",
   ]),
@@ -119,143 +158,22 @@ const tail: Command = {
   name: "tail",
   summary: "Affiche les dernières lignes d'un fichier.",
   manual: lines([
-    "tail [-n N] [fichier...]",
+    "tail [-n N] [-c N] [fichier...]",
     "",
     "À quoi ça sert : lire la fin d'un fichier, par exemple les dernières lignes d'un journal.",
     "Par défaut, tail affiche les 10 dernières lignes.",
     "",
     "Options courantes :",
-    "  -n N  affiche les N dernières lignes",
-    "        Exemple : tail -n 1 notes/todo.txt",
-    "  -N    raccourci de -n N",
-    "        Exemple : tail -5 notes/todo.txt",
+    "  -n N   affiche les N dernières lignes        Exemple : tail -n 1 notes/todo.txt",
+    "  -N     raccourci de -n N                     Exemple : tail -5 /var/log/auth.log",
+    "  -n +N  à partir de la ligne N (saute un en-tête : tail -n +2 fichier.csv)",
+    "  -c N   affiche les N derniers octets",
     "",
     "Sans fichier, tail lit ce qu'on lui envoie par un pipe.",
     "Exemple : cat mission.txt | tail -n 2",
+    "Non simulé : -f (suivre un fichier qui grandit).",
   ]),
   run: headTail("tail"),
-};
-
-const MAX_PATTERN_LENGTH = 256;
-const MAX_REGEX_SIZE = 256;
-/** Taille maximale du programme RE2 compilé (instructions). */
-const MAX_PROGRAM_SIZE = 300;
-/**
- * Travail maximal par ligne : longueur de la ligne × taille du programme.
- * Un test() n'est pas interruptible ; au pire (DFA de re2js qui s'effondre), 5e6 unités
- * coûtent quelques centaines de millisecondes, ce qui borne l'écart entre deux contrôles du budget.
- */
-const MAX_LINE_WORK = 5e6;
-const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
-
-type Matcher = { test: (line: string) => boolean; size: number } | { error: string };
-
-function makeMatcher(pattern: string, ignoreCase: boolean): Matcher {
-  let re: RE2JS;
-  try {
-    // Moteur à temps linéaire (RE2) : aucun motif ne peut figer le simulateur (ReDoS).
-    re = RE2JS.compile(pattern, ignoreCase ? RE2JS.CASE_INSENSITIVE : 0);
-  } catch {
-    const needle = ignoreCase ? pattern.toLowerCase() : pattern;
-    return { size: 1, test: (line) => (ignoreCase ? line.toLowerCase() : line).includes(needle) };
-  }
-  if (re.programSize() > MAX_PROGRAM_SIZE) return { error: "grep: expression régulière trop grosse (limite CyberLab)" };
-  // test() : chemin sans capture, bien plus rapide que matcher().find().
-  return { size: Math.max(1, re.programSize()), test: (line) => re.test(line) };
-}
-
-const grep: Command = {
-  name: "grep",
-  summary: "Cherche un motif dans des fichiers ou dans une sortie.",
-  manual: lines([
-    "grep [-i] [-v] [-n] [-c] [-l] motif [fichier...]",
-    "",
-    "À quoi ça sert : filtrer les lignes qui contiennent un motif (un mot, ou une expression régulière simple).",
-    "",
-    "Options courantes :",
-    "  -i  ignore la casse (majuscules/minuscules)",
-    "      Exemple : grep -i scan notes/todo.txt",
-    "  -v  inverse : garde les lignes qui NE contiennent PAS le motif",
-    "      Exemple : grep -v scanner notes/todo.txt",
-    "  -n  préfixe chaque ligne par son numéro",
-    "      Exemple : grep -n vis notes/todo.txt",
-    "  -c  affiche seulement le nombre de lignes trouvées",
-    "      Exemple : grep -c vis notes/todo.txt",
-    "  -l  affiche seulement le nom des fichiers qui contiennent le motif",
-    "      Exemple : grep -l ERROR app.log debug.log",
-    "",
-    "Sans fichier, grep lit ce qu'on lui envoie par un pipe.",
-    "Exemple : cat notes/todo.txt | grep vis",
-    "Code de retour : 0 si une ligne correspond, 1 sinon.",
-  ]),
-  run(ctx) {
-    let ignoreCase = false;
-    let invert = false;
-    let numbers = false;
-    let count = false;
-    let list = false;
-    const positional: string[] = [];
-    for (const a of ctx.argv.slice(1)) {
-      if (positional.length === 0 && a.startsWith("-") && a.length > 1) {
-        for (const ch of a.slice(1)) {
-          if (ch === "i") ignoreCase = true;
-          else if (ch === "v") invert = true;
-          else if (ch === "n") numbers = true;
-          else if (ch === "c") count = true;
-          else if (ch === "l") list = true;
-          else return unsupportedOption("grep", a.startsWith("--") ? a : `-${ch}`);
-        }
-      } else {
-        positional.push(a);
-      }
-    }
-    const pattern = positional[0];
-    if (pattern === undefined) {
-      return { stdout: "", stderr: "Usage: grep [OPTION]... PATTERNS [FILE]...", exitCode: 2 };
-    }
-    if (estimateRegexSize(pattern) > MAX_REGEX_SIZE) {
-      return { stdout: "", stderr: "grep: expression régulière trop grosse (limite CyberLab)", exitCode: 2 };
-    }
-    if (pattern.length > MAX_PATTERN_LENGTH) {
-      return { stdout: "", stderr: `grep: motif trop long (${MAX_PATTERN_LENGTH} caractères au maximum dans CyberLab)`, exitCode: 2 };
-    }
-    const files = positional.slice(1);
-    const matcher = makeMatcher(pattern, ignoreCase);
-    if ("error" in matcher) return { stdout: "", stderr: matcher.error, exitCode: 2 };
-    const { inputs, stderr, exitCode: readCode } = readInputs("grep", ctx, files);
-    const prefixFile = files.length > 1;
-    let stdout = "";
-    let found = false;
-    let costly = false;
-    scan: for (const inp of inputs) {
-      const ls = splitLines(inp.content);
-      let matches = 0;
-      for (let i = 0; i < ls.length; i++) {
-        const line = ls[i];
-        if (line.length * matcher.size > MAX_LINE_WORK) {
-          costly = true;
-          break scan;
-        }
-        // Avant chaque ligne : une seule ligne peut coûter cher (DFA qui s'effondre), et le contrôle ne coûte qu'un Date.now().
-        checkBudget(ctx);
-        if (matcher.test(line) === invert) continue;
-        found = true;
-        matches++;
-        if (list) {
-          stdout += `${inp.name}\n`;
-          continue scan;
-        }
-        if (count) continue;
-        stdout += `${prefixFile ? inp.name + ":" : ""}${numbers ? i + 1 + ":" : ""}${ls[i]}\n`;
-        if (stdout.length > MAX_OUTPUT) break scan;
-      }
-      // Comme GNU, -l l'emporte sur -c.
-      if (count && !list) stdout += `${prefixFile ? inp.name + ":" : ""}${matches}\n`;
-    }
-    if (costly) return { stdout, stderr: [stderr, LINE_TOO_COSTLY].filter(Boolean).join("\n"), exitCode: 2 };
-    const exitCode = readCode !== 0 ? 2 : found ? 0 : 1;
-    return { stdout, stderr, exitCode };
-  },
 };
 
 const CHUNK = 3 * 8192;
@@ -302,8 +220,10 @@ const base64: Command = {
       else if (a.startsWith("-") && a.length > 1) return unsupportedOption("base64", a);
       else files.push(a);
     }
-    const { inputs, stderr, exitCode } = readInputs("base64", ctx, files.slice(0, 1));
-    if (exitCode !== 0) return { stdout: "", stderr, exitCode };
+    const read = readInputs("base64", ctx, files.slice(0, 1), { error: readError("base64"), fatal: true });
+    if ("exitCode" in read) return read;
+    const { inputs, errors } = read;
+    if (errors.length > 0) return { stdout: "", stderr: errors.join("\n"), exitCode: 1 };
     const content = inputs[0].content;
     if (decode) {
       try {

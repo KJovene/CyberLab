@@ -14,7 +14,7 @@ describe("complete", () => {
   it("commande unique", () => expect(complete(session(), "nm").replacement).toBe("nmap "));
   it("commandes multiples", () => {
     const r = complete(session(), "c");
-    expect(r.suggestions).toEqual(["cat", "cd", "chgrp", "chmod", "chown", "clear", "cp", "curl"]);
+    expect(r.suggestions).toEqual(["cat", "cd", "chgrp", "chmod", "chown", "clear", "column", "comm", "cp", "curl", "cut"]);
     expect(r.replacement).toBe("c");
   });
   it("dossier", () => expect(complete(session(), "cat no").replacement).toBe("cat notes/"));
@@ -33,7 +33,7 @@ describe("complete", () => {
   });
   it("complète un nom de commande après ; && ||, un chemin après une redirection", () => {
     expect(complete(session(), "cd /tmp; nm").replacement).toBe("cd /tmp; nmap ");
-    expect(complete(session(), "true &&cu").replacement).toBe("true &&curl ");
+    expect(complete(session(), "true &&cur").replacement).toBe("true &&curl ");
     expect(complete(session(), "false || nm").replacement).toBe("false || nmap ");
     expect(complete(session(), "cat <mi").replacement).toBe("cat <mission.txt ");
     expect(complete(session(), "echo a >no").replacement).toBe("echo a >notes/");

@@ -2,6 +2,7 @@ import { modeString } from "../world/perm";
 import { groupName, userName } from "../world/users";
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, tooManyArgs } from "./limits";
+import { chargeText, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 export function unsupportedOption(tool: string, opt: string): CommandResult {
@@ -368,33 +369,141 @@ const pwd: Command = {
   },
 };
 
+/** Options d'affichage de `cat` (`-n -b -s -E -T -v`, `-A` = `-vET`, `-e` = `-vE`, `-t` = `-vT`). */
+interface CatOptions {
+  number: boolean;
+  nonBlank: boolean;
+  squeeze: boolean;
+  ends: boolean;
+  tabs: boolean;
+  nonPrinting: boolean;
+}
+
+const CAT_LETTERS: Record<string, (keyof CatOptions)[]> = {
+  n: ["number"],
+  b: ["nonBlank"],
+  s: ["squeeze"],
+  E: ["ends"],
+  T: ["tabs"],
+  v: ["nonPrinting"],
+  A: ["nonPrinting", "ends", "tabs"],
+  e: ["nonPrinting", "ends"],
+  t: ["nonPrinting", "tabs"],
+  u: [],
+};
+
+const CAT_LONG: Record<string, string> = {
+  "--number": "n",
+  "--number-nonblank": "b",
+  "--squeeze-blank": "s",
+  "--show-ends": "E",
+  "--show-tabs": "T",
+  "--show-nonprinting": "v",
+  "--show-all": "A",
+};
+
+/** Notation `^X` / `M-X` de `cat -v` pour un octet (la tabulation et la fin de ligne à part). */
+function showByte(b: number, tabs: boolean): string {
+  if (b === 9) return tabs ? "^I" : "\t";
+  if (b >= 128) return `M-${showByte(b - 128, true)}`;
+  if (b < 32) return `^${String.fromCharCode(b + 64)}`;
+  if (b === 127) return "^?";
+  return String.fromCharCode(b);
+}
+
+/** Une ligne (sans sa fin) affichée avec `-v`/`-T`. */
+function showLine(line: string, o: CatOptions): string {
+  if (!o.nonPrinting) return o.tabs ? line.replaceAll("\t", "^I") : line;
+  // Ligne entièrement ASCII imprimable : rien à transformer (le cas courant, rapide).
+  if (/^[\x20-\x7e]*$/.test(line)) return line;
+  let out = "";
+  for (const b of new TextEncoder().encode(line)) out += showByte(b, o.tabs);
+  return out;
+}
+
+/** Texte de `cat` avec options ; `state.line` : numéro de ligne continu d'un fichier à l'autre (GNU). */
+function catFormat(content: string, o: CatOptions, state: { line: number; blank: boolean }): string {
+  const parts = content.split("\n");
+  const last = parts.pop()!;
+  let out = "";
+  const one = (line: string, eol: boolean) => {
+    const blank = line === "" && eol;
+    if (o.squeeze && blank && state.blank) return;
+    state.blank = blank;
+    if (o.nonBlank ? !blank : o.number) out += `${String(++state.line).padStart(6, " ")}\t`;
+    out += showLine(line, o);
+    if (eol) out += o.ends ? "$\n" : "\n";
+  };
+  for (const line of parts) one(line, true);
+  if (last !== "") one(last, false);
+  return out;
+}
+
 function cat(ctx: CommandContext): CommandResult {
   const { argv, session, host, events, stdin } = ctx;
+  const o: CatOptions = { number: false, nonBlank: false, squeeze: false, ends: false, tabs: false, nonPrinting: false };
+  const files: string[] = [];
   const args = argv.slice(1);
-  for (const a of args) {
-    if (a.startsWith("-") && a.length > 1) return unsupportedOption("cat", a);
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") {
+      files.push(...args.slice(i + 1));
+      break;
+    }
+    if (a.startsWith("--")) {
+      const letter = CAT_LONG[a];
+      if (letter === undefined) return unsupportedOption("cat", a);
+      for (const k of CAT_LETTERS[letter]) o[k] = true;
+      continue;
+    }
+    if (!a.startsWith("-") || a === "-") {
+      files.push(a);
+      continue;
+    }
+    for (const ch of a.slice(1)) {
+      const keys = CAT_LETTERS[ch];
+      if (keys === undefined) return unsupportedOption("cat", `-${ch}`);
+      for (const k of keys) o[k] = true;
+    }
   }
-  if (args.length === 0) return { stdout: stdin, exitCode: 0 };
-  if (args.length > MAX_FILE_ARGS) return tooManyArgs("cat");
+  const plain = !Object.values(o).some(Boolean);
+  if (files.length === 0) files.push("-");
+  if (files.length > MAX_FILE_ARGS) return tooManyArgs("cat");
   let stdout = "";
   let stderr = "";
   let exitCode = 0;
-  for (const a of args) {
+  let stdinUsed = false;
+  const state = { line: 0, blank: false };
+  for (const a of files) {
     checkBudget(ctx);
     if (stdout.length >= MAX_INPUT) {
       stderr += INPUT_LIMIT_NOTICE + "\n";
       break;
     }
-    const abs = host.vfs.resolve(session.cwd, a, session.home);
-    try {
-      host.vfs.checkSlash(a, abs, session.cred);
-      stdout += host.vfs.read(abs, session.cred);
-      events.emit({ type: "file_read", host: host.ip, path: abs });
-    } catch (e) {
-      if (!(e instanceof VfsError)) throw e;
-      stderr += fileError("cat", a, e) + "\n";
-      exitCode = 1;
+    let content: string;
+    if (a === "-") {
+      content = stdinUsed ? "" : stdin;
+      stdinUsed = true;
+    } else {
+      const abs = host.vfs.resolve(session.cwd, a, session.home);
+      try {
+        host.vfs.checkSlash(a, abs, session.cred);
+        content = host.vfs.read(abs, session.cred);
+        events.emit({ type: "file_read", host: host.ip, path: abs });
+      } catch (e) {
+        if (!(e instanceof VfsError)) throw e;
+        stderr += fileError("cat", a, e) + "\n";
+        exitCode = 1;
+        continue;
+      }
     }
+    // Travail de la ligne (comme les autres lecteurs de texte) : une boucle de cat sur un gros fichier s'arrête.
+    if (!chargeText(ctx, content.length)) {
+      stderr += textWorkNotice("cat") + "\n";
+      exitCode = 1;
+      break;
+    }
+    stdout += plain ? content : catFormat(content, o, state);
   }
   return { stdout, stderr: stderr.replace(/\n$/, ""), exitCode };
 }
@@ -412,8 +521,14 @@ const catCommand: Command = {
       "  cat a.txt b.txt            affiche les deux à la suite",
       "  cat notes/todo.txt | grep scan   envoie le contenu à une autre commande",
       "",
-      "Sans argument, cat relit ce qu'on lui envoie par un pipe (|).",
-      "cat ne prend aucune option dans CyberLab.",
+      "Options :",
+      "  -n   numérote toutes les lignes        Exemple : cat -n script.sh",
+      "  -b   numérote seulement les lignes non vides",
+      "  -A   montre l'invisible : $ en fin de ligne, ^I pour une tabulation, ^M pour un retour",
+      "       chariot Windows (-E : seulement les $, -T : seulement les ^I, -v : les autres)",
+      "  -s   fusionne les lignes vides successives",
+      "",
+      "Sans argument (ou avec -), cat relit ce qu'on lui envoie par un pipe (|).",
     ].join("\n"),
   run: cat,
 };

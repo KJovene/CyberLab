@@ -124,13 +124,27 @@ describe("saveRun / getRun / clearRun", () => {
   });
 
   it("une seule action coûteuse est interrompue par le budget (dans la commande)", async () => {
-    const many = (f: string, n: number) => Array(n).fill(f).join(" ");
-    const actions = [
-      cmd(`echo ${"x".repeat(480)} > b`),
-      cmd(`cat ${many("b", 60)} > c`),
-      cmd(`cat ${many("c", 8)} > d`),
-      cmd(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`),
-    ];
+    // Une chaîne de base64 sur 1 Mio s'arrête désormais d'elle-même (travail de la ligne, Task 6) :
+    // l'action coûteuse est un grep à DFA coûteux, peu cher en travail mais long en temps.
+    let x = 123456789;
+    const rnd = () => {
+      x ^= x << 13;
+      x >>>= 0;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      x >>>= 0;
+      return x;
+    };
+    const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const actions = [cmd("echo > nl")];
+    const parts: string[] = [];
+    for (let b = 1; b <= 32; b++) {
+      actions.push(cmd(`echo -n ${Array.from({ length: 480 }, () => A[rnd() % 62]).join("")} > r${b}`));
+      parts.push(`r${b}`);
+      if (b % 4 === 0) parts.push("nl");
+    }
+    actions.push(cmd(`cat ${parts.join(" ")} > L`), cmd(`cat ${Array(16).fill("L").join(" ")} > G`));
+    actions.push(cmd(`grep -E '[A-Za-z](\\B*.){49}[^A-Za-z0-9]' G G G G`));
     const t0 = performance.now();
     await expect(saveRun(t.db, A, "initiation", actions, NOW, { budgetMs: 100 })).rejects.toBeInstanceOf(ReplayBudgetError);
     expect(performance.now() - t0).toBeLessThan(1000);

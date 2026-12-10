@@ -1,5 +1,7 @@
 import { builtinCommands } from "./builtins";
 import { copyCommands } from "./copy";
+import { dateCommands } from "./date";
+import { diffCommands } from "./diff";
 import { fileInfoCommands } from "./fileinfo";
 import { fileCommands } from "./files";
 import { fileTypeCommands } from "./filetype";
@@ -15,7 +17,9 @@ import { pingCommands } from "./net/ping";
 import { permCommands } from "./perm";
 import { sshCommands } from "./net/ssh";
 import { scriptCommands } from "./script";
+import { sumCommands } from "./sums";
 import { textCommands } from "./text";
+import { textUtilCommands } from "./textutils";
 import type { Command } from "./types";
 
 export class CommandRegistry {
@@ -44,6 +48,10 @@ export function createDefaultRegistry(): CommandRegistry {
     ...fileTypeCommands,
     ...fileInfoCommands,
     ...textCommands,
+    ...textUtilCommands,
+    ...diffCommands,
+    ...sumCommands,
+    ...dateCommands,
     ...permCommands,
     ...helpCommands,
     ...pingCommands,

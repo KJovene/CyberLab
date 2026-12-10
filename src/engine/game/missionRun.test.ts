@@ -239,7 +239,7 @@ describe("restore : budget", () => {
       }
       lines.push(`cat ${parts.join(" ")} > L`, `cat ${Array(16).fill("L").join(" ")} > G`);
       const P = "[A-Za-z](\\B*.){49}[^A-Za-z0-9]";
-      lines.push(...Array(3).fill(`grep '${P}' G G G G`));
+      lines.push(...Array(3).fill(`grep -E '${P}' G G G G`));
       const actions = lines.map((line) => ({ type: "cmd" as const, line }));
       expect(actions.every((a) => a.line.length <= 500)).toBe(true);
 
