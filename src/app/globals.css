@@ -17,8 +17,74 @@
   --radius-panel: 10px;
 }
 
+/*
+ * Thèmes : `data-theme` sur <html>, posé avant l'affichage par le script de src/app/layout.tsx.
+ * Chaque thème redéfinit les huit jetons ; les composants gardent bg-encre, text-papier…
+ * Sans attribut (ou `cyberlab`) : valeurs de @theme. Miroir de src/components/ui/tokens.ts (tests).
+ */
 :root {
   color-scheme: dark;
+}
+
+/* Répète @theme : un aperçu `data-theme="cyberlab"` dans une page d'un autre thème retrouve ses couleurs. */
+[data-theme="cyberlab"] {
+  --color-encre: #0F1B2D;
+  --color-ardoise: #17263C;
+  --color-trait: #5D7290;
+  --color-brume: #A9B7C9;
+  --color-papier: #E8EDF3;
+  --color-sodium: #F2A93B;
+  --color-signal: #6CCB9F;
+  --color-alerte: #F07167;
+  color-scheme: dark;
+}
+
+[data-theme="noir"] {
+  --color-encre: #000000;
+  --color-ardoise: #0E0E0E;
+  --color-trait: #7C7C7C;
+  --color-brume: #C9C9C9;
+  --color-papier: #F5F5F5;
+  --color-sodium: #FFB020;
+  --color-signal: #3EE6A0;
+  --color-alerte: #FF6B5E;
+  color-scheme: dark;
+}
+
+[data-theme="minuit"] {
+  --color-encre: #1E1F22;
+  --color-ardoise: #28292D;
+  --color-trait: #777A81;
+  --color-brume: #A8ABB2;
+  --color-papier: #DEE0E4;
+  --color-sodium: #E3A857;
+  --color-signal: #80C7A2;
+  --color-alerte: #EC8B80;
+  color-scheme: dark;
+}
+
+[data-theme="clair"] {
+  --color-encre: #F2F4F7;
+  --color-ardoise: #FFFFFF;
+  --color-trait: #7B8698;
+  --color-brume: #475569;
+  --color-papier: #0F1B2D;
+  --color-sodium: #8F4F00;
+  --color-signal: #17704A;
+  --color-alerte: #B3261E;
+  color-scheme: light;
+}
+
+[data-theme="clair-contraste"] {
+  --color-encre: #FFFFFF;
+  --color-ardoise: #F3F4F6;
+  --color-trait: #5B5F66;
+  --color-brume: #2E3238;
+  --color-papier: #000000;
+  --color-sodium: #6B3500;
+  --color-signal: #0B5A35;
+  --color-alerte: #8F1A14;
+  color-scheme: light;
 }
 
 @layer base {

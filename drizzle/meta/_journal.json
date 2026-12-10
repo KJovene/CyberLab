@@ -29,6 +29,13 @@
       "when": 1796826660419,
       "tag": "0003_fix_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796898161978,
+      "tag": "0004_user_settings",
+      "breakpoints": true
     }
   ]
 }
