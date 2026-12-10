@@ -188,6 +188,34 @@ describe("MissionScreen — horloge de la partie (startedAt)", () => {
     expect(bodyOf(calls("PUT")[0]).startedAt).toBe(SERVER_START);
   });
 
+  it("date retenue par le serveur différente : la partie est rejouée avec elle, puis sauvegardée avec elle", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_u, init) => (init?.method === "PUT" ? ok(200, { done: 0, startedAt: SERVER_START }) : ok()));
+    render(<MissionScreen missionId="initiation" />);
+    await user.type(screen.getByLabelText("Commande"), "curl -sI http://10.10.0.10/{Enter}");
+    // Rejouée avec la date du serveur : la première action s'exécute à SERVER_START + 1 s.
+    await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:01 GMT"));
+    expect(calls("PUT")).toHaveLength(1);
+    await user.type(screen.getByLabelText("Commande"), "curl -sI http://10.10.0.10/{Enter}");
+    expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:02 GMT");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    expect(bodyOf(calls("PUT")[1])).toEqual({ actions: [HEAD, HEAD], startedAt: SERVER_START });
+  });
+
+  it("même date que le serveur : la partie n'est pas rejouée", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_u, init) => (init?.method === "PUT" ? ok(200, { done: 0, startedAt: SERVER_START }) : ok()));
+    render(<MissionScreen missionId="initiation" initialActions={[HEAD]} startedAt={SERVER_START} />);
+    const input = screen.getByLabelText("Commande");
+    await user.type(input, "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    await act(async () => {});
+    // Même champ (vue non recréée) ; l'historique du shell est conservé.
+    expect(screen.getByLabelText("Commande")).toBe(input);
+    await user.type(input, "{ArrowUp}");
+    expect(input).toHaveValue("whoami");
+  });
+
   it("Recommencer : la partie neuve a sa propre date de début", async () => {
     const user = userEvent.setup();
     render(<MissionScreen missionId="initiation" initialActions={[HEAD]} startedAt={SERVER_START} />);

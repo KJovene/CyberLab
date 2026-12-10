@@ -51,6 +51,12 @@ type ScreenProps = {
 
 const NONE: readonly string[] = [];
 
+/**
+ * Partie rejouée avec la date de début retenue par le serveur : journal à rejouer et état de sa sauvegarde
+ * (voir `useRunSync`).
+ */
+type Rebuilt = { actions: SavedAction[]; startedAt: string; savedJson: string | null; captureSaved: boolean };
+
 /** Ce que la partie apporte à la progression si elle est capturée (mêmes données que le rejeu serveur). */
 const capturedRun = (run: MissionRun): CapturedRun => ({ hintsUsed: run.hintsUsed(), paths: run.pathsAchieved(), fix: run.fixState() });
 
@@ -60,6 +66,8 @@ export function MissionScreen({ missionId, initialActions = [], startedAt, unrea
   const [blocked, setBlocked] = useState(unreadable);
   // Progression des parties précédentes : celle du serveur, puis chaque partie capturée avant « Rejouer ».
   const [earlier, setEarlier] = useState(progress);
+  // Partie en cours rejouée avec la date de début du serveur (changement de clé : vue recréée).
+  const [rebuilt, setRebuilt] = useState<Rebuilt | null>(null);
   // La partie ne peut être recréée que côté client (horloge) : serveur et première passe d'hydratation
   // rendent une partie neuve, puis la partie sauvegardée est rejouée une fois hydraté.
   const hydrated = useSyncExternalStore(
@@ -84,12 +92,18 @@ export function MissionScreen({ missionId, initialActions = [], startedAt, unrea
       key={`${runKey}-${hydrated}`}
       missionId={missionId}
       hydrated={hydrated}
-      initialActions={hydrated && runKey === 0 ? initialActions : []}
-      startedAt={hydrated && runKey === 0 ? startedAt : undefined}
+      initialActions={rebuilt ? rebuilt.actions : hydrated && runKey === 0 ? initialActions : []}
+      startedAt={rebuilt ? rebuilt.startedAt : hydrated && runKey === 0 ? startedAt : undefined}
+      rebuilt={rebuilt}
       earlier={earlier}
       completedIds={completedIds}
       onReplay={(record) => {
         if (record) setEarlier(record);
+        setRebuilt(null);
+        setRunKey((k) => k + 1);
+      }}
+      onRebuild={(r) => {
+        setRebuilt(r);
         setRunKey((k) => k + 1);
       }}
     />
@@ -154,6 +168,10 @@ interface ViewProps {
   initialActions: SavedAction[];
   /** Date de début de la partie reprise ; absente : partie neuve, commencée maintenant. */
   startedAt: string | undefined;
+  /** Partie rejouée avec la date de début du serveur (sinon `null`). */
+  rebuilt: Rebuilt | null;
+  /** Rejoue la partie en cours avec la date de début retenue par le serveur. */
+  onRebuild: (r: Rebuilt) => void;
   /** Progression des parties précédentes (serveur, puis parties rejouées dans cette page). */
   earlier: MissionProgress | null;
   completedIds: readonly string[];
@@ -161,7 +179,7 @@ interface ViewProps {
   onReplay: (record: MissionProgress | null) => void;
 }
 
-function MissionView({ missionId, hydrated, initialActions, startedAt, earlier, completedIds, onReplay }: ViewProps) {
+function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, earlier, completedIds, onReplay, onRebuild }: ViewProps) {
   const def = getMission(missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
@@ -174,14 +192,20 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, earlier, 
   // Même raison : le dernier brouillon de correction est enregistré au démontage, avant la sauvegarde.
   const fixEditor = useFixEditor(run);
   // Fermeture de la page : les brouillons de correction sont enregistrés puis envoyés (keepalive).
-  const sync = useRunSync(run, missionId, { beforeExit: fixEditor.flushForExit });
+  // Date de début retenue par le serveur, différente de celle de la partie : rejouée avec elle (ci-dessous).
+  const [serverStart, setServerStart] = useState<string | null>(null);
+  const sync = useRunSync(run, missionId, {
+    beforeExit: fixEditor.flushForExit,
+    onStartedAt: setServerStart,
+    resumed: rebuilt ? { savedJson: rebuilt.savedJson, captureSaved: rebuilt.captureSaved } : undefined,
+  });
   const [, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("mission");
   const [view, setView] = useState<MainView>("terminal");
   // La bibliothèque n'est chargée qu'à la première ouverture de l'onglet Code (ou à la demande du terminal).
   const [codeOpened, setCodeOpened] = useState(false);
   const [hintState, setHintState] = useState<(HintView & { objectiveId: string }) | null>(null);
-  const [briefingOpen, setBriefingOpen] = useState(true);
+  const [briefingOpen, setBriefingOpen] = useState(rebuilt === null);
   const [briefingAutoClosed, setBriefingAutoClosed] = useState(false);
   /** `null` au rendu serveur et avant l'hydratation. */
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
@@ -204,6 +228,18 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, earlier, 
   });
 
   useEffect(() => run.subscribe(() => setVersion((v) => v + 1)), [run]);
+
+  // Le serveur rejoue la partie depuis une autre date de début (la sienne était refusée, ou la partie a été
+  // recréée entre-temps) : la même partie est rejouée ici avec cette date, pour que l'heure affichée et ce
+  // qui en dépend (fichiers, variables, capture) restent ceux du serveur. Après le script en cours
+  // (son action n'est journalisée qu'à la fin), brouillons de correction enregistrés d'abord.
+  const rebuilding = useRef(false);
+  useEffect(() => {
+    if (serverStart === null || scripts.busy || rebuilding.current) return;
+    rebuilding.current = true;
+    fixEditor.flushForExit();
+    onRebuild({ actions: [...run.actions()], startedAt: serverStart, savedJson: sync.savedJson(), captureSaved: sync.captureSaved });
+  }, [serverStart, scripts.busy, fixEditor, run, sync, onRebuild]);
 
   // Après « Exécuter » : le champ du terminal (affiché à ce rendu) reçoit le focus, Ctrl+C marche
   // aussitôt. Pointeur précis seulement : sur téléphone, le clavier virtuel s'ouvrirait.

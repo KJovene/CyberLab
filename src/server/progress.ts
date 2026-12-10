@@ -29,7 +29,7 @@ import { isValidNetCall, MAX_RUN_SCRIPT_CALLS, MAX_SCRIPT_CALLS, type NetCall } 
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
-import { missionProgress, missionRuns, user } from "./db/schema";
+import { missionProgress, missionRuns } from "./db/schema";
 
 export { ReplayBudgetError };
 
@@ -164,6 +164,11 @@ export type SavedRunState = {
   hintsUsed: number;
   /** XP totale de la mission après cette sauvegarde. */
   xpEarned: number;
+  /**
+   * Date de début enregistrée de la partie (ISO 8601) : celle du rejeu. Si elle diffère de la sienne, le
+   * navigateur rejoue sa partie avec elle (date refusée, partie recréée entre-temps par un autre onglet…).
+   */
+  startedAt: string;
 };
 
 export type DashboardMission = {
@@ -192,26 +197,21 @@ export type Dashboard = {
   maxXp: number;
 };
 
-/**
- * Décalage toléré entre l'horloge du navigateur et celle du serveur pour la date de début d'une partie
- * (horloge un peu en avance, ou en retard pour un compte tout juste créé).
- */
-export const START_SKEW_MS = 5 * 60_000;
+/** Bornes d'une date de début de partie envoyée par le navigateur (de 2000-01-01 inclus à 2100-01-01 exclu). */
+export const STARTED_AT_MIN = new Date("2000-01-01T00:00:00Z");
+export const STARTED_AT_MAX = new Date("2100-01-01T00:00:00Z");
 
 /**
- * Date de début d'une partie neuve : celle du navigateur (départ de son horloge simulée) si elle est
- * plausible — après la création du compte et pas dans le futur, au décalage `START_SKEW_MS` près —, sinon
- * l'heure du serveur. Une date hors limites n'est pas une erreur : une horloge système déréglée ne doit pas
- * empêcher de sauvegarder. Le navigateur affiche alors d'autres dates jusqu'au rechargement (il reprend la
- * date enregistrée) ; objectifs et chemins n'en dépendent jamais.
+ * Date de début d'une partie neuve : celle du navigateur (départ de son horloge simulée), acceptée telle
+ * quelle si elle est valide et dans les bornes — même une horloge système déréglée, pour que le navigateur
+ * et le serveur jouent la même partie (le contenu du monde, voire la capture, peut dépendre de l'heure
+ * affichée par le jeu du shell : `curl -sI … | grep "…:01 GMT" && …`). Sinon l'heure du serveur ; le
+ * navigateur reçoit la date retenue dans la réponse et rejoue sa partie avec elle.
  */
-function acceptedStart(db: Db, userId: string, requested: Date | null | undefined, now: Date): Date {
+function acceptedStart(requested: Date | null | undefined, now: Date): Date {
   const t = requested?.getTime();
   if (t === undefined || !Number.isFinite(t)) return now;
-  const account = db.select({ createdAt: user.createdAt }).from(user).where(eq(user.id, userId)).get();
-  const earliest = (account?.createdAt ?? now).getTime() - START_SKEW_MS;
-  const latest = now.getTime() + START_SKEW_MS;
-  return t >= earliest && t <= latest ? new Date(t) : now;
+  return t >= STARTED_AT_MIN.getTime() && t < STARTED_AT_MAX.getTime() ? new Date(t) : now;
 }
 
 function parseList(json: string): string[] {
@@ -279,8 +279,8 @@ const runKey = (userId: string, missionId: string) => and(eq(missionRuns.userId,
  * Rejoue les actions avec le moteur, enregistre la partie et, si capturée, la progression.
  *
  * `startedAt` : date de début envoyée par le navigateur, retenue à la première sauvegarde de la partie
- * (voir `acceptedStart`) puis jamais remplacée. Le rejeu part de la date enregistrée : même horloge
- * simulée qu'au navigateur.
+ * (voir `acceptedStart`) puis jamais remplacée. Le rejeu part de la date enregistrée, renvoyée dans le
+ * résultat : le navigateur rejoue sa partie avec elle si elle diffère de la sienne.
  */
 export async function saveRun(
   db: Db,
@@ -295,7 +295,7 @@ export async function saveRun(
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
   const stored = db.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
-  const startedAt = stored?.startedAt ?? acceptedStart(db, userId, opts.startedAt, now);
+  const startedAt = stored?.startedAt ?? acceptedStart(opts.startedAt, now);
 
   const deadline = Date.now() + budgetMs;
   const run = MissionRun.restore(def, actions, {
@@ -311,6 +311,7 @@ export async function saveRun(
   return db.transaction((tx) => {
     // Relue dans la transaction : la date déjà enregistrée n'est jamais remplacée.
     const existing = tx.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
+    const kept = existing?.startedAt ?? startedAt;
     const values = {
       actions: JSON.stringify(actions),
       schemaVersion: RUN_SCHEMA_VERSION,
@@ -321,7 +322,7 @@ export async function saveRun(
       updatedAt: now,
     };
     tx.insert(missionRuns)
-      .values({ userId, missionId, startedAt: existing?.startedAt ?? startedAt, ...values })
+      .values({ userId, missionId, startedAt: kept, ...values })
       .onConflictDoUpdate({ target: [missionRuns.userId, missionRuns.missionId], set: values })
       .run();
 
@@ -343,7 +344,7 @@ export async function saveRun(
         .where(and(eq(missionProgress.userId, userId), eq(missionProgress.missionId, missionId)))
         .get();
     }
-    return { done, total, captured, hintsUsed, xpEarned: xpOf(def, row) };
+    return { done, total, captured, hintsUsed, xpEarned: xpOf(def, row), startedAt: kept.toISOString() };
   });
 }
 

@@ -4,10 +4,12 @@ import type { World } from "../world/types";
 export type Domain = "bases" | "web" | "reseau";
 
 /**
- * Objectif d'une mission. `isDone` ne lit que les événements : objectives, paths and events must
- * never depend on the clock. Navigateur et serveur partagent l'horloge simulée de la partie (`SimClock`),
- * mais une partie peut se rejouer avec un autre départ (partie enregistrée avant cette horloge, date du
- * navigateur refusée par le serveur) : seules les dates affichées peuvent alors changer.
+ * Objectif d'une mission. `isDone` ne lit que les événements, et aucun objectif, chemin ou événement ne
+ * lit l'horloge directement. Cela ne rend pas la partie indépendante de l'heure : le shell peut décider
+ * d'après une heure affichée (`curl -sI … | grep "…:01 GMT" && submit …`), et ce qui en découle (fichiers,
+ * variables, capture) en dépend. C'est pourquoi navigateur et serveur jouent avec la même horloge simulée
+ * (`SimClock`, départ `startedAt` enregistré avec la partie, renvoyé au navigateur qui rejoue sa partie
+ * s'il diffère). Seules les parties enregistrées avant cette horloge se rejouent avec un autre départ.
  */
 export interface Objective {
   id: string;
@@ -18,7 +20,7 @@ export interface Objective {
   hints: [string, string, string];
 }
 
-/** Chemin vers le flag. `achieved` ne dépend que des événements, jamais de l'horloge (voir `Objective`). */
+/** Chemin vers le flag. `achieved` ne lit que les événements, jamais l'horloge (voir `Objective`). */
 export interface FlagPath {
   id: string;
   label: string;
@@ -27,8 +29,8 @@ export interface FlagPath {
 }
 
 /**
- * Définition d'une mission. Invariant du rejeu serveur : objectives, paths and events must never
- * depend on the clock. L'horloge (`createWorld`) ne sert qu'aux sorties affichées (dates nmap,
+ * Définition d'une mission. Invariant du rejeu serveur : objectifs, chemins et événements ne lisent
+ * jamais l'horloge (voir `Objective`). L'horloge (`createWorld`) ne sert qu'aux sorties affichées (dates nmap,
  * en-tête HTTP Date, `ls -l`) et à ce qui en découle dans le monde (noms ou contenus de fichiers) ;
  * vérifié par `src/missions/00-initiation/replay.test.ts`. En partie, c'est l'horloge simulée de
  * `MissionRun` (départ `startedAt`, un pas par action journalisée) ; en vérification, `FIX_CLOCK`.

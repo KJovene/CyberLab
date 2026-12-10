@@ -9,6 +9,9 @@ import { MAX_RUN_SCRIPT_CHARS, MAX_SCRIPT_OUTPUT, MAX_TRANSCRIPT_ENTRIES } from 
 import { MAX_NET_CALL_CHARS, type NetCall } from "../net/types";
 import type { MissionDefinition } from "./missionTypes";
 
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
+
 const def: MissionDefinition = {
   id: "fake",
   order: 1,
@@ -42,7 +45,7 @@ const def: MissionDefinition = {
 
 describe("MissionRun", () => {
   it("démarre en phase attack avec le premier objectif courant", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     expect(run.phase()).toBe("attack");
     const o = run.objectives();
     expect(o[0]).toMatchObject({ current: true, done: false, guide: "Utilise nmap." });
@@ -51,7 +54,7 @@ describe("MissionRun", () => {
   });
 
   it("avance l'objectif courant après un scan", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("nmap 10.10.0.10");
     const o = run.objectives();
     expect(o[0].done).toBe(true);
@@ -59,7 +62,7 @@ describe("MissionRun", () => {
   });
 
   it("refuse un mauvais flag", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     const r = run.execute("submit CYBERLAB{faux}");
     expect(r.exitCode).toBe(1);
     expect(r.stderr).toContain("[-] Flag incorrect.");
@@ -67,7 +70,7 @@ describe("MissionRun", () => {
   });
 
   it("accepte le flag avec des espaces autour", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     const r = run.execute('submit "  CYBERLAB{test}  "');
     expect(r.stdout).toBe("[+] Flag valide ! Mission accomplie.");
     expect(run.phase()).toBe("captured");
@@ -75,27 +78,27 @@ describe("MissionRun", () => {
   });
 
   it("ignore un retour à la ligne autour du flag", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     expect(run.submitFlag("CYBERLAB{test}\n")).toBe(true);
     expect(run.phase()).toBe("captured");
   });
 
   it("submit sans argument affiche l'usage", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     const r = run.execute("submit");
     expect(r.stderr).toBe("usage: submit <flag>");
     expect(r.exitCode).toBe(1);
   });
 
   it("donne des indices de niveau 1, 2, 3, 3", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     const levels = [1, 2, 3, 4].map(() => run.requestHint()?.level);
     expect(levels).toEqual([1, 2, 3, 3]);
     expect(run.hintsUsed()).toBe(4);
   });
 
   it("la commande hint formate l'indice, puis signale la fin", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     expect(run.execute("hint").stdout).toBe("[Indice 1/3 – scanner] h1");
     run.execute("nmap 10.10.0.10");
     run.execute("submit CYBERLAB{test}");
@@ -103,7 +106,7 @@ describe("MissionRun", () => {
   });
 
   it("subscribe notifie à chaque événement et se désabonne", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     let n = 0;
     const off = run.subscribe(() => n++);
     run.execute("ls");
@@ -115,8 +118,8 @@ describe("MissionRun", () => {
   });
 
   it("deux parties ont des mondes indépendants", () => {
-    const a = new MissionRun(def);
-    const b = new MissionRun(def);
+    const a = new MissionRun(def, AT);
+    const b = new MissionRun(def, AT);
     a.execute("echo x > /home/recrue/nouveau.txt");
     expect(a.session.world.attacker.vfs.stat("/home/recrue/nouveau.txt")).toBe("file");
     expect(b.session.world.attacker.vfs.stat("/home/recrue/nouveau.txt")).toBeNull();
@@ -129,7 +132,7 @@ describe("MissionRun", () => {
   });
 
   it("journal d'actions et transcript", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("nmap 10.10.0.10");
     run.requestHint();
     run.execute("");
@@ -139,19 +142,19 @@ describe("MissionRun", () => {
   });
 
   it("la commande hint n'est journalisée qu'une fois", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("hint");
     expect(run.actions()).toEqual([{ type: "cmd", line: "hint" }]);
-    expect(MissionRun.restore(def, run.actions()).hintsUsed()).toBe(1);
+    expect(MissionRun.restore(def, run.actions(), AT).hintsUsed()).toBe(1);
   });
 
   it("restore reproduit la partie", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("echo x > /home/recrue/a.txt");
     run.execute("nmap 10.10.0.10");
     run.requestHint();
     run.execute("submit CYBERLAB{test}");
-    const r = MissionRun.restore(def, run.actions());
+    const r = MissionRun.restore(def, run.actions(), AT);
     expect(r.objectives()).toEqual(run.objectives());
     expect(r.phase()).toBe(run.phase());
     expect(r.hintsUsed()).toBe(run.hintsUsed());
@@ -159,11 +162,11 @@ describe("MissionRun", () => {
     expect(r.actions()).toEqual(run.actions());
     expect(r.transcript()).toHaveLength(run.transcript().length);
     expect(r.session.world.attacker.vfs.stat("/home/recrue/a.txt")).toBe("file");
-    expect(() => MissionRun.restore(def, [{ type: "x" } as never])).not.toThrow();
+    expect(() => MissionRun.restore(def, [{ type: "x" } as never], AT)).not.toThrow();
   });
 
   it("progress", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     expect(run.progress()).toEqual({ done: 0, total: 2, captured: false });
     run.execute("nmap 10.10.0.10");
     run.execute("submit CYBERLAB{test}");
@@ -173,11 +176,11 @@ describe("MissionRun", () => {
 
 describe("rejeu du shell : variables, substitutions, historique", () => {
   it("X=$(cat secret.txt); echo $X > copie se rejoue à l'identique (VFS et événements)", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("echo s3cret > secret.txt");
     run.execute("X=$(cat secret.txt); echo $X > copie");
     run.execute("for f in secret.txt copie; do cat $f; done | grep -c s3cret");
-    const r = MissionRun.restore(def, JSON.parse(JSON.stringify(run.actions())));
+    const r = MissionRun.restore(def, JSON.parse(JSON.stringify(run.actions())), AT);
     const vfs = r.session.world.attacker.vfs;
     expect(vfs.read("/home/recrue/copie")).toBe("s3cret\n");
     expect(vfs.read("/home/recrue/copie")).toBe(run.session.world.attacker.vfs.read("/home/recrue/copie"));
@@ -186,7 +189,7 @@ describe("rejeu du shell : variables, substitutions, historique", () => {
   });
 
   it("!! : la ligne développée est journalisée (le rejeu ne dépend pas de l'historique)", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("echo a");
     // Ligne prise en charge par l'interface (script) : dans l'historique, mais jamais journalisée.
     run.session.history.push("ls ~/scripts");
@@ -196,12 +199,12 @@ describe("rejeu du shell : variables, substitutions, historique", () => {
       { type: "cmd", line: "echo a" },
       { type: "cmd", line: "echo a" },
     ]);
-    const r = MissionRun.restore(def, run.actions());
+    const r = MissionRun.restore(def, run.actions(), AT);
     expect(r.events.all()).toEqual(run.events.all());
   });
 
   it("rejeu : une ligne journalisée n'est jamais redéveloppée (sauvegardes d'avant !!)", () => {
-    const r = MissionRun.restore(def, [{ type: "cmd", line: "echo a" }, { type: "cmd", line: "echo !!" }]);
+    const r = MissionRun.restore(def, [{ type: "cmd", line: "echo a" }, { type: "cmd", line: "echo !!" }], AT);
     expect(r.transcript()[1].output.stdout).toBe("!!\n");
   });
 });
@@ -210,7 +213,7 @@ describe("restore : budget", () => {
   it("shouldStop interrompt le rejeu avec ReplayBudgetError", () => {
     const actions = [{ type: "cmd" as const, line: "ls" }, { type: "cmd" as const, line: "ls" }];
     let n = 0;
-    expect(() => MissionRun.restore(def, actions, { shouldStop: () => n++ >= 1 })).toThrow(ReplayBudgetError);
+    expect(() => MissionRun.restore(def, actions, { ...AT, shouldStop: () => n++ >= 1 })).toThrow(ReplayBudgetError);
   });
 
   it(
@@ -250,7 +253,7 @@ describe("restore : budget", () => {
         last = now;
         return Date.now() > deadline;
       };
-      expect(() => MissionRun.restore(def, actions, { keepTranscript: false, shouldStop })).toThrow(ReplayBudgetError);
+      expect(() => MissionRun.restore(def, actions, { ...AT, keepTranscript: false, shouldStop })).toThrow(ReplayBudgetError);
       // Bornes larges : les temps réels dépendent de la machine ; la propriété exacte est testée dans text.test.ts.
       expect(performance.now() - t0).toBeLessThan(1000 + 2500);
       expect(maxGap).toBeLessThan(2500);
@@ -259,7 +262,7 @@ describe("restore : budget", () => {
   );
 
   it("keepTranscript:false ne conserve pas les sorties", () => {
-    const run = MissionRun.restore(def, [{ type: "cmd", line: "ls" }], { keepTranscript: false });
+    const run = MissionRun.restore(def, [{ type: "cmd", line: "ls" }], { ...AT, keepTranscript: false });
     expect(run.transcript()).toHaveLength(0);
     expect(run.actions()).toHaveLength(1);
   });
@@ -269,7 +272,7 @@ describe("restore : actions inconnues (sauvegarde d'une version plus récente)",
   it("conserve l'action inconnue telle quelle dans actions(), sans effet sur la partie", () => {
     const foreign = { type: "fix", file: "/etc/nginx.conf", patch: { line: 3 } };
     const saved = [{ type: "cmd", line: "nmap 10.10.0.10" }, foreign, { type: "hint" }] as const;
-    const run = MissionRun.restore(def, saved);
+    const run = MissionRun.restore(def, saved, AT);
     expect(run.actions()).toEqual(saved);
     expect(JSON.parse(JSON.stringify(run.actions()))).toEqual(saved);
     expect(run.objectives()[0].done).toBe(true);
@@ -281,7 +284,7 @@ describe("restore : actions inconnues (sauvegarde d'une version plus récente)",
 
   it("conserve tel quel un élément de type connu mais mal formé (sans l'exécuter)", () => {
     const broken = { type: "cmd", line: 42 };
-    const run = MissionRun.restore(def, [broken]);
+    const run = MissionRun.restore(def, [broken], AT);
     expect(run.actions()).toEqual([broken]);
     expect(run.session.history).toEqual([]);
   });
@@ -289,19 +292,19 @@ describe("restore : actions inconnues (sauvegarde d'une version plus récente)",
 
 describe("indices", () => {
   it("un indice refusé (aucun objectif courant) n'est pas journalisé", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("nmap 10.10.0.10");
     run.execute("submit CYBERLAB{test}");
     const before = [...run.actions()];
     expect(run.requestHint()).toBeNull();
     expect(run.actions()).toEqual(before);
-    expect(MissionRun.restore(def, [...before, { type: "hint" }]).actions()).toEqual(before);
+    expect(MissionRun.restore(def, [...before, { type: "hint" }], AT).actions()).toEqual(before);
   });
 });
 
 describe("transcript", () => {
   it("ne garde que les entrées depuis le dernier clear", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     run.execute("whoami");
     run.execute("clear");
     run.execute("pwd");
@@ -313,7 +316,7 @@ describe("transcript", () => {
     const n = MAX_TRANSCRIPT_ENTRIES + 5;
     const run = MissionRun.restore(
       def,
-      Array.from({ length: n }, (_, i) => ({ type: "cmd" as const, line: `echo ${i}` })),
+      Array.from({ length: n }, (_, i) => ({ type: "cmd" as const, line: `echo ${i}` })), AT
     );
     expect(run.transcript()).toHaveLength(MAX_TRANSCRIPT_ENTRIES);
     expect(run.transcript()[0].line).toBe("echo 5");
@@ -352,7 +355,7 @@ describe("scripts", () => {
   };
 
   function scripted() {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("python", "scan.py");
     expect(run.netCall(tcp80)).toEqual({ ok: true });
     expect(run.netCall(getRoot)).toMatchObject({ ok: true, status: 200 });
@@ -376,7 +379,7 @@ describe("scripts", () => {
   });
 
   it("subscribe est aussi notifié à la fin d'un script, une fois l'action journalisée", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     const seen: number[] = [];
     const off = run.subscribe(() => seen.push(run.actions().length));
     run.beginScript("js", "a.js");
@@ -389,7 +392,7 @@ describe("scripts", () => {
   });
 
   it("scriptRunning() vaut vrai entre beginScript et endScript", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     expect(run.scriptRunning()).toBe(false);
     run.beginScript("python", "a.py");
     expect(run.scriptRunning()).toBe(true);
@@ -400,7 +403,7 @@ describe("scripts", () => {
   it("restore reproduit les objectifs en rejouant les appels, sans exécuter de code", () => {
     const run = scripted();
     const saved = JSON.parse(JSON.stringify(run.actions()));
-    const r = MissionRun.restore(netDef, saved);
+    const r = MissionRun.restore(netDef, saved, AT);
     expect(r.objectives()).toEqual(run.objectives());
     expect(r.events.all()).toEqual(run.events.all());
     expect(r.actions()).toEqual(run.actions());
@@ -408,7 +411,7 @@ describe("scripts", () => {
   });
 
   it("un script JS apparaît comme « node <fichier> »", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("js", "outils/scan.js");
     run.endScript({ stdout: "", stderr: "", exitCode: 0 });
     expect(run.transcript()[0].line).toBe("node outils/scan.js");
@@ -416,7 +419,7 @@ describe("scripts", () => {
   });
 
   it("le 501e appel d'un script renvoie limit, sans être enregistré", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("python", "spam.py");
     for (let i = 0; i < 500; i++) expect(run.netCall({ kind: "tcp", host: "10.10.0.10", port: 22 }).ok).toBe(true);
     const r = run.netCall(tcp80);
@@ -430,13 +433,13 @@ describe("scripts", () => {
   });
 
   it("au plus 5 000 appels enregistrés par partie, y compris après restauration", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     for (let s = 0; s < 10; s++) {
       run.beginScript("python", "spam.py");
       for (let i = 0; i < 500; i++) run.netCall({ kind: "tcp", host: "10.10.0.10", port: 22 });
       run.endScript({ stdout: "", stderr: "", exitCode: 0 });
     }
-    const r = MissionRun.restore(netDef, run.actions());
+    const r = MissionRun.restore(netDef, run.actions(), AT);
     for (const m of [run, r]) {
       m.beginScript("python", "encore.py");
       expect(m.netCall(tcp80)).toMatchObject({ ok: false, error: "limit" });
@@ -445,7 +448,7 @@ describe("scripts", () => {
   });
 
   it("un appel invalide ou trop gros est refusé sans être enregistré", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("python", "x.py");
     expect(run.netCall({ ...getRoot, body: "x".repeat(10_000) })).toMatchObject({ ok: false, error: "limit" });
     expect(run.netCall({ kind: "tcp", host: "10.10.0.10", port: 0 })).toMatchObject({ ok: false, error: "limit" });
@@ -455,7 +458,7 @@ describe("scripts", () => {
   });
 
   it("n'enregistre que les champs connus d'un appel", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("python", "x.py");
     run.netCall({ ...tcp80, extra: "ignoré" } as NetCall);
     run.endScript({ stdout: "", stderr: "", exitCode: 0 });
@@ -463,7 +466,7 @@ describe("scripts", () => {
   });
 
   it("sortie de 30 000 caractères tronquée avec [sortie tronquée]", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("python", "bavard.py");
     run.endScript({ stdout: "a".repeat(30_000), stderr: "e".repeat(30_000), exitCode: 0 });
     const action = run.actions()[0] as { stdout: string; stderr: string };
@@ -475,7 +478,7 @@ describe("scripts", () => {
   });
 
   it("le journal des scripts reste sous MAX_RUN_SCRIPT_CHARS (sorties réduites, puis appels refusés)", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     const bigCall: NetCall = { ...getRoot, method: "POST", body: "x".repeat(MAX_NET_CALL_CHARS - 200) };
     let refused = false;
     for (let s = 0; s < 400 && !refused; s++) {
@@ -492,7 +495,7 @@ describe("scripts", () => {
   });
 
   it("chemin de fichier invalide, script imbriqué ou appel hors script : erreur de programmation", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     expect(() => run.netCall(tcp80)).toThrow();
     expect(() => run.beginScript("python", "../x.py")).toThrow();
     expect(() => run.beginScript("python", "x.js")).toThrow();
@@ -502,17 +505,17 @@ describe("scripts", () => {
   });
 
   it("restore : shouldStop vérifié entre les appels d'un script", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("python", "scan.py");
     for (let i = 0; i < 5; i++) run.netCall(tcp80);
     run.endScript({ stdout: "", stderr: "", exitCode: 0 });
     let checks = 0;
-    expect(() => MissionRun.restore(netDef, run.actions(), { shouldStop: () => ++checks > 3 })).toThrow(ReplayBudgetError);
+    expect(() => MissionRun.restore(netDef, run.actions(), { ...AT, shouldStop: () => ++checks > 3 })).toThrow(ReplayBudgetError);
     expect(checks).toBe(4);
   });
 
   it("pendant un script, commandes et indices sont refusés sans être journalisés ; restore = partie", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.execute("whoami");
     run.beginScript("js", "scan.js");
     run.netCall(tcp80);
@@ -537,7 +540,7 @@ describe("scripts", () => {
     expect(run.requestHint()).toBeNull(); // objectifs déjà faits : aucun indice
     expect(run.execute("whoami").exitCode).toBe(0);
 
-    const r = MissionRun.restore(netDef, JSON.parse(JSON.stringify(run.actions())));
+    const r = MissionRun.restore(netDef, JSON.parse(JSON.stringify(run.actions())), AT);
     expect(r.events.all()).toEqual(run.events.all());
     expect(r.objectives()).toEqual(run.objectives());
     expect(r.hintsUsed()).toBe(run.hintsUsed());
@@ -545,7 +548,7 @@ describe("scripts", () => {
   });
 
   it("pendant un script, une ligne vide reste sans effet (ni refus ni journal) ; une commande imbriquée n'est pas journalisée", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("js", "scan.js");
     expect(run.execute("   ")).toMatchObject({ exitCode: 0, stderr: "" });
     run.endScript({ stdout: "", stderr: "", exitCode: 0 });
@@ -556,21 +559,21 @@ describe("scripts", () => {
   });
 
   it("pendant un script, un indice demandé n'est pas journalisé (ordre du rejeu identique)", () => {
-    const run = new MissionRun(netDef);
+    const run = new MissionRun(netDef, AT);
     run.beginScript("python", "a.py");
     expect(run.requestHint()).toBeNull();
     run.netCall(tcp80);
     run.endScript({ stdout: "", stderr: "", exitCode: 0 });
     const hint = run.requestHint();
     expect(hint?.objectiveLabel).toBe("visiter");
-    const r = MissionRun.restore(netDef, run.actions());
+    const r = MissionRun.restore(netDef, run.actions(), AT);
     expect(r.events.all()).toEqual(run.events.all());
     expect(run.actions().map((a) => a.type)).toEqual(["script", "hint"]);
   });
 
   it("restore : action script mal formée conservée telle quelle, sans effet", () => {
     const broken = { type: "script", lang: "python", file: "x.py", calls: [{ kind: "ftp" }], stdout: "", stderr: "", exitCode: 0 };
-    const r = MissionRun.restore(netDef, [broken]);
+    const r = MissionRun.restore(netDef, [broken], AT);
     expect(r.actions()).toEqual([broken]);
     expect(r.events.all()).toEqual([]);
   });
@@ -580,7 +583,7 @@ describe("sessions interactives (ssh)", () => {
   const sshDef: MissionDefinition = { ...def, createWorld: (clock) => makeSshWorld(sshPublicKey(TEST_PRIVATE_KEY)!, clock) };
 
   it("le mot de passe est journalisé (rejeu) mais n'apparaît jamais dans le transcript", () => {
-    const run = new MissionRun(sshDef);
+    const run = new MissionRun(sshDef, AT);
     run.execute("ssh admin@10.10.0.10");
     run.execute("yes");
     expect(run.execute("mauvais-mdp").masked).toBe(true);
@@ -606,7 +609,7 @@ describe("sessions interactives (ssh)", () => {
   });
 
   it("une ligne vide pendant un mode est journalisée (elle compte comme un essai)", () => {
-    const run = new MissionRun(sshDef);
+    const run = new MissionRun(sshDef, AT);
     run.execute("ssh admin@10.10.0.10");
     run.execute("yes");
     run.execute("");
@@ -622,7 +625,7 @@ describe("sessions interactives (ssh)", () => {
   });
 
   it("interrupt : journalisé seulement si un mode est actif ; restore reproduit l'état", () => {
-    const run = new MissionRun(sshDef);
+    const run = new MissionRun(sshDef, AT);
     expect(run.interrupt()).toEqual({ stdout: "", stderr: "", exitCode: 0, clear: false });
     expect(run.actions()).toEqual([]);
     run.execute("ssh admin@10.10.0.10");
@@ -636,7 +639,7 @@ describe("sessions interactives (ssh)", () => {
     expect(run.actions().map((a) => a.type)).toEqual(["cmd", "cmd", "interrupt", "cmd", "cmd", "cmd", "cmd"]);
     expect(run.transcript()[2]).toMatchObject({ prompt: "admin@10.10.0.10's password: ", line: "^C" });
 
-    const r = MissionRun.restore(sshDef, run.actions());
+    const r = MissionRun.restore(sshDef, run.actions(), AT);
     expect(r.session.prompt()).toBe(run.session.prompt());
     expect(r.session.prompt()).toBe("Are you sure you want to continue connecting (yes/no/[fingerprint])? ");
     expect(r.session.currentHost.ip).toBe("10.10.0.10");
@@ -650,7 +653,7 @@ describe("sessions interactives (ssh)", () => {
   });
 
   it("script refusé pendant un programme interactif ou sur une machine distante (moteur)", () => {
-    const run = new MissionRun(sshDef);
+    const run = new MissionRun(sshDef, AT);
     expect(run.scriptBlocked()).toBeNull();
     run.execute("ssh admin@10.10.0.10");
     expect(run.scriptBlocked()).toBe(SCRIPT_DURING_MODE_MESSAGE);

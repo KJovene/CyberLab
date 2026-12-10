@@ -14,6 +14,9 @@ import {
   type TerminalOptions,
 } from "./useTerminal";
 
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
+
 function setup() {
   const def = getMission("initiation")!;
   const run = new MissionRun(def, { clock: () => new Date("2026-12-08T13:32:00Z") });
@@ -473,7 +476,7 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     const run = MissionRun.restore(def, [
       { type: "cmd", line: "ssh admin@10.10.0.10" },
       { type: "cmd", line: "yes" },
-    ]);
+    ], AT);
     render(<Terminal run={run} />);
     const input = screen.getByLabelText("Mot de passe demandé : admin@10.10.0.10's password:");
     expect(input).toHaveAttribute("type", "password");

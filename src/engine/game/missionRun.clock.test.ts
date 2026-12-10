@@ -114,6 +114,33 @@ describe("horloge simulée", () => {
     expect(server.transcript()).toEqual(live.transcript());
   });
 
+  it("modification de correction retirée du MILIEU du journal (commande entre les deux) : même heure qu'au rejeu", () => {
+    const fixDef = makeFixMission();
+    const live = MissionRun.create(fixDef, { startedAt: START });
+    live.execute(`curl http://${FIX_TARGET}/secret.txt`);
+    live.execute(`submit ${FIX_SECRET}`);
+    live.editFix(FIX_TARGET, SITE_CONF, "deny /secret.txt\n");
+    const first = live.execute(`curl -sI http://${FIX_TARGET}/ > h.txt; cat h.txt`).stdout;
+    // Les fix-edit n'avancent pas l'horloge : la commande est la 3e action qui compte.
+    expect(httpDate(first)).toBe("Tue, 08 Dec 2026 13:32:03 GMT");
+    // Retour au contenu d'origine : la modification disparaît du journal, avant la commande.
+    live.editFix(FIX_TARGET, SITE_CONF, SITE_CONF_ORIGINAL);
+    expect(live.actions().map((a) => a.type)).toEqual(["cmd", "cmd", "cmd"]);
+    live.execute("cat h.txt");
+    live.editFix(FIX_TARGET, SITE_CONF, "deny /secret.txt\n");
+    expect(httpDate(live.execute(`curl -sI http://${FIX_TARGET}/`).stdout)).toBe("Tue, 08 Dec 2026 13:32:05 GMT");
+    const server = MissionRun.restore(fixDef, live.actions(), { startedAt: START });
+    expect(server.transcript()).toEqual(live.transcript());
+    expect(server.session.world.hosts[0].vfs.read("/home/recrue/h.txt")).toBe(live.session.world.hosts[0].vfs.read("/home/recrue/h.txt"));
+  });
+
+  it("startedAt exposé en copie : le modifier ne change pas la partie", () => {
+    const run = MissionRun.create(def, { startedAt: START });
+    run.startedAt.setUTCFullYear(1999);
+    expect(run.startedAt).toEqual(START);
+    expect(run.session.world.clock()).toEqual(START);
+  });
+
   it("clock imposée (tests) : remplace l'horloge simulée", () => {
     const fixed = () => new Date("2026-01-01T00:00:00Z");
     const run = new MissionRun(def, { clock: fixed, startedAt: START });

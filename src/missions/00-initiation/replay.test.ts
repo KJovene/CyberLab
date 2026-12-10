@@ -10,8 +10,9 @@ import { getMission } from "../index";
 import { createInitiationWorld } from "./world";
 
 /**
- * Le serveur rejoue avec une horloge fixe (progress.ts), le navigateur avec l'heure réelle :
- * objectifs, chemins, indices et événements ne doivent jamais dépendre de l'horloge.
+ * Navigateur et serveur partagent l'horloge simulée de la partie (départ `startedAt`), mais objectifs,
+ * chemins, indices et événements ne lisent jamais l'horloge : rejouées sous deux horloges, les parties
+ * d'exemple donnent les mêmes résultats (seules les dates affichées changent).
  */
 const def = getMission("initiation")!;
 const CLOCKS = [() => new Date("2026-01-01T00:00:00Z"), () => new Date("2031-07-15T13:47:12Z")];

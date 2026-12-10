@@ -14,6 +14,9 @@ import {
   MAX_WORDS_PER_COMMAND,
 } from "./limits";
 
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
+
 const out = (s: ReturnType<typeof makeSession>, line: string) => s.execute(line).stdout;
 
 /** Session avec des fichiers de test dans ~/logs. */
@@ -379,7 +382,7 @@ describe("bornes de taille et de temps du développement", () => {
     ]) {
       const deadline = Date.now() + 3000;
       const t = performance.now();
-      MissionRun.restore(def, lines.map((line) => ({ type: "cmd" as const, line })), { shouldStop: () => Date.now() > deadline });
+      MissionRun.restore(def, lines.map((line) => ({ type: "cmd" as const, line })), { ...AT, shouldStop: () => Date.now() > deadline });
       expect(performance.now() - t).toBeLessThan(1500);
     }
   });

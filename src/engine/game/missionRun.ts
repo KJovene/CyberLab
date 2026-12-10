@@ -82,18 +82,31 @@ export type FixActionResult = { ok: true } | { ok: false; message: string };
 
 const fixKey = (host: string, path: string) => `${host}\n${path}`;
 
-/** Options d'une partie (neuve ou rejouée). */
-export interface RunOptions {
-  /**
-   * Date de début de la partie : départ de l'horloge simulée (`SimClock`), la même au navigateur et au
-   * serveur (enregistrée avec la partie). Par défaut : maintenant.
-   */
-  startedAt?: Date;
-  /** Horloge imposée (tests) : remplace l'horloge simulée. */
-  clock?: () => Date;
-  keepTranscript?: boolean;
-  shouldStop?: () => boolean;
-}
+/**
+ * Options d'une partie (neuve ou rejouée). `startedAt` est obligatoire (le moteur ne lit jamais l'heure
+ * réelle), sauf avec une horloge imposée `clock`.
+ */
+export type RunOptions = { keepTranscript?: boolean; shouldStop?: () => boolean } & (
+  | {
+      /**
+       * Date de début de la partie : départ de l'horloge simulée (`SimClock`), la même au navigateur et au
+       * serveur (enregistrée avec la partie).
+       */
+      startedAt: Date;
+      clock?: undefined;
+    }
+  | {
+      /**
+       * Horloge imposée, pour les tests uniquement (jamais en production) : remplace l'horloge simulée ;
+       * `startedAt` vaut alors par défaut sa première lecture.
+       */
+      clock: () => Date;
+      startedAt?: Date;
+    }
+);
+
+/** Les modifications de correction ne lisent jamais l'heure : elles n'avancent pas l'horloge (voir `tick`). */
+const advancesClock = (a: SavedAction) => a.type !== "fix-edit";
 
 /** Taille du JSON d'une action `script` sans appels ni sortie (code de sortie à 3 chiffres au pire). */
 function scriptSkeletonChars(lang: ScriptLang, file: string): number {
@@ -120,9 +133,11 @@ export class MissionRun implements GameHooks {
   /** Abonnés de `subscribe` : prévenus à chaque événement, à la fin d'un script et à chaque action de correction. */
   private readonly listeners = new Set<() => void>();
   private readonly shouldStop?: () => boolean;
-  /** Date de début de la partie (départ de l'horloge simulée). */
-  readonly startedAt: Date;
+  /** Date de début de la partie, en millisecondes (départ de l'horloge simulée). */
+  private readonly startMs: number;
   private readonly clock: SimClock;
+  /** Actions du journal qui avancent l'horloge (toutes sauf `fix-edit`, voir `tick`). */
+  private clockSteps = 0;
 
   /** Phase de correction : dernière version de chaque fichier modifié (ordre de première modification). */
   private readonly edits = new Map<string, FixEdit>();
@@ -142,12 +157,12 @@ export class MissionRun implements GameHooks {
 
   constructor(
     private readonly def: MissionDefinition,
-    opts: RunOptions = {},
+    opts: RunOptions,
   ) {
     this.keepTranscript = opts.keepTranscript ?? true;
     this.shouldStop = opts.shouldStop;
-    this.startedAt = new Date(opts.startedAt ?? new Date());
-    const sim = new SimClock(this.startedAt);
+    this.startMs = (opts.startedAt ?? opts.clock!()).getTime();
+    const sim = new SimClock(new Date(this.startMs));
     this.clock = sim;
     this.events = new EventLog();
     this.session = new ShellSession({
@@ -162,6 +177,11 @@ export class MissionRun implements GameHooks {
   /** Partie neuve commencée à `startedAt` (le navigateur l'envoie à la première sauvegarde). */
   static create(def: MissionDefinition, opts: RunOptions & { startedAt: Date }): MissionRun {
     return new MissionRun(def, opts);
+  }
+
+  /** Date de début de la partie (copie). */
+  get startedAt(): Date {
+    return new Date(this.startMs);
   }
 
   phase(): MissionPhase {
@@ -252,20 +272,28 @@ export class MissionRun implements GameHooks {
     if (outer && this.script !== null) return refused();
     if (outer) this.tick();
     const { result, action } = this.nested(perform);
-    if (outer && action) this.log.push(action);
+    if (outer && action) this.append(action);
     return result;
   }
 
   /**
-   * Horloge de l'action du joueur qui commence : un pas après la dernière action du journal. L'heure ne
-   * dépend que de `startedAt` et du nombre d'actions du journal (la n-ième s'exécute à `startedAt` + n pas),
-   * au navigateur comme au rejeu : une entrée finalement non journalisée (ligne refusée, Ctrl+C sans
-   * programme), une modification de correction fusionnée ou retirée du journal (`editFix`) n'avancent
-   * pas l'heure des actions suivantes.
+   * Horloge de l'action du joueur qui commence : un pas après la dernière action du journal qui avance
+   * l'horloge. L'heure ne dépend que de `startedAt` et du nombre d'actions du journal autres que `fix-edit`
+   * (la n-ième s'exécute à `startedAt` + n pas), au navigateur comme au rejeu : une entrée finalement non
+   * journalisée (ligne refusée, Ctrl+C sans programme) n'avance pas l'heure des actions suivantes. Les
+   * `fix-edit` ne comptent pas : `editFix` les fusionne ou les retire du journal après coup, y compris au
+   * milieu (une commande peut les suivre) ; elles ne lisent jamais l'heure (la vérification tourne à
+   * `FIX_CLOCK`).
    */
   private tick(): void {
-    this.clock.rewind(this.log.length);
+    this.clock.rewind(this.clockSteps);
     this.clock.tick();
+  }
+
+  /** Ajoute une action au journal (le seul ajout en fin de journal). */
+  private append(action: SavedAction): void {
+    this.log.push(action);
+    if (advancesClock(action)) this.clockSteps++;
   }
 
   private record(entry: TranscriptEntry): void {
@@ -356,7 +384,7 @@ export class MissionRun implements GameHooks {
   }
 
   private logScript(action: ScriptAction): void {
-    this.log.push(action);
+    this.append(action);
     this.runCalls += action.calls.length;
     this.scriptChars += JSON.stringify(action).length;
   }
@@ -396,7 +424,7 @@ export class MissionRun implements GameHooks {
   static restore(
     def: MissionDefinition,
     actions: readonly SavedAction[],
-    opts: RunOptions = {},
+    opts: RunOptions,
   ): MissionRun {
     const run = new MissionRun(def, opts);
     run.replaying = true;
@@ -404,7 +432,7 @@ export class MissionRun implements GameHooks {
       if (opts.shouldStop?.()) throw new ReplayBudgetError();
       const known = asRunAction(a);
       if (known === null) {
-        run.log.push(a);
+        run.append(a);
         continue;
       }
       switch (known.type) {

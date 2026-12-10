@@ -51,7 +51,7 @@ export function RuntimeHarness() {
     setExitCode(null);
     const append = (text: string) => setOutput((o) => o + text);
     const file = lang === "python" ? "main.py" : "main.js";
-    const mission = missionNet ? new MissionRun(initiation) : null;
+    const mission = missionNet ? new MissionRun(initiation, { startedAt: new Date() }) : null;
     mission?.beginScript(lang, file);
     const { exitCode } = await runner.run({
       lang,

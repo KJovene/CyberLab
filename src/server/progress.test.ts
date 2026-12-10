@@ -23,7 +23,8 @@ import {
   ReplayBudgetError,
   RunActionsSchema,
   saveRun,
-  START_SKEW_MS,
+  STARTED_AT_MAX,
+  STARTED_AT_MIN,
 } from "./progress";
 
 let t: ReturnType<typeof createTestDb>;
@@ -141,19 +142,17 @@ describe("saveRun / getRun / clearRun", () => {
 });
 
 describe("saveRun : horloge de la partie (startedAt)", () => {
-  const ACCOUNT = new Date("2026-12-01T09:00:00Z");
   const CLIENT = new Date("2026-12-08T09:58:30.123Z");
   const storedStart = (uid = A, missionId = "initiation") =>
     t.db.select().from(missionRuns).where(eq(missionRuns.userId, uid)).all().find((r) => r.missionId === missionId)?.startedAt;
-  beforeEach(() => {
-    t.db.update(user).set({ createdAt: ACCOUNT }).run();
-  });
-
   it("première sauvegarde : date de début du navigateur, jamais écrasée par les suivantes", async () => {
     await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: CLIENT });
     expect(storedStart()).toEqual(CLIENT);
-    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), new Date("2026-12-09T10:00:00Z"), { startedAt: new Date("2026-12-09T09:00:00Z") });
+    const later = await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), new Date("2026-12-09T10:00:00Z"), {
+      startedAt: new Date("2026-12-09T09:00:00Z"),
+    });
     expect(storedStart()).toEqual(CLIENT);
+    expect(later.startedAt).toBe(CLIENT.toISOString());
     expect((await getRun(t.db, A, "initiation"))?.startedAt).toBe(CLIENT.toISOString());
   });
 
@@ -163,15 +162,27 @@ describe("saveRun : horloge de la partie (startedAt)", () => {
   });
 
   it.each([
-    ["dans le futur au-delà du décalage toléré", new Date(NOW.getTime() + START_SKEW_MS + 1), NOW],
-    ["avant la création du compte (au-delà du décalage)", new Date(ACCOUNT.getTime() - START_SKEW_MS - 1), NOW],
+    ["très en avance (horloge déréglée)", new Date("2031-07-15T13:47:12Z"), new Date("2031-07-15T13:47:12Z")],
+    ["avant la création du compte (horloge en retard)", new Date("2001-02-03T04:05:06.789Z"), new Date("2001-02-03T04:05:06.789Z")],
+    ["à la borne basse", STARTED_AT_MIN, STARTED_AT_MIN],
+    ["juste avant la borne haute", new Date(STARTED_AT_MAX.getTime() - 1), new Date(STARTED_AT_MAX.getTime() - 1)],
+    ["à la borne haute (exclue)", STARTED_AT_MAX, NOW],
+    ["avant 2000", new Date(STARTED_AT_MIN.getTime() - 1), NOW],
     ["invalide", new Date(Number.NaN), NOW],
-    ["légèrement dans le futur (horloge en avance)", new Date(NOW.getTime() + START_SKEW_MS), new Date(NOW.getTime() + START_SKEW_MS)],
-    ["peu avant la création du compte (horloge en retard)", new Date(ACCOUNT.getTime() - START_SKEW_MS), new Date(ACCOUNT.getTime() - START_SKEW_MS)],
-    ["à la création du compte", ACCOUNT, ACCOUNT],
   ])("date du navigateur %s", async (_name, requested, stored) => {
-    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: requested });
+    const r = await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: requested });
     expect(storedStart()).toEqual(stored);
+    // Le résultat renvoie la date retenue : le navigateur rejoue sa partie avec elle si elle diffère.
+    expect(r.startedAt).toBe(stored.toISOString());
+  });
+
+  it("l'heure peut décider de la partie (jeu du shell) : le serveur rejoue avec la date du navigateur, même déréglée", async () => {
+    const def = missions[0];
+    const startedAt = new Date("2031-07-15T13:00:00Z");
+    const live = MissionRun.create(def, { startedAt });
+    live.execute(`curl -sI http://10.10.0.10/ | grep ":00:01 GMT" && submit ${def.flag}`);
+    expect(live.progress().captured).toBe(true);
+    expect(await saveRun(t.db, A, def.id, live.actions(), NOW, { startedAt })).toMatchObject({ captured: true, startedAt: startedAt.toISOString() });
   });
 
   it("partie recommencée (sauvegarde effacée) : nouvelle date de début", async () => {

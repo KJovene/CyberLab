@@ -3,8 +3,11 @@ import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
 import { listScripts, notFound, parseScriptLine, wrongLanguage } from "./scriptCommand";
 
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
+
 function session(cwd = "/home/recrue") {
-  const run = new MissionRun(getMission("initiation")!);
+  const run = new MissionRun(getMission("initiation")!, AT);
   run.session.cwd = cwd;
   return run.session;
 }
