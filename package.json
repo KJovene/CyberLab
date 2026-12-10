@@ -7,7 +7,7 @@
     "dev": "next dev",
     "prebuild": "node scripts/copy-pyodide.mjs",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start-standalone.mjs",
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",

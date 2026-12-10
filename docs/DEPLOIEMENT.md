@@ -59,22 +59,30 @@ Les intitulés peuvent varier légèrement selon ta version de Coolify.
 1. **Créer l'application.** Dans ton projet Coolify : *+ New* → *Public Repository* (ou *Private
    Repository (with GitHub App)*). URL du dépôt, branche `main`.
 2. **Choisir le Dockerfile.** *Build Pack* : **Dockerfile** (emplacement `/Dockerfile`, contexte à la
-   racine du dépôt). *Ports Exposes* : **3000**.
+   racine du dépôt). *Ports Exposes* : **3000**. Laisse **vide** le champ *Ports Mappings* : publier
+   le port 3000 sur le serveur permettrait de joindre l'application sans passer par Traefik, donc de
+   choisir soi-même l'en-tête `X-Real-Ip` et de contourner la limitation des tentatives de connexion.
 3. **Domaine et HTTPS.** Dans *Domains*, indique `https://cyberlab.example` (avec `https://`) :
    Coolify configure Traefik et demande le certificat Let's Encrypt tout seul. N'ajoute pas d'autre
    domaine ; pour `www.`, choisis la redirection vers l'adresse sans `www` dans le réglage de
    redirection des domaines (voir « Une seule adresse pour le site »).
 4. **Variables d'environnement.** Dans *Environment Variables*, ajoute `BETTER_AUTH_SECRET`,
    `BETTER_AUTH_URL` (identique au domaine de l'étape 3, à la lettre près) et
-   `AUTH_IP_HEADERS=x-real-ip`. Ce sont des variables d'**exécution** : laisse décochée l'option
-   *Build Variable* (l'image n'en a pas besoin pour se construire, et un secret ne doit pas finir dans
-   les couches de l'image).
+   `AUTH_IP_HEADERS=x-real-ip`. Ce sont des variables d'**exécution seulement** : selon ta version
+   de Coolify, laisse décochée l'option *Build Variable*, ou coche *Available at Runtime* et décoche
+   *Available at Buildtime*. L'image n'en a pas besoin pour se construire, et un secret disponible
+   au build risquerait de finir dans les couches de l'image.
 5. **Volume persistant.** Dans *Persistent Storage* : *+ Add* → *Volume*, nom par exemple
    `cyberlab-data`, chemin de destination **`/app/data`**. Sans ce volume, chaque redéploiement
    efface tous les comptes et toutes les progressions.
-6. **Contrôle de santé.** L'image déclare déjà un `HEALTHCHECK` Docker sur `/api/health`. Si tu
-   actives celui de Coolify (*Healthcheck*), mets : chemin `/api/health`, port `3000`, méthode `GET`,
-   code attendu `200`. La route répond `{"ok":true}` sans session ni base de données.
+6. **Contrôle de santé : laisse celui de Coolify désactivé.** Le contrôle de Coolify (*Healthcheck*)
+   lance `curl` ou `wget` **dans** le conteneur ; l'image (Debian slim) n'a ni l'un ni l'autre : le
+   contrôle échouerait toujours et chaque déploiement serait bloqué. L'image déclare déjà son propre
+   `HEALTHCHECK` Docker : `node` interroge `/api/health` toutes les 30 s, et Docker (donc Coolify)
+   affiche l'état `healthy` / `unhealthy` du conteneur. La route répond `{"ok":true}` sans session ni
+   base de données. Si tu veux un jour le contrôle de Coolify, ajoute d'abord `wget` à l'étape
+   d'exécution du `Dockerfile` (`apt-get install -y --no-install-recommends wget`), puis règle-le
+   sur le chemin `/api/health`, port `3000`.
 7. **Déployer.** *Deploy*, puis suis les journaux de build et de démarrage. Un démarrage réussi
    affiche `Ready` sans ligne `[cyberlab] Démarrage refusé`. Le premier build télécharge les
    dépendances et prend quelques minutes.
@@ -117,6 +125,22 @@ Le port n'écoute que sur `127.0.0.1` : place devant un proxy HTTPS qui **rempla
 8. **Journaux** : aucun avertissement `AUTH_IP_HEADERS` au démarrage. Un avertissement de Better Auth
    « could not determine a client IP » signifie que l'en-tête configuré n'arrive pas (le site est
    alors probablement joint sans passer par Traefik).
+9. **Limitation des tentatives impossible à contourner** : depuis ta machine, envoie cinq connexions
+   ratées en changeant l'en-tête `X-Real-Ip` à chaque fois (adresses de documentation `203.0.113.x`,
+   compte inexistant) :
+   ```bash
+   for i in 1 2 3 4 5; do
+     curl -s -o /dev/null -w '%{http_code} ' -X POST https://cyberlab.example/api/auth/sign-in/email \
+       -H 'Content-Type: application/json' -H 'Origin: https://cyberlab.example' \
+       -H "X-Real-Ip: 203.0.113.$i" \
+       --data '{"email":"personne@example.test","password":"mauvais-mot-de-passe"}'
+   done; echo
+   ```
+   Attendu : `401 401 401 429 429` (Traefik remplace l'en-tête par ta vraie adresse : la limite de
+   3 essais en 10 secondes s'applique). `401 401 401 401 401` signifie que l'en-tête envoyé par le
+   client est cru : vérifie que *Ports Mappings* est vide et que le site passe par Traefik. Attends
+   10 secondes avant de te connecter normalement. Vérifie aussi que le port de l'application n'est pas
+   joignable directement : `curl -m 5 http://<adresse IP du serveur>:3000/api/health` doit échouer.
 
 ## Sauvegarder la base
 
@@ -136,9 +160,20 @@ Garde des copies **hors du serveur**, et fais une sauvegarde **avant chaque mise
 version de Coolify propose des tâches planifiées (*Scheduled Tasks*) pour une application, tu peux y
 programmer la première commande (sans `docker exec <conteneur>`), puis récupérer le fichier.
 
-**Restaurer** : arrête l'application dans Coolify, remplace `cyberlab.db` dans le volume par la
-sauvegarde et supprime `cyberlab.db-wal` et `cyberlab.db-shm` s'ils existent (le volume se trouve sur
-le serveur sous `/var/lib/docker/volumes/<nom du volume>/_data/`), puis redémarre.
+**Restaurer** : arrête l'application dans Coolify, puis, sur le serveur (le volume se trouve sous
+`/var/lib/docker/volumes/<nom du volume>/_data/`) :
+
+```bash
+cd /var/lib/docker/volumes/<nom du volume>/_data/
+rm -f cyberlab.db-wal cyberlab.db-shm         # journaux de l'ancienne base : à supprimer
+cp /chemin/vers/cyberlab-AAAA-MM-JJ.db cyberlab.db
+chown 1000:1000 cyberlab.db                    # 1000 = utilisateur `node` de l'image
+chmod 644 cyberlab.db
+```
+
+puis redémarre l'application. Sans le `chown`, le fichier appartient à root : SQLite l'ouvre en
+lecture seule et chaque écriture échoue (`SQLITE_READONLY`). Ne laisse jamais les anciens
+`-wal`/`-shm` à côté d'une base restaurée.
 
 ## Mettre à jour
 
@@ -148,6 +183,13 @@ le serveur sous `/var/lib/docker/volumes/<nom du volume>/_data/`), puis redémar
 
 Les migrations de la base s'appliquent au démarrage du nouveau conteneur. Les sessions restent
 valables tant que `BETTER_AUTH_SECRET` ne change pas.
+
+Pendant un redéploiement, Coolify démarre le nouveau conteneur **avant** d'arrêter l'ancien : pendant
+quelques secondes, les deux utilisent le même volume, donc la même base. Sans changement de schéma,
+c'est sans risque. Pour une version qui ajoute une migration (nouveau fichier dans `drizzle/`),
+fais la sauvegarde, **arrête** l'application dans Coolify (*Stop*), puis déploie : l'ancienne version
+n'écrira pas dans une base dont le schéma a changé sous elle. Le site est indisponible le temps du
+build et du démarrage.
 
 ## Revenir en arrière
 
@@ -174,4 +216,7 @@ plus la lire : restaure alors la sauvegarde faite avant la mise à jour.
 - **Python** : environ 14 Mo au premier lancement (bibliothèque standard seulement, pas de paquets
   tiers), servis par ton serveur et mis en cache un an.
 - **Architecture** : better-sqlite3 utilise ses binaires précompilés pour Linux x64/arm64 (glibc) ;
-  sur une autre architecture, le build de l'image doit être adapté (compilation de SQLite).
+  sur une autre architecture, le build de l'image doit être adapté (compilation de SQLite). L'image
+  ne contient que le binaire de l'architecture sur laquelle elle a été construite : construis-la sur
+  la même architecture que le serveur qui l'exécute (attention si tu utilises un serveur de build
+  séparé dans Coolify).

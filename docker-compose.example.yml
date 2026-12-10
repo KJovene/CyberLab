@@ -25,7 +25,7 @@ services:
       # Obligatoire : origine publique exacte du site, en https://, sans chemin.
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:?BETTER_AUTH_URL manquante (par exemple https://cyberlab.example)}
       # En-tête que le proxy frontal REMPLACE à chaque requête (Traefik : x-real-ip ;
-      # nginx : proxy_set_header X-Real-IP $$remote_addr). Vide : avertissement au démarrage.
+      # nginx : proxy_set_header X-Real-IP $remote_addr). Vide : avertissement au démarrage.
       AUTH_IP_HEADERS: ${AUTH_IP_HEADERS:-}
       # Base SQLite dans le volume (valeur par défaut de l'image).
       DATABASE_URL: file:/app/data/cyberlab.db
