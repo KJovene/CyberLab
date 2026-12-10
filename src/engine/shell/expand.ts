@@ -62,6 +62,8 @@ export interface ExpandContext {
   arithWork?: { used: number };
   /** Étapes de comparaison des motifs quelconques de `${X#…}` pour toute la ligne (`MAX_PATTERN_STEPS`). */
   patternSteps?: PatternSteps;
+  /** `$$` : numéro du processus du shell (absent : non simulé). */
+  shellPid?: number;
 }
 
 const unsupported = (what: string) => new ExpansionError(`bash: (CyberLab) ${what}`);
@@ -385,7 +387,10 @@ function lookup(name: string, ctx: ExpandContext): string | undefined {
   if (name === "0") return ctx.args.zero;
   if (/^\d+$/.test(name)) return params[Number(name) - 1];
   if (name === "@" || name === "*") return params.length > 0 ? params.join(" ") : undefined;
-  if (name === "$") throw unsupported("le numéro de processus du shell « $$ » n'est pas simulé");
+  if (name === "$") {
+    if (ctx.shellPid !== undefined) return String(ctx.shellPid);
+    throw unsupported("le numéro de processus du shell « $$ » n'est pas simulé");
+  }
   if (name === "!") return undefined; // aucune tâche de fond
   if (name === "-") return "himBHs";
   if (name === "RANDOM" || name === "SRANDOM") {

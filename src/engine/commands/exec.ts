@@ -41,7 +41,7 @@ export function runChild(ctx: CommandContext, argv: string[]): ChildOutcome {
   const { stdinFile: _stdinFile, ...parent } = ctx;
   void _stdinFile;
   try {
-    return { kind: "ran", result: cmd.run({ ...parent, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false, execDepth: depth + 1 }) };
+    return { kind: "ran", result: cmd.run({ ...parent, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false, execDepth: depth + 1, asProgram: true }) };
   } catch (e) {
     if (e instanceof ReplayBudgetError) throw e;
     console.error(e);

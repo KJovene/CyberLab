@@ -63,6 +63,7 @@ const SYSTEM_GROUPS: [string, number][] = [
   ["www-data", 33],
   ["shadow", 42],
   ["users", 100],
+  ["crontab", 101],
   ["nogroup", 65534],
 ];
 

@@ -675,7 +675,7 @@ function passwordOk(host: Host, user: string, password: string): boolean {
 }
 
 /** Ouvre le shell de `target` sur la machine courante (`su`, `sudo -i`, `sudo -s`). */
-function switchUser(session: ShellSession, host: Host, target: Cred, login: boolean): string {
+function switchUser(session: ShellSession, host: Host, target: Cred, login: boolean, launcher: string): string {
   const entry = findUser(host, target.user);
   const home = entry?.home ?? (target.uid === 0 ? "/root" : `/home/${target.user}`);
   let warning = "";
@@ -685,7 +685,7 @@ function switchUser(session: ShellSession, host: Host, target: Cred, login: bool
       warning = `su: warning: cannot change directory to ${home}: No such file or directory`;
       cwd = "/";
     }
-    session.pushHost({ host, user: target.user, home, cwd, label: host.ip, cred: target, via: "su", loginShell: true });
+    session.pushHost({ host, user: target.user, home, cwd, label: host.ip, cred: target, via: "su", loginShell: true, launcher });
     return warning;
   }
   const env = session.copyEnv();
@@ -696,7 +696,7 @@ function switchUser(session: ShellSession, host: Host, target: Cred, login: bool
     env.env.set("LOGNAME", target.user);
   }
   for (const k of ["HOME", "SHELL", "USER", "LOGNAME"]) env.exported.add(k);
-  session.pushHost({ host, user: target.user, home, cwd: session.cwd, label: host.ip, cred: target, via: "su", env });
+  session.pushHost({ host, user: target.user, home, cwd: session.cwd, label: host.ip, cred: target, via: "su", env, launcher });
   return warning;
 }
 
@@ -737,7 +737,7 @@ const su: Command = {
     const from = session.cred;
     const become = (): string => {
       ctx.events.emit({ type: "user_switched", host: host.ip, from: from.user, to: target.user, via: "su" });
-      return switchUser(session, host, target, login);
+      return switchUser(session, host, target, login, ctx.argv.join(" "));
     };
     if (from.uid === 0) return { stdout: "", stderr: become(), exitCode: 0 };
     const mode: ShellMode = {
@@ -762,7 +762,7 @@ const su: Command = {
 const SUDO_TIMEOUT_MS = 15 * 60 * 1000;
 const SUDO_TRIES = 3;
 /** Commandes internes du shell : elles n'existent pas en tant que programmes (`sudo cd`, `find -exec cd` échouent). */
-export const SHELL_ONLY = new Set(["cd", "export", "unset", "set", "exit", "history", "umask"]);
+export const SHELL_ONLY = new Set(["cd", "export", "unset", "set", "exit", "history", "umask", "type"]);
 
 const SUDO_USAGE = lines([
   "usage: sudo -h | -K | -k | -V",
@@ -901,7 +901,7 @@ const sudo: Command = {
       }
       if (shell !== null) {
         ctx.events.emit({ type: "user_switched", host: host.ip, from: me.user, to: targetCred.user, via: "sudo" });
-        switchUser(session, host, targetCred, shell === "login");
+        switchUser(session, host, targetCred, shell === "login", ctx.argv.join(" "));
         return { stdout: "", exitCode: 0 };
       }
       const cmd = session.registry.get(argv[0]);
@@ -909,7 +909,7 @@ const sudo: Command = {
       ctx.events.emit({ type: "user_switched", host: host.ip, from: me.user, to: targetCred.user, via: "sudo" });
       ctx.events.emit({ type: "command_run", name: argv[0] });
       try {
-        return session.runAs(targetCred, () => cmd.run({ ...ctx, argv }));
+        return session.runAs(targetCred, () => cmd.run({ ...ctx, argv, asProgram: true }));
       } catch (e) {
         if (e instanceof ReplayBudgetError) throw e;
         console.error(e);

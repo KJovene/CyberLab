@@ -49,6 +49,79 @@ export interface Account {
   shell?: string;
 }
 
+/**
+ * Processus d'une machine (`ps`, `kill`, `systemctl`). `cpu`/`mem` : pourcentages affichés par `ps`
+ * (le temps CPU cumulé en est déduit) ; `tty` absent = `?` ; `service` : unité systemd (sans `.service`)
+ * à laquelle il appartient. Données simples : la table se recopie (`structuredClone`) et se rejoue.
+ */
+export interface Proc {
+  pid: number;
+  ppid: number;
+  user: string;
+  command: string;
+  startedAt: Date;
+  cpu: number;
+  mem: number;
+  tty?: string;
+  service?: string;
+  /**
+   * Relancé (nouveau numéro) au pas d'horloge suivant après avoir été tué, comme une tâche `cron` qui le
+   * relance. `{ cron: texte }` : seulement tant qu'une ligne active d'une crontab de son utilisateur (ou
+   * de `/etc/crontab`, `/etc/cron.d/*`) contient `texte`.
+   */
+  respawn?: true | { cron: string };
+  /** Adresse d'origine d'une session (`who`, `w`, `last`). */
+  from?: string;
+  /** État affiché par `ps` (`STAT`), par défaut déduit (`R` au-delà de 50 % de CPU, sinon `S`). */
+  stat?: string;
+  /** Thread du noyau (`[kthreadd]`) : aucun signal ne l'atteint. */
+  kernel?: boolean;
+  /** Mémoire virtuelle et résidente (Kio) ; par défaut déduites de `mem`. */
+  vsz?: number;
+  rss?: number;
+  /** Connexion TCP établie de ce processus (`ss`, `netstat`). */
+  sock?: { local: string; lport: number; remote: string; rport: number };
+  /** Arrêté (`kill -STOP`) ; `pending` : signal mortel en attente de `SIGCONT`. */
+  stopped?: boolean;
+  pending?: number;
+}
+
+/** Session de connexion enregistrée (`last`) : dates en millisecondes de l'horloge du monde. */
+export interface LoginRecord {
+  user: string;
+  tty: string;
+  from: string;
+  login: number;
+  logout?: number;
+}
+
+/** État d'une unité systemd (`systemctl`). */
+export interface UnitRuntime {
+  state: "active" | "inactive" | "failed";
+  /** Dernier changement d'état (ms). */
+  since: number;
+  /** Dernier démarrage (ms), pour la durée affichée après l'arrêt. */
+  activeSince?: number;
+  mainPid?: number;
+  /** Fin du processus principal (`code=killed, signal=KILL`). */
+  exit?: string;
+}
+
+/** État système d'une machine, préparé une fois (`processes.ts`) : données simples, rejouables. */
+export interface HostSystem {
+  /** Démarrage de la machine (ms). */
+  bootedAt: number;
+  /** Prochain numéro de processus (croissant, jamais réutilisé). */
+  nextPid: number;
+  /** Processus `respawn` tués, relancés au pas d'horloge suivant (`at` : moment de leur mort). */
+  respawns: { proc: Proc; at: number }[];
+  units: Record<string, UnitRuntime>;
+  /** Processus déclarés par la mission pour une unité (relancés par `systemctl start`). */
+  templates: Record<string, Proc[]>;
+  /** Connexions ouvertes pendant la partie (`last`, en plus de `/var/log/wtmp`). */
+  logins: LoginRecord[];
+}
+
 export interface Host {
   ip: string;
   hostname: string;
@@ -57,6 +130,17 @@ export interface Host {
   vfs: Vfs;
   services: Service[];
   accounts: Account[];
+  /**
+   * Processus déclarés par la mission ; à la préparation, la table complète de la machine (noyau,
+   * systemd, services en écoute, shells du joueur) : `ps`, `kill`, `systemctl`.
+   */
+  processes?: Proc[];
+  /** Démarrage de la machine (`uptime`, `ps`) ; par défaut quelques jours avant le début de la partie. */
+  bootedAt?: Date;
+  /** Crontabs des utilisateurs (`/var/spool/cron/crontabs/<user>`), écrites à la préparation. */
+  cron?: Record<string, string>;
+  /** État système (préparé par `processes.ts`). */
+  system?: HostSystem;
 }
 
 /** `hosts` contient aussi l'attaquant (il répond au ping et apparaît dans un scan du /24). */

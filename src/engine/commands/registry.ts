@@ -20,6 +20,8 @@ import { sshCommands } from "./net/ssh";
 import { scriptCommands } from "./script";
 import { sedCommands } from "./sed";
 import { sumCommands } from "./sums";
+import { sysnetCommands } from "./sysnet";
+import { systemCommands } from "./system";
 import { textCommands } from "./text";
 import { textUtilCommands } from "./textutils";
 import { xargsCommands } from "./xargs";
@@ -66,6 +68,8 @@ export function createDefaultRegistry(): CommandRegistry {
     ...sshCommands,
     ...ncCommands,
     ...ftpCommands,
+    ...systemCommands,
+    ...sysnetCommands,
     ...scriptCommands,
     ...gameCommands,
     ...builtinCommands,

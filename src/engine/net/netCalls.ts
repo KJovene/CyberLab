@@ -2,6 +2,7 @@ import type { EventLog } from "../events/eventLog";
 import { ftpBanner } from "../services/ftp";
 import { parseQuery, reasonPhrase } from "../services/http";
 import { isIpv4, resolveHost } from "../world/network";
+import { listeningServices } from "../world/processes";
 import type { Host, HttpResponse, Service, World } from "../world/types";
 import type { NetCall, NetResult } from "./types";
 
@@ -15,12 +16,16 @@ export type Connection =
   | { ok: true; host: Host; service: Service }
   | { ok: false; error: "unresolved" | "unreachable" | "refused" };
 
-/** Connexion TCP : nom inconnu → `unresolved` ; IP sans hôte ou hôte éteint → `unreachable` ; port fermé → `refused`. */
+/**
+ * Connexion TCP : nom inconnu → `unresolved` ; IP sans hôte ou hôte éteint → `unreachable` ; port fermé
+ * (ou service arrêté) → `refused`.
+ */
 export function connect(world: World, host: string, port: number): Connection {
   const target = resolveHost(world, host);
   if (!target) return { ok: false, error: isIpv4(host) ? "unreachable" : "unresolved" };
   if (!target.up) return { ok: false, error: "unreachable" };
-  const service = target.services.find((s) => s.port === port);
+  // Un service arrêté (`systemctl stop`, processus tué) ne répond plus : port fermé.
+  const service = listeningServices(target).find((s) => s.port === port);
   if (!service) return { ok: false, error: "refused" };
   return { ok: true, host: target, service };
 }

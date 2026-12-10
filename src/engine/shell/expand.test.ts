@@ -70,11 +70,12 @@ describe("variables", () => {
     expect(s.execute("echo ${a b}")).toMatchObject({ stderr: "bash: ${a b}: bad substitution", exitCode: 1 });
   });
 
-  it("$RANDOM et $$ non simulés (déterminisme)", () => {
+  it("$RANDOM non simulé (déterminisme) ; $$ : numéro du processus du shell, le même dans un sous-shell", () => {
     const s = makeSession();
     expect(s.execute("echo $RANDOM")).toMatchObject({ stdout: "", exitCode: 1 });
     expect(s.execute("echo $RANDOM").stderr).toContain("(CyberLab)");
-    expect(s.execute("echo $$").stderr).toContain("(CyberLab)");
+    expect(s.execute("echo $$").stdout).toBe("542\n");
+    expect(s.execute("echo $(echo $$) | cat").stdout).toBe("542\n");
   });
 
   it("environnement initial et affectation dans l'environnement de la session", () => {

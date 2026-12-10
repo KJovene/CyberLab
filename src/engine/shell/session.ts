@@ -5,9 +5,10 @@ import { ROOT, type Cred } from "../world/perm";
 import type { Host, World } from "../world/types";
 import type { Vfs } from "../world/vfs";
 import { ensureAccount, prepareWorld } from "../world/users";
+import { addProc, freePts, prepareSystems, procTable, recordLogin, removeProcs, unitMainPid } from "../world/processes";
 import { MAX_LINE_WORK } from "../limits";
 import { ReplayBudgetError } from "./budget";
-import type { HostFrame, ShellMode } from "./modes";
+import type { FrameProc, HostFrame, ShellMode } from "./modes";
 import type { Script } from "./ast";
 import { cap, executeScript, type ScriptIo } from "./executor";
 import { expandHistory } from "./expand";
@@ -86,6 +87,8 @@ export interface LineWork {
 
 /** État d'un shell recopié par un sous-shell (`$(…)`, maillon d'un tube) : rien n'en ressort. */
 export interface ShellState {
+  /** Shell copié : l'état lui est rendu même si des shells ont été fermés entre-temps (`kill -9 $$ | cat`). */
+  frame?: HostFrame;
   cwd: string;
   cwdIno?: number;
   umask: number;
@@ -133,9 +136,75 @@ export class ShellSession {
       this.work.left--;
     });
     prepareWorld(opts.world);
+    prepareSystems(opts.world);
     const start = { host: attacker, user: "recrue", home: "/home/recrue", cwd: "/home/recrue", label: attacker.ip };
     const cred = ensureAccount(attacker, "recrue") ?? { uid: 1000, gid: 1000, groups: [1000], user: "recrue" };
-    this.frames = [{ ...start, cred, umask: 0o022, via: "login", ...initialEnv(start) }];
+    this.frames = [{ ...start, cred, umask: 0o022, via: "login", ...initialEnv(start), ...this.terminalProcs(attacker) }];
+  }
+
+  /** Terminal du joueur sur sa machine : l'émulateur de terminal et son shell (`pts/0`). */
+  private terminalProcs(host: Host): Pick<HostFrame, "pid" | "tty" | "procs"> {
+    const now = this.world.clock();
+    procTable(host, now.getTime());
+    const tty = freePts(host);
+    const term = addProc(host, { ppid: 1, user: "recrue", command: "/usr/bin/qterminal", startedAt: now, cpu: 0.3, mem: 4.4, stat: "Sl", vsz: 427016, rss: 89404 });
+    const shell = addProc(host, { ppid: term?.pid ?? 1, user: "recrue", command: "bash", tty, startedAt: now, cpu: 0, mem: 0.2, stat: "Ss", vsz: 9128, rss: 5376 });
+    const procs: FrameProc[] = [];
+    if (term) procs.push({ host, pid: term.pid, role: "terminal" });
+    if (shell) procs.push({ host, pid: shell.pid, role: "shell" });
+    return { pid: shell?.pid, tty, procs };
+  }
+
+  /**
+   * Processus d'un nouveau shell : connexion ssh (client sur la machine d'origine ; sshd de la session,
+   * terminal `pts/N` et `-bash` sur la cible, connexion notée pour `last`) ou changement d'utilisateur
+   * (`su`/`sudo` en root puis le shell, sur le même terminal).
+   */
+  private shellProcs(
+    frame: Pick<HostFrame, "host" | "user" | "via" | "loginShell">,
+    launcher: string,
+    port: number,
+  ): Pick<HostFrame, "pid" | "tty" | "procs" | "login"> {
+    const below = this.frame;
+    const now = this.world.clock();
+    const ms = now.getTime();
+    const host = frame.host;
+    procTable(host, ms);
+    procTable(below.host, ms);
+    const procs: FrameProc[] = [];
+    const base = { startedAt: now, cpu: 0, mem: 0.3 };
+    if (frame.via === "login") {
+      const origin = below.host;
+      const client = addProc(origin, { ...base, ppid: below.pid ?? 1, user: this.cred.user, command: launcher, tty: below.tty, stat: "S+", vsz: 17508, rss: 7744 });
+      const tty = freePts(host);
+      const eport = 32768 + (((client?.pid ?? 0) * 7919) % 28232);
+      if (client) {
+        client.sock = { local: origin.ip, lport: eport, remote: host.ip, rport: port };
+        procs.push({ host: origin, pid: client.pid, role: "client" });
+      }
+      const priv = addProc(host, {
+        ...base,
+        ppid: unitMainPid(host, "ssh") ?? 1,
+        user: "root",
+        command: `sshd: ${frame.user} [priv]`,
+        stat: "Ss",
+        vsz: 17712,
+        rss: 11048,
+        sock: { local: host.ip, lport: port, remote: origin.ip, rport: eport },
+      });
+      const sess = addProc(host, { ...base, ppid: priv?.pid ?? 1, user: frame.user, command: `sshd: ${frame.user}@${tty}`, stat: "S", vsz: 17712, rss: 6520 });
+      const shell = addProc(host, { ...base, ppid: sess?.pid ?? 1, user: frame.user, command: "-bash", tty, from: origin.ip, stat: "Ss", vsz: 8928, rss: 5248 });
+      for (const p of [priv, sess]) if (p) procs.push({ host, pid: p.pid, role: "sshd" });
+      if (shell) procs.push({ host, pid: shell.pid, role: "shell" });
+      const login = recordLogin(host, { user: frame.user, tty, from: origin.ip, login: ms });
+      return { pid: shell?.pid, tty, procs, login };
+    }
+    const tty = below.tty;
+    const su = addProc(host, { ...base, ppid: below.pid ?? 1, user: "root", command: launcher, tty, stat: "S+", vsz: 10504, rss: 4752 });
+    const shell = addProc(host, { ...base, ppid: su?.pid ?? 1, user: frame.user, command: frame.loginShell ? "-bash" : "bash", tty, stat: "S", vsz: 8928, rss: 5112 });
+    if (su) procs.push({ host, pid: su.pid, role: "launcher" });
+    if (shell) procs.push({ host, pid: shell.pid, role: "shell" });
+    return { pid: shell?.pid, tty, procs };
   }
 
   private get frame(): HostFrame {
@@ -222,12 +291,12 @@ export class ShellSession {
   /** Copie de l'état du shell, avant un sous-shell. */
   snapshot(): ShellState {
     const f = this.frame;
-    return { cwd: f.cwd, cwdIno: f.cwdIno, umask: f.umask, env: new Map(f.env), exported: new Set(f.exported), lastStatus: this.lastStatus };
+    return { frame: f, cwd: f.cwd, cwdIno: f.cwdIno, umask: f.umask, env: new Map(f.env), exported: new Set(f.exported), lastStatus: this.lastStatus };
   }
 
   /** Rétablit l'état d'avant un sous-shell (`snapshot`). */
   restore(state: ShellState): void {
-    const f = this.frame;
+    const f = state.frame ?? this.frame;
     f.cwd = state.cwd;
     f.cwdIno = state.cwdIno;
     f.umask = state.umask;
@@ -254,12 +323,19 @@ export class ShellSession {
       via?: HostFrame["via"];
       loginShell?: boolean;
       env?: { env: Map<string, string>; exported: Set<string> };
+      /** Ligne de commande du programme qui ouvre le shell (`ssh admin@web01`, `su - admin`), pour `ps`. */
+      launcher?: string;
+      /** Port de la connexion ssh (`ss`, `netstat`). */
+      port?: number;
     },
   ): void {
-    const { env, ...rest } = frame;
+    const { env, launcher, port, ...rest } = frame;
     prepareWorld(this.world);
+    prepareSystems(this.world);
     const cred = frame.cred ?? ensureAccount(frame.host, frame.user) ?? (frame.user === "root" ? ROOT : { uid: 65534, gid: 65534, groups: [65534], user: frame.user });
-    this.frames.push({ ...rest, cred, umask: 0o022, via: frame.via ?? "login", ...(env ?? initialEnv(frame)) });
+    const via = frame.via ?? "login";
+    const procs = this.shellProcs({ ...frame, via }, launcher ?? (via === "login" ? `ssh ${frame.user}@${frame.label}` : "su"), port ?? 22);
+    this.frames.push({ ...rest, cred, umask: 0o022, via, ...(env ?? initialEnv(frame)), ...procs });
   }
 
   /** Copie de l'environnement du shell courant (`su` sans `-`). */
@@ -274,7 +350,41 @@ export class ShellSession {
 
   /** Ferme le shell courant (`exit`) ; `null` sur la machine d'attaque, qui reste ouverte. */
   popHost(): HostFrame | null {
-    return this.frames.length > 1 ? this.frames.pop()! : null;
+    if (this.frames.length <= 1) return null;
+    const frame = this.frames.pop()!;
+    // Ses processus se terminent ; la connexion est close pour `last`.
+    for (const p of frame.procs ?? []) removeProcs(p.host, [p.pid]);
+    if (frame.login) frame.login.logout = this.world.clock().getTime();
+    return frame;
+  }
+
+  /** Numéro du processus du shell courant (`$$`). */
+  get shellPid(): number | undefined {
+    return this.frame.pid;
+  }
+
+  /** Terminal du shell courant (`pts/0`). */
+  get tty(): string | undefined {
+    return this.frame.tty;
+  }
+
+  /**
+   * Shell ouvert dont `pid` (sur `host`) est un processus : le plus ancien (index dans la pile) et le rôle
+   * du processus, ou `null`.
+   */
+  frameOfProc(host: Host, pid: number): { index: number; role: FrameProc["role"]; frame: HostFrame } | null {
+    for (let i = 0; i < this.frames.length; i++) {
+      const p = this.frames[i].procs?.find((x) => x.host === host && x.pid === pid);
+      if (p) return { index: i, role: p.role, frame: this.frames[i] };
+    }
+    return null;
+  }
+
+  /** Ferme les shells à partir de `index` (lui compris) : un processus de la session a été tué. */
+  closeFrames(index: number): HostFrame[] {
+    const closed: HostFrame[] = [];
+    while (this.frames.length > Math.max(index, 1)) closed.push(this.popHost()!);
+    return closed;
   }
 
   pushMode(mode: ShellMode): void {

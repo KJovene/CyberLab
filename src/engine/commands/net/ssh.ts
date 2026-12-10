@@ -59,6 +59,8 @@ interface Attempt {
   identities: { name: string; content: string }[];
   /** Identité locale du client (lecture et écriture de `~/.ssh`). */
   cred: Cred;
+  /** Ligne de commande du client (processus `ssh` de la machine d'origine). */
+  command: string;
 }
 
 /** Sortie en cours de construction (plusieurs étapes peuvent écrire avant que la ligne ne rende la main). */
@@ -117,7 +119,7 @@ function login(a: Attempt, out: Out, method: "password" | "publickey"): Out {
     out.stderr.push(`Could not chdir to home directory ${home}: No such file or directory`);
     cwd = "/";
   }
-  a.session.pushHost({ host: a.target, user: a.user, home, cwd, label: a.label });
+  a.session.pushHost({ host: a.target, user: a.user, home, cwd, label: a.label, launcher: a.command, port: a.port });
   return { ...out, stdout: out.stdout + sshMotd(a.target), exitCode: 0 };
 }
 
@@ -280,7 +282,7 @@ const ssh: Command = {
       );
     }
 
-    const attempt: Attempt = { session, origin, originHome: session.home, target: conn.host, user, label, port, identities, cred };
+    const attempt: Attempt = { session, origin, originHome: session.home, target: conn.host, user, label, port, identities, cred, command: ctx.argv.join(" ") };
     if (!isKnownHost(attempt)) {
       const shown = port === 22 ? `${label} (${conn.host.ip})` : `[${label}]:${port} ([${conn.host.ip}]:${port})`;
       out.stdout = [

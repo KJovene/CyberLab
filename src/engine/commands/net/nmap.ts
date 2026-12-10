@@ -2,6 +2,7 @@ import type { Host } from "../../world/types";
 import { commonServiceName, isIpv4, latencyMs, parsePortRanges, resolveHost } from "../../world/network";
 import { unsupportedOption } from "../fs";
 import type { Command, CommandResult } from "../types";
+import { listeningServices } from "../../world/processes";
 
 const DEFAULT_PORT_COUNT = 1000;
 const MAX_LISTED_CLOSED = 25;
@@ -226,7 +227,7 @@ function scanPorts(
   events: { emit(e: { type: "port_discovered"; host: string; port: number }): void },
 ): string {
   const scanned = opts.ports ?? listScan(defaultPorts(r.host));
-  const services = new Map((r.alive && r.host ? r.host.services : []).map((s) => [s.port, s]));
+  const services = new Map((r.alive && r.host ? listeningServices(r.host) : []).map((s) => [s.port, s]));
   const open = [...services.keys()].filter((p) => scanned.has(p)).sort((a, b) => a - b);
   const othersCount = scanned.count - open.length;
   const otherState = r.alive ? "closed" : "filtered";

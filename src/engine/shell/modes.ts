@@ -1,5 +1,5 @@
 import type { Cred } from "../world/perm";
-import type { Host } from "../world/types";
+import type { Host, LoginRecord } from "../world/types";
 import type { ExecOutput, ShellSession } from "./session";
 
 /**
@@ -52,6 +52,24 @@ export interface HostFrame {
   env: Map<string, string>;
   /** Variables exportées (visibles par `env`) ; un nom peut y être sans valeur (`declare -x OLDPWD`). */
   exported: Set<string>;
+  /** Numéro du processus du shell (`$$`), absent si la table de la machine était pleine. */
+  pid?: number;
+  /** Terminal du shell (`pts/0`) : `ps` sans option, `tty`. */
+  tty?: string;
+  /**
+   * Processus ouverts avec ce shell, sur chaque machine (client ssh d'origine, sshd de la session,
+   * su/sudo, le shell lui-même) : ils disparaissent à sa fermeture ; en tuer un ferme ce shell.
+   */
+  procs?: FrameProc[];
+  /** Connexion enregistrée pour `last` (ssh), close à la fermeture. */
+  login?: LoginRecord;
+}
+
+/** Processus d'un shell ouvert et son rôle (ce qui se passe quand il est tué). */
+export interface FrameProc {
+  host: Host;
+  pid: number;
+  role: "terminal" | "client" | "sshd" | "launcher" | "shell";
 }
 
 /** Sortie d'une ligne traitée par un mode. */

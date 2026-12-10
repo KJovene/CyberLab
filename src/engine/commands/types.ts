@@ -30,6 +30,13 @@ export interface CommandContext {
   stdinFile?: { size: number };
   /** Commandes imbriquées en cours (`find -exec`, `xargs`) au-dessus de celle-ci (`MAX_EXEC_DEPTH`). */
   execDepth?: number;
+  /**
+   * Lancée comme programme (`sudo`, `xargs`, `find -exec`) et non par le shell : une commande qui est
+   * aussi une commande interne de bash (`kill`) a alors les messages du programme (procps).
+   */
+  asProgram?: boolean;
+  /** Maillon d'un tube : texte de chaque commande du tube et place de celle-ci (`ps` les montre). */
+  pipeline?: { index: number; commands: string[] };
 }
 
 export interface CommandResult {

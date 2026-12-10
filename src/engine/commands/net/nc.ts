@@ -1,5 +1,6 @@
 import { performNetCall } from "../../net/netCalls";
 import { isIpv4, resolveHost } from "../../world/network";
+import { listeningServices } from "../../world/processes";
 import { unsupportedOption } from "../fs";
 import { checkBudget, MAX_FILE_ARGS, MAX_OUTPUT, tooManyArgs } from "../limits";
 import type { Command, CommandResult } from "../types";
@@ -128,6 +129,8 @@ const nc: Command = {
       return { stdout: received.replace(/\r\n/g, "\n"), stderr: stderr.join("\n"), exitCode: 0 };
     }
 
+    // Services qui répondent (un service arrêté par systemctl est fermé).
+    const openPorts = new Set(target ? listeningServices(target).map((s) => s.port) : []);
     // Balayage : chaque plage en ordre décroissant, comme nc.traditional.
     const lines: string[] = [];
     let size = 0;
@@ -136,7 +139,7 @@ const nc: Command = {
     for (const [lo, hi] of ranges) {
       for (let port = hi; port >= lo; port--) {
         if (++scanned % 1024 === 0) checkBudget(ctx);
-        const open = target !== undefined && target.up && target.services.some((s) => s.port === port);
+        const open = target !== undefined && target.up && openPorts.has(port);
         if (open) {
           anyOpen = true;
           events.emit({ type: "port_discovered", host: ip, port });

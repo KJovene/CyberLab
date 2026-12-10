@@ -149,6 +149,8 @@ interface Ctx {
   stdinTerminal: boolean;
   depth: number;
   args: { zero: string; params: readonly string[] };
+  /** Maillons du tube en cours (texte de chaque commande) et place de celle-ci (`ps` les voit tourner). */
+  pipeline?: { index: number; commands: string[] };
 }
 
 interface Streams {
@@ -246,13 +248,15 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
   const elementCtx: Ctx = sub ? { ...ctx, subshell: true } : ctx;
   let input = stdin;
   let last: Outcome = { status: 0, exitShell: false };
+  const commands = sub ? pipeline.commands.map((c) => commandText(c, session.env)) : undefined;
   pipeline.commands.forEach((cmd, i) => {
     const isLast = i === pipeline.commands.length - 1;
     const pipe = isLast ? null : new Capture();
     const io: Streams = { out: pipe ?? streams.out, err: streams.err };
     const state = sub ? session.snapshot() : null;
     // Après le premier maillon, l'entrée est le tube.
-    const c: Ctx = i > 0 ? { ...elementCtx, stdinTerminal: false } : elementCtx;
+    const base: Ctx = commands ? { ...elementCtx, pipeline: { index: i, commands } } : elementCtx.pipeline ? { ...elementCtx, pipeline: undefined } : elementCtx;
+    const c: Ctx = i > 0 ? { ...base, stdinTerminal: false } : base;
     const run = () => (cmd.kind === "for" ? runFor(c, cmd, input, io) : runCommand(c, cmd, input, io));
     try {
       last = sub ? inSubshell(io.err, run) : run();
@@ -263,6 +267,26 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
     checkStop(ctx);
   });
   return { status: last.status, exitShell: !sub && last.exitShell };
+}
+
+/**
+ * Texte d'un maillon de tube tel que `ps` l'affiche : mots sans leurs guillemets (non développés : les
+ * autres maillons n'ont pas encore commencé leur développement) ; une boucle est un sous-shell `bash`.
+ */
+function commandText(cmd: SimpleCommand, vars: Map<string, string>): string {
+  if (cmd.kind !== "simple") return "bash";
+  // Variables simples (`$USER`) : leur valeur actuelle ; substitutions `$(…)` : non lancées, omises.
+  const value = (p: { kind: string; name?: string }) => (p.kind === "param" ? (vars.get(p.name ?? "") ?? "") : "");
+  const words = cmd.words.map((w) =>
+    w.segments
+      .map((seg) => {
+        if (seg.kind === "literal" || seg.kind === "escaped" || seg.kind === "single") return seg.text;
+        if (seg.kind === "double") return seg.parts.map((p) => (p.kind === "literal" ? p.text : value(p))).join("");
+        return value(seg);
+      })
+      .join(""),
+  );
+  return words.join(" ").slice(0, 4096);
 }
 
 /** Contexte de développement des mots : variables de la session, substitutions exécutées ici. */
@@ -281,6 +305,7 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
     cwd: session.cwd,
     vfs: session.currentHost.vfs,
     cred: session.cred,
+    shellPid: session.shellPid,
     substStatus: null as number | null,
     substitute: (source: string): string => {
       if (ctx.depth >= MAX_SUBSTITUTION_DEPTH) {
@@ -577,6 +602,7 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean,
       interactive: ctx.interactive,
       subshell: ctx.subshell,
       stdinTerminal,
+      ...(ctx.pipeline ? { pipeline: ctx.pipeline } : {}),
       ...(stdinFile ? { stdinFile } : {}),
     });
   } catch (e) {

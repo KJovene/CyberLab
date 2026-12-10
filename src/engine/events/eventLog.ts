@@ -55,6 +55,26 @@ export type GameEvent =
   | { type: "perm_changed"; host: string; path: string; mode: number; owner: string; group: string }
   /** Changement d'utilisateur réussi (`su`, `sudo`) sur la machine `host`. */
   | { type: "user_switched"; host: string; from: string; to: string; via: "su" | "sudo" }
+  /**
+   * Processus terminé par un signal envoyé par le joueur (`kill`, `pkill`) : un événement par processus
+   * visé qui en meurt (`signal` : nom sans `SIG`, `TERM`, `KILL`…). Un signal ignoré (shell et `TERM`,
+   * init, threads du noyau), un arrêt (`STOP`) ou un rechargement (`HUP` d'un service) n'en émet pas ;
+   * les processus emportés avec lui (reste d'un service, shells fermés) non plus.
+   */
+  | { type: "process_killed"; host: string; pid: number; command: string; signal: string }
+  /**
+   * Unité systemd dont l'état change (`service` : nom sans `.service`) : `systemctl start|stop|restart`
+   * (root), ou processus principal tué (`killed` ; `state` final : `inactive`, `failed`, ou `active` si
+   * systemd l'a relancée). `systemctl start` d'une unité déjà active ou `stop` d'une unité arrêtée n'en
+   * émettent pas.
+   */
+  | {
+      type: "service_changed";
+      host: string;
+      service: string;
+      action: "start" | "stop" | "restart" | "killed";
+      state: "active" | "inactive" | "failed";
+    }
   | { type: "flag_submitted"; correct: boolean }
   | { type: "hint_used"; objectiveId: string; level: number };
 
