@@ -1,0 +1,131 @@
+import { completionStatus, currentCompletions } from "@codemirror/autocomplete";
+import { EditorView, runScopeHandlers } from "@codemirror/view";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createEditor, type EditorHandle, type EditorLanguage } from "./codemirror";
+import { setKeyboardBand } from "./keyboard";
+
+// jsdom ne mesure rien : CodeMirror a besoin de rectangles (vides) pour placer le curseur.
+beforeAll(() => {
+  const empty = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect = () => empty;
+});
+
+let handle: EditorHandle | null = null;
+afterEach(() => {
+  handle?.destroy();
+  handle = null;
+  document.body.replaceChildren();
+});
+
+function open(language: EditorLanguage, doc = "") {
+  const parent = document.body.appendChild(document.createElement("div"));
+  handle = createEditor({ parent, doc, language, label: "Code", onChange: () => {} });
+  handle.view.focus();
+  return handle.view;
+}
+
+/** Frappe au clavier (événement « input.type », comme une vraie frappe : déclenche l'autocomplétion). */
+function typeText(view: EditorView, text: string) {
+  const at = view.state.selection.main.head;
+  view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" });
+}
+
+/** Liste ouverte et utilisable (CodeMirror ignore Entrée/Tab dans les 75 ms qui suivent son ouverture). */
+async function completionOpen(view: EditorView) {
+  await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+  await new Promise((r) => setTimeout(r, 100));
+}
+
+const press = (view: EditorView, key: string) => runScopeHandlers(view, new KeyboardEvent("keydown", { key }), "editor");
+
+describe("autocomplétion dans l'éditeur", () => {
+  it("Python : « pri » propose print à la frappe ; Tab l'accepte", async () => {
+    const view = open("python");
+    typeText(view, "pri");
+    await completionOpen(view);
+    expect(currentCompletions(view.state).map((c) => c.label)).toContain("print");
+    expect(press(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("print");
+    expect(completionStatus(view.state)).toBeNull();
+  });
+
+  it("Entrée accepte aussi ; Échap ferme la liste sans rien insérer", async () => {
+    const view = open("js");
+    typeText(view, "cons");
+    await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+    expect(press(view, "Escape")).toBe(true);
+    expect(completionStatus(view.state)).toBeNull();
+    expect(view.state.doc.toString()).toBe("cons");
+
+    typeText(view, "o");
+    await completionOpen(view);
+    expect(press(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toMatch(/^consol/);
+  });
+
+  it("mot-clé tapé en entier (« pass ») : la liste se ferme, Entrée va à la ligne", async () => {
+    const view = open("python");
+    typeText(view, "pa");
+    await completionOpen(view);
+    typeText(view, "ss");
+    await vi.waitFor(() => expect(completionStatus(view.state)).toBeNull());
+    expect(press(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("pass\n");
+  });
+
+  it("sans liste ouverte, Tab indente (4 espaces)", () => {
+    const view = open("python", "x = 1");
+    view.dispatch({ selection: { anchor: 5 } });
+    expect(press(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("    x = 1");
+  });
+
+  it("pas d'autocomplétion pour le HTML, la configuration ni le texte (Tab indente)", async () => {
+    for (const lang of ["html", "ini", "text"] as const) {
+      const view = open(lang);
+      typeText(view, "pri");
+      await new Promise((r) => setTimeout(r, 200));
+      expect(completionStatus(view.state)).toBeNull();
+      expect(press(view, "Tab")).toBe(true);
+      expect(view.state.doc.toString()).toBe("    pri");
+      handle?.destroy();
+      handle = null;
+    }
+  });
+
+  it("changer de langage active ou retire l'autocomplétion", async () => {
+    const view = open("text");
+    handle!.setLanguage("python");
+    typeText(view, "pri");
+    await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+  });
+});
+
+describe("clavier virtuel : la barre de symboles ne cache pas la ligne du curseur", () => {
+  const owner = {};
+  afterEach(() => setKeyboardBand(owner, null));
+
+  it("éditeur focalisé : marge basse couverte jusqu'au haut de la barre, et place pour faire remonter la fin", () => {
+    const view = open("python", "a\nb\nc");
+    vi.spyOn(view.scrollDOM, "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 700, left: 0, right: 390 } as DOMRect);
+    const scroll = vi.spyOn(view, "dispatch");
+    setKeyboardBand(owner, { visibleTop: 0, barTop: 420 });
+    const covered = view.state.facet(EditorView.coveredMargins).map((f) => f(view)).filter(Boolean);
+    expect(covered).toContainEqual(expect.objectContaining({ bottom: 420, top: 0 }));
+    expect(view.contentDOM.style.paddingBottom).toBe("288px"); // 700 − 420 + 8
+    expect(scroll).toHaveBeenCalled();
+
+    setKeyboardBand(owner, null);
+    const after = view.state.facet(EditorView.coveredMargins).map((f) => f(view));
+    expect(after.some((m) => m?.bottom != null)).toBe(false);
+    expect(view.contentDOM.style.paddingBottom).toBe("");
+  });
+
+  it("éditeur sans focus : rien ne change", () => {
+    const view = open("python", "a");
+    view.contentDOM.blur();
+    setKeyboardBand(owner, { visibleTop: 0, barTop: 420 });
+    expect(view.contentDOM.style.paddingBottom).toBe("");
+  });
+});

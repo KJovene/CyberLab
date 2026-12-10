@@ -1,5 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useRef, useState } from "react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
+import { keyboardBand } from "./keyboard";
 import { SymbolBar } from "./SymbolBar";
 
 afterEach(cleanup);
@@ -64,5 +68,185 @@ describe("SymbolBar", () => {
       for (const b of screen.getAllByRole("button")) expect(b.getAttribute("aria-label")).toBeTruthy();
       unmount();
     }
+  });
+});
+
+describe("SymbolBar : le clavier virtuel reste ouvert", () => {
+  // jsdom ne mesure rien : CodeMirror a besoin de rectangles (vides) pour placer le curseur.
+  beforeAll(() => {
+    const empty = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} } as DOMRect;
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => empty;
+  });
+
+  function Harness() {
+    const editor = useRef<CodeEditorHandle>(null);
+    const [value, setValue] = useState("");
+    return (
+      <div>
+        <CodeEditor ref={editor} value={value} onChange={setValue} language="python" label="Code de test.py" />
+        <SymbolBar onInsert={(text) => editor.current?.insert(text)} />
+      </div>
+    );
+  }
+
+  it("toucher une touche insère au curseur sans jamais retirer le focus de l'éditeur", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Harness />);
+    const content = await vi.waitFor(() => {
+      const el = container.querySelector<HTMLElement>(".cm-content");
+      if (!el) throw new Error("éditeur pas encore chargé");
+      return el;
+    });
+    act(() => content.focus());
+    const blurs = vi.fn();
+    content.addEventListener("blur", blurs);
+
+    await user.pointer({ keys: "[MouseLeft]", target: screen.getByRole("button", { name: "Parenthèse ouvrante" }) });
+    await user.click(screen.getByRole("button", { name: "Crochet ouvrant" }));
+
+    expect(content.textContent).toBe("([");
+    expect(document.activeElement).toBe(content);
+    expect(blurs).not.toHaveBeenCalled();
+  });
+
+  it("touchstart et mousedown sont annulés (WebKit déplace le focus sur ces événements)", () => {
+    render(<SymbolBar onInsert={() => {}} />);
+    const key = screen.getByRole("button", { name: "Deux-points" });
+    expect(fireEvent.touchStart(key, { touches: [{ clientX: 1, clientY: 1 }] })).toBe(false);
+    expect(fireEvent.mouseDown(key)).toBe(false);
+  });
+
+  it("un clic sans pointerdown (lecteur d'écran) insère ; le clic qui suit un toucher, non", () => {
+    const onInsert = vi.fn();
+    render(<SymbolBar onInsert={onInsert} />);
+    const key = screen.getByRole("button", { name: "Égal" });
+    fireEvent.click(key, { detail: 1 });
+    expect(onInsert).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(key, { isPrimary: true, button: 0 });
+    fireEvent.click(key, { detail: 0 });
+    expect(onInsert).toHaveBeenCalledTimes(2);
+  });
+
+  it("au clavier : un seul arrêt de tabulation, les flèches passent d'une touche à l'autre", () => {
+    render(<SymbolBar onInsert={() => {}} />);
+    const keys = screen.getAllByRole("button");
+    expect(keys.map((k) => k.tabIndex)).toEqual(keys.map((_, i) => (i === 0 ? 0 : -1)));
+    act(() => keys[0].focus());
+    fireEvent.keyDown(keys[0], { key: "ArrowRight" });
+    expect(document.activeElement).toBe(keys[1]);
+    expect(keys[1].tabIndex).toBe(0);
+    expect(keys[0].tabIndex).toBe(-1);
+    fireEvent.keyDown(keys[1], { key: "ArrowLeft" });
+    fireEvent.keyDown(keys[0], { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(keys.at(-1));
+    fireEvent.keyDown(keys.at(-1)!, { key: "Home" });
+    expect(document.activeElement).toBe(keys[0]);
+    fireEvent.keyDown(keys[0], { key: "End" });
+    expect(document.activeElement).toBe(keys.at(-1));
+  });
+
+  it("survol visible, distinct du focus (contour Sodium global)", () => {
+    render(<SymbolBar onInsert={() => {}} />);
+    for (const key of screen.getAllByRole("button")) {
+      expect(key.className).toMatch(/hover:bg-/);
+      expect(key.className).toMatch(/hover:border-/);
+    }
+  });
+});
+
+describe("SymbolBar : au-dessus du clavier virtuel", () => {
+  class FakeViewport extends EventTarget {
+    width = 390;
+    height = 844;
+    offsetTop = 0;
+    offsetLeft = 0;
+    scale = 1;
+  }
+  let viewport: FakeViewport;
+  let coarse = true;
+
+  beforeEach(() => {
+    viewport = new FakeViewport();
+    coarse = true;
+    Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true });
+    Object.defineProperty(document.documentElement, "clientHeight", { value: 844, configurable: true });
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((media: string) => ({
+        media,
+        matches: media.includes("coarse") ? coarse : false,
+        addEventListener() {},
+        removeEventListener() {},
+      })),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(window, "visualViewport");
+    Reflect.deleteProperty(document.documentElement, "clientHeight");
+  });
+
+  function Panel() {
+    return (
+      <>
+        <div>
+          <div className="cm-content" contentEditable tabIndex={0} data-testid="code" />
+          <SymbolBar onInsert={() => {}} />
+        </div>
+        <input aria-label="Commande" />
+      </>
+    );
+  }
+
+  const toolbar = () => screen.getByRole("toolbar", { name: "Symboles de code" });
+  const openKeyboard = (height: number) =>
+    act(() => {
+      viewport.height = height;
+      viewport.dispatchEvent(new Event("resize"));
+    });
+
+  it("clavier ouvert, éditeur focalisé : barre fixée sur le bas de la zone visible ; refermé : à sa place", async () => {
+    render(<Panel />);
+    const inFlow = toolbar().parentElement;
+    act(() => screen.getByTestId("code").focus());
+    openKeyboard(500);
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
+    expect(toolbar().style.transform).toBe("translate3d(0px, 500px, 0px) translateY(-100%)");
+    expect(toolbar().style.width).toBe("390px");
+    expect(toolbar()).toHaveClass("fixed");
+    expect(keyboardBand()).toEqual({ visibleTop: 0, barTop: 500 });
+
+    // iOS fait défiler la zone visible : la barre suit.
+    act(() => {
+      viewport.offsetTop = 100;
+      viewport.dispatchEvent(new Event("scroll"));
+    });
+    expect(toolbar().style.transform).toBe("translate3d(0px, 600px, 0px) translateY(-100%)");
+
+    openKeyboard(844);
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(inFlow));
+    expect(toolbar().style.transform).toBe("");
+    expect(keyboardBand()).toBeNull();
+  });
+
+  it("le focus quitte l'éditeur (terminal, autre champ) : la barre reprend sa place", async () => {
+    render(<Panel />);
+    const inFlow = toolbar().parentElement;
+    act(() => screen.getByTestId("code").focus());
+    openKeyboard(500);
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
+    act(() => screen.getByLabelText("Commande").focus());
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(inFlow));
+    expect(keyboardBand()).toBeNull();
+  });
+
+  it("pointeur fin (souris) : jamais déplacée", async () => {
+    coarse = false;
+    render(<Panel />);
+    act(() => screen.getByTestId("code").focus());
+    openKeyboard(500);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(toolbar().parentElement).not.toBe(document.body);
   });
 });
