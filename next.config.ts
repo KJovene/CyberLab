@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+import { SECURITY_HEADERS, workerScriptCsp } from "./src/lib/security-headers";
+import { PYODIDE_PATH } from "./src/runtime/pyodide-path";
 
 /**
  * Isolation cross-origin (COOP + COEP) sur toutes les réponses : pages, `_next/*` (dont les workers)
@@ -11,30 +13,32 @@ const CROSS_ORIGIN_ISOLATION = [
 ];
 
 /**
- * Politique des scripts de workers (le point d'entrée d'un worker fixe sa politique) : le code du
- * joueur ne peut rien charger ni contacter hors de l'origine (pas d'`import()` vers un autre site).
- * `unsafe-eval` : le code JS du joueur est évalué ; `wasm-unsafe-eval` : Pyodide compile son WebAssembly.
- * Sans effet sur les scripts chargés par les pages (une CSP ne s'applique qu'à un document ou un worker).
+ * Plafond du corps d'une requête que le proxy met en mémoire (au-delà, il le TRONQUE sans erreur).
+ * Doit dépasser `MAX_RUN_BODY_BYTES` (≈ 15 Mo, sauvegarde d'une partie, `src/server/progress.ts`) :
+ * un corps accepté passe intact, un corps trop gros reste détecté par la route (413). Vérifié par un test.
  */
-const WORKER_SCRIPT_CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'",
-  "connect-src 'self'",
-  "worker-src 'none'",
-  "object-src 'none'",
-  "base-uri 'none'",
-].join("; ");
+const PROXY_MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    proxyClientMaxBodySize: PROXY_MAX_BODY_BYTES,
+  },
   async headers() {
     return [
-      { source: "/:path*", headers: CROSS_ORIGIN_ISOLATION },
-      // Les workers (Turbopack) démarrent depuis /_next/static/chunks/.
+      { source: "/:path*", headers: [...CROSS_ORIGIN_ISOLATION, ...SECURITY_HEADERS] },
+      // Les workers (Turbopack) démarrent depuis /_next/static/chunks/. Politique de repli ('self') :
+      // `src/proxy.ts` la remplace à l'exécution par celle qui restreint les chemins à l'origine de
+      // `BETTER_AUTH_URL` (lue au démarrage du serveur, pas au build : l'image Docker est configurée après).
       {
         source: "/_next/static/chunks/:path*",
-        headers: [{ key: "Content-Security-Policy", value: WORKER_SCRIPT_CSP }],
+        headers: [{ key: "Content-Security-Policy", value: workerScriptCsp(null) }],
+      },
+      // Pyodide sous son chemin versionné : une nouvelle version change d'adresse.
+      {
+        source: `${PYODIDE_PATH}:path*`,
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];
   },

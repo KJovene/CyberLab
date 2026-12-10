@@ -127,6 +127,27 @@ test.describe("bac à sable des workers", () => {
     expect(csp).toMatch(/violation : script-src/);
   });
 
+  test("JavaScript : pas d'import de la session (même origine, hors /_next/static/ et /pyodide/)", async ({ page }) => {
+    await openHarness(page);
+    const out = await runToEnd(
+      page,
+      "JavaScript",
+      [
+        "let violation = 'aucune';",
+        "self.addEventListener('securitypolicyviolation', (e) => { violation = e.effectiveDirective; });",
+        "try { await import('/api/auth/get-session'); console.log('import réussi'); }",
+        "catch { console.log('import refusé'); }",
+        "await new Promise((r) => setTimeout(r, 200));",
+        "console.log('violation : ' + violation);",
+      ].join("\n"),
+      0,
+    );
+    // Sans la restriction de chemin, l'import partirait (cookie de session compris) et n'échouerait
+    // qu'au type MIME de la réponse, sans violation : la violation prouve que la requête est bloquée.
+    expect(out).toContain("import refusé");
+    expect(out).toMatch(/violation : script-src/);
+  });
+
   test("Python : ni js.fetch, ni XMLHttpRequest, ni pyodide.http, ni loadPackage", async ({ page }) => {
     test.setTimeout(120_000);
     const probes: string[] = [];

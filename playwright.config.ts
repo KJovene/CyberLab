@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { E2E_ONLY_SECRET } from "./src/server/public-secrets";
 
 const BASE_URL = "http://localhost:3000";
 const E2E_DB = "./data/e2e.db";
@@ -16,7 +17,7 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       DATABASE_URL: `file:${E2E_DB}`,
-      BETTER_AUTH_SECRET: "e2e-only-secret-0123456789abcdefghijklmnopqrstuvwxyz",
+      BETTER_AUTH_SECRET: E2E_ONLY_SECRET,
       BETTER_AUTH_URL: BASE_URL,
       // Un compte est créé par test depuis la même adresse : sans effet en production.
       AUTH_RATE_LIMIT: "off",

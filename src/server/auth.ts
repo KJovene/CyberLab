@@ -15,24 +15,30 @@ import {
 } from "@/lib/auth-rules";
 import { getDb, type Db } from "./db/client";
 import * as schema from "./db/schema";
+import { DEV_ONLY_SECRET, E2E_ONLY_SECRET } from "./public-secrets";
 
-/**
- * Secret de développement, public (il est dans le dépôt) : n'a de valeur qu'en local.
- * En production, `BETTER_AUTH_SECRET` est obligatoire et ce secret est refusé.
- */
-const DEV_ONLY_SECRET = "cyberlab-dev-only-secret--never-use-in-production";
 const MIN_SECRET_LENGTH = 32;
+const DEFAULT_BASE_URL = "http://localhost:3000";
 
 type Env = Partial<
-  Record<"NODE_ENV" | "BETTER_AUTH_SECRET" | "AUTH_RATE_LIMIT" | "AUTH_IP_HEADERS" | "AUTH_TRUSTED_PROXIES", string>
+  Record<
+    "NODE_ENV" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "AUTH_RATE_LIMIT" | "AUTH_IP_HEADERS" | "AUTH_TRUSTED_PROXIES",
+    string
+  >
 >;
 
 const warned = globalThis as unknown as { __cyberlabDevSecretWarned?: boolean };
 
-/** Secret de signature des cookies (P4-R2). Lève une erreur en production s'il manque ou s'il est faible. */
+/**
+ * Secret de signature des cookies (P4-R2). Lève une erreur en production s'il manque, s'il est faible
+ * ou si c'est l'un des secrets publics du dépôt (développement, tests de bout en bout).
+ */
 export function getAuthSecret(env: Env = process.env): string {
   const secret = env.BETTER_AUTH_SECRET?.trim();
   if (env.NODE_ENV === "production") {
+    if (secret === E2E_ONLY_SECRET) {
+      throw new Error("BETTER_AUTH_SECRET est le secret public des tests de bout en bout : interdit en production.");
+    }
     if (!secret || secret.length < MIN_SECRET_LENGTH || secret === DEV_ONLY_SECRET) {
       throw new Error(
         `BETTER_AUTH_SECRET est obligatoire en production (au moins ${MIN_SECRET_LENGTH} caractères aléatoires, ` +
@@ -47,6 +53,28 @@ export function getAuthSecret(env: Env = process.env): string {
     console.warn("[cyberlab] BETTER_AUTH_SECRET absent : secret de développement utilisé (interdit en production).");
   }
   return DEV_ONLY_SECRET;
+}
+
+/**
+ * URL publique de l'application (`BETTER_AUTH_URL`) : origine de confiance de Better Auth et origine
+ * de la CSP des workers. En production, obligatoire et en `https://` (seul `http://localhost` est
+ * admis, pour essayer un build de production en local). Hors production : `http://localhost:3000` par défaut.
+ */
+export function getAuthBaseUrl(env: Env = process.env): string {
+  const value = env.BETTER_AUTH_URL?.trim();
+  if (env.NODE_ENV !== "production") return value || DEFAULT_BASE_URL;
+  let url: URL | null = null;
+  try {
+    url = value ? new URL(value) : null;
+  } catch {}
+  const allowed = url && (url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost"));
+  if (!allowed) {
+    throw new Error(
+      "BETTER_AUTH_URL est obligatoire en production : l'URL publique du site, en https:// " +
+        `(par exemple https://cyberlab.example ; seul http://localhost est admis en http). Valeur reçue : ${JSON.stringify(value ?? "")}.`,
+    );
+  }
+  return value!;
 }
 
 /**
@@ -110,7 +138,7 @@ function displayUsernameMatches(displayUsername: unknown, username: unknown): bo
 export function createAuth(db: Db, options: AuthOptions = {}) {
   return betterAuth({
     appName: "CyberLab",
-    baseURL: options.baseURL ?? process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+    baseURL: options.baseURL ?? getAuthBaseUrl(),
     secret: options.secret ?? getAuthSecret(),
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     emailAndPassword: {

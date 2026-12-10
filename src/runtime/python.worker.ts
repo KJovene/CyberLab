@@ -1,5 +1,5 @@
 /**
- * Worker Python : Pyodide auto-hébergé (`/pyodide/`), chargé à l'`init`.
+ * Worker Python : Pyodide auto-hébergé (`/pyodide/<version>/`), chargé à l'`init`.
  * - `sys.stdout`/`sys.stderr` → `RunOutput` (≤ 60 messages/s, chaque texte marqué de son exécution) ;
  * - `input()` et `sys.stdin` → requête bloquante `input-request` sur le canal synchrone ;
  * - « Arrêter » : le principal écrit SIGINT dans le tampon d'interruption (KeyboardInterrupt)
@@ -16,6 +16,7 @@ import { RunOutput, type Stream } from "./output-batcher";
 import { BOOTSTRAP } from "./python-bootstrap";
 import { EXIT_INTERRUPTED, type MainToWorker, type WorkerToMain } from "./protocol";
 import { SyncCancelledError, SyncChannel } from "./sync-channel";
+import { PYODIDE_PATH } from "./pyodide-path";
 import { scrubGlobals, TimerTracker } from "./worker-sandbox";
 
 type WorkerScope = {
@@ -73,7 +74,7 @@ function readLine(prompt: string): string | undefined {
 }
 
 /**
- * Importe Pyodide depuis public/pyodide/ à l'exécution (jamais empaqueté par le bundler).
+ * Importe Pyodide depuis public/pyodide/<version>/ à l'exécution (jamais empaqueté par le bundler).
  *
  * Turbopack démarre tout worker comme un worker « classique » (ses morceaux sont chargés par
  * `importScripts`), même avec `{ type: "module" }`. Pyodide refuse les workers classiques : il le
@@ -115,7 +116,7 @@ function atomicInterruptBuffer(shared: Int32Array): Int32Array {
 
 async function init(msg: Extract<MainToWorker, { type: "init" }>): Promise<void> {
   try {
-    const indexURL = new URL("/pyodide/", scope.location.origin).href;
+    const indexURL = new URL(PYODIDE_PATH, scope.location.origin).href;
     const { loadPyodide } = await importPyodide(`${indexURL}pyodide.mjs`);
     const py = await loadPyodide({ indexURL });
     py.setInterruptBuffer(atomicInterruptBuffer(new Int32Array(msg.interrupt)));

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestDb } from "./db/client";
-import { createAuth, getAuthSecret, ipAddressOptions, isRateLimitEnabled } from "./auth";
+import { createAuth, getAuthBaseUrl, getAuthSecret, ipAddressOptions, isRateLimitEnabled } from "./auth";
+import { E2E_ONLY_SECRET } from "./public-secrets";
 
 const SECRET = "test-secret-0123456789-abcdefghijklmnop";
 const BASE = "http://localhost:3000";
@@ -250,6 +251,11 @@ describe("secret", () => {
     expect(() => getAuthSecret({ NODE_ENV: "production", BETTER_AUTH_SECRET: devSecret })).toThrow(/BETTER_AUTH_SECRET/);
   });
 
+  it("refuse en production le secret des tests de bout en bout", () => {
+    expect(() => getAuthSecret({ NODE_ENV: "production", BETTER_AUTH_SECRET: E2E_ONLY_SECRET })).toThrow(/tests/);
+    expect(getAuthSecret({ NODE_ENV: "development", BETTER_AUTH_SECRET: E2E_ONLY_SECRET })).toBe(E2E_ONLY_SECRET);
+  });
+
   it("utilise un secret de développement fixe hors production", () => {
     const secret = getAuthSecret({ NODE_ENV: "development" });
     expect(secret.length).toBeGreaterThanOrEqual(32);
@@ -259,5 +265,28 @@ describe("secret", () => {
   it("utilise BETTER_AUTH_SECRET s'il est défini", () => {
     const value = "s".repeat(40);
     expect(getAuthSecret({ NODE_ENV: "production", BETTER_AUTH_SECRET: value })).toBe(value);
+  });
+});
+
+describe("URL publique (BETTER_AUTH_URL)", () => {
+  it.each([undefined, "", "pas une url", "http://cyberlab.example", "ftp://cyberlab.example", "http://localhost.evil.example"])(
+    "refuse en production %j",
+    (value) => {
+      expect(() => getAuthBaseUrl({ NODE_ENV: "production", BETTER_AUTH_URL: value })).toThrow(/BETTER_AUTH_URL/);
+    },
+  );
+
+  it.each(["https://cyberlab.example", "https://cyberlab.example/", "http://localhost", "http://localhost:3000"])(
+    "accepte en production %j",
+    (value) => {
+      expect(getAuthBaseUrl({ NODE_ENV: "production", BETTER_AUTH_URL: value })).toBe(value);
+    },
+  );
+
+  it("vaut http://localhost:3000 par défaut hors production", () => {
+    expect(getAuthBaseUrl({ NODE_ENV: "development" })).toBe("http://localhost:3000");
+    expect(getAuthBaseUrl({ NODE_ENV: "development", BETTER_AUTH_URL: "http://192.168.1.10:3000" })).toBe(
+      "http://192.168.1.10:3000",
+    );
   });
 });
