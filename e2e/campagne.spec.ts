@@ -1,17 +1,5 @@
 import { anonymousTest as test, expect } from "./fixtures";
-import {
-  card,
-  expectLocked,
-  goTab,
-  INITIATION_SOLUTION,
-  missionReady,
-  newAccount,
-  run,
-  runSaved,
-  signUp,
-  startMission,
-  type,
-} from "./helpers";
+import { card, expectLocked, goHome, goTab, INITIATION_SOLUTION, missionReady, newAccount, run, runSaved, signUp, startMission, type } from "./helpers";
 
 // XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75
 // correction + 15 renforcement (mot de passe robuste) ; serveur oublié 250 + 125 correction + 25 renforcement.
@@ -60,7 +48,7 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
     };
   };
   const home = async () => {
-    await page.getByRole("link", { name: "← Missions" }).click();
+    await goHome(page);
     await expect(page).toHaveURL(/\/$/);
   };
 

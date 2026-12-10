@@ -12,7 +12,7 @@ export function SaveStatus({ status, message }: { status: SyncStatus; message?: 
     content = (
       <span className="text-alerte">
         Ta session a expiré —{" "}
-        <a className="inline-flex min-h-11 items-center underline" href="/connexion" target="_blank" rel="noopener">
+        <a className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-papier hover:decoration-2" href="/connexion" target="_blank" rel="noopener">
           reconnecte-toi dans un nouvel onglet
         </a>
         , puis reviens ici : ta partie sera sauvegardée à ta prochaine commande.

@@ -29,7 +29,7 @@ export function MobileTabs({ tab, onChange, captured = false }: { tab: TabId; on
           role="tab"
           aria-selected={tab === t.id}
           onClick={() => onChange(t.id)}
-          className={`min-h-12 min-w-0 flex-1 touch-manipulation border-t-2 px-1 text-base transition-colors ${
+          className={`min-h-12 min-w-0 flex-1 touch-manipulation border-t-2 px-1 text-base transition-colors hover:bg-trait/20 hover:text-papier ${
             tab === t.id ? "border-sodium font-bold text-papier" : "border-transparent text-brume"
           }`}
         >

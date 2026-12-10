@@ -61,7 +61,14 @@ export function MissionCard({ mission: m, lockedBy = [], completedOn }: Props) {
   const reviewable = finished && m.run?.captured === true;
 
   return (
-    <Panel as="div" title={m.title} headingLevel={3} headingId={titleId}>
+    // Carte jouable : sa bordure s'éclaire au survol (les actions ont leur propre survol).
+    <Panel
+      as="div"
+      title={m.title}
+      headingLevel={3}
+      headingId={titleId}
+      className={`transition-colors ${m.unlocked ? "hover:border-brume" : ""}`}
+    >
       <p className="text-sm text-brume">Mission {m.order}</p>
       <div className="mt-2 flex items-center gap-3">
         <Badge>{DOMAIN_LABEL[m.domain]}</Badge>

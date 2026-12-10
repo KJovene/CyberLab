@@ -139,7 +139,7 @@ export function TerminalView({
             <button
               key={s}
               type="button"
-              className="min-h-11 rounded-control border border-trait bg-encre px-3 text-sm text-papier touch-manipulation"
+              className="min-h-11 rounded-control border border-trait bg-encre px-3 text-sm text-papier transition-colors touch-manipulation hover:border-brume hover:bg-trait/20"
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => {
                 t.applySuggestion(s);

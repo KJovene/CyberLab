@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { card, expectLocked, goTab, INITIATION_SOLUTION, run, saveRun, startMission } from "./helpers";
+import { card, expectLocked, goHome, goTab, INITIATION_SOLUTION, run, saveRun, startMission } from "./helpers";
 
 /** Réussit l'initiation par l'API de sauvegarde (le serveur rejoue les commandes). */
 async function completeInitiation(page: Page) {
@@ -75,6 +75,6 @@ test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ 
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
   // Accueil : 150 XP de base + 75 de correction + 15 de renforcement (nouveau mot de passe robuste).
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
   await expect(card(page, "La boulangerie en ligne").getByText("240 XP", { exact: true })).toBeVisible();
 });

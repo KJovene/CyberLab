@@ -312,7 +312,7 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
         }
       />
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className={`relative min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${mainTab ? "flex" : "hidden"}`}>
+        <div className={`relative min-h-0 min-w-0 flex-1 flex-col p-2 lg:flex lg:p-3 ${mainTab ? "flex" : "hidden"}`}>
           <div role="group" aria-label="Zone principale" className="mb-2 hidden shrink-0 gap-1 lg:flex">
             {(["terminal", "code"] as const).map((v) => (
               <button
@@ -320,8 +320,8 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => showView(v)}
-                className={`min-h-11 rounded-control border px-4 text-base transition-colors ${
-                  view === v ? "border-sodium font-bold text-papier" : "border-trait text-brume hover:bg-trait/20 hover:text-papier"
+                className={`min-h-11 rounded-control border px-4 text-base transition-colors hover:bg-trait/20 hover:text-papier ${
+                  view === v ? "border-sodium font-bold text-papier" : "border-trait text-brume"
                 }`}
               >
                 {v === "terminal" ? "Terminal" : "Code"}
@@ -353,7 +353,8 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
         <aside
           // `relative` : les éléments en position absolue (ex. textes `sr-only`) restent
           // contenus dans le panneau qui défile au lieu d'agrandir toute la page.
-          className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-1/3 lg:flex-none lg:border-l lg:border-trait ${mainTab ? "hidden" : ""}`}
+          // Largeur bornée (le terminal prend le reste) : lignes de texte lisibles, même à côté de la barre latérale.
+          className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-80 lg:flex-none lg:border-l lg:border-trait xl:w-[26rem] 2xl:w-[30rem] ${mainTab ? "hidden" : ""}`}
         >
           <div className="space-y-4">
             {captured && (
