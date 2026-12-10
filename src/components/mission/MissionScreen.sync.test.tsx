@@ -98,6 +98,40 @@ describe("MissionScreen — reprise et sauvegarde", () => {
     expect(calls("PUT")).toHaveLength(1);
   });
 
+  it("409 sur l'envoi keepalive (fermeture de la page) : aucun nouvel envoi ensuite", async () => {
+    const user = userEvent.setup();
+    // Premier envoi en échec : la commande reste à envoyer, aucune requête en cours.
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError("réseau")));
+    fetchMock.mockImplementationOnce(() => ok(409, { error: "Cette partie a été recommencée entre-temps.", code: "restarted" }));
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegarde impossible"));
+    await act(async () => window.dispatchEvent(new Event("pagehide")));
+    expect((calls("PUT")[1][1] as RequestInit).keepalive).toBe(true);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("recommencée dans un autre onglet"));
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(calls("PUT")).toHaveLength(2);
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(calls("PUT")).toHaveLength(2);
+  });
+
+  it("409 puis « Recommencer » en échec : la sauvegarde reste arrêtée", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_u, init) =>
+      init?.method === "DELETE" ? Promise.reject(new TypeError("réseau")) : ok(409, { error: "x", code: "restarted" }),
+    );
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("recommencée dans un autre onglet"));
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    expect(await screen.findByText(/Impossible de recommencer/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(calls("PUT")).toHaveLength(1);
+  });
+
   it("une seule requête à la fois : la plus récente liste part après la première", async () => {
     const user = userEvent.setup();
     let release!: () => void;

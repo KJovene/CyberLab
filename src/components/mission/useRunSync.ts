@@ -58,7 +58,8 @@ export function useRunSync(
   const [state, setState] = useState<SyncState>({ status: "idle" });
   // Partie restaurée : son journal est celui du serveur.
   const [captureSaved, setCaptureSaved] = useState(() => opts.resumed?.captureSaved ?? hasCapture(run));
-  const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false, exiting: false });
+  // `restartedElsewhere` : partie recommencée dans un autre onglet (409) ; cet onglet n'envoie plus rien.
+  const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false, exiting: false, restartedElsewhere: false });
   /** JSON confié à une requête `keepalive` (pas de second envoi au même départ). */
   const exitSent = useRef<string | null>(null);
   const beforeExit = useRef(opts.beforeExit);
@@ -123,7 +124,7 @@ export function useRunSync(
         // Partie recommencée ailleurs pendant la vérification : cet onglet n'est plus à jour, il n'envoie plus rien
         // (un nouvel envoi recréerait la partie effacée).
         else if (res.status === 409) {
-          c.stopped = true;
+          c.stopped = c.restartedElsewhere = true;
           next = { status: "error", message: RESTARTED_ELSEWHERE };
         } else if (res.status === 413) next = { status: "error", message: TOO_LONG };
         else if (res.status === 400) next = { status: "error", message: INVALID };
@@ -201,6 +202,10 @@ export function useRunSync(
             if (captured) setCaptureSaved(true);
             setState({ status: "saved" });
             await checkStart(res);
+          } else if (res.status === 409) {
+            // Partie recommencée ailleurs : aucun nouvel envoi (il recréerait la partie effacée).
+            c.stopped = c.restartedElsewhere = true;
+            setState({ status: "error", message: RESTARTED_ELSEWHERE });
           }
         })
         .catch(() => {})
@@ -246,7 +251,8 @@ export function useRunSync(
     } catch {
       failure = { status: "error", message: RESTART_FAILED };
     }
-    c.stopped = false;
+    // Échec : la sauvegarde reprend, sauf si la partie a été recommencée dans un autre onglet (409).
+    c.stopped = c.restartedElsewhere;
     // Ce qui a changé pendant l'attente (fin d'un script, commande) n'a pas pu partir : envoyé d'abord,
     // puis l'échec de « Recommencer » est affiché (il ne doit pas être remplacé par « Sauvegardé »).
     if (JSON.stringify(run.actions()) !== saved.current) {

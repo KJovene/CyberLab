@@ -21,7 +21,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # - better-sqlite3 13 fournit ses binaires précompilés (N-API, Linux glibc x64/arm64, choisis à
 #   l'exécution) : son `binding.gyp` ne ferait que les détecter, mais exigerait Python, make et g++ ;
 # - le `postinstall` du projet (copie de Pyodide) est fait une seule fois, par `prebuild`, ci-dessous ;
-# - les autres scripts concernent des outils de développement (esbuild de drizzle-kit et Vitest).
+# - esbuild sert au build (`postbuild` compile le processus de rejeu `replay-child.cjs`) : son binaire vient
+#   du paquet de plateforme `@esbuild/linux-*` (dépendance optionnelle installée par `npm ci`), son
+#   `postinstall` n'est qu'une vérification facultative ;
+# - les autres scripts concernent des outils de développement (Vitest, drizzle-kit).
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 

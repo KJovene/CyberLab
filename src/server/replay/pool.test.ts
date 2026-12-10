@@ -278,6 +278,51 @@ describe("ReplayPool : démarrage impossible (point d'entrée absent ou cassé)"
   });
 });
 
+describe("ReplayPool : processus fautif (messages mal formés)", () => {
+  const malformedPool = (mode: string) => {
+    const pool = new ReplayPool({
+      spawn: (flags) => fork(join(ROOT, "src/server/replay/testing/malformed-child.mjs"), [mode], { execArgv: [...flags], stdio: [...quiet] }),
+    });
+    pools.push(pool);
+    return pool;
+  };
+
+  it.each(["garbage", "null", "wrongid", "okNoResult", "badResult", "okNotBoolean", "badError", "unknownKind"])(
+    "%s : rejeu rejeté tout de suite (erreur interne), processus tué, aucune exception dans le serveur",
+    async (mode) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      const uncaught = vi.fn();
+      process.on("uncaughtException", uncaught);
+      try {
+        const pool = malformedPool(mode);
+        const t0 = performance.now();
+        const error = await settle(pool.run(input([])));
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(ReplayAbortedError);
+        expect((error as Error).message).toMatch(/^Processus de rejeu fautif : /);
+        // Bien avant le délai dur : la sauvegarde ne reste jamais « en cours ».
+        expect(performance.now() - t0).toBeLessThan(REPLAY_HARD_TIMEOUT_MS);
+        expect(pool.stats()).toMatchObject({ processes: 0, active: 0, failed: 1 });
+        expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[cyberlab\] processus de rejeu fautif : /));
+        expect(uncaught).not.toHaveBeenCalled();
+        hostAlive();
+      } finally {
+        process.off("uncaughtException", uncaught);
+      }
+    },
+  );
+
+  it("« ready » répétés en masse : ignorés, le rejeu aboutit", async () => {
+    await expect(malformedPool("flood").run(input([]))).resolves.toMatchObject({ total: 5 });
+  }, 30_000);
+
+  it("erreur du moteur avec une pile invalide : rejetée avec son message, pile ignorée", async () => {
+    const error = await settle(malformedPool("stackless").run(input([])));
+    expect((error as Error).message).toBe("défaut");
+    expect(typeof (error as Error).stack).toBe("string");
+  });
+});
+
 describe("ReplayPool : concurrence, file et réutilisation", () => {
   it("3 sauvegardes simultanées : 2 en cours, 1 en attente, toutes traitées", async () => {
     const pool = hostilePool();

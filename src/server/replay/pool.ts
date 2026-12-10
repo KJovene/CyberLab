@@ -3,7 +3,7 @@ import { fork, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ReplayBudgetError } from "@/engine/game/missionRun";
-import type { ReplayRequest, ReplayResponse } from "./protocol";
+import type { ReplayRequest } from "./protocol";
 import type { Replayer, ReplayInput, ReplayResult } from "./replay";
 
 /**
@@ -183,6 +183,29 @@ function liveChildren(): Set<ChildProcess> {
   return g[LIVE_KEY];
 }
 
+const isCount = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
+
+/** Résultat bien formé (le processus de rejeu n'est pas cru sur parole). */
+function isReplayResult(x: unknown): x is ReplayResult {
+  if (typeof x !== "object" || x === null) return false;
+  const r = x as Record<string, unknown>;
+  const fix = r.fix as Record<string, unknown> | null | undefined;
+  return (
+    isCount(r.done) &&
+    isCount(r.total) &&
+    typeof r.captured === "boolean" &&
+    isCount(r.hintsUsed) &&
+    Array.isArray(r.paths) &&
+    r.paths.every((p) => typeof p === "string") &&
+    typeof fix === "object" &&
+    fix !== null &&
+    typeof fix.validated === "boolean" &&
+    typeof fix.revealed === "boolean" &&
+    typeof fix.revealedBeforeValidation === "boolean" &&
+    isCount(fix.hardening)
+  );
+}
+
 const unavailable = (detail: string) => console.error(`[cyberlab] processus de rejeu indisponible : ${detail}`);
 
 export class ReplayPool {
@@ -287,7 +310,7 @@ export class ReplayPool {
     child.once("exit", () => live.delete(child));
     const slot: Slot = { child, ready: false, job: null, jobId: 0, timer: null, startup: null, dead: false };
     slot.startup = setTimeout(() => this.lost(slot, "démarrage trop long"), this.options.startupTimeoutMs);
-    child.on("message", (m: ReplayResponse) => this.onMessage(slot, m));
+    child.on("message", (m: unknown) => this.onMessage(slot, m));
     child.on("error", (e) => this.lost(slot, e.message));
     child.on("exit", (code, signal) => this.lost(slot, `arrêt (code ${code}, signal ${signal})`, code, signal));
     this.slots.add(slot);
@@ -317,31 +340,68 @@ export class ReplayPool {
     }, this.options.hardTimeoutMs);
   }
 
-  private onMessage(slot: Slot, m: ReplayResponse) {
+  /**
+   * Message du processus de rejeu : jamais une exception dans le gestionnaire d'événement du serveur, jamais
+   * un rejeu laissé sans réponse. Un message mal formé (forme, `id` inconnu, résultat invalide) est une faute
+   * du processus : il est tué et son rejeu rejeté (sinon la sauvegarde de l'utilisateur resterait « en cours »).
+   */
+  private onMessage(slot: Slot, raw: unknown) {
     if (slot.dead) return;
+    try {
+      const fault = this.handleMessage(slot, raw);
+      if (fault) this.violation(slot, fault);
+    } catch (e) {
+      this.violation(slot, `message non traité (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+
+  /** Traite un message ; renvoie la faute s'il est mal formé. */
+  private handleMessage(slot: Slot, raw: unknown): string | null {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "message illisible";
+    const m = raw as Record<string, unknown>;
     if (m.type === "ready") {
+      // Répété (processus fautif) : sans effet.
+      if (slot.ready) return null;
       slot.ready = true;
       this.counts.startupFailures = 0;
       clearTimeout(slot.startup ?? undefined);
       slot.startup = null;
       if (slot.job) this.dispatch(slot);
-      return;
+      return null;
     }
+    if (m.type !== "result") return "type de message inconnu";
     const job = slot.job;
-    if (!job || m.id !== slot.jobId) return;
+    if (!job) return "résultat sans rejeu en cours";
+    if (m.id !== slot.jobId) return "résultat d'un autre rejeu";
+    if (typeof m.ok !== "boolean") return "résultat mal formé";
+    let outcome: { result: ReplayResult } | { error: Error };
+    if (m.ok) {
+      if (!isReplayResult(m.result)) return "résultat mal formé";
+      outcome = { result: m.result };
+    } else if (m.kind === "budget") outcome = { error: new ReplayBudgetError() };
+    else if (m.kind === "error" && typeof m.message === "string") {
+      // Erreur du moteur : sa pile d'origine (dans le processus de rejeu) pour le journal du serveur.
+      const error = new Error(m.message);
+      if (typeof m.stack === "string") error.stack = m.stack;
+      outcome = { error };
+    } else return "erreur mal formée";
     clearTimeout(slot.timer ?? undefined);
     slot.timer = null;
     slot.job = null;
     this.counts.completed++;
-    if (m.ok) job.resolve(m.result);
-    else if (m.kind === "budget") job.reject(new ReplayBudgetError());
-    else {
-      // Erreur du moteur : sa pile d'origine (dans le processus de rejeu) pour le journal du serveur.
-      const error = new Error(m.message);
-      if (m.stack) error.stack = m.stack;
-      job.reject(error);
-    }
+    if ("result" in outcome) job.resolve(outcome.result);
+    else job.reject(outcome.error);
     if (!this.options.reuseProcesses) this.retire(slot, null);
+    this.pump();
+    return null;
+  }
+
+  /** Processus fautif (message mal formé) : tué, son rejeu rejeté (erreur interne). */
+  private violation(slot: Slot, fault: string) {
+    if (slot.dead) return;
+    console.error(`[cyberlab] processus de rejeu fautif : ${fault} ; processus tué.`);
+    this.counts.failed++;
+    this.retire(slot, new Error(`Processus de rejeu fautif : ${fault}.`));
     this.pump();
   }
 
