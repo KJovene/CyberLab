@@ -4,6 +4,7 @@ import type { ExecOutput, ShellSession } from "../shell/session";
 import { modeString, S_ISGID, S_ISUID, S_ISVTX, type Cred } from "../world/perm";
 import type { Host } from "../world/types";
 import {
+  blockersFor,
   credFor,
   entryAllows,
   findGroup,
@@ -850,7 +851,13 @@ const sudo: Command = {
     let allowed: SudoEntry | undefined;
     // La dernière entrée qui correspond l'emporte ; `!commande` interdit.
     for (const e of entries) if (entryAllows(e, argv, target)) allowed = e.negated ? undefined : e;
-    const warning = sudoers.ignored.map((m) => `sudo: (CyberLab) règle non simulée, écartée (${m})`).join("\n");
+    const warning = [...new Set(sudoers.ignored)].map((m) => `sudo: (CyberLab) règle non simulée, écartée (${m})`).join("\n");
+    // Une règle écartée qui pouvait restreindre cet utilisateur : sudo refusé plutôt qu'élargi (P7-R5).
+    const blockers = [...new Set(blockersFor(host, sudoers, me))];
+    if (blockers.length > 0) {
+      const refused = blockers.map((m) => `sudo: (CyberLab) règle non simulée (${m}) : sudo refusé par prudence`).join("\n");
+      return fail(warning === "" ? refused : `${warning}\n${refused}`);
+    }
     const withWarning = (r: CommandResult): CommandResult =>
       warning === "" ? r : { ...r, stderr: r.stderr ? `${warning}\n${r.stderr}` : warning };
     const now = world.clock().getTime();

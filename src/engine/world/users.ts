@@ -364,6 +364,11 @@ export interface Sudoers {
    * écartées — jamais élargies — et sudo l'annonce (`fichier, ligne N : raison`).
    */
   ignored: string[];
+  /**
+   * Règles écartées qui pouvaient restreindre (`!commande`, alias de commandes, ligne illisible) : sudo est
+   * refusé par prudence aux utilisateurs qu'elles pouvaient viser (`who` : `null` = tout le monde).
+   */
+  blocked: { who: string[] | null; reason: string }[];
 }
 
 const TAG = /^(NOPASSWD|PASSWD|NOEXEC|EXEC|SETENV|NOSETENV|LOG_INPUT|NOLOG_INPUT|LOG_OUTPUT|NOLOG_OUTPUT|MAIL|NOMAIL|FOLLOW|NOFOLLOW)\s*:\s*/;
@@ -410,7 +415,7 @@ export interface SudoersReader {
  * non simulées écartent leur règle (`ignored`).
  */
 export function parseSudoers(text: string, source = SUDOERS_PATH, reader: SudoersReader | null = null): Sudoers {
-  const out: Sudoers = { defaults: [], rules: [], ignored: [] };
+  const out: Sudoers = { defaults: [], rules: [], ignored: [], blocked: [] };
   parseInto(text, source, out, reader, 0);
   return out;
 }
@@ -440,9 +445,23 @@ function parseInto(text: string, source: string, out: Sudoers, reader: SudoersRe
       }
       continue;
     }
-    line = line.replace(/#.*/, "").trim();
+    // `#1000 ALL=…` : règle pour un uid (pas un commentaire).
+    const uidRule = /^#\d+\s/.test(line);
+    if (!uidRule) line = line.replace(/#.*/, "").trim();
     if (line === "") continue;
-    const ignore = (reason: string) => out.ignored.push(`${source}, ligne ${lineNo} : ${reason}`);
+    const where = (reason: string) => `${source}, ligne ${lineNo} : ${reason}`;
+    const ignore = (reason: string) => out.ignored.push(where(reason));
+    /**
+     * Règle écartée. Si elle pouvait restreindre (commande niée, alias de commandes, ligne illisible), elle
+     * bloque sudo pour ceux qu'elle visait : ne jamais laisser une autorisation plus large qu'écrite.
+     */
+    const drop = (reason: string, who: string[] | null, right: string | null) => {
+      const items = right === null ? [] : splitCommas(right.replace(/\([^)]*\)/g, "")).map((x) => x.replace(/^(?:[A-Z_]+\s*:\s*)+/, "").trim());
+      const restrictive = right === null || items.some((x) => x.includes("!") || /^[A-Z][A-Z0-9_]*$/.test(x));
+      if (!restrictive) return ignore(reason);
+      const exact = who !== null && who.every((w) => unsupportedName(w) === null || /^#\d+$/.test(w));
+      out.blocked.push({ who: exact ? who : null, reason: where(reason) });
+    };
     if (/^Defaults\s/.test(line)) {
       for (const d of splitCommas(line.slice("Defaults".length))) {
         const m = /^(\S+?)\s*([+-]?=)\s*(.*)$/.exec(d);
@@ -451,23 +470,28 @@ function parseInto(text: string, source: string, out: Sudoers, reader: SudoersRe
       continue;
     }
     // Définitions d'alias : sans effet tant qu'aucune règle ne s'en sert (une règle qui s'en sert est écartée).
-    if (/^(User|Runas|Host|Cmnd|Cmd)_Alias\s/.test(line) || /^Defaults[:@>!]/.test(line)) continue;
+    if (/^(User|Runas|Host|Cmnd|Cmd)_Alias\s/.test(line)) continue;
+    const scoped = /^Defaults[:@>!]\S*/.exec(line);
+    if (scoped) {
+      ignore(`« ${scoped[0]} » non simulé`);
+      continue;
+    }
     const eq = line.indexOf("=");
     if (eq === -1) {
-      ignore("syntaxe non reconnue");
+      drop("syntaxe non reconnue", null, null);
       continue;
     }
     const left = line.slice(0, eq).replace(/\s*,\s*/g, ",").trim().split(/\s+/);
     const right = line.slice(eq + 1);
     if (left.length !== 2) {
-      ignore("syntaxe non reconnue");
-      continue;
-    }
-    if (/:\s*[^\s=:,()]+\s*=/.test(right)) {
-      ignore("plusieurs hôtes dans une même règle");
+      drop("syntaxe non reconnue", null, right);
       continue;
     }
     const [who, hosts] = left.map((x) => x.split(",").filter(Boolean));
+    if (/:\s*[^\s=:,()]+\s*=/.test(right)) {
+      drop("plusieurs hôtes dans une même règle", who, right);
+      continue;
+    }
     const entries: SudoEntry[] = [];
     let runas: SudoEntry["runas"] = null;
     let nopasswd = false;
@@ -497,7 +521,7 @@ function parseInto(text: string, source: string, out: Sudoers, reader: SudoersRe
       if (cmd !== "ALL" && !cmd.startsWith("/")) problem ??= `commande « ${item} » (alias ou chemin relatif)`;
       entries.push({ runas, nopasswd, negated, cmd });
     }
-    if (problem) ignore(problem);
+    if (problem) drop(problem, who, right);
     else out.rules.push({ who, hosts, entries });
   }
 }
@@ -518,16 +542,25 @@ export function readSudoers(host: Host): Sudoers {
   return parseSudoers(readText(host, SUDOERS_PATH) ?? "", SUDOERS_PATH, reader);
 }
 
+/** Un nom de `who` désigne l'utilisateur (`nom`, `%groupe`, `#uid`, `ALL`). */
+function whoMatches(host: Host, w: string, cred: Cred): boolean {
+  if (w === "ALL" || w === cred.user) return true;
+  if (/^#\d+$/.test(w)) return Number(w.slice(1)) === cred.uid;
+  if (!w.startsWith("%")) return false;
+  const g = findGroup(host, w.slice(1));
+  return g !== undefined && (cred.groups.includes(g.gid) || cred.gid === g.gid);
+}
+
+/** Règles écartées par prudence qui pouvaient viser `cred` (sudo lui est alors refusé). */
+export function blockersFor(host: Host, sudoers: Sudoers, cred: Cred): string[] {
+  return sudoers.blocked.filter((b) => b.who === null || b.who.some((w) => whoMatches(host, w, cred))).map((b) => b.reason);
+}
+
 /** `who` d'une règle désigne l'utilisateur (`nom`, `%groupe`, `ALL`). */
 export function ruleAppliesTo(host: Host, rule: SudoRule, cred: Cred): boolean {
   const hostOk = rule.hosts.some((h) => h === "ALL" || h === host.hostname || h === host.hostname.split(".")[0] || h === host.ip);
   if (!hostOk) return false;
-  return rule.who.some((w) => {
-    if (w === "ALL" || w === cred.user) return true;
-    if (!w.startsWith("%")) return false;
-    const g = findGroup(host, w.slice(1));
-    return g !== undefined && (cred.groups.includes(g.gid) || cred.gid === g.gid);
-  });
+  return rule.who.some((w) => whoMatches(host, w, cred));
 }
 
 /** Chemin d'une commande pour sudo : `/bin` et `/sbin` sont des liens vers `/usr/bin` et `/usr/sbin`. */

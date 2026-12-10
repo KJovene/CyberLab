@@ -273,8 +273,8 @@ describe("revue, tour 1", () => {
   it("sudoers : @includedir, négation, listes avec espaces ; règle non simulée écartée et annoncée", () => {
     const sudoers = [
       "Defaults env_reset",
-      "Cmnd_Alias SHELLS = /bin/bash, /bin/sh",
-      "recrue ALL=(ALL) NOPASSWD: ALL, !SHELLS",
+      "Defaults:recrue !lecture",
+      "recrue ALL=(ALL) NOPASSWD: su",
       "recrue , admin ALL = (root) NOPASSWD: /usr/bin/id, /usr/bin/cat, !/usr/bin/cat /etc/shadow",
       "@includedir /etc/sudoers.d",
       "",
@@ -285,7 +285,10 @@ describe("revue, tour 1", () => {
     vfs.write("/etc/sudoers.d/recrue", "recrue ALL=(root) NOPASSWD: /usr/bin/head\n");
     vfs.write("/etc/sudoers.d/ignore.me", "recrue ALL=(root) NOPASSWD: ALL\n");
     vfs.write("/etc/sudoers.d/vieux~", "recrue ALL=(root) NOPASSWD: ALL\n");
-    const warning = "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « !SHELLS » (alias ou chemin relatif))";
+    const warning = [
+      "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 2 : « Defaults:recrue » non simulé)",
+      "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « su » (alias ou chemin relatif))",
+    ].join("\n");
     expect(s.execute("sudo id")).toMatchObject({ stdout: "uid=0(root) gid=0(root) groups=0(root)\n", stderr: warning });
     expect(s.execute("sudo cat /etc/hosts 2>/dev/null; sudo cat /etc/shadow").stderr).toContain(
       "(CyberLab) tape « sudo » seule sur sa ligne",
@@ -302,5 +305,29 @@ describe("revue, tour 1", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("P7-R5 : une restriction non simulée sur une autre ligne refuse sudo (jamais d'autorisation élargie)", () => {
+    const refused = (line: number, reason: string) =>
+      `sudo: (CyberLab) règle non simulée (/etc/sudoers, ligne ${line} : ${reason}) : sudo refusé par prudence`;
+    // Alias de commandes nié.
+    const alias = session("Cmnd_Alias SHELLS = /bin/bash\nrecrue ALL=(ALL) NOPASSWD: ALL\nrecrue ALL=(ALL) NOPASSWD: !SHELLS\n");
+    expect(alias.execute("sudo su")).toMatchObject({ stdout: "", stderr: refused(3, "commande « !SHELLS » (alias ou chemin relatif)"), exitCode: 1 });
+    expect(alias.execute("sudo -l").stderr).toBe(refused(3, "commande « !SHELLS » (alias ou chemin relatif)"));
+    expect(alias.prompt()).toBe("recrue@kali:~$ ");
+    // Commande relative niée.
+    const relative = session("recrue ALL=(ALL) NOPASSWD: ALL\nrecrue ALL=(ALL) NOPASSWD: !su\n");
+    expect(relative.execute("sudo su")).toMatchObject({ stderr: refused(2, "commande « !su » (alias ou chemin relatif)"), exitCode: 1 });
+    expect(relative.execute("sudo id").exitCode).toBe(1);
+    // La restriction ne vise que recrue : admin garde sa règle.
+    const other = session("recrue ALL=(ALL) NOPASSWD: !su\nadmin ALL=(ALL) NOPASSWD: /usr/bin/id\n");
+    other.execute("su admin");
+    other.execute("Adm1n-pw");
+    expect(other.execute("sudo id").stdout).toBe("uid=0(root) gid=0(root) groups=0(root)\n");
+    // Règle pour un uid (#1000) avec une négation : refus pour cet uid seulement ; ligne illisible : refus pour tous.
+    const uid = session("#1000 ALL=(ALL) NOPASSWD: ALL, !/usr/bin/su\nrecrue ALL=(ALL) NOPASSWD: ALL\n");
+    expect(uid.execute("sudo id").stderr).toBe(refused(1, "nom « #1000 »"));
+    const garbled = session("%sudo ALL=(ALL:ALL) ALL\nn'importe quoi\n");
+    expect(garbled.execute("sudo id").stderr).toBe(refused(2, "syntaxe non reconnue"));
   });
 });
