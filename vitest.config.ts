@@ -26,10 +26,6 @@ export default defineConfig({
           name: "server",
           environment: "node",
           include: ["src/server/**/*.test.ts", "src/app/api/**/*.test.ts"],
-          // Le rejeu des sauvegardes tourne dans un worker_threads (`src/server/replay/pool.ts`) qui hérite
-          // de ces options : `tsx` y charge `worker.ts` depuis les sources (TypeScript, alias `@/`). Next
-          // compile ce worker lui-même (`next dev`, `next build`).
-          execArgv: ["--import", "tsx"],
         },
       },
       {

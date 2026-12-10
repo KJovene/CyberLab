@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   // Image Docker : `.next/standalone/server.js` + seulement les node_modules tracés (dont les binaires de
   // better-sqlite3). `public/`, `.next/static/` et `drizzle/` sont copiés à côté par le Dockerfile.
   output: "standalone",
+  // Le rejeu des sauvegardes tourne dans `replay-child.cjs`, compilé à côté de `server.js` après le build
+  // (`postbuild`). Sa source (chemin de `next dev`, lu par `src/server/replay/pool.ts`) n'a rien à faire
+  // dans la sortie `standalone`.
+  outputFileTracingExcludes: { "/**": ["./src/server/replay/**"] },
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

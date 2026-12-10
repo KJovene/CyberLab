@@ -11,6 +11,7 @@ import {
   MAX_RUN_BODY_BYTES as MAX_BODY_BYTES,
   ReplayBudgetError,
   RunActionsSchema,
+  RunRestartedError,
   saveRun,
 } from "@/server/progress";
 import { jsonError, readJsonBody } from "@/server/http/readJsonBody";
@@ -81,11 +82,16 @@ export async function PUT(request: Request, ctx: Ctx) {
       return NextResponse.json(await saveRun(db, auth.user.id, auth.def.id, parsed.data, new Date(), { startedAt }));
     } catch (e) {
       if (e instanceof ReplayBudgetError) return fail(TOO_COSTLY, 422);
-      // Worker de rejeu arrêté par sa limite de mémoire ou son délai dur : même refus, rien n'est écrit.
+      // Processus de rejeu arrêté (limite de mémoire, délai dur, mort en cours de rejeu) : même refus, rien n'est écrit.
       if (e instanceof ReplayAbortedError) {
         console.warn(`[cyberlab] Rejeu arrêté (${e.reason}) : mission ${auth.def.id}, utilisateur ${auth.user.id}, ${parsed.data.length} actions.`);
         return fail(TOO_COSTLY, 422);
       }
+      // Partie recommencée (autre onglet) pendant le rejeu : rien n'est écrit, ce navigateur n'est plus à jour.
+      if (e instanceof RunRestartedError) {
+        return NextResponse.json({ error: "Cette partie a été recommencée entre-temps.", code: "restarted" }, { status: 409 });
+      }
+      // File des rejeux pleine, attente trop longue ou processus de rejeu indisponible.
       if (e instanceof ReplayBusyError) {
         const response = fail("Le serveur est occupé, réessaie dans un instant.", 503);
         response.headers.set("Retry-After", String(BUSY_RETRY_AFTER_S));

@@ -10,7 +10,7 @@ import { maxMissionXp, progressXp } from "@/engine/game/scoring";
 import { MissionRun } from "@/engine/game/missionRun";
 import { missions } from "@/missions";
 import { createTestDb } from "./db/client";
-import { replayInProcess } from "./replay/replay";
+import { replayInProcess, type Replayer } from "./replay/replay";
 import { getReplayPool, ReplayAbortedError, ReplayBusyError } from "./replay/pool";
 import { cmd, EXAMPLE_RUNS, hint, INITIATION_SOLUTION } from "./testing/exampleRuns";
 import { missionProgress, missionRuns, user } from "./db/schema";
@@ -25,6 +25,7 @@ import {
   MAX_RUN_BODY_BYTES,
   ReplayBudgetError,
   RunActionsSchema,
+  RunRestartedError,
   saveRun,
   STARTED_AT_MAX,
   STARTED_AT_MIN,
@@ -149,13 +150,51 @@ describe("saveRun / getRun / clearRun", () => {
     await expect(saveRun(t.db, A, "inconnue", [], NOW)).rejects.toThrow();
   });
 
-  it("sans rejoueur injecté, le rejeu passe par le pool de workers (jamais dans le processus principal)", async () => {
+  it("sans rejoueur injecté, le rejeu passe par le pool de processus de rejeu (jamais dans le serveur)", async () => {
     const pool = getReplayPool();
     const before = pool.stats().completed;
     const r = await saveRun(t.db, A, "initiation", SOLUTION, NOW);
     expect(r).toMatchObject({ captured: true, xpEarned: 100 });
     expect(pool.stats().completed).toBe(before + 1);
-    expect(pool.stats().workers).toBeGreaterThan(0);
+    expect(pool.stats().processes).toBeGreaterThan(0);
+  });
+
+  /** Rejeu en mémoire retenu jusqu'à `release()` : simule l'attente du processus de rejeu. */
+  function deferredReplay() {
+    let release!: () => void;
+    const replay: Replayer = (i) => new Promise((resolve) => (release = () => resolve(replayInProcess(missions)(i))));
+    return { replay, release: () => release() };
+  }
+
+  it("« Recommencer » (DELETE) pendant le rejeu : rien n'est écrit, la partie effacée n'est pas ressuscitée", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    const { replay, release } = deferredReplay();
+    const saving = saveRun(t.db, A, "initiation", SOLUTION, NOW, { replay });
+    await clearRun(t.db, A, "initiation");
+    release();
+    await expect(saving).rejects.toBeInstanceOf(RunRestartedError);
+    expect(await getRun(t.db, A, "initiation")).toBeNull();
+    expect(progressRow(A)).toBeUndefined();
+  });
+
+  it("partie recommencée et recréée (autre date) pendant le rejeu : refus, la nouvelle partie est intacte", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    const { replay, release } = deferredReplay();
+    const saving = saveRun(t.db, A, "initiation", SOLUTION, NOW, { replay });
+    await clearRun(t.db, A, "initiation");
+    const again = new Date("2026-12-08T09:59:00Z");
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW, { startedAt: again, replay: replayInProcess(missions) });
+    release();
+    await expect(saving).rejects.toBeInstanceOf(RunRestartedError);
+    expect(await getRun(t.db, A, "initiation")).toEqual({ readable: true, actions: SOLUTION.slice(0, 1), startedAt: again.toISOString() });
+  });
+
+  it("partie inchangée pendant le rejeu (cas normal) : enregistrée", async () => {
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    const { replay, release } = deferredReplay();
+    const saving = saveRun(t.db, A, "initiation", SOLUTION, NOW, { replay });
+    release();
+    await expect(saving).resolves.toMatchObject({ captured: true });
   });
 
   it.each([
@@ -413,7 +452,7 @@ describe("saveRun : actions script", () => {
     const now = vi.spyOn(Date, "now");
     const t0 = 1_000_000;
     now.mockImplementation(() => t0 + checks++);
-    // Horloge simulée dans ce processus : rejeu dans le processus (le worker a sa propre horloge).
+    // Horloge simulée dans ce processus : rejeu dans le processus (le processus de rejeu a sa propre horloge).
     const replay = replayInProcess(missions);
     await expect(saveRun(t.db, A, "initiation", actions, NOW, { budgetMs: 100, replay })).rejects.toThrow(ReplayBudgetError);
     now.mockRestore();

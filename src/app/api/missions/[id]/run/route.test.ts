@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/server/db/client";
 import { ReplayBudgetError } from "@/engine/game/missionRun";
 import { user } from "@/server/db/schema";
-import { getReplayPool, ReplayAbortedError, ReplayBusyError } from "@/server/replay/pool";
+import { RunRestartedError } from "@/server/progress";
+import { getReplayPool, ReplayAbortedError, ReplayBusyError, ReplayUnavailableError } from "@/server/replay/pool";
 
 let t: ReturnType<typeof createTestDb>;
 let current: { id: string; username: string; email: string } | null;
@@ -211,7 +212,7 @@ describe("/api/missions/[id]/run", () => {
     expect(await r.json()).toEqual({ error: "Cette partie est trop lourde à vérifier." });
   });
 
-  it.each(["memory", "timeout"] as const)("422 si le worker de rejeu est arrêté (%s), rien n'est enregistré", async (reason) => {
+  it.each(["memory", "timeout", "crash"] as const)("422 si le processus de rejeu est arrêté (%s), rien n'est enregistré", async (reason) => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     saveHook = async () => {
       throw new ReplayAbortedError(reason);
@@ -233,7 +234,25 @@ describe("/api/missions/[id]/run", () => {
     expect(await r.json()).toEqual({ error: "Le serveur est occupé, réessaie dans un instant." });
   });
 
-  it("le rejeu d'une sauvegarde passe par le worker de production", async () => {
+  it("503 aussi si le processus de rejeu est indisponible", async () => {
+    saveHook = async () => {
+      throw new ReplayUnavailableError();
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "Le serveur est occupé, réessaie dans un instant." });
+  });
+
+  it("409 si la partie a été recommencée pendant le rejeu", async () => {
+    saveHook = async () => {
+      throw new RunRestartedError();
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "Cette partie a été recommencée entre-temps.", code: "restarted" });
+  });
+
+  it("le rejeu d'une sauvegarde passe par le processus de rejeu de production", async () => {
     const before = getReplayPool().stats().completed;
     expect((await put({ actions: SOLUTION })).status).toBe(200);
     expect(getReplayPool().stats().completed).toBe(before + 1);

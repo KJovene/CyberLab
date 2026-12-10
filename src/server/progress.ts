@@ -35,6 +35,17 @@ import { REPLAY_BUDGET_MS, type Replayer } from "./replay/replay";
 
 export { ReplayBudgetError, REPLAY_BUDGET_MS };
 
+/**
+ * La partie a été recommencée (supprimée, voire recréée) pendant le rejeu de cette sauvegarde : rien n'est
+ * écrit (l'enregistrer ressusciterait la partie effacée). Le navigateur qui l'envoyait n'est plus à jour.
+ */
+export class RunRestartedError extends Error {
+  constructor() {
+    super("Partie recommencée pendant le rejeu.");
+    this.name = "RunRestartedError";
+  }
+}
+
 export { MAX_ACTIONS, MAX_COMMAND_LENGTH };
 
 /** Taille maximale (octets UTF-8 du JSON) d'une action de type inconnu acceptée et conservée telle quelle. */
@@ -275,7 +286,7 @@ export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition
 const runKey = (userId: string, missionId: string) => and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId));
 
 /**
- * Rejoue les actions avec le moteur (dans un worker de rejeu, voir `replay/pool.ts`), enregistre la partie
+ * Rejoue les actions avec le moteur (dans un processus de rejeu, voir `replay/pool.ts`), enregistre la partie
  * et, si capturée, la progression.
  *
  * `startedAt` : date de début envoyée par le navigateur, retenue à la première sauvegarde de la partie
@@ -293,8 +304,8 @@ export async function saveRun(
     list?: readonly MissionDefinition[];
     budgetMs?: number;
     /**
-     * Rejeu des actions. Production : `replayInWorker` (worker borné en mémoire et en temps, jamais dans
-     * ce processus). Tests avec des missions de test (`list`) : `replayInProcess(list)`.
+     * Rejeu des actions. Production : `replayInWorker` (processus de rejeu borné en mémoire et en temps,
+     * jamais dans le processus du serveur). Tests avec des missions de test (`list`) : `replayInProcess(list)`.
      */
     replay?: Replayer;
   } = {},
@@ -306,7 +317,8 @@ export async function saveRun(
   const stored = db.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
   const startedAt = stored?.startedAt ?? acceptedStart(opts.startedAt, now);
 
-  // Refus du rejeu (budget, mémoire, délai, file pleine) : l'erreur remonte, rien n'est écrit.
+  // Refus du rejeu (budget, mémoire, délai, file pleine) : l'erreur remonte, rien n'est écrit. Le rejeu est
+  // asynchrone (processus de rejeu) : la partie peut changer pendant l'attente, voir la transaction.
   const { done, total, captured, hintsUsed, paths, fix } = await replay({
     missionId,
     actions,
@@ -315,8 +327,10 @@ export async function saveRun(
   });
 
   return db.transaction((tx) => {
-    // Relue dans la transaction : la date déjà enregistrée n'est jamais remplacée.
+    // Relue dans la transaction : la partie doit être celle d'avant le rejeu (ni supprimée par « Recommencer »
+    // pendant l'attente, ni recréée avec une autre date) ; la date enregistrée n'est jamais remplacée.
     const existing = tx.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
+    if ((existing?.startedAt.getTime() ?? null) !== (stored?.startedAt.getTime() ?? null)) throw new RunRestartedError();
     const kept = existing?.startedAt ?? startedAt;
     const values = {
       actions: JSON.stringify(actions),

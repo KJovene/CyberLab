@@ -1,7 +1,7 @@
 /**
- * Rejeu d'une partie par le moteur, sans base ni session : exécuté dans le worker de rejeu (`worker.ts`),
+ * Rejeu d'une partie par le moteur, sans base ni session : exécuté dans le processus de rejeu (`child.ts`),
  * ou dans le processus pour les tests qui utilisent des missions de test (`replayInProcess`).
- * Ce module ne doit importer ni `server-only`, ni la base, ni Next : il est chargé par le worker.
+ * Ce module ne doit importer ni `server-only`, ni la base, ni Next : il est chargé par le processus de rejeu.
  */
 import { MissionRun } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
@@ -55,7 +55,7 @@ export function replayRun(input: ReplayInput, list: readonly MissionDefinition[]
   };
 }
 
-/** Rejeu dans le processus, avec les missions `list` : TESTS uniquement (la production passe par le worker). */
+/** Rejeu dans le processus, avec les missions `list` : TESTS uniquement (la production passe par le processus de rejeu). */
 export const replayInProcess =
   (list: readonly MissionDefinition[]): Replayer =>
   async (input) =>

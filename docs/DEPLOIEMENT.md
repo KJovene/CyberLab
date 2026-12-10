@@ -25,7 +25,7 @@ puis applique les migrations de la base (`drizzle/`) : une base vide est créée
   plus récent** (`docker version` sur le serveur ; Coolify installe une version récente) : le contrôle de
   santé de l'image utilise l'option `--start-interval`, apparue avec Docker 25 (avec une version plus
   ancienne, le build risque d'échouer sur cette option inconnue : mets Docker à jour). Pour le build de l'image,
-  prévois au moins **2 Go de mémoire** (ou de la mémoire d'échange) ; à l'exécution, prévois **1 Go**
+  prévois au moins **2 Go de mémoire** (ou de la mémoire d'échange) ; à l'exécution, prévois **1,5 Go**
   pour le conteneur (voir « Mémoire à prévoir »).
 - Un nom de domaine (ou sous-domaine) dont l'enregistrement DNS `A` (et `AAAA` si ton serveur a de
   l'IPv6) pointe vers le serveur, **avant** le premier déploiement (sinon Let's Encrypt échoue).
@@ -36,25 +36,40 @@ puis applique les migrations de la base (`drizzle/`) : une base vide est créée
 ### Mémoire à prévoir
 
 Le serveur ne fait jamais confiance au navigateur : à chaque sauvegarde, il rejoue toute la partie avec
-le moteur du jeu. Ce rejeu tourne dans des **workers** séparés (threads Node.js), bornés en mémoire et
-en temps : une commande qui coûterait trop cher (bogue du moteur, partie malveillante) fait échouer
-son worker — la sauvegarde est refusée (« Cette partie est trop lourde à vérifier », réessayée à la
-commande suivante) — sans faire tomber ni bloquer le site.
+le moteur du jeu. Ce rejeu tourne dans des **processus séparés** (`replay-child.cjs`, lancés par le
+serveur), bornés en mémoire et en temps : une commande qui coûterait trop cher (bogue du moteur,
+partie malveillante) fait mourir son processus de rejeu — la sauvegarde est refusée (« Cette partie est
+trop lourde à vérifier », renvoyée à la commande suivante) — sans faire tomber ni bloquer le site.
 
-| Poste | Mémoire |
+Mesures (Node 24, build de production) :
+
+| Poste | Mémoire résidente |
 |---|---|
-| Processus principal (Next.js, base SQLite) | environ 120 Mo au repos ; compte 300 Mo en charge |
-| Worker de rejeu, **2 au plus** | environ 45 Mo chacun une fois chargé ; au pire **256 Mo** (anciennes générations) **+ 32 Mo** (jeunes générations) de tas JavaScript, plus 4 Mo de pile et le code, soit environ 330 Mo chacun avant d'être arrêté |
-| **Total au pire** | **environ 1 Go** (2 × 330 Mo + processus principal) |
+| Serveur (Next.js, base SQLite) | environ 115 Mo au repos, 165 Mo après quelques sauvegardes ; compte 300 Mo en charge |
+| Processus de rejeu, **2 au plus** | environ 60 Mo chacun une fois chargé. Tas JavaScript limité à 256 Mo (`--max-old-space-size=256`, plus 16 Mo par semi-espace des jeunes générations) : arrêté vers **300 Mo** dans les cas courants (tableaux, Map, chaînes qui grossissent), mais une très grosse allocation d'un coup a été mesurée jusqu'à **620 Mo** avant l'arrêt |
+| **Total au pire** | **environ 1,5 Go** (2 × 620 Mo + serveur) ; en usage normal, 250 à 400 Mo |
 
-Si tu fixes une limite de mémoire au conteneur (Coolify : onglet *Resource Limits* de
-l'application ; Docker : `--memory`), ne descends pas **sous 1 Go** : en dessous, deux rejeux
-coûteux simultanés pourraient faire tuer tout le conteneur par le système au lieu du seul worker
-fautif. Les autres limites sont fixes : 3 s de budget par rejeu, arrêt forcé du worker à 5 s, au plus
-2 rejeux en même temps et 16 en attente ; au-delà, la sauvegarde est refusée (« Le serveur est
-occupé ») et le navigateur la renvoie à la commande suivante. Un worker arrêté est remplacé
-automatiquement ; une ligne `[cyberlab] Rejeu arrêté (memory | timeout)` apparaît alors dans les
-journaux.
+Prévois donc **1,5 Go** pour le conteneur, et ne lui fixe pas de limite de mémoire plus basse
+(Coolify : réglages de ressources de l'application ; Docker : `--memory`) sans raison. Sous Linux, les
+processus de rejeu se signalent au noyau comme les premiers à sacrifier (`oom_score_adj`) : si la
+mémoire du conteneur vient malgré tout à manquer, c'est un processus de rejeu qui est tué (la
+sauvegarde est refusée), pas le serveur — mais ne descends jamais sous 1 Go.
+
+Les autres limites sont fixes : 3 s de budget par rejeu, processus tué (`SIGKILL`) à 5 s, au plus 2
+rejeux en même temps, 16 en attente et 15 s d'attente ; au-delà, la sauvegarde est refusée (« Le
+serveur est occupé », 503) et le navigateur la renvoie à la commande suivante. Un processus mort est
+remplacé automatiquement ; une ligne `[cyberlab] Rejeu arrêté (memory | timeout | crash)` apparaît
+alors dans les journaux, souvent précédée du message de V8 (« JavaScript heap out of memory »).
+
+Si `replay-child.cjs` manque ou ne démarre pas (image mal construite), chaque échec affiche
+`[cyberlab] processus de rejeu indisponible : …` ; après 3 échecs consécutifs, les sauvegardes sont
+refusées tout de suite (503) pendant 30 s avant un nouvel essai. Le fichier est produit par
+`npm run build` (étape `postbuild`) : `next build` seul ne le crée pas.
+
+**Arrêt et redéploiement** : à l'arrêt du serveur, ses processus de rejeu s'arrêtent avec lui (ils
+quittent dès que le serveur disparaît, même tué brutalement). Une sauvegarde en cours de vérification
+à ce moment-là est perdue **avant** toute écriture en base : le navigateur la renvoie, complète, à la
+commande suivante.
 
 ## Variables d'environnement
 
@@ -243,9 +258,10 @@ plus la lire : restaure alors la sauvegarde faite avant la mise à jour.
   ouverture large au public).
 - **Une seule instance** : SQLite dans un volume, pas de répartition sur plusieurs conteneurs. La
   limitation des tentatives est gardée en mémoire et repart de zéro à chaque redémarrage.
-- **Limites des workers de rejeu** : elles portent sur le tas JavaScript ; la mémoire des tampons
-  binaires (`ArrayBuffer`) n'y est pas comptée. Le moteur plafonne déjà la taille de ses sorties, mais
-  c'est une raison de plus de garder la marge de 1 Go ci-dessus.
+- **Limite des processus de rejeu** : elle porte sur le tas JavaScript ; la mémoire des tampons
+  binaires (`ArrayBuffer`) n'y est pas comptée, et une très grosse allocation unique dépasse le plafond
+  avant l'arrêt (mesuré jusqu'à 620 Mo). Le moteur plafonne déjà la taille de ses sorties ; garde la
+  marge de 1,5 Go ci-dessus.
 - **Une seule adresse** : le site ne fonctionne que sous l'origine de `BETTER_AUTH_URL` (voir plus
   haut) ; utilise des redirections pour les autres adresses.
 - **Essai local en `http://localhost`** : en production, les cookies sont `Secure` ; Chromium les

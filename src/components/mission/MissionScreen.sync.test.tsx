@@ -87,6 +87,17 @@ describe("MissionScreen — reprise et sauvegarde", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
   });
 
+  it("409 : partie recommencée ailleurs, cet onglet n'envoie plus rien", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementationOnce(() => ok(409, { error: "Cette partie a été recommencée entre-temps.", code: "restarted" }));
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("recommencée dans un autre onglet"));
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls("PUT")).toHaveLength(1);
+  });
+
   it("une seule requête à la fois : la plus récente liste part après la première", async () => {
     const user = userEvent.setup();
     let release!: () => void;
