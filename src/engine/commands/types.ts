@@ -26,6 +26,8 @@ export interface CommandContext {
   subshell?: boolean;
   /** L'entrée standard est le terminal (ni tube, ni redirection `<`, ni `find -exec`). */
   stdinTerminal?: boolean;
+  /** L'entrée standard vient d'une redirection `<` d'un fichier ordinaire (`fstat` : sa taille en octets). */
+  stdinFile?: { size: number };
 }
 
 export interface CommandResult {

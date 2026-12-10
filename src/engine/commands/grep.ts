@@ -3,7 +3,7 @@ import { baseName, joinShown, lines } from "./fileutil";
 import { unsupportedOption } from "./fs";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, spendWork, tooManyArgs, workNotice } from "./limits";
 import { compileGrep, RegexError, type GrepRegex, type RegexMode } from "./regex";
-import { chargeText, readFile, splitLines, textWorkNotice } from "./textio";
+import { chargeText, readFile, splitLines, TextOutput, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 import { matchPattern } from "../shell/glob";
 
@@ -22,6 +22,13 @@ import { matchPattern } from "../shell/glob";
  * millisecondes, ce qui borne l'écart entre deux contrôles du budget.
  */
 const MAX_REGEX_LINE_WORK = 5e6;
+/**
+ * Travail maximal de `-o` sur une ligne, compté au pire (voir `matchesOf`) : moins d'une demi-seconde
+ * dans le pire cas réel. Une ligne courante (moins de quelques milliers de caractères) en est très loin.
+ */
+const MAX_ONLY_LINE_WORK = 5e7;
+/** Travail compté de `-o` pour une unité du travail de la ligne de commande. */
+const ONLY_WORK_PER_UNIT = 2048;
 const LINE_TOO_COSTLY = "(CyberLab) motif trop coûteux pour une ligne aussi longue";
 const STDIN_NAME = "(standard input)";
 
@@ -248,7 +255,7 @@ interface Search {
   ctx: CommandContext;
   o: GrepOptions;
   regex: GrepRegex | null;
-  out: string;
+  out: TextOutput;
   errors: string[];
   /** Erreur de fichier (code 2). */
   failed: boolean;
@@ -271,18 +278,50 @@ function fileError(s: Search, shown: string, code: string): void {
   if (!s.o.silent) s.errors.push(`grep: ${shown}: ${code}`);
 }
 
-/** Toutes les correspondances non vides d'une ligne (`-o`). */
-function matchesOf(regex: GrepRegex, line: string): string[] {
-  const out: string[] = [];
+/**
+ * Toutes les correspondances non vides d'une ligne (`-o`), passées à `emit` (faux : arrêt). Chaque
+ * recherche peut parcourir la ligne jusqu'au bout (`\(x*y\)*` sur des x : correspondance vide, mais
+ * l'automate reste vivant) : son coût est compté au pire, (longueur restante + 1) × taille du programme,
+ * et la ligne est refusée au-delà de `MAX_ONLY_LINE_WORK`, avant que le travail ne soit fait. Faux si la
+ * ligne est trop coûteuse.
+ */
+function matchesOf(s: Search, regex: GrepRegex, line: string, emit: (m: string) => boolean): boolean {
   const m = regex.re.matcher(line);
   let pos = 0;
-  while (pos <= line.length && m.find(pos)) {
+  let work = 0;
+  let charged = 0;
+  let finds = 0;
+  while (pos <= line.length) {
+    work += (line.length - pos + 1) * regex.size;
+    if (work > MAX_ONLY_LINE_WORK) return false;
+    // Le même travail compté dépense aussi celui de la ligne de commande : beaucoup de lignes coûteuses
+    // à la suite s'arrêtent avec le message de travail épuisé.
+    const units = Math.floor(work / ONLY_WORK_PER_UNIT) - charged;
+    if (units > 0) {
+      charged += units;
+      if (!spendWork(s.ctx, units)) {
+        s.errors.push(textWorkNotice("grep"));
+        s.stopped = true;
+        s.done = true;
+        return true;
+      }
+    }
+    if (++finds % 16 === 0) checkBudget(s.ctx);
+    if (!m.find(pos)) break;
     const start = m.start(regex.group);
     const end = m.end(regex.group);
-    if (end > start) out.push(line.slice(start, end));
+    if (end > start && !emit(line.slice(start, end))) return true;
+    // Correspondance vide : on avance d'un caractère après son début.
     pos = end > start ? end : Math.max(start, pos) + 1;
   }
-  return out;
+  return true;
+}
+
+/** Ajoute à la sortie ; faux (et fin de la recherche) quand elle est pleine ou le travail épuisé. */
+function put(s: Search, text: string): boolean {
+  if (s.out.add(text)) return true;
+  s.done = true;
+  return false;
 }
 
 /** Cherche dans le contenu d'une entrée ; `name` : nom affiché. */
@@ -312,10 +351,10 @@ function searchContent(s: Search, name: string, content: string, showName: boole
   let afterLeft = 0;
   const emit = (i: number, sep: string, text: string) => {
     const gap = lastPrinted === -1 ? s.printedAny : lastPrinted !== i - 1;
-    if (context && (o.before > 0 || o.after > 0) && gap) s.out += "--\n";
-    s.out += `${prefix(i, sep)}${text}\n`;
+    if (context && (o.before > 0 || o.after > 0) && gap && !put(s, "--\n")) return false;
     s.printedAny = true;
     lastPrinted = i;
+    return put(s, prefix(i, sep)) && put(s, `${text}\n`);
   };
   for (let i = 0; i < ls.length; i++) {
     const line = ls[i];
@@ -333,7 +372,7 @@ function searchContent(s: Search, name: string, content: string, showName: boole
     const hit = (s.regex !== null && s.regex.re.test(line)) !== o.invert;
     if (!hit || selected >= o.max) {
       if (context && afterLeft > 0) {
-        emit(i, "-", line);
+        if (!emit(i, "-", line)) return;
         afterLeft--;
       }
       continue;
@@ -347,21 +386,22 @@ function searchContent(s: Search, name: string, content: string, showName: boole
     if (o.list || o.listMissing) break;
     if (!printLines) continue;
     if (o.only) {
-      if (!o.invert && s.regex) for (const m of matchesOf(s.regex, line)) s.out += `${prefix(i, ":")}${m}\n`;
+      if (!o.invert && s.regex && !matchesOf(s, s.regex, line, (m) => put(s, prefix(i, ":")) && put(s, `${m}\n`))) {
+        s.costly = true;
+        s.done = true;
+        return;
+      }
+      if (s.done) return;
     } else {
-      for (let k = Math.max(lastPrinted + 1, i - o.before); k < i; k++) emit(k, "-", ls[k]);
-      emit(i, ":", line);
+      for (let k = Math.max(lastPrinted + 1, i - o.before); k < i; k++) if (!emit(k, "-", ls[k])) return;
+      if (!emit(i, ":", line)) return;
       afterLeft = o.after;
-    }
-    if (s.out.length > MAX_OUTPUT) {
-      s.done = true;
-      return;
     }
   }
   // Comme GNU, -l et -L l'emportent sur -c.
-  if (o.count && !o.list && !o.listMissing) s.out += `${showName ? name + ":" : ""}${selected}\n`;
-  if (o.list && selected > 0) s.out += `${name}\n`;
-  if (o.listMissing && selected === 0) s.out += `${name}\n`;
+  if (o.count && !o.list && !o.listMissing && !put(s, `${showName ? name + ":" : ""}${selected}\n`)) return;
+  if (o.list && selected > 0 && !put(s, `${name}\n`)) return;
+  if (o.listMissing && selected === 0 && !put(s, `${name}\n`)) return;
   if (binary && selected > 0 && !quietOut) s.errors.push(`grep: ${name}: binary file matches`);
 }
 
@@ -376,6 +416,12 @@ function nameIncluded(o: GrepOptions, path: string): boolean {
 /** Lit un fichier par son chemin absolu (identité du shell) et y cherche ; erreurs de grep. */
 function searchFile(s: Search, abs: string, shown: string, showName: boolean): void {
   const { ctx } = s;
+  // Entrée cumulée pleine : le fichier n'est pas lu (ni `file_read`).
+  if (s.inputTotal >= MAX_INPUT) {
+    s.errors.push(INPUT_LIMIT_NOTICE);
+    s.done = true;
+    return;
+  }
   let content: string;
   try {
     content = ctx.host.vfs.read(abs, ctx.session.cred);
@@ -519,7 +565,7 @@ export const grep: Command = {
       ctx,
       o,
       regex,
-      out: "",
+      out: new TextOutput(ctx, "grep"),
       errors,
       failed: false,
       found: false,
@@ -560,9 +606,9 @@ export const grep: Command = {
       if (!nameIncluded(o, f)) continue;
       searchFile(s, abs, f, showName);
     }
-    if (s.costly) return { stdout: s.out, stderr: [...errors, LINE_TOO_COSTLY].join("\n"), exitCode: 2 };
-    const failed = s.failed || s.stopped;
+    if (s.costly) return { stdout: s.out.text(), stderr: [...errors, ...s.out.notice(), LINE_TOO_COSTLY].join("\n"), exitCode: 2 };
+    const failed = s.failed || s.stopped || s.out.stopped;
     const exitCode = failed && !(o.quiet && s.found) ? 2 : s.found ? 0 : 1;
-    return { stdout: o.quiet ? "" : s.out, stderr: errors.join("\n"), exitCode };
+    return { stdout: o.quiet ? "" : s.out.text(), stderr: [...errors, ...s.out.notice()].join("\n"), exitCode };
   },
 };

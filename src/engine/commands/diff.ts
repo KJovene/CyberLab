@@ -2,7 +2,8 @@ import { VfsError, vfsMessage } from "../world/vfs";
 import { baseName, joinShown, lines, tools } from "./fileutil";
 import { parseOptions, q } from "./fs";
 import { checkBudget } from "./limits";
-import { chargeText, outputFull, readFile, splitLines, textWorkNotice } from "./textio";
+import { chargeText, readFile, splitLines, TextOutput, textWorkNotice } from "./textio";
+import { parseTz, strftime, type Zone } from "./date";
 import type { Command, CommandResult } from "./types";
 
 /**
@@ -123,29 +124,24 @@ interface Side {
 /** Ligne affichée, suivie de la note de GNU si c'est la dernière d'un fichier sans fin de ligne. */
 const show = (prefix: string, s: Side, i: number) => `${prefix}${s.lines[i]}\n${s.noEol && i === s.lines.length - 1 ? NO_EOL + "\n" : ""}`;
 
-function normalFormat(a: Side, b: Side, blocks: Block[]): string {
+function normalFormat(a: Side, b: Side, blocks: Block[], out: TextOutput): void {
   const range = (lo: number, hi: number) => (hi - lo <= 1 ? `${hi === lo ? lo : lo + 1}` : `${lo + 1},${hi}`);
-  let out = "";
   for (const bl of blocks) {
-    if (bl.a0 === bl.a1) out += `${bl.a0}a${range(bl.b0, bl.b1)}\n`;
-    else if (bl.b0 === bl.b1) out += `${range(bl.a0, bl.a1)}d${bl.b0}\n`;
-    else out += `${range(bl.a0, bl.a1)}c${range(bl.b0, bl.b1)}\n`;
-    for (let i = bl.a0; i < bl.a1; i++) out += show("< ", a, i);
-    if (bl.a0 !== bl.a1 && bl.b0 !== bl.b1) out += "---\n";
-    for (let i = bl.b0; i < bl.b1; i++) out += show("> ", b, i);
-    if (outputFull(out)) break;
+    let head: string;
+    if (bl.a0 === bl.a1) head = `${bl.a0}a${range(bl.b0, bl.b1)}\n`;
+    else if (bl.b0 === bl.b1) head = `${range(bl.a0, bl.a1)}d${bl.b0}\n`;
+    else head = `${range(bl.a0, bl.a1)}c${range(bl.b0, bl.b1)}\n`;
+    if (!out.add(head)) return;
+    for (let i = bl.a0; i < bl.a1; i++) if (!out.add(show("< ", a, i))) return;
+    if (bl.a0 !== bl.a1 && bl.b0 !== bl.b1 && !out.add("---\n")) return;
+    for (let i = bl.b0; i < bl.b1; i++) if (!out.add(show("> ", b, i))) return;
   }
-  return out;
 }
 
-/** Date d'en-tête de `diff -u` : `2026-12-10 12:00:00.000000000 +0000`. */
-function stamp(d: Date): string {
-  const p = (n: number, w = 2) => String(n).padStart(w, "0");
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}.${p(d.getUTCMilliseconds(), 3)}000000 +0000`;
-}
-
-function unifiedFormat(a: Side, b: Side, blocks: Block[], context: number): string {
-  let out = `--- ${a.name}\t${stamp(a.mtime)}\n+++ ${b.name}\t${stamp(b.mtime)}\n`;
+function unifiedFormat(a: Side, b: Side, blocks: Block[], context: number, zone: Zone, out: TextOutput): void {
+  // Date d'en-tête de `diff -u` : `2026-12-10 12:00:00.000000000 +0000` (fuseau de TZ, comme date).
+  const stamp = (d: Date) => strftime("%Y-%m-%d %H:%M:%S.%N %z", d.getTime(), zone);
+  if (!out.add(`--- ${a.name}\t${stamp(a.mtime)}\n+++ ${b.name}\t${stamp(b.mtime)}\n`)) return;
   const range = (start: number, len: number) => (len === 1 ? `${start + 1}` : len === 0 ? `${start},0` : `${start + 1},${len}`);
   let i = 0;
   while (i < blocks.length) {
@@ -158,20 +154,18 @@ function unifiedFormat(a: Side, b: Side, blocks: Block[], context: number): stri
     const aEnd = Math.min(a.lines.length, last.a1 + context);
     const bStart = first.b0 - (first.a0 - aStart);
     const bEnd = last.b1 + (aEnd - last.a1);
-    out += `@@ -${range(aStart, aEnd - aStart)} +${range(bStart, bEnd - bStart)} @@\n`;
+    if (!out.add(`@@ -${range(aStart, aEnd - aStart)} +${range(bStart, bEnd - bStart)} @@\n`)) return;
     let ai = aStart;
     for (let k = i; k <= j; k++) {
       const bl = blocks[k];
-      for (; ai < bl.a0; ai++) out += show(" ", a, ai);
-      for (let x = bl.a0; x < bl.a1; x++) out += show("-", a, x);
-      for (let y = bl.b0; y < bl.b1; y++) out += show("+", b, y);
+      for (; ai < bl.a0; ai++) if (!out.add(show(" ", a, ai))) return;
+      for (let x = bl.a0; x < bl.a1; x++) if (!out.add(show("-", a, x))) return;
+      for (let y = bl.b0; y < bl.b1; y++) if (!out.add(show("+", b, y))) return;
       ai = bl.a1;
     }
-    for (; ai < aEnd; ai++) out += show(" ", a, ai);
-    if (outputFull(out)) break;
+    for (; ai < aEnd; ai++) if (!out.add(show(" ", a, ai))) return;
     i = j + 1;
   }
-  return out;
 }
 
 const diff: Command = {
@@ -260,8 +254,18 @@ const diff: Command = {
         return id;
       });
     const { blocks, simplified } = diffBlocks(toIds(a), toIds(b), () => checkBudget(ctx));
-    const stdout = unified ? unifiedFormat(a, b, blocks, context) : normalFormat(a, b, blocks);
-    return { stdout, stderr: simplified ? SIMPLIFIED_NOTE : "", exitCode: 1 };
+    const notes = simplified ? [SIMPLIFIED_NOTE] : [];
+    const out = new TextOutput(ctx, "diff");
+    if (unified) {
+      const tz = ctx.session.exported.has("TZ") ? ctx.session.env.get("TZ") : undefined;
+      let zone = parseTz(tz);
+      if (zone === null) {
+        notes.push(`diff: (CyberLab) fuseau horaire TZ=${q(tz ?? "")} non simulé : dates des en-têtes en UTC.`);
+        zone = parseTz(undefined)!;
+      }
+      unifiedFormat(a, b, blocks, context, zone, out);
+    } else normalFormat(a, b, blocks, out);
+    return out.result(notes, out.stopped ? 2 : 1);
   },
 };
 

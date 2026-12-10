@@ -3,7 +3,7 @@ import { lines } from "./fileutil";
 import { parseOptions } from "./fs";
 import { checkBudget } from "./limits";
 import { digest, type HashName } from "./hash";
-import { chargeText, readFile, readInputs, splitLines, textResult, textWorkNotice } from "./textio";
+import { chargeText, readFile, readInputs, splitLines, TextOutput, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -21,7 +21,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 function check(tool: string, algo: HashName, ctx: CommandContext, files: string[], quiet: boolean, status: boolean): CommandResult {
   const read = readInputs(tool, ctx, files);
   if ("exitCode" in read) return read;
-  const out: string[] = [];
+  const out = new TextOutput(ctx, tool);
   const errors = [...read.errors];
   let failed = read.failed;
   const hexLen = HEX_LENGTH[algo];
@@ -50,17 +50,18 @@ function check(tool: string, algo: HashName, ctx: CommandContext, files: string[
       } catch (e) {
         if (!(e instanceof VfsError)) throw e;
         errors.push(`${tool}: ${name}: ${vfsMessage(e.code)}`);
-        if (!status) out.push(`${name}: FAILED open or read`);
+        if (!status) out.add(`${name}: FAILED open or read\n`);
         unreadable++;
         continue;
       }
       if (!chargeText(ctx, content.length)) {
         errors.push(textWorkNotice(tool));
-        return { stdout: status ? "" : out.map((l) => l + "\n").join(""), stderr: errors.join("\n"), exitCode: 1 };
+        return { stdout: out.text(), stderr: errors.join("\n"), exitCode: 1 };
       }
       const ok = digest(algo, content) === expected;
       if (!ok) mismatched++;
-      if (!status && (!ok || !quiet)) out.push(`${name}: ${ok ? "OK" : "FAILED"}`);
+      if (!status && (!ok || !quiet)) out.add(`${name}: ${ok ? "OK" : "FAILED"}\n`);
+      if (out.stopped) return out.result(errors, 1);
     }
     if (valid === 0) {
       errors.push(`${tool}: ${listName}: no properly formatted ${LABEL[algo]} checksum lines found`);
@@ -74,7 +75,7 @@ function check(tool: string, algo: HashName, ctx: CommandContext, files: string[
     }
     if (unreadable > 0 || mismatched > 0) failed = true;
   }
-  return { stdout: out.map((l) => l + "\n").join(""), stderr: errors.join("\n"), exitCode: failed ? 1 : 0 };
+  return out.result(errors, failed ? 1 : 0);
 }
 
 function sumCommand(algo: HashName): Command {
@@ -114,12 +115,12 @@ function sumCommand(algo: HashName): Command {
       const mark = o.flags.has("b") ? "*" : " ";
       const read = readInputs(tool, ctx, o.operands);
       if ("exitCode" in read) return read;
-      let stdout = "";
+      const out = new TextOutput(ctx, tool);
       for (const inp of read.inputs) {
         checkBudget(ctx);
-        stdout += `${digest(algo, inp.content)} ${mark}${inp.name}\n`;
+        if (!out.add(`${digest(algo, inp.content)} ${mark}${inp.name}\n`)) break;
       }
-      return textResult(stdout, read.errors);
+      return out.result(read.errors);
     },
   };
 }

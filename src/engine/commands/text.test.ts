@@ -181,24 +181,29 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 60);
   });
 
-  it("chaîne de base64 de 55 étages : interrompue à temps (budget de rejeu ou travail de la ligne)", () => {
-    const s = heavy();
-    const t0 = performance.now();
-    const s2 = makeSession(undefined, { shouldStop: () => performance.now() - t0 > 150 });
+  it("chaîne de base64 de 55 étages : arrêtée par le travail de la ligne (en jeu comme au rejeu), vite", () => {
+    const s2 = makeSession();
     s2.execute(`echo ${"x".repeat(480)} > b`);
     s2.execute(`cat ${many("b", 60)} > c`);
     s2.execute(`cat ${many("c", 8)} > d`);
-    // Chaque étage de 1 Mio dépense 8 192 unités du travail de la ligne : la chaîne s'arrête d'elle-même
-    // vers le 12e étage, en jeu comme au rejeu ; sinon le budget de temps l'interrompt.
-    let r: ReturnType<typeof s2.execute> | null = null;
-    try {
-      r = s2.execute(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`);
-    } catch (e) {
-      expect(e).toBeInstanceOf(ReplayBudgetError);
-    }
-    if (r) expect(r.stderr).toContain("base64: (CyberLab) arrêt : trop de texte traité sur cette ligne");
-    expect(performance.now() - t0).toBeLessThan(600);
-    expect(s).toBeDefined();
+    // Chaque étage lit et écrit environ 1 Mio : 8 192 unités sur les 100 000 de la ligne. La chaîne
+    // s'arrête d'elle-même après une douzaine d'étages, sans dépendre du budget de temps.
+    const t0 = performance.now();
+    const r = s2.execute(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(r.stderr).toContain("base64: (CyberLab) arrêt : trop de texte traité sur cette ligne");
+    expect(r.stdout).toBe("");
+  });
+
+  it("tube coûteux sous le travail de la ligne : shouldStop l'interrompt dans une commande", () => {
+    let armed = false;
+    let calls = 0;
+    const s2 = makeSession(undefined, { shouldStop: () => armed && ++calls > 5 });
+    s2.execute(`echo ${"x".repeat(480)} > b`);
+    s2.execute(`cat ${many("b", 60)} > c`);
+    armed = true;
+    expect(() => s2.execute("cat c c c c | sort | uniq -c | sort -rn")).toThrow(ReplayBudgetError);
+    expect(calls).toBe(6);
   });
 
   it("base64 : aller-retour correct, y compris non-ASCII", () => {

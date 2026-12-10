@@ -1,7 +1,7 @@
 import { VfsError, vfsMessage } from "../world/vfs";
 import { unsupportedOption } from "./fs";
 import { grep } from "./grep";
-import { fromBytes, readInputs, textResult, toBytes } from "./textio";
+import { fromBytes, readInputs, TextOutput, toBytes } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 function lines(manual: string[]): string {
@@ -123,12 +123,13 @@ function headTail(tool: "head" | "tail"): Command["run"] {
     if ("exitCode" in read) return read;
     const { inputs, errors } = read;
     const showHeaders = headers ?? files.length > 1;
-    let stdout = "";
-    inputs.forEach((inp, idx) => {
-      if (showHeaders) stdout += `${idx > 0 ? "\n" : ""}==> ${inp.stdin ? "standard input" : inp.name} <==\n`;
-      stdout += pick(tool, p, inp.content);
-    });
-    return textResult(stdout, errors);
+    const out = new TextOutput(ctx, tool);
+    for (let idx = 0; idx < inputs.length; idx++) {
+      const inp = inputs[idx];
+      if (showHeaders && !out.add(`${idx > 0 ? "\n" : ""}==> ${inp.stdin ? "standard input" : inp.name} <==\n`)) break;
+      if (!out.add(pick(tool, p, inp.content))) break;
+    }
+    return out.result(errors);
   };
 }
 
@@ -227,15 +228,17 @@ const base64: Command = {
     const content = inputs[0].content;
     if (decode) {
       try {
-        return { stdout: decodeBase64(content.replace(/\s+/g, "")), exitCode: 0 };
+        const decoded = new TextOutput(ctx, "base64");
+        decoded.add(decodeBase64(content.replace(/\s+/g, "")));
+        return decoded.result([]);
       } catch {
         return { stdout: "", stderr: "base64: invalid input", exitCode: 1 };
       }
     }
     const enc = encodeBase64(content);
-    const rows: string[] = [];
-    for (let i = 0; i < enc.length; i += 76) rows.push(enc.slice(i, i + 76));
-    return { stdout: rows.join("\n") + "\n", exitCode: 0 };
+    const out = new TextOutput(ctx, "base64");
+    for (let i = 0; i < enc.length; i += 76) if (!out.add(`${enc.slice(i, i + 76)}\n`)) break;
+    return out.result([]);
   },
 };
 

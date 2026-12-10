@@ -547,3 +547,145 @@ describe("travail de la ligne et budget de rejeu", () => {
     expect(g.stderr).toContain("grep: (CyberLab) arrêt");
   });
 });
+
+describe("coût piloté par les arguments et la sortie (fix round 1, Ruling P7-R12)", () => {
+  const K = 256 * 1024 - 1;
+  const CAP = 1024 * 1024 + 100;
+  /** Fichiers denses (256 Kio) et une variable de 100 Ko ; aucun budget de temps : seules les bornes jouent. */
+  function dense() {
+    const s = makeSession();
+    put(s, "n", "\n".repeat(K));
+    put(s, "c", ":".repeat(K - 1) + "\n");
+    put(s, "x", "x".repeat(250000) + " y\n");
+    put(s, "ab", "a b\n".repeat(65000));
+    put(s, "same", "a\n".repeat(130000));
+    s.execute("D=$(printf '%0100000d' 0)");
+    return s;
+  }
+  const fast = (s: ShellSession, line: string) => {
+    const t = performance.now();
+    const r = s.execute(line);
+    const ms = performance.now() - t;
+    expect(ms, line.slice(0, 80)).toBeLessThan(1000);
+    return r;
+  };
+  const count = (r: { stdout: string }) => Number(r.stdout.trim());
+
+  it("column -t : une cellule immense ne fait plus exploser la mémoire", () => {
+    const s = dense();
+    expect(count(fast(s, "printf '%0250000d y\\n' 0 > big; seq 100000 | paste - - | cat big - | column -t | wc -c"))).toBeLessThanOrEqual(CAP);
+    expect(count(fast(s, "cat x ab ab ab | column -t | wc -c"))).toBeLessThanOrEqual(CAP);
+    expect(fast(s, `printf 'a b\\n' | column -t -s "$D "`).stdout).toBe("a  b\n");
+  });
+
+  it("cut : listes immenses (intervalles fusionnés), résultat exact", () => {
+    const s = dense();
+    expect(fast(s, "printf '%01000000d\\n' 0 | cut -b $(seq -s, 1 2 60000) | wc -c").stdout).toBe("30001\n");
+    expect(fast(s, "printf '%01000000d\\n' 0 | tr 0 : | cut -d: -f$(seq -s, 1 2 20000) | wc -c").stdout).toBe("10000\n");
+    expect(fast(s, "echo abcdef | cut -b 5,1-2,2-3,6 --output-delimiter=_").stdout).toBe("abc_ef\n");
+    expect(fast(s, "echo abcdef | cut -c 2,4 --complement").stdout).toBe("acef\n");
+    expect(count(fast(s, `cat c c c c | cut -d: -f1- --output-delimiter="$D" | wc -c`))).toBeLessThanOrEqual(CAP);
+  });
+
+  it("grep -o : coût d'une ligne borné, correspondances vides bien avancées", () => {
+    const s = dense();
+    const r = fast(s, "printf '%0100000d\\n' 0 | tr 0 x | grep -o '\\(x*y\\)*'");
+    expect(r).toMatchObject({ exitCode: 2, stderr: "(CyberLab) motif trop coûteux pour une ligne aussi longue" });
+    expect(fast(s, "printf '%02000d\\n' 0 | grep -o . | wc -l").stdout).toBe("2000\n");
+    expect(fast(s, "echo 'aaa bbb' | grep -o 'a*'").stdout).toBe("aaa\n");
+    expect(count(fast(s, "cat x x x x | grep -o x | wc -c"))).toBeGreaterThan(0);
+    // Le travail compté de -o dépense aussi celui de la ligne : des lignes coûteuses répétées s'arrêtent.
+    const loop = fast(s, "printf '%05000d\\n' 0 > l; for i in $(seq 1 200); do grep -o . l > /dev/null; done");
+    expect(loop.stderr).toContain("grep: (CyberLab) arrêt : trop de texte traité");
+  });
+
+  it("sort : clés -k bornées, extraction comptée, tri interruptible", () => {
+    const s = dense();
+    expect(fast(s, `cat same | sort ${Array(33).fill("-k1").join(" ")}`)).toMatchObject({ stderr: "sort: (CyberLab) nombre de clés -k limité à 32", exitCode: 2 });
+    expect(fast(s, "cat n n n n | sort -k1,1 -k1,1 -k1,1 | wc -l").stderr).toContain("sort: (CyberLab) arrêt");
+    expect(fast(s, "cat same | sort -k1,1 -k1,1 | uniq -c").stdout).toBe(" 130000 a\n");
+    // Le tri fusion contrôle le budget toutes les 4 096 comparaisons : il s'arrête au milieu du tri.
+    let calls = 0;
+    let armed = false;
+    const s2 = makeSession(undefined, { shouldStop: () => armed && ++calls > 4 });
+    put(s2, "same", "b\na\n".repeat(30000));
+    armed = true;
+    expect(() => s2.execute("sort same")).toThrow(ReplayBudgetError);
+  });
+
+  it("nl, paste, seq, xxd, strings, rev, cat -A, tr : sortie bornée et comptée", () => {
+    const s = dense();
+    for (const line of [
+      "cat n n n n | nl -ba -w 4096 | wc -c",
+      `cat n n n n | nl -ba -s "$D" | wc -c`,
+      `seq 3 | paste - /dev/null${" /dev/null".repeat(59)} -d "$D" | wc -c`,
+      `cat n n n n | paste - ${Array(60).fill("/dev/null").join(" ")} | wc -c`,
+      `seq -s "$D" 100 | wc -c`,
+      "cat c c c c | xxd | wc -c",
+      "cat c c c c | xxd -p -c 100000000 | wc -c",
+      "cat c c c c | strings -n 1 | wc -c",
+      "cat n n n n | rev | wc -c",
+      "cat c c c c | cat -A | wc -c",
+      "cat n n n n | cat -n | wc -c",
+      "cat c c c c | tr : x | wc -c",
+    ]) {
+      expect(count(fast(s, line)), line).toBeLessThanOrEqual(CAP);
+    }
+    expect(fast(s, `echo a | tr a "${Array(1500).fill("[a*65535]").join("")}"`).stdout).toBe("a\n");
+    expect(fast(s, `echo abc | tr -s abc "x[y*100000000]"`).stdout).toBe("xy\n");
+    expect(fast(s, `seq 0 0.${"0".repeat(80)}1 1`)).toMatchObject({ stderr: "seq: (CyberLab) nombres limités à 64 chiffres", exitCode: 1 });
+  });
+
+  it("une boucle d'amplification s'arrête sur le travail de la ligne", () => {
+    const s = dense();
+    const r = fast(s, "for i in $(seq 1 100); do cat n | nl -ba > /dev/null; done");
+    expect(r.stderr).toContain("(CyberLab) arrêt : trop de texte traité");
+  });
+
+  it("date : largeurs et dates hors limites refusées clairement", () => {
+    const s = makeSession();
+    expect(fast(s, "date +%500000000Y")).toMatchObject({ stdout: "", stderr: "date: (CyberLab) largeur de champ limitée à 1024 (%500000000…)", exitCode: 1 });
+    expect(fast(s, "date +%1024Y | wc -c").stdout).toBe("1025\n");
+    expect(count(fast(s, `date "+${"%1024Y".repeat(2000)}" | wc -c`))).toBeLessThanOrEqual(CAP);
+    expect(fast(s, "date -d @99999999999999999")).toMatchObject({ stderr: "date: invalid date '@99999999999999999'", exitCode: 1 });
+    expect(fast(s, "date -d '9999999 years' +%Y")).toMatchObject({ exitCode: 1 });
+  });
+});
+
+describe("fix round 1 : écarts mineurs", () => {
+  it("date -d : jour inexistant, formes non simulées, %#Z, %:::z", () => {
+    const s = makeSession();
+    expect(s.execute("date -d 2026-02-30")).toMatchObject({ stderr: "date: invalid date '2026-02-30'", exitCode: 1 });
+    expect(s.execute("date -d 2028-02-29 +%F").stdout).toBe("2028-02-29\n");
+    const r = s.execute("date -d 'next monday'");
+    expect(r).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("(CyberLab)") });
+    expect(s.execute("date -d '1 month ago' +%F").stdout).toBe("2026-11-08\n");
+    expect(s.execute("date '+%#Z %#p %#a'").stdout).toBe("utc pm TUE\n");
+    expect(s.execute("TZ='<+0530>-5:30' date +%:::z").stdout).toBe("+05:30\n");
+    expect(s.execute("TZ=UTC-2 date +%:::z").stdout).toBe("+02\n");
+  });
+  it("diff -u : en-têtes dans le fuseau de TZ (décalage fixe), note pour un fuseau nommé", () => {
+    const s = makeSession();
+    put(s, "a", "1\n");
+    put(s, "b", "2\n");
+    expect(s.execute("TZ=UTC-2 diff -u a b").stdout.split("\n")[0]).toBe("--- a\t2026-12-08 15:32:00.000000000 +0200");
+    const r = s.execute("TZ=Europe/Paris diff -u a b");
+    expect(r.stdout.split("\n")[0]).toBe("--- a\t2026-12-08 13:32:00.000000000 +0000");
+    expect(r.stderr).toContain("(CyberLab) fuseau horaire TZ='Europe/Paris' non simulé");
+  });
+  it("wc < fichier : largeur selon sa taille, comme coreutils (fstat)", () => {
+    const s = makeSession();
+    put(s, "b.log", "1\n2\n3\n".repeat(400));
+    expect(s.execute("wc < b.log").stdout).toBe("1200 1200 2400\n");
+    expect(s.execute("wc -l < b.log").stdout).toBe("1200\n");
+    expect(s.execute("cat b.log | wc").stdout).toBe("   1200    1200    2400\n");
+    expect(s.execute("wc < /dev/null").stdout).toBe("      0       0       0\n");
+  });
+  it("grep -r : file_read seulement pour les fichiers vraiment lus (borne d'entrée)", () => {
+    const s = makeSession();
+    for (let i = 1; i <= 6; i++) put(s, `d/f${i}`, `${"y".repeat(250 * 1024 - 2)}\n`);
+    const r = s.execute("grep -r zzz d");
+    expect(r.stderr).toBe("(CyberLab) entrée limitée à 1 Mio par commande");
+    expect(fileReads(s)).toEqual([1, 2, 3, 4, 5].map((i) => `${H}/d/f${i}`));
+  });
+});

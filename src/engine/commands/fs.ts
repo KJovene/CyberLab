@@ -2,7 +2,7 @@ import { modeString } from "../world/perm";
 import { groupName, userName } from "../world/users";
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, tooManyArgs } from "./limits";
-import { chargeText, textWorkNotice } from "./textio";
+import { chargeText, TextOutput, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 export function unsupportedOption(tool: string, opt: string): CommandResult {
@@ -421,22 +421,25 @@ function showLine(line: string, o: CatOptions): string {
   return out;
 }
 
-/** Texte de `cat` avec options ; `state.line` : numéro de ligne continu d'un fichier à l'autre (GNU). */
-function catFormat(content: string, o: CatOptions, state: { line: number; blank: boolean }): string {
+/**
+ * Texte de `cat` avec options, ligne par ligne dans `out` (faux : sortie pleine ou travail épuisé) ;
+ * `state.line` : numéro de ligne continu d'un fichier à l'autre (GNU).
+ */
+function catFormat(ctx: CommandContext, content: string, o: CatOptions, state: { line: number; blank: boolean }, out: TextOutput): boolean {
   const parts = content.split("\n");
   const last = parts.pop()!;
-  let out = "";
-  const one = (line: string, eol: boolean) => {
+  const one = (line: string, eol: boolean): boolean => {
     const blank = line === "" && eol;
-    if (o.squeeze && blank && state.blank) return;
+    if (o.squeeze && blank && state.blank) return true;
     state.blank = blank;
-    if (o.nonBlank ? !blank : o.number) out += `${String(++state.line).padStart(6, " ")}\t`;
-    out += showLine(line, o);
-    if (eol) out += o.ends ? "$\n" : "\n";
+    if ((o.nonBlank ? !blank : o.number) && !out.add(`${String(++state.line).padStart(6, " ")}\t`)) return false;
+    return out.add(showLine(line, o)) && (!eol || out.add(o.ends ? "$\n" : "\n"));
   };
-  for (const line of parts) one(line, true);
-  if (last !== "") one(last, false);
-  return out;
+  for (let i = 0; i < parts.length; i++) {
+    if (i % 1024 === 0) checkBudget(ctx);
+    if (!one(parts[i], true)) return false;
+  }
+  return last === "" || one(last, false);
 }
 
 function cat(ctx: CommandContext): CommandResult {
@@ -469,14 +472,14 @@ function cat(ctx: CommandContext): CommandResult {
   const plain = !Object.values(o).some(Boolean);
   if (files.length === 0) files.push("-");
   if (files.length > MAX_FILE_ARGS) return tooManyArgs("cat");
-  let stdout = "";
+  const out = new TextOutput(ctx, "cat");
   let stderr = "";
   let exitCode = 0;
   let stdinUsed = false;
   const state = { line: 0, blank: false };
   for (const a of files) {
     checkBudget(ctx);
-    if (stdout.length >= MAX_INPUT) {
+    if (out.length >= MAX_INPUT) {
       stderr += INPUT_LIMIT_NOTICE + "\n";
       break;
     }
@@ -503,9 +506,13 @@ function cat(ctx: CommandContext): CommandResult {
       exitCode = 1;
       break;
     }
-    stdout += plain ? content : catFormat(content, o, state);
+    if (!(plain ? out.add(content) : catFormat(ctx, content, o, state, out)) && out.stopped) break;
   }
-  return { stdout, stderr: stderr.replace(/\n$/, ""), exitCode };
+  if (out.stopped) {
+    stderr += out.notice().join("\n");
+    exitCode = 1;
+  }
+  return { stdout: out.text(), stderr: stderr.replace(/\n$/, ""), exitCode };
 }
 
 const catCommand: Command = {

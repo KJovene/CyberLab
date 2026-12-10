@@ -383,6 +383,8 @@ function openRead(env: ExecEnv, path: string, abs: string): string {
 
 interface Fds {
   in: string | null;
+  /** `<` d'un fichier ordinaire : sa taille (ce que `fstat` de l'entrée donnerait). */
+  inFile: { size: number } | null;
   out: Stream;
   err: Stream;
 }
@@ -394,7 +396,7 @@ interface Fds {
  */
 function applyRedirects(ctx: Ctx, redirects: Redirect[], streams: Streams, x: ExpandContext): { fds: Fds; error?: string } {
   const env = ctx.line.env;
-  const fds: Fds = { in: null, out: streams.out, err: streams.err };
+  const fds: Fds = { in: null, inFile: null, out: streams.out, err: streams.err };
   const dup = (fd: 1 | 2) => (fd === 1 ? fds.out : fds.err);
   const assign = (fd: 1 | 2 | "&", t: Stream) => {
     if (fd === 1 || fd === "&") fds.out = t;
@@ -406,7 +408,11 @@ function applyRedirects(ctx: Ctx, redirects: Redirect[], streams: Streams, x: Ex
       if (r.op === "<") {
         const abs = resolve(env, target);
         // `< /dev/stdin` : l'entrée reste la même.
-        if (deviceFd(abs) !== 0) fds.in = openRead(env, target, abs);
+        if (deviceFd(abs) !== 0) {
+          fds.in = openRead(env, target, abs);
+          const st = abs === DEV_NULL ? null : env.session.currentHost.vfs.stat(abs, env.session.cred);
+          fds.inFile = st?.kind === "file" && st.device === undefined ? { size: st.size } : null;
+        }
         continue;
       }
       if (r.fd === 0) throw new RedirectError(`(CyberLab) l'opérateur « 0${r.op} » n'est pas simulé.`);
@@ -465,7 +471,7 @@ function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, s
       session.exported.add(a.name);
     }
     env.events.emit({ type: "command_run", name: argv[0] });
-    result = invoke(ctx, argv, fds.in ?? stdin, ctx.stdinTerminal && fds.in === null);
+    result = invoke(ctx, argv, fds.in ?? stdin, ctx.stdinTerminal && fds.in === null, fds.in !== null ? fds.inFile : null);
   } finally {
     for (const [name, s] of saved) {
       if (s.value === undefined) session.env.delete(name);
@@ -532,7 +538,7 @@ function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outco
   return { status, exitShell: false };
 }
 
-function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean): CommandResult {
+function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean, stdinFile: { size: number } | null = null): CommandResult {
   const env = ctx.line.env;
   const name = argv[0];
   const cmd = env.registry.get(name);
@@ -571,6 +577,7 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean)
       interactive: ctx.interactive,
       subshell: ctx.subshell,
       stdinTerminal,
+      ...(stdinFile ? { stdinFile } : {}),
     });
   } catch (e) {
     if (e instanceof ReplayBudgetError) throw e;

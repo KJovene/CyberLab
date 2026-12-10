@@ -9,13 +9,73 @@ import type { CommandContext, CommandResult } from "./types";
  * lu), `-` pour l'entrée standard, entrée cumulée bornée à `MAX_INPUT`.
  *
  * Travail de la ligne : chaque entrée (fichier ou entrée standard) dépense une unité, plus une par
- * `TEXT_BYTES_PER_WORK` caractères ; 1 Mio coûte 8 192 unités sur les 100 000 d'une ligne. Une boucle
- * `for` qui relit sans fin un gros fichier s'arrête donc au bout de quelques dizaines de passages, en
- * jeu comme au rejeu.
+ * `TEXT_BYTES_PER_WORK` caractères lus ; la sortie dépense autant par caractère écrit (`TextOutput`,
+ * Ruling P7-R12). Lire et écrire 1 Mio coûte 8 192 unités sur les 100 000 d'une ligne : une boucle
+ * `for` qui relit sans fin un gros fichier, ou une commande qui amplifie sa sortie, s'arrête au bout de
+ * quelques dizaines de passages, en jeu comme au rejeu.
  */
 
-/** Caractères de texte traités pour une unité du travail de la ligne. */
-export const TEXT_BYTES_PER_WORK = 128;
+/** Caractères de texte lus ou écrits pour une unité du travail de la ligne. */
+export const TEXT_BYTES_PER_WORK = 256;
+
+/**
+ * Sortie d'une commande de texte (Ruling P7-R12) : chaque ajout dépense le travail de la ligne selon sa
+ * taille, et la sortie s'arrête juste après `MAX_OUTPUT` (le shell la tronque avec sa note). Aucune
+ * commande ne construit de sortie sans borne : elle ajoute des morceaux eux-mêmes bornés (une ligne, un
+ * champ, un séparateur) et s'arrête dès que `add` renvoie faux.
+ */
+export class TextOutput {
+  private chunks: string[] = [];
+  length = 0;
+  /** Sortie pleine (au-delà de `MAX_OUTPUT`, le shell tronque). */
+  full = false;
+  /** Travail de la ligne épuisé : `notice()` donne le message. */
+  stopped = false;
+  private charged = 0;
+
+  constructor(
+    private readonly ctx: Pick<CommandContext, "session" | "host">,
+    private readonly tool: string,
+  ) {}
+
+  /** Ajoute `s` ; faux quand la commande doit s'arrêter (sortie pleine ou travail épuisé). */
+  add(s: string): boolean {
+    if (this.full || this.stopped) return false;
+    if (s === "") return true;
+    if (this.length + s.length > MAX_OUTPUT) {
+      s = s.slice(0, MAX_OUTPUT + 1 - this.length);
+      this.full = true;
+    }
+    this.chunks.push(s);
+    this.length += s.length;
+    const units = Math.floor(this.length / TEXT_BYTES_PER_WORK) - this.charged;
+    if (units > 0) {
+      this.charged += units;
+      if (!spendWork(this.ctx, units)) this.stopped = true;
+    }
+    return !this.full && !this.stopped;
+  }
+
+  get done(): boolean {
+    return this.full || this.stopped;
+  }
+
+  text(): string {
+    if (this.chunks.length > 1) this.chunks = [this.chunks.join("")];
+    return this.chunks[0] ?? "";
+  }
+
+  /** Message du travail épuisé, s'il l'est. */
+  notice(): string[] {
+    return this.stopped ? [textWorkNotice(this.tool)] : [];
+  }
+
+  /** Résultat : sortie, messages (`errors` puis l'arrêt éventuel), code (1 si erreur ou arrêt). */
+  result(errors: string[], exitCode?: number): CommandResult {
+    const all = [...errors, ...this.notice()];
+    return textResult(this.text(), all, exitCode ?? (this.stopped ? 1 : undefined));
+  }
+}
 
 /** Dépense le travail de `chars` caractères traités ; faux quand le travail de la ligne est épuisé. */
 export function chargeText(ctx: Pick<CommandContext, "session" | "host">, chars: number): boolean {

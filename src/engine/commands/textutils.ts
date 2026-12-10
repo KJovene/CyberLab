@@ -1,16 +1,16 @@
 import { VfsError, vfsMessage } from "../world/vfs";
 import { lines, tools } from "./fileutil";
 import { missingOperand, parseOptions, q, unsupportedOption } from "./fs";
-import { checkBudget, MAX_FILE_ARGS, MAX_OUTPUT, tooManyArgs } from "./limits";
+import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs } from "./limits";
 import {
   chargeText,
   extraOperand,
   fromBytes,
   joinLines,
-  outputFull,
   readFile,
   readInputs,
   splitLines,
+  TextOutput,
   textResult,
   textWorkNotice,
   toBytes,
@@ -63,12 +63,13 @@ interface WcCounts {
   c: number;
 }
 
-function wcCount(s: string): WcCounts {
+function wcCount(s: string, ctx: CommandContext): WcCounts {
   let l = 0;
   let w = 0;
   let m = 0;
   let inWord = false;
   for (let i = 0; i < s.length; i++) {
+    if (i % (64 * BUDGET_EVERY) === 0) checkBudget(ctx);
     const c = s.charCodeAt(i);
     if (c === 10) l++;
     // Une paire de substitution est un seul caractère.
@@ -112,7 +113,9 @@ const wc: Command = {
     const names = o.operands.length > 0 ? o.operands : ["-"];
     // Largeur des colonnes, comme coreutils : chiffres de la taille cumulée des fichiers ordinaires,
     // au moins 7 si une entrée n'en est pas un (tube, dossier) ; 1 pour un seul nombre d'un seul fichier.
-    const stats = names.map((n) => (n === "-" ? "pipe" : vfs.stat(abs(n), cred)));
+    // Entrée standard redirigée depuis un fichier ordinaire (`wc < f`) : coreutils voit sa taille (fstat).
+    const stdinStat = ctx.stdinFile ? { kind: "file" as const, size: ctx.stdinFile.size, device: undefined } : "pipe";
+    const stats = names.map((n) => (n === "-" ? stdinStat : vfs.stat(abs(n), cred)));
     let width = 1;
     if (!(names.length === 1 && shown.length === 1) && stats[0] !== null) {
       let min = 1;
@@ -147,7 +150,7 @@ const wc: Command = {
         }
       }
       if (!chargeText(ctx, content.length)) return textResult(rows.length > 0 ? joinLines(rows) : "", [...errors, textWorkNotice("wc")]);
-      const n = wcCount(content);
+      const n = wcCount(content, ctx);
       for (const k of ["l", "w", "m", "c"] as const) sum[k] += n[k];
       row(n, o.operands.length > 0 ? name : null);
     }
@@ -298,6 +301,39 @@ function parseKey(spec: string, global: KeyOpts): SortKey | null {
   return key;
 }
 
+/** Clés `-k` au plus (chacune est extraite et gardée pour chaque ligne). */
+export const MAX_SORT_KEYS = 32;
+/** Couples ligne × clé supplémentaire pour une unité du travail de la ligne. */
+const LINE_KEYS_PER_WORK = 4;
+
+/**
+ * Tri fusion stable (de bas en haut) des indices `0..n-1`, interruptible : le budget de rejeu est
+ * contrôlé toutes les 4 096 comparaisons (le tri natif de JavaScript ne peut pas l'être).
+ */
+function mergeSort(n: number, cmp: (x: number, y: number) => number, ctx: CommandContext): Int32Array {
+  let a = new Int32Array(n);
+  for (let i = 0; i < n; i++) a[i] = i;
+  let b = new Int32Array(n);
+  let count = 0;
+  for (let width = 1; width < n; width *= 2) {
+    for (let lo = 0; lo < n; lo += 2 * width) {
+      const mid = Math.min(lo + width, n);
+      const hi = Math.min(lo + 2 * width, n);
+      let i = lo;
+      let j = mid;
+      let k = lo;
+      while (i < mid && j < hi) {
+        if (++count % 4096 === 0) checkBudget(ctx);
+        b[k++] = cmp(a[j], a[i]) < 0 ? a[j++] : a[i++];
+      }
+      while (i < mid) b[k++] = a[i++];
+      while (j < hi) b[k++] = a[j++];
+    }
+    [a, b] = [b, a];
+  }
+  return a;
+}
+
 const sort: Command = {
   name: "sort",
   summary: "Trie les lignes d'un texte.",
@@ -392,6 +428,9 @@ const sort: Command = {
         flags[ch]();
       }
     }
+    if (keySpecs.length > MAX_SORT_KEYS) {
+      return { stdout: "", stderr: `sort: (CyberLab) nombre de clés -k limité à ${MAX_SORT_KEYS}`, exitCode: 2 };
+    }
     const keys: SortKey[] = [];
     for (const spec of keySpecs) {
       const k = parseKey(spec, g);
@@ -409,44 +448,52 @@ const sort: Command = {
     if (read.failed) return textResult("", read.errors, 2);
     const all: string[] = [];
     for (const inp of read.inputs) for (const l of splitLines(inp.content)) all.push(l);
-    // Clés précalculées (une fois par ligne), puis tri stable de JavaScript sur les indices.
-    const values = all.map((line, i) => {
-      tick(ctx, i);
-      return keys.map((k) => {
-        if (whole) {
-          const text = k.blanks ? line.replace(/^[ \t]+/, "") : line;
-          return keyValue(text, k);
+    // Chaque clé au-delà de la première est extraite et gardée pour chaque ligne : elle coûte au travail.
+    if (!spendWork(ctx, Math.floor((all.length * (keys.length - 1)) / LINE_KEYS_PER_WORK))) return textResult("", [...read.errors, textWorkNotice("sort")], 2);
+    // Clés précalculées une fois par ligne (tableau plat : ligne × clé).
+    const K = keys.length;
+    const plain = whole && !g.blanks && !g.numeric && !g.human && !g.fold;
+    const values: KeyValue[] = plain ? all : new Array(all.length * K);
+    if (!plain) {
+      for (let i = 0; i < all.length; i++) {
+        tick(ctx, i);
+        const line = all[i];
+        for (let k = 0; k < K; k++) {
+          const key = keys[k];
+          let v: KeyValue;
+          if (whole) v = keyValue(key.blanks ? line.replace(/^[ \t]+/, "") : line, key);
+          else {
+            const st = keyStart(line, key, tab);
+            const e = keyEnd(line, key, tab);
+            v = keyValue(e > st ? line.slice(st, e) : "", key);
+          }
+          values[i * K + k] = v;
         }
-        const s = keyStart(line, k, tab);
-        const e = keyEnd(line, k, tab);
-        return keyValue(e > s ? line.slice(s, e) : "", k);
-      });
-    });
+      }
+    }
     const cmpKeys = (x: number, y: number) => {
-      for (let k = 0; k < keys.length; k++) {
-        const c = cmpKey(values[x][k], values[y][k]);
+      for (let k = 0; k < K; k++) {
+        const c = cmpKey(values[x * K + k], values[y * K + k]);
         if (c !== 0) return keys[k].reverse ? -c : c;
       }
       return 0;
     };
-    const order = all.map((_, i) => i);
-    checkBudget(ctx);
-    order.sort((x, y) => {
+    const order = mergeSort(all.length, (x, y) => {
       const c = cmpKeys(x, y);
       if (c !== 0 || stable || unique) return c;
       // Dernier recours : la ligne entière, octet par octet (inversée avec -r).
       const d = cmpBytes(all[x], all[y]);
       return g.reverse ? -d : d;
-    });
-    checkBudget(ctx);
-    const out: string[] = [];
+    }, ctx);
+    const out = new TextOutput(ctx, "sort");
     let prev = -1;
-    for (const i of order) {
+    for (let n = 0; n < order.length; n++) {
+      const i = order[n];
       if (unique && prev !== -1 && cmpKeys(prev, i) === 0) continue;
-      out.push(all[i]);
+      if (!out.add(all[i]) || !out.add("\n")) break;
       prev = i;
     }
-    return textResult(joinLines(out), read.errors);
+    return out.result(read.errors);
   },
 };
 
@@ -486,22 +533,23 @@ const uniq: Command = {
     const ls = splitLines(read.inputs[0].content);
     const fold = o.flags.has("i");
     const keyOf = (s: string) => (fold ? foldUpper(s) : s);
-    const out: string[] = [];
-    const flush = (line: string, n: number) => {
-      if (o.flags.has("d") && n < 2) return;
-      if (o.flags.has("u") && n > 1) return;
-      out.push(o.flags.has("c") ? `${String(n).padStart(7, " ")} ${line}` : line);
+    const out = new TextOutput(ctx, "uniq");
+    const flush = (line: string, n: number): boolean => {
+      if (o.flags.has("d") && n < 2) return true;
+      if (o.flags.has("u") && n > 1) return true;
+      return out.add(o.flags.has("c") ? `${String(n).padStart(7, " ")} ${line}\n` : `${line}\n`);
     };
     let i = 0;
     while (i < ls.length) {
-      tick(ctx, i);
       const k = keyOf(ls[i]);
       let j = i + 1;
       while (j < ls.length && keyOf(ls[j]) === k) j++;
-      flush(ls[i], j - i);
+      tick(ctx, i);
+      if (!flush(ls[i], j - i)) break;
+      for (let t = i + 1; t <= j; t++) tick(ctx, t);
       i = j;
     }
-    return textResult(joinLines(out), read.errors);
+    return out.result(read.errors);
   },
 };
 
@@ -509,7 +557,10 @@ const uniq: Command = {
 
 type Range = { lo: number; hi: number };
 
-/** Liste de `cut` (`1,3-5,7-`) ; message d'erreur de coreutils sinon. */
+/**
+ * Liste de `cut` (`1,3-5,7-`) : intervalles triés, fusionnés quand ils se chevauchent ou se touchent
+ * (comme coreutils) ; message d'erreur de coreutils sinon.
+ */
 function parseList(list: string, kind: "f" | "b"): Range[] | string {
   const ranges: Range[] = [];
   for (const part of list.split(",")) {
@@ -523,7 +574,38 @@ function parseList(list: string, kind: "f" | "b"): Range[] | string {
     if (hi < lo) return "invalid decreasing range";
     ranges.push({ lo, hi });
   }
-  return ranges;
+  ranges.sort((a, b) => a.lo - b.lo);
+  const merged: Range[] = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r.lo <= last.hi + 1) last.hi = Math.max(last.hi, r.hi);
+    else merged.push({ ...r });
+  }
+  return merged;
+}
+
+/**
+ * Plages (1-based, incluses) retenues parmi `1..n` : les intervalles (ou leur complément) coupés à `n`.
+ * Seuls les intervalles qui commencent avant `n` sont parcourus : le coût d'une ligne reste
+ * proportionnel à sa longueur, quelle que soit la longueur de la liste.
+ */
+function runsFor(ranges: Range[], n: number, complement: boolean): Range[] {
+  const runs: Range[] = [];
+  if (!complement) {
+    for (const r of ranges) {
+      if (r.lo > n) break;
+      runs.push({ lo: r.lo, hi: Math.min(r.hi, n) });
+    }
+    return runs;
+  }
+  let next = 1;
+  for (const r of ranges) {
+    if (r.lo > n) break;
+    if (r.lo > next) runs.push({ lo: next, hi: r.lo - 1 });
+    next = r.hi + 1;
+  }
+  if (next <= n) runs.push({ lo: next, hi: n });
+  return runs;
 }
 
 const cut: Command = {
@@ -572,40 +654,51 @@ const cut: Command = {
     const ranges = parseList(o.values.get(kind)!, kind === "f" ? "f" : "b");
     if (typeof ranges === "string") return usageError("cut", ranges);
     const complement = o.flags.has("C");
-    const wanted = (i: number) => ranges.some((r) => i >= r.lo && i <= r.hi) !== complement;
     const d = delim ?? "\t";
     const outDelim = o.values.get("o");
     const read = readInputs("cut", ctx, o.operands);
     if ("exitCode" in read) return read;
-    const out: string[] = [];
+    const out = new TextOutput(ctx, "cut");
     let n = 0;
-    for (const inp of read.inputs) {
+    let steps = 0;
+    const step = () => {
+      if (++steps % (64 * BUDGET_EVERY) === 0) checkBudget(ctx);
+    };
+    scan: for (const inp of read.inputs) {
       for (const line of splitLines(inp.content)) {
         tick(ctx, n++);
         if (kind === "f") {
           if (!line.includes(d)) {
-            if (!o.flags.has("s")) out.push(line);
+            if (o.flags.has("s")) continue;
+            if (!out.add(`${line}\n`)) break scan;
             continue;
           }
-          out.push(line.split(d).filter((_, i) => wanted(i + 1)).join(outDelim ?? d));
+          const fields = line.split(d);
+          let first = true;
+          for (const r of runsFor(ranges, fields.length, complement)) {
+            for (let i = r.lo; i <= r.hi; i++) {
+              step();
+              if (!first && !out.add(outDelim ?? d)) break scan;
+              if (!out.add(fields[i - 1])) break scan;
+              first = false;
+            }
+          }
+          if (!out.add("\n")) break scan;
           continue;
         }
         // -b et -c : octets (coreutils ne gère pas les caractères multioctets).
         const bytes = toBytes(line);
-        const pieces: Uint8Array[] = [];
-        let start = -1;
-        for (let i = 0; i <= bytes.length; i++) {
-          const keep = i < bytes.length && wanted(i + 1);
-          if (keep && start === -1) start = i;
-          if (!keep && start !== -1) {
-            pieces.push(bytes.subarray(start, i));
-            start = -1;
-          }
+        let first = true;
+        for (const r of runsFor(ranges, bytes.length, complement)) {
+          step();
+          if (!first && outDelim !== undefined && !out.add(outDelim)) break scan;
+          if (!out.add(fromBytes(bytes.subarray(r.lo - 1, r.hi)))) break scan;
+          first = false;
         }
-        out.push(pieces.map(fromBytes).join(outDelim ?? ""));
+        if (!out.add("\n")) break scan;
       }
     }
-    return textResult(joinLines(out), read.errors);
+    return out.result(read.errors);
   },
 };
 
@@ -630,11 +723,35 @@ const classBytes = (name: string) => Array.from({ length: 256 }, (_, b) => b).fi
 
 class TrError extends Error {}
 
-/** Ensemble de `tr` développé en octets ; `classes` : classes rencontrées ; `fill` : `[c*]` de SET2. */
-function parseSet(spec: string, isSet2: boolean): { bytes: number[]; classes: string[]; fill: { at: number; byte: number } | null } {
-  const bytes: number[] = [];
-  const classes: string[] = [];
-  let fill: { at: number; byte: number } | null = null;
+/** Octets développés d'un ensemble de `tr` gardés au plus (ce qui dépasse ne sert qu'à l'appartenance). */
+export const MAX_TR_SET = 65536;
+
+interface TrSet {
+  /** Octets dans l'ordre, au plus `MAX_TR_SET` (`truncated` sinon). */
+  bytes: number[];
+  truncated: boolean;
+  /** Appartenance (tout l'ensemble, même au-delà de `MAX_TR_SET`). */
+  members: Uint8Array;
+  /** Classes rencontrées (`upper`, `lower`…). */
+  classes: string[];
+  /** `[c*]` de SET2 : position et octet de remplissage. */
+  fill: { at: number; byte: number } | null;
+}
+
+/** Ensemble de `tr` développé en octets, borné (`[c*n]` avec un grand n ne remplit jamais la mémoire). */
+function parseSet(spec: string, isSet2: boolean): TrSet {
+  const set: TrSet = { bytes: [], truncated: false, members: new Uint8Array(256), classes: [], fill: null };
+  const bytes = set.bytes;
+  const classes = set.classes;
+  const add = (b: number, count = 1) => {
+    set.members[b] = 1;
+    const room = MAX_TR_SET - bytes.length;
+    if (count > room) set.truncated = true;
+    for (let i = 0; i < Math.min(count, room); i++) bytes.push(b);
+  };
+  const addAll = (bs: Iterable<number>) => {
+    for (const b of bs) add(b);
+  };
   // Caractères avec leurs échappements résolus ; `lit` : protégé par `\` (jamais un opérateur).
   const chars: { b: number[]; lit: boolean; raw: string }[] = [];
   for (let i = 0; i < spec.length; ) {
@@ -664,14 +781,14 @@ function parseSet(spec: string, isSet2: boolean): { bytes: number[]; classes: st
       const cls = /^\[:([a-z]+):\]/.exec(text);
       if (cls && CLASS_TESTS[cls[1]]) {
         classes.push(cls[1]);
-        bytes.push(...classBytes(cls[1]));
+        addAll(classBytes(cls[1]));
         k += cls[0].length - 1;
         continue;
       }
       if (cls) throw new TrError(`invalid character class ${q(cls[1])}`);
       const eq = k + 4 < chars.length && chars[k + 1].raw === "=" && chars[k + 3].raw === "=" && chars[k + 4].raw === "]";
       if (eq && !chars[k + 1].lit && !chars[k + 3].lit) {
-        bytes.push(...chars[k + 2].b);
+        addAll(chars[k + 2].b);
         k += 4;
         continue;
       }
@@ -685,9 +802,10 @@ function parseSet(spec: string, isSet2: boolean): { bytes: number[]; classes: st
           const byte = chars[k + 1].b[0];
           const n = digits === "" ? 0 : digits.startsWith("0") ? parseInt(digits, 8) : Number(digits);
           if (n === 0) {
-            if (fill) throw new TrError("only one [c*] repeat construct may appear in string2");
-            fill = { at: bytes.length, byte };
-          } else bytes.push(...Array(Math.min(n, 65536)).fill(byte));
+            if (set.fill) throw new TrError("only one [c*] repeat construct may appear in string2");
+            set.members[byte] = 1;
+            set.fill = { at: bytes.length, byte };
+          } else add(byte, n);
           k = j;
           continue;
         }
@@ -698,15 +816,15 @@ function parseSet(spec: string, isSet2: boolean): { bytes: number[]; classes: st
       const lo = c.b[c.b.length - 1];
       const hi = chars[k + 2].b[0];
       if (hi < lo) throw new TrError(`range-endpoints of ${q(`${c.raw}-${chars[k + 2].raw}`)} are in reverse collating sequence order`);
-      bytes.push(...c.b.slice(0, -1));
-      for (let b = lo; b <= hi; b++) bytes.push(b);
-      bytes.push(...chars[k + 2].b.slice(1));
+      addAll(c.b.slice(0, -1));
+      for (let b = lo; b <= hi; b++) add(b);
+      addAll(chars[k + 2].b.slice(1));
       k += 2;
       continue;
     }
-    bytes.push(...c.b);
+    addAll(c.b);
   }
-  return { bytes, classes, fill };
+  return set;
 }
 
 const tr: Command = {
@@ -756,12 +874,13 @@ const tr: Command = {
       if (!(e instanceof TrError)) throw e;
       return { stdout: "", stderr: `tr: ${e.message}`, exitCode: 1 };
     }
-    const in1 = new Uint8Array(256);
-    for (const b of set1.bytes) in1[b] = 1;
+    if (translating && set1.truncated && !complement) {
+      return { stdout: "", stderr: `tr: (CyberLab) ENSEMBLE1 limité à ${MAX_TR_SET} caractères une fois développé`, exitCode: 1 };
+    }
+    const in1 = set1.members;
     // -c : le complément, dans l'ordre des octets.
     const s1 = complement ? Array.from({ length: 256 }, (_, b) => b).filter((b) => !in1[b]) : set1.bytes;
-    const member1 = new Uint8Array(256);
-    for (const b of s1) member1[b] = 1;
+    const member1 = complement ? Uint8Array.from(in1, (m) => 1 - m) : in1;
     const map = new Int16Array(256).fill(-1);
     if (translating && set2) {
       if (set2.classes.some((c) => c !== "upper" && c !== "lower")) {
@@ -776,8 +895,7 @@ const tr: Command = {
       const n = o.flags.has("t") ? Math.min(s1.length, s2.length) : s1.length;
       for (let i = 0; i < n; i++) map[s1[i]] = s2[Math.min(i, s2.length - 1)];
     }
-    const squeezeSet = new Uint8Array(256);
-    if (squeeze) for (const b of set2 ? set2.bytes : s1) squeezeSet[b] = 1;
+    const squeezeSet = squeeze ? (set2 ? set2.members : member1) : new Uint8Array(256);
     if (!chargeText(ctx, ctx.stdin.length)) return textResult("", [textWorkNotice("tr")]);
     const input = toBytes(ctx.stdin);
     const out = new Uint8Array(input.length);
@@ -792,7 +910,9 @@ const tr: Command = {
       out[len++] = b;
       last = b;
     }
-    return { stdout: fromBytes(out.subarray(0, len)), exitCode: 0 };
+    const result = new TextOutput(ctx, "tr");
+    result.add(fromBytes(out.subarray(0, len)));
+    return result.result([]);
   },
 };
 
@@ -845,7 +965,9 @@ const tee: Command = {
       if (before === null) ctx.events.emit({ type: "file_created", host: ctx.host.ip, path: a });
       else if (!append || content !== "") ctx.events.emit({ type: "file_modified", host: ctx.host.ip, path: a });
     }
-    return textResult(content, errors);
+    const out = new TextOutput(ctx, "tee");
+    out.add(content);
+    return out.result(errors);
   },
 };
 
@@ -867,17 +989,16 @@ const rev: Command = {
     for (const a of ctx.argv.slice(1)) if (a.startsWith("-") && a !== "-") return unsupportedOption("rev", a);
     const read = readInputs("rev", ctx, ctx.argv.slice(1), { error: (name, e) => `rev: cannot open ${name}: ${vfsMessage(e.code)}` });
     if ("exitCode" in read) return read;
-    let out = "";
+    const out = new TextOutput(ctx, "rev");
     let n = 0;
-    for (const inp of read.inputs) {
+    scan: for (const inp of read.inputs) {
       const parts = inp.content.split("\n");
-      parts.forEach((line, i) => {
+      for (let i = 0; i < parts.length; i++) {
         tick(ctx, n++);
-        out += [...line].reverse().join("");
-        if (i < parts.length - 1) out += "\n";
-      });
+        if (!out.add([...parts[i]].reverse().join("") + (i < parts.length - 1 ? "\n" : ""))) break scan;
+      }
     }
-    return textResult(out, read.errors);
+    return out.result(read.errors);
   },
 };
 
@@ -928,10 +1049,10 @@ const nl: Command = {
     const blank = " ".repeat(width + sep.length);
     const read = readInputs("nl", ctx, o.operands);
     if ("exitCode" in read) return read;
-    let out = "";
+    const out = new TextOutput(ctx, "nl");
     let num = start;
     let n = 0;
-    for (const inp of read.inputs) {
+    scan: for (const inp of read.inputs) {
       const parts = inp.content.split("\n");
       for (let i = 0; i < parts.length; i++) {
         const line = parts[i];
@@ -939,17 +1060,16 @@ const nl: Command = {
         if (!eol && line === "") break;
         tick(ctx, n++);
         const numbered = style === "a" || (style === "t" && line !== "");
+        let ok: boolean;
         if (numbered) {
           const s = String(num);
-          out += format === "ln" ? s.padEnd(width, " ") : format === "rz" ? (num < 0 ? `-${s.slice(1).padStart(width - 1, "0")}` : s.padStart(width, "0")) : s.padStart(width, " ");
-          out += sep;
+          ok = out.add(format === "ln" ? s.padEnd(width, " ") : format === "rz" ? (num < 0 ? `-${s.slice(1).padStart(width - 1, "0")}` : s.padStart(width, "0")) : s.padStart(width, " ")) && out.add(sep);
           num += incr;
-        } else out += blank;
-        out += line + (eol ? "\n" : "");
+        } else ok = out.add(blank);
+        if (!ok || !out.add(line + (eol ? "\n" : ""))) break scan;
       }
-      if (outputFull(out)) break;
     }
-    return textResult(out, read.errors);
+    return out.result(read.errors);
   },
 };
 
@@ -985,35 +1105,60 @@ const column: Command = {
     const outSep = o.values.get("o") ?? "  ";
     const read = readInputs("column", ctx, o.operands);
     if ("exitCode" in read) return read;
-    const rows: string[][] = [];
-    const isSep = (c: string) => seps.includes(c);
+    // Cellules et leur largeur (caractères), ligne par ligne ; séparateurs successifs fusionnés, lignes
+    // vides ignorées (util-linux).
+    const rows: { cells: string[]; widths: number[] }[] = [];
+    const sepSet = new Set(seps);
+    const widths: number[] = [];
     let n = 0;
     for (const inp of read.inputs) {
       for (const line of splitLines(inp.content)) {
         tick(ctx, n++);
-        // Séparateurs successifs fusionnés ; lignes vides ignorées (util-linux).
         const cells: string[] = [];
-        let cur = "";
-        for (const c of line) {
-          if (isSep(c)) {
-            if (cur !== "") cells.push(cur);
-            cur = "";
-          } else cur += c;
+        const cw: number[] = [];
+        let start = -1;
+        let width = 0;
+        const end = (k: number) => {
+          if (start === -1) return;
+          cw.push(width);
+          widths[cells.length] = Math.max(widths[cells.length] ?? 0, width);
+          cells.push(line.slice(start, k));
+          start = -1;
+          width = 0;
+        };
+        for (let k = 0; k < line.length; k++) {
+          const code = line.charCodeAt(k);
+          const isLow = code >= 0xdc00 && code <= 0xdfff;
+          const ch = code >= 0xd800 && code <= 0xdbff ? line.slice(k, k + 2) : line[k];
+          if (!isLow && sepSet.has(ch)) end(k);
+          else {
+            if (start === -1) start = k;
+            if (!isLow) width++;
+          }
         }
-        if (cur !== "") cells.push(cur);
-        if (cells.length > 0) rows.push(cells);
+        end(line.length);
+        if (cells.length > 0) rows.push({ cells, widths: cw });
       }
     }
-    const widths: number[] = [];
-    for (const r of rows) r.forEach((c, i) => (widths[i] = Math.max(widths[i] ?? 0, [...c].length)));
-    const out = rows.map((r) => r.map((c, i) => (i === r.length - 1 ? c : c + " ".repeat(widths[i] - [...c].length))).join(outSep));
-    return textResult(joinLines(out), read.errors);
+    // Ligne par ligne, cellule par cellule : la sortie s'arrête dès qu'elle est pleine.
+    const out = new TextOutput(ctx, "column");
+    scan: for (let r = 0; r < rows.length; r++) {
+      tick(ctx, r);
+      const { cells, widths: cw } = rows[r];
+      for (let i = 0; i < cells.length; i++) {
+        const last = i === cells.length - 1;
+        if (!out.add(cells[i]) || !out.add(last ? "\n" : " ".repeat(widths[i] - cw[i]) + outSep)) break scan;
+      }
+    }
+    return out.result(read.errors);
   },
 };
 
 // ———————————————————————————————————————— seq
 
 const SEQ_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+/** Chiffres d'un nombre de `seq` au plus (avec le signe et le point). */
+export const MAX_SEQ_DIGITS = 64;
 
 const seq: Command = {
   name: "seq",
@@ -1053,6 +1198,8 @@ const seq: Command = {
     if (nums.length === 0) return usageError("seq", "missing operand");
     if (nums.length > 3) return extraOperand("seq", nums[3]);
     for (const n of nums) if (!SEQ_NUMBER.test(n)) return usageError("seq", `invalid floating point argument: ${q(n)}`);
+    // Grands nombres exacts (BigInt) : leur longueur est bornée pour que chaque calcul reste immédiat.
+    if (nums.some((n) => n.length > MAX_SEQ_DIGITS)) return { stdout: "", stderr: `seq: (CyberLab) nombres limités à ${MAX_SEQ_DIGITS} chiffres`, exitCode: 1 };
     const [firstS, stepS, lastS] = nums.length === 1 ? ["1", "1", nums[0]] : nums.length === 2 ? [nums[0], "1", nums[1]] : nums;
     const decimals = (s: string) => (s.includes(".") ? s.length - s.indexOf(".") - 1 : 0);
     // Précision de sortie : celle de PREMIER et du PAS ; calcul exact en entiers mis à l'échelle.
@@ -1078,21 +1225,15 @@ const seq: Command = {
     };
     const width = equal ? Math.max(fmt(first).length, fmt(last).length) : 0;
     const pad = (s: string) => (s.length >= width ? s : s.startsWith("-") ? `-${s.slice(1).padStart(width - 1, "0")}` : s.padStart(width, "0"));
-    const parts: string[] = [];
-    let size = 0;
+    // Chaque nombre (et son séparateur) dépense le travail de la ligne ; la sortie s'arrête pleine.
+    const out = new TextOutput(ctx, "seq");
     let i = 0;
     for (let v = first; step > BigInt(0) ? v <= last : v >= last; v += step) {
-      if (++i % BUDGET_EVERY === 0) {
-        checkBudget(ctx);
-        if (!chargeText(ctx, BUDGET_EVERY * 8)) return textResult(parts.join(sep), [textWorkNotice("seq")]);
-      }
-      const s = pad(fmt(v));
-      parts.push(s);
-      size += s.length + sep.length;
-      // Au-delà, le shell tronque la sortie : inutile de produire la suite.
-      if (size > MAX_OUTPUT) break;
+      if (++i % BUDGET_EVERY === 0) checkBudget(ctx);
+      if (!out.add(i > 1 ? sep : "") || !out.add(pad(fmt(v)))) break;
     }
-    return { stdout: parts.length === 0 ? "" : parts.join(sep) + "\n", exitCode: 0 };
+    if (i > 0) out.add("\n");
+    return out.result([]);
   },
 };
 
@@ -1138,42 +1279,37 @@ const paste: Command = {
     const stdinLines = splitLines(ctx.stdin);
     let stdinPos = 0;
     const sources = read.inputs.map((inp) => (inp.stdin ? null : splitLines(inp.content)));
-    const out: string[] = [];
+    // Champ par champ, séparateur par séparateur : la sortie s'arrête dès qu'elle est pleine.
+    const out = new TextOutput(ctx, "paste");
+    let n = 0;
     if (o.flags.has("s")) {
-      sources.forEach((ls) => {
+      scan: for (const ls of sources) {
         const ln = ls ?? stdinLines.slice(stdinPos);
         if (ls === null) stdinPos = stdinLines.length;
-        let s = "";
-        ln.forEach((l, i) => {
-          tick(ctx, i);
-          s += (i > 0 ? ds[(i - 1) % ds.length] : "") + l;
-        });
-        out.push(s);
-      });
-      return textResult(joinLines(out), read.errors);
+        for (let i = 0; i < ln.length; i++) {
+          tick(ctx, n++);
+          if (!out.add(i > 0 ? ds[(i - 1) % ds.length] : "") || !out.add(ln[i])) break scan;
+        }
+        if (!out.add("\n")) break;
+      }
+      return out.result(read.errors);
     }
     const pos = sources.map(() => 0);
-    for (let row = 0; ; row++) {
-      tick(ctx, row);
-      let any = false;
-      let s = "";
-      sources.forEach((ls, f) => {
+    scan: for (;;) {
+      // Une ligne n'est écrite que si au moins une entrée en a encore une.
+      if (!sources.some((ls, f) => (ls === null ? stdinPos < stdinLines.length : pos[f] < ls.length))) break;
+      for (let f = 0; f < sources.length; f++) {
+        tick(ctx, n++);
+        const ls = sources[f];
         let line = "";
         if (ls === null) {
-          if (stdinPos < stdinLines.length) {
-            line = stdinLines[stdinPos++];
-            any = true;
-          }
-        } else if (pos[f] < ls.length) {
-          line = ls[pos[f]++];
-          any = true;
-        }
-        s += (f > 0 ? ds[(f - 1) % ds.length] : "") + line;
-      });
-      if (!any) break;
-      out.push(s);
+          if (stdinPos < stdinLines.length) line = stdinLines[stdinPos++];
+        } else if (pos[f] < ls.length) line = ls[pos[f]++];
+        if (!out.add(f > 0 ? ds[(f - 1) % ds.length] : "") || !out.add(line)) break scan;
+      }
+      if (!out.add("\n")) break;
     }
-    return textResult(joinLines(out), read.errors);
+    return out.result(read.errors);
   },
 };
 
@@ -1203,7 +1339,7 @@ const comm: Command = {
     const [a, b] = read.inputs.map((i) => splitLines(i.content));
     const show = [!o.flags.has("1"), !o.flags.has("2"), !o.flags.has("3")];
     const prefix = ["", show[0] ? "\t" : "", (show[0] ? "\t" : "") + (show[1] ? "\t" : "")];
-    const out: string[] = [];
+    const out = new TextOutput(ctx, "comm");
     const errors: string[] = [];
     const unsorted = [false, false];
     const checkOrder = (ls: string[], i: number, f: 0 | 1) => {
@@ -1220,22 +1356,22 @@ const comm: Command = {
       const c = i >= a.length ? 1 : j >= b.length ? -1 : cmpBytes(a[i], b[j]);
       if (c < 0) {
         checkOrder(a, i, 0);
-        if (show[0]) out.push(prefix[0] + a[i]);
+        if (show[0] && !out.add(`${prefix[0]}${a[i]}\n`)) break;
         i++;
       } else if (c > 0) {
         checkOrder(b, j, 1);
-        if (show[1]) out.push(prefix[1] + b[j]);
+        if (show[1] && !out.add(`${prefix[1]}${b[j]}\n`)) break;
         j++;
       } else {
         checkOrder(a, i, 0);
         checkOrder(b, j, 1);
-        if (show[2]) out.push(prefix[2] + a[i]);
+        if (show[2] && !out.add(`${prefix[2]}${a[i]}\n`)) break;
         i++;
         j++;
       }
     }
     if (errors.length > 0) errors.push("comm: input is not in sorted order");
-    return textResult(joinLines(out), errors);
+    return out.result([...read.errors, ...errors]);
   },
 };
 
@@ -1267,8 +1403,8 @@ const strings: Command = {
       error: (name, e) => (e.code === "ENOENT" ? `strings: '${name}': No such file` : e.code === "EISDIR" ? `strings: Warning: '${name}' is a directory` : `strings: ${name}: ${vfsMessage(e.code)}`),
     });
     if ("exitCode" in read) return read;
-    let out = "";
-    for (const inp of read.inputs) {
+    const out = new TextOutput(ctx, "strings");
+    scan: for (const inp of read.inputs) {
       const bytes = toBytes(inp.content);
       let start = -1;
       for (let i = 0; i <= bytes.length; i++) {
@@ -1277,13 +1413,12 @@ const strings: Command = {
         const printable = i < bytes.length && ((b >= 32 && b <= 126) || b === 9);
         if (printable && start === -1) start = i;
         if (!printable && start !== -1) {
-          if (i - start >= min) out += fromBytes(bytes.subarray(start, i)) + "\n";
+          if (i - start >= min && !out.add(fromBytes(bytes.subarray(start, i)) + "\n")) break scan;
           start = -1;
         }
       }
-      if (outputFull(out)) break;
     }
-    return textResult(out, read.errors);
+    return out.result(read.errors);
   },
 };
 
@@ -1348,14 +1483,17 @@ const xxd: Command = {
       const h = b.toString(16).padStart(2, "0");
       return o.flags.has("u") ? h.toUpperCase() : h;
     };
-    let out = "";
+    const out = new TextOutput(ctx, "xxd");
     if (plain) {
+      let k = 0;
       for (let i = 0; i < bytes.length; i += cols) {
-        if (i % (cols * BUDGET_EVERY) === 0) checkBudget(ctx);
-        out += Array.from(bytes.subarray(i, i + cols), hexOf).join("") + "\n";
-        if (outputFull(out)) break;
+        if (k++ % BUDGET_EVERY === 0) checkBudget(ctx);
+        // Ligne par morceaux de 4 096 octets : une très large ligne (-c) reste bornée par la sortie.
+        let ok = true;
+        for (let p = i; p < Math.min(bytes.length, i + cols) && ok; p += 4096) ok = out.add(Array.from(bytes.subarray(p, Math.min(p + 4096, i + cols)), hexOf).join(""));
+        if (!ok || !out.add("\n")) break;
       }
-      return { stdout: out, exitCode: 0 };
+      return out.result([]);
     }
     // Colonnes de xxd : position, octets (un espace après chaque groupe), puis le texte.
     const grpLen = 2 * group + 1;
@@ -1374,10 +1512,9 @@ const xxd: Command = {
         line[c + 1] = h[1];
         line[asciiStart + x] = b > 31 && b < 127 ? String.fromCharCode(b) : ".";
       });
-      out += line.join("") + "\n";
-      if (outputFull(out)) break;
+      if (!out.add(line.join("") + "\n")) break;
     }
-    return { stdout: out, exitCode: 0 };
+    return out.result([]);
   },
 };
 

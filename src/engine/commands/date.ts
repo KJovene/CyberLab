@@ -1,5 +1,7 @@
 import { lines } from "./fileutil";
 import { q, unsupportedOption } from "./fs";
+import { MAX_OUTPUT } from "./limits";
+import { TextOutput } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
 /**
@@ -48,7 +50,16 @@ function isoWeek(d: Date): { week: number; year: number } {
   return { week, year };
 }
 
-/** `strftime` de GNU (locale C) ; drapeaux `-` `_` `0` `^` `#` et largeur. */
+/** Largeur de champ (`%10Y`) au plus. */
+export const MAX_FIELD_WIDTH = 1024;
+
+/** Format refusé (largeur de champ trop grande). */
+export class FormatError extends Error {}
+
+/**
+ * `strftime` de GNU (locale C) ; drapeaux `-` `_` `0` `^` `#` et largeur (au plus `MAX_FIELD_WIDTH`,
+ * sinon `FormatError`). Le texte produit s'arrête juste après `MAX_OUTPUT` (le shell le tronque).
+ */
 export function strftime(format: string, ms: number, zone: Zone): string {
   const d = new Date(ms + zone.offset * 1000);
   const Y = d.getUTCFullYear();
@@ -63,10 +74,13 @@ export function strftime(format: string, ms: number, zone: Zone): string {
     const sign = zone.offset < 0 ? "-" : "+";
     const a = Math.abs(zone.offset);
     const parts = [pad(Math.floor(a / 3600), 2), pad(Math.floor((a % 3600) / 60), 2), pad(a % 60, 2)];
-    return sign + (colons === 0 ? parts.slice(0, 2).join("") : parts.slice(0, colons + 1).join(":"));
+    if (colons === 0) return sign + parts.slice(0, 2).join("");
+    // `%:::z` : précision minimale (`+02`, `+05:30`).
+    if (colons >= 3) return sign + parts.slice(0, a % 60 !== 0 ? 3 : a % 3600 !== 0 ? 2 : 1).join(":");
+    return sign + parts.slice(0, colons + 1).join(":");
   };
   let out = "";
-  for (let i = 0; i < format.length; i++) {
+  for (let i = 0; i < format.length && out.length <= MAX_OUTPUT; i++) {
     const c = format[i];
     if (c !== "%" || i === format.length - 1) {
       out += c;
@@ -77,6 +91,7 @@ export function strftime(format: string, ms: number, zone: Zone): string {
     while ("-_0^#".includes(format[i + 1] ?? "x") && i + 1 < format.length) flag += format[++i];
     let width = "";
     while (/[0-9]/.test(format[i + 1] ?? "")) width += format[++i];
+    if (width !== "" && Number(width) > MAX_FIELD_WIDTH) throw new FormatError(`largeur de champ limitée à ${MAX_FIELD_WIDTH} (%${width}…)`);
     let colons = 0;
     while (format[i + 1] === ":") {
       colons++;
@@ -91,8 +106,9 @@ export function strftime(format: string, ms: number, zone: Zone): string {
       const s = String(Math.abs(n)).padStart(ww - (n < 0 ? 1 : 0), f);
       return n < 0 ? `-${s}` : s;
     };
-    const text = (s: string) => {
-      const up = flag.includes("^") || flag.includes("#") ? s.toUpperCase() : s;
+    // `#` : casse inversée (GNU) : majuscules pour les noms, minuscules pour %Z et %p.
+    const text = (s: string, swapLower = false) => {
+      const up = flag.includes("^") ? s.toUpperCase() : flag.includes("#") ? (swapLower ? s.toLowerCase() : s.toUpperCase()) : s;
       return width === "" ? up : up.padStart(Number(width), flag.includes("0") ? "0" : " ");
     };
     const h12 = H % 12 === 0 ? 12 : H % 12;
@@ -118,7 +134,7 @@ export function strftime(format: string, ms: number, zone: Zone): string {
       case "M": out += num(M, 2); break;
       case "n": out += "\n"; break;
       case "N": out += pad(((ms % 1000) + 1000) % 1000, 3) + "000000"; break;
-      case "p": out += text(H < 12 ? "AM" : "PM"); break;
+      case "p": out += text(H < 12 ? "AM" : "PM", true); break;
       case "P": out += text(H < 12 ? "am" : "pm"); break;
       case "q": out += num(Math.floor(mon / 3) + 1, 1); break;
       case "r": out += text(strftime("%I:%M:%S %p", ms, zone)); break;
@@ -137,7 +153,7 @@ export function strftime(format: string, ms: number, zone: Zone): string {
       case "y": out += num(Y % 100, 2); break;
       case "Y": out += num(Y, 4); break;
       case "z": out += off(colons); break;
-      case "Z": out += text(zone.abbr); break;
+      case "Z": out += text(zone.abbr, true); break;
       case "%": out += "%"; break;
       // Conversion inconnue : recopiée telle quelle, comme GNU.
       default: out += format.slice(start, i + 1);
@@ -145,6 +161,12 @@ export function strftime(format: string, ms: number, zone: Zone): string {
   }
   return out;
 }
+
+const WEEKDAY = /^(mon(day)?|tue(s(day)?)?|wed(nesday)?|thu(rs(day)?)?|fri(day)?|sat(urday)?|sun(day)?)$/;
+const MONTH = /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/;
+
+/** Dates représentables (comme `Date` de JavaScript) ; au-delà, « invalid date ». */
+const MAX_TIME_MS = 8.64e15;
 
 const UNITS: Record<string, { ms?: number; months?: number }> = {
   sec: { ms: 1000 },
@@ -174,14 +196,19 @@ function addMonths(ms: number, n: number, zone: Zone): number {
 export function parseDateString(input: string, now: number, zone: Zone): number | null {
   let s = input.trim().toLowerCase().replace(/\s+/g, " ");
   if (s === "") return startOfDay(now, zone);
-  const epoch = /^@(-?\d+(?:\.\d+)?)$/.exec(s);
-  if (epoch) return Math.round(Number(epoch[1]) * 1000);
+  const epoch = /^@([+-]?\d+(?:\.\d+)?)$/.exec(s);
+  if (epoch) {
+    const v = Math.round(Number(epoch[1]) * 1000);
+    return Number.isFinite(v) && Math.abs(v) < MAX_TIME_MS ? v : null;
+  }
   let base = now;
   const abs = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ t](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)? ?(z|utc|[+-]\d{2}:?\d{2})?(?=$| )/.exec(s);
   if (abs) {
     const [, y, mo, d, hh, mm, ss, frac, tz] = abs;
     if (Number(mo) < 1 || Number(mo) > 12 || Number(d) < 1 || Number(d) > 31 || Number(hh ?? 0) > 23 || Number(mm ?? 0) > 59 || Number(ss ?? 0) > 60) return null;
     const local = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(hh ?? 0), Number(mm ?? 0), Number(ss ?? 0), Number((frac ?? "0").slice(0, 3).padEnd(3, "0")));
+    // 30 février, 31 avril… : la date n'existe pas (Date.UTC la ferait glisser au mois suivant).
+    if (new Date(local).getUTCDate() !== Number(d)) return null;
     let offset = zone.offset;
     if (tz === "z" || tz === "utc") offset = 0;
     else if (tz) {
@@ -232,6 +259,9 @@ export function parseDateString(input: string, now: number, zone: Zone): number 
     } else n = 1;
     const unitWord = words[k];
     if (unitWord === undefined) return null;
+    if (WEEKDAY.test(unitWord) || MONTH.test(unitWord)) {
+      throw new FormatError(`les jours et les mois écrits en toutes lettres (« ${input} ») ne sont pas simulés dans date -d : écris une date AAAA-MM-JJ ou un décalage (« 2 days ago »)`);
+    }
     const unit = UNITS[unitWord.replace(/s$/, "")];
     if (!unit) return null;
     k++;
@@ -241,7 +271,7 @@ export function parseDateString(input: string, now: number, zone: Zone): number 
     }
     result = unit.ms !== undefined ? result + n * unit.ms : addMonths(result, n * unit.months!, zone);
   }
-  return Number.isFinite(result) && Math.abs(result) < 8.64e15 ? result : null;
+  return Number.isFinite(result) && Math.abs(result) < MAX_TIME_MS ? result : null;
 }
 
 function startOfDay(ms: number, zone: Zone): number {
@@ -317,12 +347,19 @@ const date: Command = {
     }
     const now = ctx.world.clock().getTime();
     let ms = now;
-    if (dateStr !== undefined) {
-      const parsed = parseDateString(dateStr, now, zone);
-      if (parsed === null) return { stdout: "", stderr: `date: invalid date ${q(dateStr)}`, exitCode: 1 };
-      ms = parsed;
+    try {
+      if (dateStr !== undefined) {
+        const parsed = parseDateString(dateStr, now, zone);
+        if (parsed === null) return { stdout: "", stderr: `date: invalid date ${q(dateStr)}`, exitCode: 1 };
+        ms = parsed;
+      }
+      const out = new TextOutput(ctx, "date");
+      out.add(strftime(format ?? "%a %b %e %H:%M:%S %Z %Y", ms, zone) + "\n");
+      return out.result([]);
+    } catch (e) {
+      if (!(e instanceof FormatError)) throw e;
+      return { stdout: "", stderr: `date: (CyberLab) ${e.message}`, exitCode: 1 };
     }
-    return { stdout: strftime(format ?? "%a %b %e %H:%M:%S %Z %Y", ms, zone) + "\n", exitCode: 0 };
   },
 };
 
