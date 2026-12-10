@@ -31,8 +31,6 @@ const EXEMPT: Record<string, string> = {
  * Fichiers d'un autre lot de l'interface v2 (agent C : édition mobile), non modifiés ici. À retirer à
  * l'intégration : la barre de symboles doit alors avoir son survol (voir le rapport de l'agent B).
  */
-const PENDING_OTHER_AGENT = new Set(["src/components/atelier/SymbolBar.tsx"]);
-
 const TOKENS = ["encre", "ardoise", "trait", "brume", "papier", "sodium", "signal", "alerte"];
 const COLOR_UTILITY = /^(bg|text|border(-[trblxy])?|decoration|outline|ring|shadow|fill|stroke|from|via|to|accent|caret)-(.+)$/;
 const NON_COLOR_TEXT = /^(xs|sm|base|lg|xl|\d?xl|left|right|center|justify|start|end|wrap|nowrap|balance|pretty|clip|ellipsis|\[.*\])$/;
@@ -163,7 +161,7 @@ describe("survol : chaque élément cliquable", () => {
 
   it("porte une classe hover: (sauf exceptions documentées)", () => {
     const missing = all
-      .filter((c) => !(c.file in EXEMPT) && !PENDING_OTHER_AGENT.has(c.file))
+      .filter((c) => !(c.file in EXEMPT))
       .filter((c) => !/(^|[\s"'`{:])hover:/.test(c.classes))
       .map((c) => `${c.file}:${c.line} <${c.tag}>`);
     expect(missing).toEqual([]);
