@@ -37,8 +37,9 @@ export const MAX_ARITH_WORK = 65536;
 /** Même travail pour toute une ligne (une boucle de 1 000 compteurs usuels en consomme moins de 100 000). */
 export const MAX_ARITH_LINE_WORK = 1024 * 1024;
 /**
- * Étapes de comparaison d'un motif quelconque dans `${X#…}` / `${X%…}` pour une commande (chaque
- * position essayée peut coûter longueur × motif) ; les motifs simples sont linéaires et n'en consomment pas.
+ * Étapes de comparaison d'un motif quelconque dans `${X#…}` / `${X%…}` pour toute une ligne (boucles
+ * comprises ; chaque position essayée peut coûter longueur × motif) ; les motifs simples sont linéaires
+ * et n'en consomment pas.
  */
 export const MAX_PATTERN_STEPS = 16 * 1024 * 1024;
 /**

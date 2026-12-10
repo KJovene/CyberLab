@@ -335,12 +335,25 @@ describe("bornes de taille et de temps du développement", () => {
     const r = fast(s, "echo ${X##$P}");
     expect(r).toMatchObject({
       stdout: "",
-      stderr: limitMessage("nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une commande", MAX_PATTERN_STEPS),
+      stderr: limitMessage("nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne", MAX_PATTERN_STEPS),
       exitCode: 1,
     });
     // Motif de 1 Mio sans joker : forme simple (linéaire), aucun objet par caractère.
     s.execute("X=$(printf '%01000000d' 0)");
     expect(fast(s, "Y=${X##$X}; echo [$Y]").stdout).toBe("[]\n");
+  });
+
+  it("étapes de comparaison comptées pour toute la ligne : une boucle de motifs juste sous la borne s'arrête vite", () => {
+    const s = makeSession();
+    s.execute("Y=$(printf '%02000d' 0)");
+    const t = performance.now();
+    const r = s.execute("for i in {1..1000}; do : ${Y##*[z]}; done; echo jamais");
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(r).toMatchObject({
+      stdout: "",
+      stderr: limitMessage("nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne", MAX_PATTERN_STEPS),
+      exitCode: 1,
+    });
   });
 
   it("découpage en très nombreux mots : arrêt dès la borne de mots", () => {
@@ -397,6 +410,16 @@ describe("$((…)) : longueur et imbrication bornées (pas d'erreur interne)", (
       stderr: `bash: ${limitText("travail d'évaluation d'une expression $((…)) (caractères analysés, variables comprises)", MAX_ARITH_WORK)}`,
       exitCode: 1,
     });
+  });
+
+  it("valeur de variable énorme (espaces) dans $((…)) : refusée avant d'être parcourue, < 100 ms", () => {
+    const s = makeSession();
+    s.execute("W=$(printf '%1000000s' 1)");
+    const t = performance.now();
+    const r = s.execute("for i in {1..50}; do : $((W+W+W+W)); done; echo jamais");
+    expect(performance.now() - t).toBeLessThan(100);
+    expect(r).toMatchObject({ stdout: "", stderr: `bash: ${limitText("nombre de caractères d'une expression $((…))", 4096)}`, exitCode: 1 });
+    expect(out(s, "V='   7   '; echo $((V*2))")).toBe("14\n");
   });
 
   it("travail arithmétique d'une ligne borné, compteurs usuels intacts", () => {

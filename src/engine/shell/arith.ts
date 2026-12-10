@@ -235,7 +235,11 @@ function evaluateIn(expr: string, lookup: (name: string) => string | undefined, 
   const tree = new Parser(tokenize(expr), expr).parse();
   const value = (name: string): bigint => {
     if (work.shouldStop?.()) throw new ReplayBudgetError();
-    const v = (lookup(name) ?? "").trim();
+    // Valeur brute bornée avant tout parcours (trim compris), et entièrement comptée.
+    const raw = lookup(name) ?? "";
+    if (raw.length > MAX_ARITH_LENGTH) throw new ArithLimit(limitText("nombre de caractères d'une expression $((…))", MAX_ARITH_LENGTH));
+    const v = raw.trim();
+    spend(work, raw.length - v.length);
     if (v === "") {
       spend(work, 1);
       return ZERO;

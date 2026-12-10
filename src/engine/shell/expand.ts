@@ -57,7 +57,7 @@ export interface ExpandContext {
   ticks?: number;
   /** Travail arithmétique de toute la ligne (`MAX_ARITH_LINE_WORK`). */
   arithWork?: { used: number };
-  /** Étapes de comparaison des motifs quelconques de `${X#…}` pour la commande (`MAX_PATTERN_STEPS`). */
+  /** Étapes de comparaison des motifs quelconques de `${X#…}` pour toute la ligne (`MAX_PATTERN_STEPS`). */
   patternSteps?: PatternSteps;
 }
 
@@ -507,12 +507,13 @@ class Expander {
     if (simple) return stripSimple(v, op, simple.kind, simple.text);
     // Motif quelconque : chaque position est essayée ; valeur et motif bornés avant de construire quoi
     // que ce soit, puis étapes de comparaison comptées pour toute la commande.
+    const tooLong = () => new LimitExceeded(limitMessage("nombre de caractères d'une valeur filtrée par ${…#…} ou ${…%…}", MAX_PATTERN_VALUE));
+    // Un caractère compte au plus deux unités UTF-16 : rejet avant de découper la valeur.
+    if (v.length > 2 * MAX_PATTERN_VALUE || runs.reduce((n, r) => n + r.text.length, 0) > 2 * MAX_PATTERN_VALUE) throw tooLong();
     const chars = [...v];
-    const patternLength = runs.reduce((n, r) => n + r.text.length, 0);
-    if (chars.length > MAX_PATTERN_VALUE || patternLength > MAX_PATTERN_VALUE) {
-      throw new LimitExceeded(limitMessage("nombre de caractères d'une valeur filtrée par ${…#…} ou ${…%…}", MAX_PATTERN_VALUE));
-    }
-    const compiled = compilePattern(runs.flatMap((r) => [...r.text].map((c) => ({ c, q: r.q }))));
+    const pattern = runs.flatMap((r) => [...r.text].map((c) => ({ c, q: r.q })));
+    if (chars.length > MAX_PATTERN_VALUE || pattern.length > MAX_PATTERN_VALUE) throw tooLong();
+    const compiled = compilePattern(pattern);
     const steps = (this.ctx.patternSteps ??= { left: MAX_PATTERN_STEPS });
     const n = chars.length;
     const cut = (i: number, j: number) => chars.slice(i, j).join("");
@@ -534,7 +535,7 @@ class Expander {
       }
     } catch (e) {
       if (e instanceof PatternBudgetExceeded) {
-        throw new LimitExceeded(limitMessage("nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une commande", MAX_PATTERN_STEPS));
+        throw new LimitExceeded(limitMessage("nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne", MAX_PATTERN_STEPS));
       }
       throw e;
     }

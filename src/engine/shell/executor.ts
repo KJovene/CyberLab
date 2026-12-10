@@ -7,7 +7,8 @@ import { DEV_NULL, VfsError, type VfsErrorCode } from "../world/vfs";
 import type { ForLoop, Pipeline, Redirect, Script, SimpleCommand, Word } from "./ast";
 import { ReplayBudgetError } from "./budget";
 import { expandAssignment, expandWords, ExpansionError, type ExpandContext } from "./expand";
-import { LimitExceeded, limitMessage, MAX_LOOP_ITERATIONS, MAX_SUBSTITUTION_DEPTH } from "./limits";
+import type { PatternSteps } from "./glob";
+import { LimitExceeded, limitMessage, MAX_LOOP_ITERATIONS, MAX_PATTERN_STEPS, MAX_SUBSTITUTION_DEPTH } from "./limits";
 import { parseScript } from "./parser";
 import type { ExecOutput, OutputChunk, ShellSession } from "./session";
 
@@ -135,6 +136,8 @@ interface LineState {
   iterations: number;
   /** Travail arithmétique de la ligne (`MAX_ARITH_LINE_WORK`). */
   arith: { used: number };
+  /** Étapes de comparaison des motifs de `${X#…}` restantes pour la ligne (`MAX_PATTERN_STEPS`). */
+  patterns: PatternSteps;
 }
 
 /** Contexte d'exécution d'une liste : sous-shell ou non, profondeur de substitution, paramètres. */
@@ -169,7 +172,7 @@ export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecO
     err: { write: (t) => (screen.add("stderr", t), null) },
   };
   const ctx: Ctx = {
-    line: { env, screen, iterations: 0, arith: { used: 0 } },
+    line: { env, screen, iterations: 0, arith: { used: 0 }, patterns: { left: MAX_PATTERN_STEPS } },
     subshell: io.subshell === true,
     interactive: io.interactive === true && lone,
     depth: 0,
@@ -262,6 +265,7 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
   const x = {
     budget: { used: 0 },
     arithWork: ctx.line.arith,
+    patternSteps: ctx.line.patterns,
     shouldStop: ctx.line.env.shouldStop,
     vars: session.env,
     lastStatus: session.lastStatus,
