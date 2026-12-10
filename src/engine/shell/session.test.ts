@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import { vi } from "vitest";
+import { makeSession } from "../testing/fixtures";
+import type { ShellMode } from "./modes";
+import type { ShellSession } from "./session";
+
+describe("ShellSession", () => {
+  it("prompt", () => {
+    const s = makeSession();
+    expect(s.prompt()).toBe("recrue@kali:~$ ");
+    s.execute("cd /etc");
+    expect(s.prompt()).toBe("recrue@kali:/etc$ ");
+  });
+
+  it("commande inconnue", () => {
+    const r = makeSession().execute("foo");
+    expect(r.stderr).toBe("bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.");
+    expect(r.exitCode).toBe(127);
+  });
+
+  it("ligne vide", () => {
+    const s = makeSession();
+    expect(s.execute("")).toEqual({ stdout: "", stderr: "", exitCode: 0, clear: false });
+    expect(s.history).toEqual([]);
+  });
+
+  it("erreur de parseur", () => {
+    const r = makeSession().execute('echo "abc');
+    expect(r.exitCode).toBe(2);
+    expect(r.stderr).toContain("unexpected EOF");
+  });
+
+  it("redirection puis lecture", () => {
+    const s = makeSession();
+    expect(s.execute("cat notes/todo.txt > copie.txt").stdout).toBe("");
+    expect(s.execute("cat copie.txt").stdout).toBe("scanner\nvisiter\n");
+  });
+
+  it("redirection >> ajoute, > seul tronque, erreurs de cible", () => {
+    const s = makeSession();
+    s.execute("cat mission.txt > a.txt");
+    s.execute("cat mission.txt >> a.txt");
+    expect(s.execute("cat a.txt").stdout).toBe("BienvenueBienvenue");
+    s.execute("> a.txt");
+    expect(s.execute("cat a.txt").stdout).toBe("");
+    expect(s.execute("cat mission.txt > nope/x")).toMatchObject({ stderr: "bash: nope/x: No such file or directory", exitCode: 1 });
+    expect(s.execute("cat mission.txt > notes")).toMatchObject({ stderr: "bash: notes: Is a directory", exitCode: 1 });
+  });
+
+  it("pipeline: stdout devient stdin, code du dernier", () => {
+    const s = makeSession();
+    expect(s.execute("cat notes/todo.txt | cat").stdout).toBe("scanner\nvisiter\n");
+    expect(s.execute("cat absent | cat")).toMatchObject({ stderr: "cat: absent: No such file or directory", exitCode: 0 });
+  });
+
+  it("émet file_read et command_run", () => {
+    const s = makeSession();
+    s.execute("cat ~/mission.txt");
+    expect(s.events.some((e) => e.type === "file_read" && e.host === "10.10.0.2" && e.path === "/home/recrue/mission.txt")).toBe(true);
+    expect(s.events.some((e) => e.type === "command_run" && e.name === "cat")).toBe(true);
+  });
+
+  it("une commande qui lève une exception ne casse pas la session", () => {
+    const s = makeSession();
+    s.registry.register({
+      name: "boom",
+      summary: "",
+      manual: "",
+      run() {
+        throw new RangeError("trop gros");
+      },
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = s.execute("boom | cat");
+    expect(spy).toHaveBeenCalledOnce();
+    spy.mockRestore();
+    expect(r.stderr).toBe("boom: erreur interne du simulateur (CyberLab)");
+    expect(r.exitCode).toBe(0); // code du dernier maillon (cat)
+    expect(s.execute("boom").exitCode).toBe(1);
+    expect(s.execute("pwd").stdout).toBe("/home/recrue\n");
+  });
+
+  it("opérateurs non simulés : message sur stderr, code 2", () => {
+    const s = makeSession();
+    for (const line of ["cd /tmp && ls", "ls; pwd", "echo $HOME", "cat < mission.txt", "echo hi 2>/dev/null"]) {
+      expect(s.execute(line)).toMatchObject({ stdout: "", exitCode: 2 });
+      expect(s.execute(line).stderr).toContain("(CyberLab)");
+    }
+    expect(s.cwd).toBe("/home/recrue");
+    expect(s.execute('echo "a;b"').stdout).toBe("a;b\n");
+    expect(s.execute("echo '$HOME'").stdout).toBe("$HOME\n");
+  });
+
+  describe("modes interactifs", () => {
+    /** Mode factice : répète les lignes, se ferme sur « fin » ; masqué si demandé. */
+    function echoMode(seen: string[], opts: { masked?: boolean; onInterrupt?: () => ReturnType<ShellSession["execute"]> } = {}): ShellMode {
+      return {
+        prompt: () => "écho> ",
+        masked: opts.masked,
+        handle(line, session) {
+          seen.push(line);
+          if (line === "fin") session.popMode();
+          return { stdout: `[${line}]\n`, stderr: "", exitCode: 0, clear: false };
+        },
+        onInterrupt: opts.onInterrupt,
+      };
+    }
+
+    it("pile : invite du mode courant, lignes (vides comprises) passées au mode, hors historique", () => {
+      const s = makeSession();
+      const seen: string[] = [];
+      s.pushMode(echoMode(seen));
+      expect(s.inMode()).toBe(true);
+      expect(s.prompt()).toBe("écho> ");
+      expect(s.execute("ls | grep x").stdout).toBe("[ls | grep x]\n");
+      expect(s.execute("").stdout).toBe("[]\n");
+      expect(s.execute("fin").stdout).toBe("[fin]\n");
+      expect(seen).toEqual(["ls | grep x", "", "fin"]);
+      expect(s.inMode()).toBe(false);
+      expect(s.prompt()).toBe("recrue@kali:~$ ");
+      expect(s.history).toEqual([]);
+    });
+
+    it("saisie masquée : signalée par la sortie et par inputMasked()", () => {
+      const s = makeSession();
+      s.pushMode(echoMode([], { masked: true }));
+      expect(s.inputMasked()).toBe(true);
+      expect(s.execute("secret").masked).toBe(true);
+      const last = s.execute("fin");
+      expect(last.masked).toBeUndefined();
+      expect(s.inputMasked()).toBe(false);
+      expect(s.execute("pwd")).toEqual({ stdout: "/home/recrue\n", stderr: "", exitCode: 0, clear: false });
+    });
+
+    it("interrupt : sans mode, sans effet ; par défaut dépile le mode ; onInterrupt décide sinon", () => {
+      const s = makeSession();
+      expect(s.interrupt()).toEqual({ stdout: "", stderr: "", exitCode: 0, clear: false });
+      s.pushMode(echoMode([]));
+      s.pushMode(echoMode([], { masked: true }));
+      expect(s.interrupt()).toEqual({ stdout: "", stderr: "", exitCode: 130, clear: false });
+      expect(s.inMode()).toBe(true);
+      expect(s.inputMasked()).toBe(false);
+      s.popMode();
+      s.pushMode(echoMode([], { onInterrupt: () => ({ stdout: "\n", stderr: "", exitCode: 0, clear: false }) }));
+      expect(s.interrupt().stdout).toBe("\n");
+      expect(s.inMode()).toBe(true);
+    });
+
+    it("un mode qui lève une exception est retiré, la session reste utilisable", () => {
+      const s = makeSession();
+      s.pushMode({
+        prompt: () => "x> ",
+        handle() {
+          throw new RangeError("bogue");
+        },
+      });
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(s.execute("a")).toMatchObject({ stderr: "erreur interne du simulateur (CyberLab)", exitCode: 1 });
+      spy.mockRestore();
+      expect(s.inMode()).toBe(false);
+      expect(s.execute("pwd").stdout).toBe("/home/recrue\n");
+    });
+
+    it("hôtes : pushHost/popHost, cwd, home et user suivent l'hôte courant ; l'attaquant ne se dépile pas", () => {
+      const s = makeSession();
+      const target = s.world.hosts[1];
+      expect(s.remote).toBe(false);
+      s.pushHost({ host: target, user: "root", home: "/root", cwd: "/var/www/html", label: "10.10.0.10" });
+      expect(s.remote).toBe(true);
+      expect(s.currentHost).toBe(target);
+      expect(s.prompt()).toBe("root@web01:/var/www/html# ");
+      expect(s.execute("ls").stdout).toBe("index.html\n");
+      expect(s.execute("id").stdout).toBe("uid=0(root) gid=0(root) groups=0(root)\n");
+      expect(s.popHost()?.label).toBe("10.10.0.10");
+      expect(s.popHost()).toBeNull();
+      expect(s.currentHost).toBe(s.world.attacker);
+      expect(s.cwd).toBe("/home/recrue");
+    });
+  });
+});

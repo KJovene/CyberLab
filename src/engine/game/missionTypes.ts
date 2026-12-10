@@ -1,0 +1,113 @@
+import type { EventLog, GameEvent } from "../events/eventLog";
+import type { World } from "../world/types";
+
+export type Domain = "bases" | "web" | "reseau";
+
+/**
+ * Objectif d'une mission. `isDone` ne lit que les événements : objectives, paths and events must
+ * never depend on the clock (le serveur rejoue avec une horloge fixe, le navigateur avec l'heure réelle).
+ */
+export interface Objective {
+  id: string;
+  label: string;
+  /** Texte pédagogique affiché quand l'objectif devient l'objectif courant (initiation). */
+  guide?: string;
+  isDone: (events: readonly GameEvent[]) => boolean;
+  hints: [string, string, string];
+}
+
+/** Chemin vers le flag. `achieved` ne dépend que des événements, jamais de l'horloge (voir `Objective`). */
+export interface FlagPath {
+  id: string;
+  label: string;
+  category: string;
+  achieved: (events: readonly GameEvent[]) => boolean;
+}
+
+/**
+ * Définition d'une mission. Invariant du rejeu serveur : objectives, paths and events must never
+ * depend on the clock. L'horloge (`createWorld`) ne sert qu'aux sorties affichées (dates nmap,
+ * en-tête HTTP Date, `ls -l`) ; vérifié par `src/missions/00-initiation/replay.test.ts`.
+ */
+export interface MissionDefinition {
+  id: string;
+  order: number;
+  title: string;
+  domain: Domain;
+  difficulty: 1 | 2 | 3;
+  xp: number;
+  /** Ids des missions à réussir avant celle-ci. */
+  requires?: string[];
+  summary: string;
+  briefing: string;
+  /** Adresses autorisées pour l'engagement, affichées dans le bandeau de périmètre. */
+  scope: string[];
+  objectives: Objective[];
+  flag: string;
+  paths: FlagPath[];
+  debrief: string;
+  /** L'horloge n'alimente que l'affichage : aucun événement ne doit en dépendre. */
+  createWorld: (clock: () => Date) => World;
+  /**
+   * Phase de correction (après la capture). Toutes les missions livrées en ont une (vérifié par
+   * `src/missions/missions.test.ts`) ; le type la garde facultative pour les missions factices des tests :
+   * sans `correction`, les actions `fix-*` sont refusées, sans bonus possible.
+   */
+  correction?: MissionCorrection;
+}
+
+/** Langage d'un fichier corrigeable (coloration de l'éditeur). */
+export type FixLanguage = "text" | "ini" | "html" | "python";
+
+/** Fichier de la cible que le joueur peut modifier pendant la correction. */
+export interface FixFile {
+  /** Adresse IP de l'hôte (`Host.ip`). */
+  host: string;
+  path: string;
+  label: string;
+  language: FixLanguage;
+}
+
+/** Contenu d'un fichier de la cible : modification du joueur ou correctif de référence. */
+export interface FixEdit {
+  host: string;
+  path: string;
+  content: string;
+}
+
+/**
+ * Test d'une correction, exécuté sur un monde neuf (horloge fixe) où les fichiers modifiés ont été écrits.
+ * `passed` = le comportement attendu est observé : attaque bloquée, service fonctionnel, renforcement présent.
+ * Il passe par les services simulés (`fixHttp`, `connect`, `sendHttp`…), comme le joueur ; il ne doit
+ * dépendre ni de l'horloge ni d'autre chose que du monde (déterministe : rejoué par le serveur).
+ */
+export interface FixTest {
+  id: string;
+  label: string;
+  /** Catégorie affichée au joueur (pour une attaque : celle du chemin qu'elle rejoue). */
+  category: string;
+  /**
+   * `shouldStop` : budget du rejeu serveur, à consulter dans les boucles longues (s'il renvoie `true`,
+   * lever `ReplayBudgetError`, que `checkFix` propage).
+   */
+  check: (world: World, events: EventLog, shouldStop?: () => boolean) => { passed: boolean; detail?: string };
+}
+
+export interface MissionCorrection {
+  /**
+   * Seuls ces fichiers peuvent être modifiés ; toute autre modification est ignorée. Un fichier vidé
+   * (ou ne contenant que des blancs) est supprimé du monde de vérification (`isDeletion`).
+   */
+  files: FixFile[];
+  /** Une attaque par chemin vers le flag (y compris ceux que le joueur n'a pas trouvés). */
+  attacks: FixTest[];
+  /** Le service doit rester utilisable par ses utilisateurs légitimes. */
+  functional: FixTest[];
+  /** Renforcements facultatifs (bonus d'XP, comptés seulement avec une correction validée). */
+  hardening: FixTest[];
+  explanation: string;
+  reference: FixEdit[];
+}
+
+/** `fixed` : la correction a été validée (après la capture). */
+export type MissionPhase = "attack" | "captured" | "fixed";
