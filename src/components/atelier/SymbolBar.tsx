@@ -63,8 +63,18 @@ const KEY =
 
 /** À sa place, sous l'éditeur : visible seulement sur écran tactile. */
 const IN_FLOW = "hidden flex-wrap gap-1 border-t border-trait/40 bg-ardoise p-1 coarse:flex";
-/** Au-dessus du clavier virtuel : fixée en haut à gauche, déplacée par `transform` (voir `barTransform`). */
-const FLOATING = "fixed left-0 top-0 z-50 flex flex-wrap gap-1 border-t border-trait bg-ardoise p-1";
+/**
+ * Au-dessus du clavier virtuel : fixée en haut à gauche, déplacée par `transform` (voir `barTransform`).
+ * Toute la largeur de l'écran : en paysage, les touches s'écartent de l'encoche et des bords arrondis
+ * (zones sûres gauche et droite). Pas de zone sûre basse : la barre est posée sur le clavier, qui couvre
+ * déjà l'indicateur d'accueil — iOS garde `safe-area-inset-bottom` (34 px) clavier ouvert, ce qui
+ * creuserait un vide entre les touches et le clavier.
+ */
+const FLOATING =
+  "fixed left-0 top-0 z-50 flex flex-wrap gap-1 border-t border-trait bg-ardoise p-1 pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))]";
+
+/** Après un toucher (doigt, stylet), un `click` qui arriverait encore dans ce délai est le même appui. */
+const TAP_CLICK_WINDOW = 500;
 
 const COARSE = "(pointer: coarse)";
 
@@ -105,6 +115,8 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
   const [pressed, setPressed] = useState<string | null>(null);
   // Appui déjà traité au pointerdown : le `click` qui le suit (souris) n'insère pas une deuxième fois.
   const handled = useRef(false);
+  // Dernier toucher (doigt, stylet) : certains navigateurs envoient un `click` plus tard, après pointerup.
+  const touchedAt = useRef(Number.NEGATIVE_INFINITY);
   const current = Math.min(focusIndex, keys.length - 1);
 
   /** Pose la barre flottante sur le bas de la zone visible et publie la bande laissée à l'éditeur. */
@@ -218,6 +230,7 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
             if (!e.isPrimary || e.button !== 0) return; // ignore doigts/boutons secondaires
             e.preventDefault();
             handled.current = true;
+            if (e.pointerType === "touch" || e.pointerType === "pen") touchedAt.current = Date.now();
             setPressed(k.label);
             onInsert(k.text);
           }}
@@ -230,12 +243,13 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
             setPressed(null);
             handled.current = false;
           }}
-          // Clavier, lecteur d'écran : un `click` sans pointerdown.
+          // Clavier, lecteur d'écran : un `click` sans pointerdown (ni toucher juste avant).
           onClick={() => {
             if (handled.current) {
               handled.current = false;
               return;
             }
+            if (Date.now() - touchedAt.current < TAP_CLICK_WINDOW) return;
             onInsert(k.text);
           }}
         >

@@ -128,6 +128,29 @@ describe("SymbolBar : le clavier virtuel reste ouvert", () => {
     expect(onInsert).toHaveBeenCalledTimes(2);
   });
 
+  it("après un toucher (doigt, stylet), un clic tardif dans les 500 ms n'insère pas une deuxième fois", () => {
+    vi.useFakeTimers();
+    try {
+      const onInsert = vi.fn();
+      render(<SymbolBar onInsert={onInsert} />);
+      const key = screen.getByRole("button", { name: "Égal" });
+      for (const pointerType of ["touch", "pen"]) {
+        onInsert.mockClear();
+        fireEvent.pointerDown(key, { isPrimary: true, button: 0, pointerType });
+        fireEvent.pointerUp(key, { isPrimary: true, button: 0, pointerType });
+        act(() => vi.advanceTimersByTime(350));
+        fireEvent.click(key, { detail: 1 });
+        expect(onInsert, pointerType).toHaveBeenCalledTimes(1);
+        // Bien plus tard, un clic (lecteur d'écran, clavier) insère de nouveau.
+        act(() => vi.advanceTimersByTime(600));
+        fireEvent.click(key, { detail: 0 });
+        expect(onInsert, pointerType).toHaveBeenCalledTimes(2);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("au clavier : un seul arrêt de tabulation, les flèches passent d'une touche à l'autre", () => {
     render(<SymbolBar onInsert={() => {}} />);
     const keys = screen.getAllByRole("button");
@@ -239,6 +262,15 @@ describe("SymbolBar : au-dessus du clavier virtuel", () => {
     act(() => screen.getByLabelText("Commande").focus());
     await vi.waitFor(() => expect(toolbar().parentElement).toBe(inFlow));
     expect(keyboardBand()).toBeNull();
+  });
+
+  it("flottante, elle respecte les bords arrondis et l'encoche (zones sûres gauche et droite)", async () => {
+    render(<Panel />);
+    act(() => screen.getByTestId("code").focus());
+    openKeyboard(500);
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
+    expect(toolbar().className).toContain("pl-[max(0.25rem,env(safe-area-inset-left))]");
+    expect(toolbar().className).toContain("pr-[max(0.25rem,env(safe-area-inset-right))]");
   });
 
   it("pointeur fin (souris) : jamais déplacée", async () => {
