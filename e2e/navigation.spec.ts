@@ -146,7 +146,8 @@ test("accueil sur grand écran : pleine largeur, missions en grille", async ({ p
   const lefts = new Set(await list.getByRole("listitem").evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().left))));
   expect(lefts.size, "au moins deux colonnes de cartes").toBeGreaterThanOrEqual(2);
   // Texte courant : lignes lisibles (≤ 80 caractères, environ 80ch).
-  const intro = page.getByText("Entraîne-toi au test d'intrusion");
+  // Accroche : missions d'attaque et missions Linux (administration).
+  const intro = page.getByText("Entraîne-toi sur des systèmes simulés : tests d'intrusion, avec l'autorisation de leurs propriétaires fictifs, et administration Linux au terminal.");
   const ratio = await intro.evaluate((el) => {
     const probe = document.createElement("span");
     probe.textContent = "0".repeat(80);

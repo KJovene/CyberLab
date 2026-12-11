@@ -60,8 +60,8 @@ export default function Home() {
         </h1>
       </header>
       <p className="mt-3 max-w-[80ch] text-base text-brume">
-        Entraîne-toi au test d&apos;intrusion sur des systèmes simulés, avec l&apos;autorisation de leurs propriétaires
-        fictifs.
+        Entraîne-toi sur des systèmes simulés : tests d&apos;intrusion, avec l&apos;autorisation de leurs propriétaires
+        fictifs, et administration Linux au terminal.
       </p>
       <Suspense fallback={null}>
         <Dashboard />
