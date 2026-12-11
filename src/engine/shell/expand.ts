@@ -9,6 +9,7 @@ import {
   LimitExceeded,
   limitMessage,
   MAX_BRACE_DEPTH,
+  MAX_BRACE_GROUPS,
   MAX_BRACE_ITEMS,
   MAX_EXPANDED_CHARS,
   MAX_GLOB_MATCHES,
@@ -169,63 +170,89 @@ function braceWords(pieces: Piece[], ctx: ExpandContext): Piece[][] {
 }
 
 /**
- * Accolades appariées de `items`, en une passe : pour chaque `{` fermé, sa `}` et ses virgules de premier
- * niveau (une `{` jamais fermée n'a rien).
+ * Premier groupe d'accolades à développer de `items` (`{a,b}` ou suite `{1..3}`), trouvé en une passe :
+ * position, `}` fermante et mots possibles ; `null` s'il n'y en a pas. Une `{` jamais fermée ne compte pas.
+ * L'imbrication réelle des groupes appariés est bornée (`MAX_BRACE_DEPTH`).
  */
-function braceGroups(items: Item[]): Map<number, { close: number; commas: number[] }> {
-  const groups = new Map<number, { close: number; commas: number[] }>();
+function firstGroup(items: Item[]): { at: number; close: number; alts: Item[][] } | null {
   const open: { at: number; commas: number[] }[] = [];
+  const groups = new Map<number, { close: number; commas: number[] }>();
+  /** `{` englobante de chaque `{` (fermée ou non), pour mesurer l'imbrication des groupes à virgules. */
+  const parent = new Map<number, number>();
   items.forEach((it, j) => {
-    if (isCh(it, "{")) open.push({ at: j, commas: [] });
-    else if (isCh(it, ",") && open.length > 0) open[open.length - 1].commas.push(j);
+    if (isCh(it, "{")) {
+      if (open.length > 0) parent.set(j, open[open.length - 1].at);
+      open.push({ at: j, commas: [] });
+    } else if (isCh(it, ",") && open.length > 0) open[open.length - 1].commas.push(j);
     else if (isCh(it, "}") && open.length > 0) {
       const g = open.pop()!;
       groups.set(g.at, { close: j, commas: g.commas });
     }
   });
-  return groups;
-}
-
-/**
- * Développement des accolades (`a{b,c}d`, `{1..3}`) : chaque résultat, de gauche à droite. Chaque appel
- * traite un groupe (`depth` : groupes déjà développés sur ce chemin, `MAX_BRACE_DEPTH` au plus) et compte
- * les caractères parcourus dans le budget de la commande (Ruling P7-R23).
- */
-function braces(items: Item[], ctx: ExpandContext, depth = 0): Item[][] {
-  if (depth > MAX_BRACE_DEPTH) throw new LimitExceeded(limitMessage("niveau d'imbrication des accolades", MAX_BRACE_DEPTH));
-  charge(ctx, items.length);
-  tick(ctx);
-  const groups = braceGroups(items);
+  // Imbrication réelle : groupes à virgules les uns dans les autres (positions croissantes : l'englobant
+  // est mesuré avant).
+  const depth = new Map<number, number>();
+  for (let j = 0; j < items.length; j++) {
+    if (!isCh(items[j], "{")) continue;
+    const up = parent.get(j);
+    const d = (up === undefined ? 0 : (depth.get(up) ?? 0)) + ((groups.get(j)?.commas.length ?? 0) > 0 ? 1 : 0);
+    if (d > MAX_BRACE_DEPTH) throw new LimitExceeded(limitMessage("niveau d'imbrication des accolades", MAX_BRACE_DEPTH));
+    depth.set(j, d);
+  }
   for (let i = 0; i < items.length; i++) {
     const g = groups.get(i);
     if (!g) continue;
-    const { close, commas } = g;
-    let alts: Item[][] | null = null;
-    if (commas.length > 0) {
+    let alts: Item[][] | null;
+    if (g.commas.length > 0) {
       alts = [];
       let from = i + 1;
-      for (const c of [...commas, close]) {
+      for (const c of [...g.commas, g.close]) {
         alts.push(items.slice(from, c));
         from = c + 1;
       }
     } else {
-      alts = sequence(items.slice(i + 1, close))?.map((s) => [...s].map((ch) => ({ ch }))) ?? null;
+      alts = sequence(items.slice(i + 1, g.close))?.map((s) => [...s].map((ch) => ({ ch }))) ?? null;
     }
     if (alts === null) continue;
     if (alts.length > MAX_BRACE_ITEMS) throw braceLimit();
-    const prefix = items.slice(0, i);
-    const suffix = items.slice(close + 1);
-    const out: Item[][] = [];
-    for (const alt of alts) {
-      tick(ctx);
-      for (const r of braces([...prefix, ...alt, ...suffix], ctx, depth + 1)) {
-        out.push(r);
-        if (out.length > MAX_BRACE_ITEMS) throw braceLimit();
-      }
-    }
-    return out;
+    return { at: i, close: g.close, alts };
   }
-  return [items];
+  return null;
+}
+
+/**
+ * Développement des accolades (`a{b,c}d`, `{1..3}`) : chaque résultat, de gauche à droite, sans
+ * récursion (Ruling P7-R23) : une pile de groupes en cours, chacun produisant ses mots un par un. Groupes
+ * en cours sur un même chemin (côte à côte ou imbriqués) : `MAX_BRACE_GROUPS` ; chaque mot parcouru est
+ * compté dans le budget de développement de la commande.
+ */
+function braces(items: Item[], ctx: ExpandContext): Item[][] {
+  type Frame = { prefix: Item[]; alts: Item[][]; suffix: Item[]; next: number };
+  const out: Item[][] = [];
+  const frames: Frame[] = [];
+  let cur: Item[] | null = items;
+  for (;;) {
+    if (cur === null) {
+      const top = frames[frames.length - 1];
+      if (!top) return out;
+      if (top.next >= top.alts.length) {
+        frames.pop();
+        continue;
+      }
+      cur = [...top.prefix, ...top.alts[top.next++], ...top.suffix];
+    }
+    charge(ctx, cur.length);
+    tick(ctx);
+    const g = firstGroup(cur);
+    if (g === null) {
+      out.push(cur);
+      if (out.length > MAX_BRACE_ITEMS) throw braceLimit();
+    } else {
+      if (frames.length >= MAX_BRACE_GROUPS) throw new LimitExceeded(limitMessage("nombre de groupes d'accolades d'un mot", MAX_BRACE_GROUPS));
+      frames.push({ prefix: cur.slice(0, g.at), alts: g.alts, suffix: cur.slice(g.close + 1), next: 0 });
+    }
+    cur = null;
+  }
 }
 
 // ———————————————————————————————————————— tilde

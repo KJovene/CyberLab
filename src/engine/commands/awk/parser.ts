@@ -9,6 +9,12 @@ import { AwkSyntaxError, tokenize, type Token } from "./lexer";
 
 /** Profondeur maximale de l'arbre (expressions et instructions imbriquées). */
 export const MAX_DEPTH = 200;
+/**
+ * Expressions complètes imbriquées les unes dans les autres (parenthèses, arguments d'une fonction,
+ * indices `a[…]`, branches de `?:`, affectations en chaîne) : chaque niveau repasse par toute la chaîne
+ * des priorités, coûteuse en pile ; bornée bien en dessous de la plus petite pile réaliste (P7-R23).
+ */
+export const MAX_EXPR_NESTING = 24;
 
 export type Expr = { d: number } & (
   | { k: "num"; v: number }
@@ -76,6 +82,8 @@ export class Parser {
   private readonly t: Token[];
   /** Imbrication des appels récursifs en cours. */
   private nesting = 0;
+  /** Expressions complètes en cours d'analyse (`MAX_EXPR_NESTING`). */
+  private exprs = 0;
   /** Dans la liste d'arguments de `print` (hors parenthèses) : `>` y est une redirection. */
   private inPrint = false;
   /** Boucles englobantes (`break`/`continue` n'ont de sens que dedans, comme dans gawk). */
@@ -415,11 +423,16 @@ export class Parser {
   // ———————————————————————————————————————— expressions
 
   expr(): Expr {
+    if (this.exprs >= MAX_EXPR_NESTING) {
+      throw new AwkUnsupported(NOT_SIMULATED(`expression trop imbriquée (parenthèses, arguments, indices : ${MAX_EXPR_NESTING} niveaux au plus)`));
+    }
+    this.exprs++;
     this.enter();
     try {
       return this.assignment();
     } finally {
       this.leave();
+      this.exprs--;
     }
   }
 

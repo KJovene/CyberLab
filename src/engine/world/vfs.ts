@@ -208,11 +208,13 @@ export class Vfs {
     if (this.clock === clock) return;
     this.clock = clock;
     const now = clock().getTime();
-    const stamp = (n: VNode) => {
+    // Parcours sans récursion (profondeur des dossiers quelconque, P7-R23).
+    const stack: VNode[] = [this.root];
+    while (stack.length > 0) {
+      const n = stack.pop()!;
       if (n.mtime === UNSET) n.mtime = now;
-      if (n.kind === "dir") for (const c of n.children.values()) stamp(c);
-    };
-    stamp(this.root);
+      if (n.kind === "dir") for (const c of n.children.values()) stack.push(c);
+    }
   }
 
   private now(): number {

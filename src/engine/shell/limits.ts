@@ -21,8 +21,10 @@ export const MAX_SCRIPT_DEPTH = 8;
 export const MAX_SCRIPT_COMMANDS = 10_000;
 /** Taille d'un script exécuté (caractères) : celle d'un fichier écrit depuis l'onglet Code. */
 export const MAX_SCRIPT_CHARS = 100_000;
-/** Groupes d'accolades développés l'un dans l'autre (`{a,{b,{c,…}}}`) : récursion bornée (P7-R23). */
+/** Accolades imbriquées les unes dans les autres (`{a,{b,{c,…}}}`). */
 export const MAX_BRACE_DEPTH = 64;
+/** Groupes d'accolades en cours sur un même mot (côte à côte ou imbriqués : `{1..1}{1..1}…`). */
+export const MAX_BRACE_GROUPS = 256;
 /** Mots produits par les accolades d'un mot (`{1..5}`, `{a,b}{c,d}`). */
 export const MAX_BRACE_ITEMS = 1000;
 /** Chemins trouvés par un motif (`*`, `?`, `[…]`). */

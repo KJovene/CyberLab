@@ -336,11 +336,10 @@ export class ScriptReader {
     const long = this.lines.findIndex((l) => l.length > MAX_SCRIPT_LINE);
     const kept = long === -1 ? text : this.lines.slice(0, long).join("\n") + (long > 0 ? "\n" : "");
     const lexed = lex(kept);
-    this.lexError = !lexed.ok
-      ? { error: lexed.error, line: lexed.line }
-      : long !== -1
-        ? { error: `(CyberLab) ligne limitée à ${MAX_SCRIPT_LINE} caractères`, line: long + 1 }
-        : null;
+    // Le texte coupé avant la ligne trop longue peut sembler inachevé (guillemet ouvert avant elle) : c'est
+    // la longueur de la ligne qui est signalée.
+    this.lexError =
+      long !== -1 ? { error: `(CyberLab) ligne limitée à ${MAX_SCRIPT_LINE} caractères`, line: long + 1 } : lexed.ok ? null : { error: lexed.error, line: lexed.line };
     // Fin de texte : la ligne qui suit le dernier retour à la ligne (comme le compteur de lignes de bash).
     this.parser = new Parser(lexed.tokens, this.lines.length);
   }

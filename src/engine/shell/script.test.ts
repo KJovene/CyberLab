@@ -360,6 +360,21 @@ describe("fix round 2 : profondeurs explicites (P7-R23), préfixes, lancements i
     expect(Date.now() - t).toBeLessThan(2000);
   });
 
+  it("accolades côte à côte : seule l'imbrication compte pour 64 ; nombre de groupes d'un mot borné à part", () => {
+    const s = makeSession();
+    expect(s.execute("echo " + "{1..1}".repeat(65)).stdout).toBe("1".repeat(65) + "\n");
+    expect(s.execute("echo " + "{a,".repeat(64) + "b" + "}".repeat(64) + " | wc -w").stdout).toBe("65\n");
+    expect(s.execute("echo " + "{a,".repeat(65) + "b" + "}".repeat(65)).stderr).toBe("bash: (CyberLab) niveau d'imbrication des accolades limité à 64");
+    put(s, "g.sh", "echo " + "{1..1}".repeat(600) + "\n");
+    expect(s.execute("bash g.sh").stderr).toBe("bash: (CyberLab) nombre de groupes d'accolades d'un mot limité à 256");
+  });
+
+  it("ligne trop longue au milieu d'une chaîne sur plusieurs lignes : message de longueur", () => {
+    const s = makeSession();
+    put(s, "q.sh", 'echo avant\necho "debut\n' + "x".repeat(5000) + '\nfin"\n');
+    expect(s.execute("bash q.sh")).toMatchObject({ stdout: "avant\n", stderr: "q.sh: line 3: (CyberLab) ligne limitée à 4096 caractères", exitCode: 2 });
+  });
+
   it("ligne de script limitée à 4096 caractères : le script s'arrête à cette ligne", () => {
     const s = makeSession();
     put(s, "long.sh", "echo avant\necho " + "x".repeat(5000) + "\necho apres\n");
@@ -373,7 +388,12 @@ describe("fix round 2 : profondeurs explicites (P7-R23), préfixes, lancements i
     const f = s.execute("find /tmp $N -name x");
     expect(f.stderr).toBe("find: (CyberLab) expression trop imbriquée : 64 niveaux au plus (parenthèses, !, -not)");
     expect(f.exitCode).toBe(1);
-    expect(s.execute("find /tmp $(printf -- '-name * %.0s' {1..900}) -print | head -1").stdout).toBe("/tmp\n");
+    // Chaînes longues (1 800 mots) réellement évaluées, sans récursion.
+    s.execute("L=$(printf ' -type d%.0s' {1..900}); O=$(printf ' -name x -o%.0s' {1..900})");
+    expect(s.execute("echo $L | wc -w").stdout).toBe("1800\n");
+    expect(s.execute("find /tmp $L -print").stdout).toBe("/tmp\n");
+    expect(s.execute("find /tmp $O -name tmp -print").stdout).toBe("/tmp\n");
+    expect(s.execute("find /tmp $O -name y -print").stdout).toBe("");
     const t = s.execute("[ $N 1 ]");
     expect(t).toMatchObject({ exitCode: 2, stderr: "bash: [: (CyberLab) expression trop imbriquée : 64 niveaux au plus (parenthèses, !)" });
     expect(s.execute("[ ! ! ! 1 ] && echo oui").stdout).toBe("");
