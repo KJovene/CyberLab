@@ -30,7 +30,7 @@ function fakeServer(initial: Record<string, string>) {
   const failNext: Record<string, { status: number; error: string; persist?: boolean; code?: string } | undefined> = {};
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  const lang = (p: string) => (p.endsWith(".py") ? "python" : "js");
+  const lang = (p: string) => (p.endsWith(".py") ? "python" : p.endsWith(".sh") ? "bash" : "js");
   const file = (path: string) => ({ path, language: lang(path), content: files.get(path), updatedAt: versions.get(path) });
   const stale = () => json({ error: "Ce fichier a été modifié ailleurs.", code: "stale" }, 409);
   const notFound = () => json({ error: "Fichier introuvable." }, 404);
@@ -144,6 +144,17 @@ describe("useLibrary", () => {
     expect(result.current.files?.map((f) => f.path)).toEqual(["exemples/bonjour.py", "exemples/requete_http.js"]);
     expect(result.current.current).toMatchObject({ language: "python", content: 'print("Bonjour")\n' });
     expect(result.current.save.state).toBe("idle");
+  });
+
+  it("preferredLanguage : le premier fichier de ce langage s'ouvre ; sans fichier de ce langage, le premier de la liste", async () => {
+    server.files.set("outils/verif.sh", "echo ok\n");
+    server.versions.set("outils/verif.sh", "2026-01-02T00:00:00.000Z");
+    const bash = renderHook(() => useLibrary({ preferredLanguage: "bash" }));
+    await waitFor(() => expect(bash.result.current.current).toMatchObject({ path: "outils/verif.sh", language: "bash" }));
+    bash.unmount();
+    server.files.delete("outils/verif.sh");
+    const none = renderHook(() => useLibrary({ preferredLanguage: "bash" }));
+    await waitFor(() => expect(none.result.current.current?.path).toBe("exemples/bonjour.py"));
   });
 
   it(`enregistre ${SAVE_DELAY_MS} ms après la dernière frappe (une seule requête JSON)`, async () => {

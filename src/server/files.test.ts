@@ -67,11 +67,15 @@ describe("validatePath", () => {
 });
 
 describe("bibliothèque", () => {
-  it("crée les deux exemples à la première lecture, une seule fois", async () => {
+  it("crée les trois exemples à la première lecture, une seule fois", async () => {
     const list = await listFiles(t.db, A);
-    expect(list.map((f) => f.path)).toEqual(["exemples/bonjour.py", "exemples/requete_http.js"]);
-    expect(list.map((f) => f.language)).toEqual(["python", "js"]);
-    expect((await listFiles(t.db, A)).length).toBe(2);
+    expect(list.map((f) => f.path)).toEqual(["exemples/bonjour.py", "exemples/bonjour.sh", "exemples/requete_http.js"]);
+    expect(list.map((f) => f.language)).toEqual(["python", "bash", "js"]);
+    expect((await listFiles(t.db, A)).length).toBe(3);
+    // Exemple bash (missions Linux) : commenté en français, avec un argument et une boucle.
+    const sh = await readFile(t.db, A, "exemples/bonjour.sh");
+    expect(sh.ok && sh.file.content).toMatch(/^#!\/bin\/bash\n# Premier script bash/);
+    expect(sh.ok && sh.file.content).toContain("${1:-toi}");
     const py = await readFile(t.db, A, "exemples/bonjour.py");
     expect(py.ok && py.file.content).toContain("input(");
     const js = await readFile(t.db, A, "exemples/requete_http.js");
@@ -82,7 +86,7 @@ describe("bibliothèque", () => {
   it("ne recrée pas les exemples supprimés", async () => {
     await listFiles(t.db, A);
     await deleteFile(t.db, A, "exemples/bonjour.py");
-    expect((await listFiles(t.db, A)).map((f) => f.path)).toEqual(["exemples/requete_http.js"]);
+    expect((await listFiles(t.db, A)).map((f) => f.path)).toEqual(["exemples/bonjour.sh", "exemples/requete_http.js"]);
     await emptied(A);
     expect(await listFiles(t.db, A)).toEqual([]);
   });

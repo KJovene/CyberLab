@@ -163,8 +163,15 @@ const KEEPALIVE_BUDGET_BYTES = 60_000;
  *
  * `onSaved` : prévenu de chaque contenu enregistré par le serveur (fichier affiché ou brouillon), dans
  * l'ordre des enregistrements (onglet Code d'une mission : copie d'un script bash dans la machine).
+ *
+ * `preferredLanguage` : au chargement, le premier fichier de ce langage s'ouvre (missions Linux : un script
+ * bash) ; sans lui, ou sans fichier de ce langage, le premier fichier de la bibliothèque.
  */
-export function useLibrary({ enabled = true, onSaved }: { enabled?: boolean; onSaved?: (path: string, content: string) => void } = {}) {
+export function useLibrary({
+  enabled = true,
+  onSaved,
+  preferredLanguage,
+}: { enabled?: boolean; onSaved?: (path: string, content: string) => void; preferredLanguage?: FileLang } = {}) {
   const savedListener = useRef(onSaved);
   useEffect(() => {
     savedListener.current = onSaved;
@@ -501,9 +508,10 @@ export function useLibrary({ enabled = true, onSaved }: { enabled?: boolean; onS
       }
       setLoadError(null);
       setFiles(withUnsaved(r.files));
-      if (r.files.length > 0 && !currentRef.current) void open(r.files[0].path);
+      const first = r.files.find((f) => f.language === preferredLanguage) ?? r.files[0];
+      if (first && !currentRef.current) void open(first.path);
     },
-    [open, withUnsaved],
+    [open, withUnsaved, preferredLanguage],
   );
 
   const reload = useCallback(() => fetchList().then(applyList), [fetchList, applyList]);

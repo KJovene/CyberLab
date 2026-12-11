@@ -212,7 +212,12 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
   // Scripts bash : chaque enregistrement est copié dans ~/scripts de la machine (`useWorldScripts`).
   const savedScript = useRef<(path: string, content: string) => void>(() => {});
-  const lib = useLibrary({ enabled: codeOpened, onSaved: (path, content) => savedScript.current(path, content) });
+  // Missions Linux : l'onglet Code s'ouvre sur un script bash (exemples/bonjour.sh), les autres sur l'exemple Python.
+  const lib = useLibrary({
+    enabled: codeOpened,
+    onSaved: (path, content) => savedScript.current(path, content),
+    preferredLanguage: def.domain === "linux" ? "bash" : undefined,
+  });
   const copies = useWorldScripts(run, lib);
   useEffect(() => {
     savedScript.current = copies.saved;

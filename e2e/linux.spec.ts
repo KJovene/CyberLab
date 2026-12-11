@@ -79,6 +79,8 @@ test("« Automatiser » jouée de bout en bout : script écrit dans l'onglet Cod
 
   // Le script, écrit dans l'onglet Code, arrive dans ~/scripts/verif.sh (action file-write, sauvegardée).
   await terminalOrCode(page, "Code");
+  // Mission Linux : l'onglet Code s'ouvre sur l'exemple bash (les autres missions, sur l'exemple Python).
+  await expect(page.getByRole("textbox", { name: "Code de exemples/bonjour.sh" })).toBeVisible();
   const files = page.getByRole("button", { name: "Fichiers", exact: true });
   if (await files.isVisible()) await files.click();
   await page.getByRole("button", { name: "Nouveau fichier" }).click();

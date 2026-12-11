@@ -63,6 +63,25 @@ print("Ravi de te rencontrer,", nom)
 `,
   },
   {
+    path: "exemples/bonjour.sh",
+    content: `#!/bin/bash
+# Premier script bash : les commandes du terminal, écrites les unes sous les autres.
+# Dans une mission, il est copié dans ~/scripts de ta machine dès que tu l'enregistres.
+# Rends-le exécutable une fois (« chmod +x scripts/exemples/bonjour.sh »),
+# puis lance-le : « ./scripts/exemples/bonjour.sh Alice » (ou « bash scripts/exemples/bonjour.sh Alice »).
+
+# $1 est le premier argument donné au script ; sans argument, « toi ».
+nom=\${1:-toi}
+echo "Bonjour, $nom !"
+
+# Une boucle sur des valeurs : chaque tour exécute les commandes entre do et done.
+# [ -f … ] teste si le fichier existe ; && lance la suite si oui, || sinon.
+for fichier in /etc/passwd /etc/absent; do
+  [ -f "$fichier" ] && echo "$fichier existe" || echo "$fichier est absent"
+done
+`,
+  },
+  {
     path: "exemples/requete_http.js",
     content: `// Exemple JavaScript : une requête HTTP vers le réseau simulé.
 //
