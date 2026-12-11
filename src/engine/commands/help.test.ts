@@ -6,6 +6,7 @@ import { makeSession } from "../testing/fixtures";
 import { FAMILIES } from "./families";
 import { KEYWORD_TOPICS } from "./help";
 import { longOptions, MAN_WIDTH, renderManPage, type ManPage } from "./manpage";
+import { MAX_OUTPUT } from "./limits";
 import { createDefaultRegistry, NO_HELP_OPTION } from "./registry";
 
 const registry = createDefaultRegistry();
@@ -92,10 +93,28 @@ describe("pages de manuel : toutes les commandes", () => {
     for (const { name, manual } of pages) {
       for (const o of longOptions(manual)) {
         const r = makeSession().execute(`${name} ${o}${o.endsWith("=") ? "1" : ""} mission.txt`);
-        if ((r.stderr ?? "").includes(`option '${o.replace(/=$/, "")}' non simulée`)) refused.push(`${name} ${o} : ${r.stderr}`);
+        // Refus de `--x` comme de `--x=1` (le message peut citer l'option avec ou sans sa valeur).
+        const base = o.replace(/=$/, "");
+        if (new RegExp(`option '${base}(=[^']*)?' non simulée`).test(r.stderr ?? "")) refused.push(`${name} ${o} : ${r.stderr}`);
       }
     }
     expect(refused).toEqual([]);
+    // Le détecteur reconnaît bien un refus (option longue non simulée, avec valeur).
+    expect(makeSession().execute("grep --color=always x mission.txt").stderr).toMatch(/option '--color(=[^']*)?' non simulée/);
+  });
+
+  it("typographie : aucune ligne repliée ne commence par une ponctuation fermante, pas de point doublé", () => {
+    const bad: string[] = [];
+    for (const { name, summary, manual } of pages) {
+      const text = renderManPage(name, summary, manual);
+      const forms = (manual.options ?? []).map(([f]) => f);
+      for (const line of text.split("\n")) {
+        const t = line.trimStart();
+        if (/^[»:;!?.,)\]]/.test(t) && !forms.some((f) => t.startsWith(f)) && !t.startsWith(`${name} `)) bad.push(`${name} : ${line}`);
+      }
+      if (/\.\s*»\s*\./.test(text)) bad.push(`${name} : point doublé autour d'un guillemet`);
+    }
+    expect(bad).toEqual([]);
   });
 
   it("les renvois (VOIR AUSSI) mènent à des pages qui existent", () => {
@@ -215,7 +234,7 @@ describe("help", () => {
     expect(cd.stdout).toMatch(/^cd: cd \[chemin\] \| cd -\n {4}Change de répertoire courant\.\n\n {4}cd change le répertoire courant/);
     expect(cd.stdout).toContain("Tape « man cd » pour la page complète.");
     expect(s.execute("help for").stdout).toMatch(/^for: for nom in mot\.\.\.; do commandes; done\n/);
-    expect(s.execute("help export history").stdout).toMatch(/^export: [\s\S]*\nhistory: history\n/);
+    expect(s.execute("help export history").stdout).toMatch(/^export: [\s\S]*\nhistory: history \[n\]\n/);
   });
 
   it("help programme ou inconnu : le message de bash, et le renvoi vers man", () => {
@@ -227,5 +246,50 @@ describe("help", () => {
     });
     expect(s.execute("help zz")).toMatchObject({ stderr: "bash: help: no help topics match `zz'.  Try `help help' or `man -k zz' or `info zz'.", exitCode: 1 });
     expect(s.execute("help -d cd")).toMatchObject({ exitCode: 2, stderr: expect.stringContaining("help: option '-d' non simulée") });
+  });
+});
+
+describe("man et help : travail borné et compté (DoS)", () => {
+  const words = (n: number) => Array.from({ length: n }, (_, k) => `mot${k}`).join(" ");
+
+  it("man -k : chaque mot distinct est compté ; trop de mots arrêtent la ligne vite", () => {
+    const s = makeSession();
+    const t0 = performance.now();
+    // 4 000 mots distincts (le maximum d'une commande) : vite fait, mais compté ; deux fois épuisent la ligne.
+    const r = s.execute(`man -k ${words(4000)}; man -k ${words(4000)}`);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(r).toMatchObject({ stdout: "", exitCode: 1, stderr: expect.stringContaining("man: (CyberLab) arrêt") });
+    // Les doublons ne coûtent rien de plus : 4 000 fois le même mot passent.
+    expect(s.execute(`man -k ${"reseau ".repeat(4000)}`).stdout).toContain("nmap (1)");
+  });
+
+  it("une boucle de man -k ne gèle pas la ligne", () => {
+    const s = makeSession();
+    const t0 = performance.now();
+    const r = s.execute(`for i in $(seq 1 100); do man -k ${words(300)}; done`);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(r.stderr).toContain("arrêt");
+  });
+
+  it("man avec des milliers de noms : sortie bornée à MAX_OUTPUT, arrêt rapide", () => {
+    const s = makeSession();
+    const t0 = performance.now();
+    const r = s.execute(`man ${"ls ".repeat(4000)}`);
+    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(r.stdout.length).toBeLessThanOrEqual(MAX_OUTPUT + 200);
+    const h = s.execute(`help ${"cd ".repeat(20000)}`);
+    expect(h.stdout.length).toBeLessThanOrEqual(MAX_OUTPUT + 200);
+  });
+});
+
+describe("man : analyse des arguments comme man-db", () => {
+  it("-k n'importe où, -- termine les options", () => {
+    const s = makeSession();
+    expect(s.execute("man reseau -k").stdout).toBe(s.execute("man -k reseau").stdout);
+    expect(s.execute("man -- ls").stdout).toBe(s.execute("man ls").stdout);
+    expect(s.execute("man -- -k")).toMatchObject({ stderr: "No manual entry for -k", exitCode: 16 });
+    expect(s.execute("help -- cd").stdout).toBe(s.execute("help cd").stdout);
+    // help : options en tête seulement, comme bash ; ensuite ce sont des noms.
+    expect(s.execute("help cd -d")).toMatchObject({ stdout: s.execute("help cd").stdout, stderr: expect.stringContaining("no help topics match `-d'"), exitCode: 1 });
   });
 });

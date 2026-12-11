@@ -889,7 +889,7 @@ const sed: Command = {
       ["-e script", "ajoute un morceau de script (aussi --expression=script)."],
       ["-i", "modifie le fichier lui-même (il faut le droit d'écrire dans son dossier ; aussi --in-place)."],
     ],
-    notSimulated: "les blocs { }, n, N, h, G, x, b, t, w (écrire un fichier), -i.bak, \\U et \\L, les références arrière dans le motif.",
+    notSimulated: "les blocs { }, = (numéro de ligne), l, n, N, h, G, x, b, t, w (écrire un fichier), les adresses premier~pas et 0,/motif/, -i.bak, \\U et \\L, les références arrière dans le motif.",
     examples: [
       ["sed -n '/Failed/p' /var/log/auth.log", "comme grep : les lignes avec Failed."],
       ["sed -n '2,4p' /etc/passwd", "les lignes 2 à 4."],

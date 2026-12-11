@@ -340,8 +340,24 @@ function makeTest(ctx: CommandContext, tool: string) {
     }
   };
 
+  /** Fichier d'un opérande (liens suivis, comme stat(2)), `null` s'il n'existe pas ou n'est pas accessible. */
+  const fileInfo = (arg: string): NodeInfo | null => (arg === "" ? null : vfs.stat(vfs.resolve(session.cwd, arg, session.home), session.cred));
+
   const binary = (a: string, op: string, b: string): boolean => {
     switch (op) {
+      // Comme bash : -nt est vrai si a existe et b non ; -ot si b existe et a non ; -ef : même inode.
+      case "-nt": {
+        const [fa, fb] = [fileInfo(a), fileInfo(b)];
+        return fa !== null && (fb === null || fa.mtime.getTime() > fb.mtime.getTime());
+      }
+      case "-ot": {
+        const [fa, fb] = [fileInfo(a), fileInfo(b)];
+        return fb !== null && (fa === null || fa.mtime.getTime() < fb.mtime.getTime());
+      }
+      case "-ef": {
+        const [fa, fb] = [fileInfo(a), fileInfo(b)];
+        return fa !== null && fb !== null && fa.ino === fb.ino;
+      }
       case "=":
       case "==":
         return a === b;

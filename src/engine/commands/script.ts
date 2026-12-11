@@ -22,6 +22,7 @@ function scriptCommand(name: string, lang: "python" | "js", summary: string, man
     manual,
     // `python fichier` seul sur sa ligne est lancé par l'interface ; ici, toujours refusé (rien ne démarre).
     opensShell: () => true,
+    interfaceOnly: true,
     run({ argv, host, world }) {
       const args = argv.slice(1);
       if (host !== world.attacker) {

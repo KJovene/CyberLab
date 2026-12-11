@@ -1,4 +1,4 @@
-import { KEYWORD_TOPICS } from "../commands/help";
+import { isShellBuiltin, KEYWORD_TOPICS } from "../commands/help";
 import { longOptions } from "../commands/manpage";
 import { NO_HELP_OPTION } from "../commands/registry";
 import { VfsError } from "../world/vfs";
@@ -71,35 +71,58 @@ function atCommandPosition(line: string): boolean {
   return segmentWords(line).length === 1;
 }
 
-/** Commandes dont l'argument est lui-même un nom de commande (`sudo syst`, `man nm`, `which cu`). */
-const TAKES_COMMAND = new Set(["sudo", "xargs", "man", "help", "which", "type"]);
+/** Options à valeur des lanceurs de commande (`sudo -u nom`, `xargs -n 1`). */
+const LAUNCHER_VALUED: Record<string, Set<string>> = {
+  sudo: new Set(["-u", "-g", "-p", "-C", "-D", "-h", "-r", "-t", "-T", "-U"]),
+  xargs: new Set(["-n", "-I", "-d", "-L", "-P", "-s", "-a", "-E"]),
+};
 
-/** Le dernier mot est le premier argument d'une commande qui attend un nom de commande. */
-function atCommandArgument(line: string): boolean {
-  const words = segmentWords(line);
-  return words.length === 2 && TAKES_COMMAND.has(words[0]);
-}
-
-/** Commande qui recevra le dernier mot (`sudo grep --inc` : grep). */
-function commandOf(line: string): string | undefined {
-  const words = segmentWords(line).slice(0, -1);
-  let k = 0;
-  // `sudo [-u nom] commande` : options de sudo sautées.
-  while (words[k] === "sudo") {
-    k++;
-    while (words[k]?.startsWith("-")) k += words[k] === "-u" ? 2 : 1;
+/** Indice du premier mot après les options de `words[k]` (lanceur) : la commande lancée. */
+function skipOptions(words: string[], k: number, valued: Set<string>): number {
+  while (k < words.length && words[k].startsWith("-") && words[k] !== "-") {
+    if (words[k] === "--") return k + 1;
+    k += valued.has(words[k]) ? 2 : 1;
   }
-  return words[k];
+  return k;
 }
 
-/** Options longues prises en charge par la commande du dernier mot (`grep --inc` → `--include=`). */
-function optionCandidates(session: ShellSession, line: string, word: string): string[] {
-  const name = commandOf(line);
+/**
+ * Commande qui recevra le dernier mot, lanceurs sautés (`sudo -u nom`, `xargs -n 1`, `find … -exec`),
+ * et nombre de ses arguments avant ce mot. Sans `name`, le dernier mot est un nom de commande à lancer.
+ */
+function commandOf(line: string): { name?: string; args: number } {
+  const words = segmentWords(line).slice(0, -1);
+  let start = 0;
+  for (;;) {
+    const w = words[start];
+    if (w === "sudo" || w === "xargs") start = skipOptions(words, start + 1, LAUNCHER_VALUED[w]);
+    else if (w === "find") {
+      let exec = -1;
+      for (let k = start + 1; k < words.length; k++) if (/^-(exec|execdir|ok|okdir)$/.test(words[k])) exec = k;
+      if (exec === -1) break;
+      start = exec + 1;
+    } else break;
+    if (start >= words.length) return { args: 0 };
+  }
+  return { name: words[start], args: words.length - start - 1 };
+}
+
+/** Commandes dont le premier argument est un nom de commande (`man nm`, `which cu`, `type ec`). */
+const TAKES_COMMAND = new Set(["man", "which", "type"]);
+
+/** Options longues prises en charge par `name` (`grep --inc` → `--include=`) ; `--help` en premier argument. */
+function optionCandidates(session: ShellSession, name: string | undefined, args: number, word: string): string[] {
   const cmd = name === undefined ? undefined : session.registry.get(name);
   if (!cmd) return [];
   const options = longOptions(cmd.manual);
-  if (!NO_HELP_OPTION.has(cmd.name)) options.push("--help");
+  // `--help` n'est honoré qu'en premier argument : proposé seulement là.
+  if (args === 0 && !NO_HELP_OPTION.has(cmd.name)) options.push("--help");
   return options.filter((o) => o.startsWith(word));
+}
+
+/** Sujets de `help` : commandes internes du shell et mots-clés. */
+function helpCandidates(session: ShellSession, word: string): string[] {
+  return commandCandidates(session, word).filter((n) => isShellBuiltin(session.registry, n));
 }
 
 /** Noms de commandes (et mots-clés qui ont une page, comme `for`). */
@@ -132,6 +155,7 @@ export function complete(session: ShellSession, line: string): Completion {
   const before = line.slice(0, start);
   const word = line.slice(start);
   const isCommand = atCommandPosition(line);
+  const launched = isCommand ? { args: 0 } : commandOf(line);
 
   let candidates: string[];
   const variable = /^\$(\{?)([A-Za-z_][A-Za-z0-9_]*)?$/.exec(word);
@@ -139,10 +163,17 @@ export function complete(session: ShellSession, line: string): Completion {
     // `$NOM` / `${NOM` : variables du shell courant.
     const [, brace, prefix = ""] = variable;
     candidates = [...session.env.keys()].filter((n) => n.startsWith(prefix)).map((n) => (brace ? `\${${n}}` : `$${n}`));
-  } else if (isCommand || (atCommandArgument(line) && !word.includes("/"))) {
+  } else if (isCommand) {
+    candidates = commandCandidates(session, word);
+  } else if (launched.name === undefined && !word.includes("/")) {
+    // `sudo syst`, `xargs -n 1 pi`, `find . -exec gre` : la commande lancée.
+    candidates = commandCandidates(session, word);
+  } else if (launched.args === 0 && launched.name === "help") {
+    candidates = helpCandidates(session, word);
+  } else if (launched.args === 0 && TAKES_COMMAND.has(launched.name ?? "") && !word.includes("/")) {
     candidates = commandCandidates(session, word);
   } else if (word.startsWith("--")) {
-    candidates = optionCandidates(session, line, word);
+    candidates = optionCandidates(session, launched.name, launched.args, word);
   } else {
     candidates = pathCandidates(session, word);
     if (word !== "") {

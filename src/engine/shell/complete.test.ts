@@ -91,6 +91,26 @@ describe("complétion étendue (Task 9)", () => {
     expect(complete(s, "inconnu --h").suggestions).toEqual([]);
   });
 
+  it("lanceurs : sudo -u nom, xargs -n 1, find -exec ; help ne propose que les commandes internes", () => {
+    const s = makeSession();
+    expect(complete(s, "sudo -u admin syst").replacement).toBe("sudo -u admin systemctl ");
+    expect(complete(s, "cat ips.txt | xargs -n 1 pin").replacement).toBe("cat ips.txt | xargs -n 1 ping ");
+    expect(complete(s, "find . -name '*.log' -exec gre").replacement).toBe("find . -name '*.log' -exec grep ");
+    expect(complete(s, "find . | xargs grep --inc").replacement).toBe("find . | xargs grep --include=");
+    expect(complete(s, "find /etc -exec grep -l --inc").replacement).toBe("find /etc -exec grep -l --include=");
+    expect(complete(s, "help h").suggestions).toEqual(["help", "history"]);
+    expect(complete(s, "help ex").suggestions).toEqual(["exit", "export"]);
+    expect(complete(s, "help l")).toEqual({ replacement: "help l", suggestions: [] });
+  });
+
+  it("--help proposé seulement en premier argument (là où il est honoré)", () => {
+    const s = makeSession();
+    expect(complete(s, "ls --he").replacement).toBe("ls --help ");
+    expect(complete(s, "ls -l --he")).toEqual({ replacement: "ls -l --he", suggestions: [] });
+    expect(complete(s, "sudo grep --he").replacement).toBe("sudo grep --help ");
+    expect(s.execute("ls -l --help").stderr).toContain("non simulée");
+  });
+
   it("chemins : rien d'un dossier illisible, même pour son propriétaire", () => {
     const s = makeSession();
     s.execute("mkdir prive; touch prive/secret; chmod 311 prive");

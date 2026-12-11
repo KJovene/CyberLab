@@ -61,4 +61,9 @@ export interface Command {
    * se lance que seule sur sa ligne (P7-R19) et, sinon, refuse sans rien démarrer.
    */
   opensShell?(argv: string[]): boolean;
+  /**
+   * Lancée seulement par l'interface (scripts de la bibliothèque : `python fichier`) : le moteur la refuse
+   * toujours, rien ne démarre (sudo ne change donc pas d'identité pour elle).
+   */
+  interfaceOnly?: boolean;
 }

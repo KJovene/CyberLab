@@ -110,7 +110,7 @@ const find: Command = {
     examples: [
       ["find / -name '*.conf' 2>/dev/null", "les fichiers .conf, sans les erreurs d'accès."],
       ["find / -perm -4000 -type f 2>/dev/null", "les programmes setuid, une piste classique d'escalade de privilèges."],
-      ["find /home -user recrue -type f", "les fichiers qui t'appartiennent sous /home."],
+      ["find /home -user recrue -type f 2>/dev/null", "les fichiers qui t'appartiennent sous /home."],
       ["find /var/log -name '*.log' -exec grep -l Failed {} +", "les journaux qui contiennent « Failed »."],
     ],
     seeAlso: ["ls", "xargs", "grep", "stat"],

@@ -6,6 +6,9 @@ import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { KeyBar } from "./KeyBar";
 import { useTerminal, type TerminalApi } from "./useTerminal";
 
+/** Puces de complétion affichées au plus : au-delà, la liste se gèle (dossiers de milliers de fichiers). */
+export const MAX_CHIPS = 50;
+
 export function Terminal({ run, className = "" }: { run: MissionRun; className?: string }) {
   return <TerminalView t={useTerminal(run)} className={className} />;
 }
@@ -135,7 +138,7 @@ export function TerminalView({
       </div>
       {t.suggestions.length > 0 && (
         <div role="group" aria-label="Suggestions" className="flex flex-wrap gap-1 border-t border-trait/40 px-2 py-1">
-          {t.suggestions.map((s) => (
+          {t.suggestions.slice(0, MAX_CHIPS).map((s) => (
             <button
               key={s}
               type="button"
@@ -149,6 +152,12 @@ export function TerminalView({
               {s}
             </button>
           ))}
+          {t.suggestions.length > MAX_CHIPS && (
+            // Comme bash (« Display all N possibilities? ») : au-delà, on affine en tapant plus de lettres.
+            <span className="flex min-h-11 items-center px-2 text-sm text-brume">
+              et {t.suggestions.length - MAX_CHIPS} autres… tape quelques lettres de plus
+            </span>
+          )}
         </div>
       )}
       {/* Une invite longue (question de ssh sur téléphone) passe sur plusieurs lignes et le champ passe dessous. */}

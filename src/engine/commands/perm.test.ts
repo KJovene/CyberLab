@@ -356,6 +356,10 @@ describe("sudo : changement d'identité seulement quand la commande démarre", (
     expect(s.execute("sudo -u admin sudo -s").stderr).toContain("par exemple « sudo -s »");
     expect(switches(s)).toEqual([]);
     expect(s.prompt()).toBe("recrue@kali:~$ ");
+    // Un script de la bibliothèque ne démarre jamais dans le moteur, même seul sur sa ligne.
+    expect(s.execute("sudo python x.py").stderr).toContain("python");
+    expect(s.execute("sudo node x.js").exitCode).not.toBe(0);
+    expect(switches(s)).toEqual([]);
     // sudo su seul sur sa ligne reste possible : root, journalisé.
     s.execute("sudo su");
     expect(s.prompt()).toBe("root@kali:/home/recrue# ");

@@ -1342,7 +1342,7 @@ export const BASH_BUILTINS = new Set(
   ),
 );
 /** Mots-clés de bash. */
-export const BASH_KEYWORDS = new Set("if then else elif fi case esac for select while until do done in function time { } ! [[ ]] coproc".split(" "));
+const BASH_KEYWORDS = new Set("if then else elif fi case esac for select while until do done in function time { } ! [[ ]] coproc".split(" "));
 /** Commandes internes qui existent aussi comme programmes (`/usr/bin/echo`). */
 const ALSO_PROGRAMS = new Set(["echo", "printf", "pwd", "test", "[", "true", "false", "kill"]);
 /** Programmes rangés dans /usr/sbin ; les commandes du jeu dans /usr/local/bin. */
@@ -1441,7 +1441,7 @@ const type: Command = {
   name: "type",
   summary: "Indique comment le shell comprend un nom : mot-clé, commande interne ou programme.",
   manual: {
-    synopsis: ["type [-tapP] nom..."],
+    synopsis: ["type [-tapPf] nom..."],
     description: [
       "type dit comment le shell comprend un nom : un mot-clé (for), une commande interne (cd, echo) ou un programme, avec son chemin.",
     ],
@@ -1450,8 +1450,9 @@ const type: Command = {
       ["-a", "toutes les possibilités : commande interne et programmes."],
       ["-p", "le chemin du programme, s'il n'y a pas de commande interne du même nom."],
       ["-P", "le chemin du programme, toujours."],
+      ["-f", "ignore les fonctions (sans effet : CyberLab n'a pas de fonctions)."],
     ],
-    notSimulated: "-f, les alias et les fonctions.",
+    notSimulated: "les alias et les fonctions.",
     examples: [
       ["type cd", "cd is a shell builtin."],
       ["type ls", "ls is /usr/bin/ls."],

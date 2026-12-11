@@ -277,7 +277,9 @@ const clear: Command = {
     examples: [["clear", "efface l'écran."]],
     seeAlso: ["history"],
   },
-  run() {
+  run({ argv }) {
+    const option = argv.slice(1).find((a) => a.startsWith("-") && a.length > 1);
+    if (option !== undefined) return unsupportedOption("clear", option);
     // Le shell efface l'écran quand la sortie va au terminal ; sinon la séquence est écrite (fichier, tube).
     return { stdout: CLEAR_SEQUENCE, exitCode: 0, clear: true };
   },
@@ -287,20 +289,34 @@ const history: Command = {
   name: "history",
   summary: "Affiche les commandes déjà tapées.",
   manual: {
-    synopsis: ["history"],
+    synopsis: ["history [n]"],
     description: [
-      "history affiche la liste numérotée des commandes tapées pendant cette session. La flèche du haut du clavier rappelle aussi les commandes précédentes.",
-      "Le shell sait les relancer : !! répète la dernière commande (sudo !! la relance avec sudo) et !n relance la commande numéro n.",
+      "history affiche la liste numérotée des commandes tapées pendant cette session ; avec un nombre n, seulement les n dernières. La flèche du haut du clavier rappelle aussi les commandes précédentes.",
+      "Le shell sait les relancer : !! répète la dernière commande (sudo !! la relance avec sudo), !n la commande numéro n, !-2 l'avant-dernière, !texte la plus récente qui commence par texte, et !$ reprend le dernier mot de la commande précédente.",
     ],
-    notSimulated: "les options (-c, -d, -w…), un nombre de lignes en argument, et !mot.",
+    notSimulated: "les options (-c, -d, -w, -r…), !?texte? et les modificateurs (:s, :p…).",
     examples: [
       ["history", "toutes tes commandes de la session."],
+      ["history 5", "les cinq dernières."],
       ["history | grep nmap", "retrouve tes anciens scans."],
     ],
     seeAlso: ["clear"],
   },
-  run({ session }): CommandResult {
-    const stdout = session.history.map((l, i) => `${String(i + 1).padStart(5, " ")}  ${l}\n`).join("");
+  run({ argv, session }): CommandResult {
+    let args = argv.slice(1);
+    if (args[0] === "--") args = args.slice(1);
+    else if (args[0] !== undefined && args[0].startsWith("-") && args[0].length > 1) return unsupportedOption("history", args[0]);
+    if (args.length > 1) return { stdout: "", stderr: "bash: history: too many arguments", exitCode: 1 };
+    // `history n` : les n dernières lignes, comme bash.
+    let first = 0;
+    if (args.length === 1) {
+      if (!/^\d+$/.test(args[0])) return { stdout: "", stderr: `bash: history: ${args[0]}: numeric argument required`, exitCode: 1 };
+      first = Math.max(0, session.history.length - Number(args[0]));
+    }
+    const stdout = session.history
+      .slice(first)
+      .map((l, i) => `${String(first + i + 1).padStart(5, " ")}  ${l}\n`)
+      .join("");
     return { stdout, exitCode: 0 };
   },
 };

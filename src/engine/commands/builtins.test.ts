@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { makeSession } from "../testing/fixtures";
+import { makeSession, makeTestWorld } from "../testing/fixtures";
+import { createDefaultRegistry } from "./registry";
 
 const out = (s: ReturnType<typeof makeSession>, line: string) => s.execute(line).stdout;
 
@@ -121,6 +122,47 @@ describe("test et [", () => {
   });
 });
 
+describe("test : chaque opérateur de la page de manuel fonctionne", () => {
+  // [expression, résultat attendu] ; chaque opérateur documenté y figure au moins une fois.
+  const cases: [string, boolean][] = [
+    ["-e mission.txt", true], ["-e absent", false], ["-a mission.txt", true],
+    ["-f mission.txt", true], ["-f notes", false], ["-d notes", true], ["-d mission.txt", false],
+    ["-L lien", true], ["-h lien", true], ["-L mission.txt", false],
+    ["-p mission.txt", false], ["-S mission.txt", false], ["-b /dev/null", false], ["-c /dev/null", true],
+    ["-s mission.txt", true], ["-s vide", false],
+    ["-r mission.txt", true], ["-w mission.txt", true], ["-x notes", true], ["-x mission.txt", false],
+    ["-u suid", true], ["-g suid", false], ["-k /tmp", true], ["-k notes", false],
+    ["-O mission.txt", true], ["-G mission.txt", true], ["-O /etc", false],
+    ["-z ''", true], ["-z a", false], ["-n a", true], ["-n ''", false],
+    ["a = a", true], ["a == b", false], ["a != b", true],
+    ["2 -eq 2", true], ["2 -ne 2", false], ["1 -lt 2", true], ["2 -le 2", true], ["3 -gt 2", true], ["2 -ge 3", false],
+    ["neuf -nt mission.txt", true], ["mission.txt -nt neuf", false], ["mission.txt -nt absent", true], ["absent -nt mission.txt", false],
+    ["mission.txt -ot neuf", true], ["neuf -ot mission.txt", false], ["absent -ot mission.txt", true], ["mission.txt -ot absent", false],
+    ["lien -ef mission.txt", true], ["neuf -ef mission.txt", false], ["absent -ef absent", false],
+    ["! -e absent", true], ["-e mission.txt -a -d notes", true], ["-e absent -o -d notes", true],
+    ["\\( -e absent -o -d notes \\) -a a = a", true],
+  ];
+
+  it("test et [ : résultats de bash", () => {
+    // Horloge qui avance d'une seconde à chaque lecture : « neuf » est plus récent que mission.txt.
+    let tick = 0;
+    const s = makeSession(makeTestWorld(() => new Date(Date.UTC(2026, 11, 8, 13, 32, tick++))));
+    s.execute("ln -s mission.txt lien; touch vide; echo x > suid; chmod 4755 suid; chmod 1777 /tmp 2>/dev/null");
+    s.execute("echo plus tard > neuf");
+    for (const [expr, expected] of cases) {
+      expect(s.execute(`test ${expr}`), `test ${expr}`).toMatchObject({ stderr: "", exitCode: expected ? 0 : 1 });
+      expect(s.execute(`[ ${expr} ]`), `[ ${expr} ]`).toMatchObject({ stderr: "", exitCode: expected ? 0 : 1 });
+    }
+  });
+
+  it("chaque opérateur cité par la page est essayé ci-dessus", () => {
+    const page = createDefaultRegistry().get("test")!.manual;
+    const documented = new Set((page.options ?? []).flatMap(([form, text]) => `${form} ${text}`.match(/(?<![\w-])(-[a-zA-Z]{1,2}|==|!=|=|!)(?![\w])/g) ?? []));
+    const tried = new Set(cases.flatMap(([e]) => e.split(" ")));
+    expect([...documented].filter((op) => !tried.has(op))).toEqual([]);
+  });
+});
+
 describe("echo et printf", () => {
   it("echo -n, -e, -E", () => {
     const s = makeSession();
@@ -179,5 +221,19 @@ describe("exit", () => {
   it("sans argument : code de la dernière commande", () => {
     const s = makeSession();
     expect(s.execute("false; exit").exitCode).toBe(1);
+  });
+});
+
+describe("options : comportement conforme aux pages de manuel", () => {
+  it("umask -p, type -f pris en charge ; pwd -P, clear -x, history -c refusés ; history n", () => {
+    const s = makeSession();
+    expect(out(s, "umask -p")).toBe("umask 0022\n");
+    expect(out(s, "type -f cd")).toBe("cd is a shell builtin\n");
+    for (const [line, tool, opt] of [["pwd -P", "pwd", "-P"], ["pwd -L", "pwd", "-L"], ["clear -x", "clear", "-x"], ["history -c", "history", "-c"], ["history -w", "history", "-w"]]) {
+      expect(s.execute(line), line).toMatchObject({ stdout: "", stderr: `${tool}: option '${opt}' non simulée dans CyberLab. Tape « man ${tool} » pour les options disponibles.`, exitCode: 2 });
+    }
+    s.execute("echo a");
+    expect(out(s, "history 2")).toMatch(/^ {4}\d+ {2}echo a\n {4}\d+ {2}history 2\n$/);
+    expect(s.execute("history x")).toMatchObject({ stderr: "bash: history: x: numeric argument required", exitCode: 1 });
   });
 });

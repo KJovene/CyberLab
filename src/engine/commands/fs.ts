@@ -370,7 +370,9 @@ const pwd: Command = {
     notSimulated: "les options -L et -P.",
     seeAlso: ["cd", "ls"],
   },
-  run({ session }) {
+  run({ argv, session }) {
+    const option = argv[1];
+    if (option !== undefined && option !== "--" && option.startsWith("-") && option.length > 1) return unsupportedOption("pwd", option);
     return { stdout: session.cwd + "\n", exitCode: 0 };
   },
 };

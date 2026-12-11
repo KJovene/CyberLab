@@ -416,13 +416,15 @@ const umask: Command = {
       "Les fichiers que tu crées partent des droits 666 (et les dossiers de 777), moins les bits du masque. Avec le masque par défaut 022, un nouveau fichier a les droits 644 (rw-r--r--).",
       "Le masque vaut pour le shell en cours : il revient à 022 dans une nouvelle session.",
     ],
-    options: [["-S", "affiche le masque en symbolique (u=rwx,g=rx,o=rx)."]],
+    options: [
+      ["-S", "affiche le masque en symbolique (u=rwx,g=rx,o=rx)."],
+      ["-p", "affiche la commande qui redonne ce masque (umask 0022)."],
+    ],
     examples: [
       ["umask", "affiche le masque, par exemple 0022."],
       ["umask 077", "les prochains fichiers ne seront lisibles que par toi."],
       ["umask -S", "le même masque, en lettres."],
     ],
-    notSimulated: "-p.",
     seeAlso: ["chmod", "mkdir"],
   },
   run({ argv, session }) {
@@ -849,7 +851,7 @@ const sudo: Command = {
     synopsis: ["sudo [-u utilisateur] commande [argument...]", "sudo -l | -i | -s | -k"],
     description: [
       "sudo lance une commande avec les droits de root (ou d'un autre compte), si /etc/sudoers te l'autorise. Il demande ton propre mot de passe (pas celui de root), puis s'en souvient 15 minutes. Une règle NOPASSWD dispense du mot de passe pour les commandes qu'elle liste.",
-      "Si tu n'es pas dans /etc/sudoers : « recrue is not in the sudoers file. ». Quand le mot de passe est demandé, ou pour ouvrir un shell (-i, -s), tape sudo seul sur sa ligne (sans ;, &&, | ni >). Les commandes internes du shell (cd, export…) ne passent pas par sudo.",
+      "Si tu n'es pas dans /etc/sudoers, sudo répond « recrue is not in the sudoers file. » Quand le mot de passe est demandé, ou pour ouvrir un shell (-i, -s), tape sudo seul sur sa ligne (sans ;, &&, | ni >). Les commandes internes du shell (cd, export…) ne passent pas par sudo.",
     ],
     options: [
       ["-u nom", "lance la commande en tant que cet utilisateur au lieu de root."],
@@ -960,8 +962,9 @@ const sudo: Command = {
       // tape directement « sudo -i ».
       const interactive = ctx.interactive === true && !(argv[0] === "sudo" && sudoOpensShell(argv));
       // Une commande qui refusera d'ouvrir son shell hors d'une ligne seule ne démarre pas : l'identité
-      // ne change pas (`sudo su; whoami`, `sudo -u deploy sudo -i`).
-      if (interactive || cmd.opensShell?.(argv) !== true) {
+      // ne change pas (`sudo su; whoami`, `sudo -u deploy sudo -i`) ; un script de la bibliothèque
+      // (`sudo python x.py`) n'est jamais lancé par le moteur.
+      if (cmd.interfaceOnly !== true && (interactive || cmd.opensShell?.(argv) !== true)) {
         ctx.events.emit({ type: "user_switched", host: host.ip, from: me.user, to: targetCred.user, via: "sudo" });
       }
       ctx.events.emit({ type: "command_run", name: argv[0] });

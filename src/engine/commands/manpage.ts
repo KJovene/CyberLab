@@ -23,15 +23,18 @@ export const MAN_WIDTH = 70;
 const INDENT = "    ";
 const SUB_INDENT = "        ";
 
-/** Ponctuation française précédée d'une espace : elle reste sur la ligne du mot d'avant. */
-const STICKS_BEFORE = new Set([":", ";", "!", "?", "»"]);
+/**
+ * Ponctuation fermante (« : », « ; », « ! », « ? », « » », « . », « , », « ) »…) : jamais en début de
+ * ligne, elle reste avec le mot d'avant.
+ */
+const CLOSING = /^[»:;!?.,)\]]/;
 
 /** Mots de `text`, la ponctuation française (« : ; ! ? » et guillemets) collée à son mot voisin. */
 function words(text: string): string[] {
   const out: string[] = [];
   let pendingQuote = false;
   for (const w of text.split(/\s+/).filter((x) => x !== "")) {
-    if (STICKS_BEFORE.has(w) && out.length > 0) out[out.length - 1] += ` ${w}`;
+    if (CLOSING.test(w) && out.length > 0) out[out.length - 1] += ` ${w}`;
     else if (pendingQuote) out[out.length - 1] += ` ${w}`;
     else out.push(w);
     pendingQuote = w === "«";

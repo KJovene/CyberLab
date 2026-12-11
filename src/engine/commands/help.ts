@@ -1,9 +1,11 @@
 import { FAMILIES } from "./families";
 import { unsupportedOption } from "./fs";
+import { checkBudget } from "./limits";
 import { renderBuiltinHelp, renderManPage, wrap, type ManPage } from "./manpage";
 import { BASH_BUILTINS } from "./system";
 import type { CommandRegistry } from "./registry";
-import type { Command } from "./types";
+import { chargeText, TextOutput, textWorkNotice } from "./textio";
+import type { Command, CommandContext, CommandResult } from "./types";
 
 /** Page d'un mot-clé du shell simulé (`for`) : il n'est pas une commande du registre. */
 interface Topic {
@@ -80,24 +82,35 @@ const help: Command = {
     notSimulated: "les options -d, -m et -s, et les motifs (help c*).",
     seeAlso: ["man", "type"],
   },
-  run({ argv, session }) {
-    const args = argv.slice(1);
+  run(ctx) {
+    const { session } = ctx;
+    const args = ctx.argv.slice(1);
     if (args.length === 0) return { stdout: familyList(session.registry), exitCode: 0 };
-    const option = args.find((a) => a.startsWith("-") && a !== "-" && a !== "--");
-    if (option !== undefined) return unsupportedOption("help", option);
-    let stdout = "";
+    // Options en tête seulement, comme les commandes internes de bash (ensuite : des noms).
+    let k = 0;
+    for (; k < args.length && args[k].startsWith("-") && args[k] !== "-"; k++) {
+      if (args[k] === "--") {
+        k++;
+        break;
+      }
+      return unsupportedOption("help", args[k]);
+    }
+    const out = new TextOutput(ctx, "help");
     const errors: string[] = [];
-    for (const name of args.filter((a) => a !== "--")) {
+    for (const name of args.slice(k)) {
+      checkBudget(ctx);
+      if (out.done) break;
       const t = topic(session.registry, name);
       if (t && isShellBuiltin(session.registry, name)) {
-        stdout += renderBuiltinHelp(t.name, t.summary, t.manual);
+        out.add(renderBuiltinHelp(t.name, t.summary, t.manual));
         continue;
       }
       let message = `bash: help: no help topics match \`${name}'.  Try \`help help' or \`man -k ${name}' or \`info ${name}'.`;
       if (t) message += `\n(CyberLab) ${name} est un programme, pas une commande interne du shell : tape « man ${name} ».`;
       errors.push(message);
+      if (!chargeText(ctx, message.length)) break;
     }
-    return { stdout, stderr: errors.join("\n"), exitCode: errors.length > 0 ? 1 : 0 };
+    return out.result(errors, errors.length > 0 || out.stopped ? 1 : 0);
   },
 };
 
@@ -107,19 +120,50 @@ const SECTION_8 = new Set(["ifconfig", "ip", "ss", "netstat", "ping", "sudo"]);
 /** Minuscules sans accents, pour chercher « reseau » comme « réseau ». */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+/** Pages du registre et mots-clés, avec le texte où `man -k` cherche (nom et résumé, repliés une fois). */
+interface Indexed {
+  topics: Topic[];
+  haystacks: string[];
+  /** Taille totale des textes : le travail d'une recherche d'un mot. */
+  chars: number;
+}
+
+const indexes = new WeakMap<CommandRegistry, Indexed>();
+
+function indexOf(registry: CommandRegistry): Indexed {
+  const names = registry.names();
+  const cached = indexes.get(registry);
+  if (cached && cached.topics.length === names.length + KEYWORD_TOPICS.length) return cached;
+  const topics: Topic[] = [...names.map((n) => registry.get(n)!), ...KEYWORD_TOPICS].sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+  const haystacks = topics.map((t) => fold(`${t.name} ${t.summary}`));
+  const index = { topics, haystacks, chars: haystacks.reduce((n, h) => n + h.length, 0) };
+  indexes.set(registry, index);
+  return index;
+}
+
 /** `man -k mot...` (apropos) : les commandes dont le nom ou le résumé contient l'un des mots. */
-function apropos(registry: CommandRegistry, words: string[]): { stdout: string; stderr?: string; exitCode: number } {
+function apropos(ctx: CommandContext, words: string[]): CommandResult {
   if (words.length === 0) return { stdout: "", stderr: "apropos what?", exitCode: 1 };
-  const all: Topic[] = [...registry.names().map((n) => registry.get(n)!), ...KEYWORD_TOPICS];
-  const found = all
-    .filter((t) => words.some((w) => fold(`${t.name} ${t.summary}`).includes(fold(w))))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  if (found.length === 0) return { stdout: "", stderr: words.map((w) => `${w}: nothing appropriate.`).join("\n"), exitCode: 16 };
-  const lines = found.map((t) => {
+  const { topics, haystacks, chars } = indexOf(ctx.session.registry);
+  const found = new Set<number>();
+  // Chaque mot distinct parcourt tous les résumés une fois : travail de la ligne compté.
+  for (const w of new Set(words.map(fold))) {
+    checkBudget(ctx);
+    if (!chargeText(ctx, chars + w.length)) {
+      return { stdout: "", stderr: textWorkNotice("man"), exitCode: 1 };
+    }
+    haystacks.forEach((h, k) => {
+      if (h.includes(w)) found.add(k);
+    });
+  }
+  if (found.size === 0) return { stdout: "", stderr: words.map((w) => `${w}: nothing appropriate.`).join("\n"), exitCode: 16 };
+  const out = new TextOutput(ctx, "man");
+  for (const k of [...found].sort((x, y) => x - y)) {
+    const t = topics[k];
     const head = `${t.name} (${SECTION_8.has(t.name) ? 8 : 1})`.padEnd(20);
-    return wrap(t.summary, `${head} - `, " ".repeat(23)).join("\n");
-  });
-  return { stdout: lines.join("\n") + "\n", exitCode: 0 };
+    if (!out.add(wrap(t.summary, `${head} - `, " ".repeat(23)).join("\n") + "\n")) break;
+  }
+  return out.result([]);
 }
 
 const man: Command = {
@@ -141,24 +185,44 @@ const man: Command = {
     notSimulated: "les sections numérotées (man 5 passwd), -f (whatis), la pagination et la recherche dans la page.",
     seeAlso: ["help"],
   },
-  run({ argv, session }) {
-    const args = argv.slice(1);
-    if (args[0] === "-k") return apropos(session.registry, args.slice(1));
-    const option = args.find((a) => a.startsWith("-") && a !== "-");
-    if (option !== undefined) return unsupportedOption("man", option);
+  run(ctx) {
+    const { session } = ctx;
+    // Comme man-db : options n'importe où avant `--` (`man ls -k` vaut `man -k ls`).
+    let search = false;
+    const names: string[] = [];
+    const args = ctx.argv.slice(1);
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k];
+      if (a === "--") {
+        names.push(...args.slice(k + 1));
+        break;
+      }
+      if (a === "-k") search = true;
+      else if (a.startsWith("-") && a !== "-") return unsupportedOption("man", a);
+      else names.push(a);
+    }
+    if (search) return apropos(ctx, names);
     // `man 1 ls` : la section est acceptée et ignorée (toutes les pages sont des commandes).
-    const names = args.length > 1 && /^[1-9]$/.test(args[0]) ? args.slice(1) : args;
-    if (names.length === 0) {
+    const wanted = names.length > 1 && /^[1-9]$/.test(names[0]) ? names.slice(1) : names;
+    if (wanted.length === 0) {
       return { stdout: "", stderr: "What manual page do you want?\nFor example, try 'man man'.", exitCode: 1 };
     }
-    const pages: string[] = [];
+    const out = new TextOutput(ctx, "man");
     const errors: string[] = [];
-    for (const name of names) {
+    let first = true;
+    for (const name of wanted) {
+      checkBudget(ctx);
+      if (out.done) break;
       const t = topic(session.registry, name);
-      if (t) pages.push(renderManPage(t.name, t.summary, t.manual));
-      else errors.push(`No manual entry for ${name}`);
+      if (t) {
+        out.add((first ? "" : "\n") + renderManPage(t.name, t.summary, t.manual));
+        first = false;
+      } else {
+        errors.push(`No manual entry for ${name}`);
+        if (!chargeText(ctx, name.length)) break;
+      }
     }
-    return { stdout: pages.join("\n"), stderr: errors.join("\n"), exitCode: errors.length > 0 ? 16 : 0 };
+    return out.result(errors, errors.length > 0 ? 16 : out.stopped ? 1 : 0);
   },
 };
 

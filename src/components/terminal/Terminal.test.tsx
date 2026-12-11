@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
-import { Terminal, TerminalView } from "./Terminal";
+import { MAX_CHIPS, Terminal, TerminalView } from "./Terminal";
 import {
   LINE_TRUNCATED,
   MAX_LINE_CHARS,
@@ -267,6 +267,18 @@ describe("Terminal", () => {
     expect(input).toHaveValue("");
     fireEvent.pointerDown(pipe, { isPrimary: true, button: 0, pointerId: 1 });
     expect(input).toHaveValue("|");
+  });
+
+  it("au plus MAX_CHIPS puces, puis « et N autres… » (dossier de milliers de fichiers)", async () => {
+    const { user, input, run } = setup();
+    run.session.execute("mkdir gros; cd gros");
+    for (let k = 0; k < 120; k++) run.session.currentHost.vfs.write(`/home/recrue/gros/f${String(k).padStart(3, "0")}`, "");
+    await user.type(input, "cat f{Tab}");
+    const group = screen.getByRole("group", { name: "Suggestions" });
+    expect(group.querySelectorAll("button")).toHaveLength(MAX_CHIPS);
+    expect(group).toHaveTextContent(`et ${120 - MAX_CHIPS} autres… tape quelques lettres de plus`);
+    await user.click(screen.getByRole("button", { name: "f000" }));
+    expect(input).toHaveValue("cat f000 ");
   });
 
   it("regroupe les suggestions dans un groupe étiqueté", async () => {
