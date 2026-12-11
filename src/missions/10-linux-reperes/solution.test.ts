@@ -129,11 +129,29 @@ describe("Bases Linux 1 — premiers pas sur le poste", () => {
     expect(done(copy)).toEqual([]);
     copy.execute("rm /tmp/x.csv");
     expect(done(copy)).toEqual(["gros-fichier"]);
+    // Redirections d'entrée : cat < export > x, cat > y < export.
+    const redirect = play([`cat < ${BIG} > /tmp/a.csv`, `cat > /tmp/b.csv < ${BIG}`, `rm ${BIG}`]);
+    expect(done(redirect)).toEqual([]);
+    redirect.execute("rm /tmp/a.csv");
+    expect(done(redirect)).toEqual([]);
+    redirect.execute("rm /tmp/b.csv");
+    expect(done(redirect)).toEqual(["gros-fichier"]);
+    // Lire l'export puis écrire autre chose n'en fait pas une copie.
+    const unrelated = play([`head -n 2 ${BIG}`, "ls > liste.txt", `rm ${BIG}`]);
+    expect(done(unrelated)).toEqual(["gros-fichier"]);
     // Plusieurs sources dans un même mv : suivi par le nom.
     const many = play([`mv ${BIG} archives/2023/exports/export-clients-2023.csv /tmp`]);
     expect(done(many)).toEqual([]);
     many.execute("find /tmp -name 'export-complet*' -delete");
     expect(done(many)).toEqual(["gros-fichier"]);
+  });
+
+  it("copier un dossier (cp -r) n'ouvre pas le fichier du code : le chemin vient du premier fichier ouvert", () => {
+    const run = play(["cp -r archives/2024 /tmp/sauvegarde", `cat ${NOTE}`, `cat ${HIDDEN}`, `submit ${FLAG}`]);
+    expect(run.pathsAchieved()).toEqual(["par-date"]);
+    // Une lecture par redirection d'entrée ouvre bien le fichier.
+    const redirected = play([`cat < ${HIDDEN}`, `cat ${NOTE}`, `submit ${FLAG}`]);
+    expect(redirected.pathsAchieved()).toEqual(["par-nom"]);
   });
 
   it("supprimer un autre fichier, ou seulement lire le modèle, ne valide rien", () => {

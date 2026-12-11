@@ -111,11 +111,13 @@ Un journal est long. « wc -l » compte ses lignes ; « head » en montre le dé
 4. uniq -c : fusionne les lignes identiques qui se suivent, en les comptant.
 5. sort -rn : trie par nombre (-n), du plus grand au plus petit (-r).
 
-Construis le tube pas à pas, en ajoutant une commande à la fois (et « | head » pour ne voir que le début). Quand le classement te convient, « > classement.txt » l'enregistre dans le fichier que Sophie attend. Tu peux aussi travailler par étapes : « > echecs.txt » enregistre les lignes d'échec, que tu comptes ensuite depuis ce fichier.`,
+Construis le tube pas à pas, en ajoutant une commande à la fois (et « | head » pour ne voir que le début). Quand le classement te convient, « > classement.txt » l'enregistre dans le fichier que Sophie attend. Tu peux aussi travailler par étapes : « > echecs.txt » enregistre les lignes d'échec, que tu comptes ensuite depuis ce fichier.
+
+Sophie attend le classement complet au format de uniq -c : sur chaque ligne, le nombre d'échecs puis l'adresse, du plus grand nombre au plus petit. L'objectif se valide quand le fichier commence par les bonnes adresses avec les bons nombres : vérifie avec « head -3 classement.txt ».`,
 
   inventaire: `Ton classement est prêt : « head -3 classement.txt » montre les trois adresses les plus insistantes, avec leur nombre d'échecs. Avant de répondre, un enquêteur vérifie que l'adresse en tête n'est pas une machine de l'atelier : la liste est dans ~/inventaire.txt (grep cherche une adresse dans un fichier).`,
 
-  flag: `L'adresse en tête de ton classement n'est pas une machine de l'atelier : c'est elle que l'hébergeur doit bloquer. Réponds au ticket avec « submit » suivi de l'adresse seule (quatre nombres séparés par des points).`,
+  flag: `L'adresse en tête de ton classement n'est pas une machine de l'atelier : c'est elle que l'hébergeur doit bloquer. Vérifie d'abord que ton classement est bien enregistré dans ~/classement.txt (Sophie le joint au signalement), puis réponds au ticket avec « submit » suivi de l'adresse seule (quatre nombres séparés par des points).`,
 };
 
 export const HINTS = {
@@ -130,7 +132,7 @@ export const HINTS = {
     "Tape exactement : tail -n 20 /var/log/auth.log",
   ] as [string, string, string],
   classement: [
-    "Il faut garder les lignes « Failed password », en extraire l'adresse, puis compter combien de fois chaque adresse revient. sort, uniq -c et sort -rn savent trier et compter ; « > fichier » enregistre le résultat.",
+    "Il faut garder les lignes « Failed password », en extraire l'adresse, puis compter combien de fois chaque adresse revient. sort, uniq -c et sort -rn savent trier et compter ; « > fichier » enregistre le résultat. Si l'objectif ne se valide pas, « head -3 classement.txt » doit montrer un nombre puis une adresse, du plus grand au plus petit.",
     `Le classement s'obtient en un seul tube : grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn — ajoute « > classement.txt » à la fin pour l'enregistrer.`,
     `Tape exactement : grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > classement.txt`,
   ] as [string, string, string],
@@ -140,7 +142,7 @@ export const HINTS = {
     "Tape exactement : cat inventaire.txt",
   ] as [string, string, string],
   flag: [
-    "La réponse est l'adresse IP en tête de ton classement, celle qui a le plus d'échecs.",
+    "La réponse est l'adresse IP en tête de ton classement enregistré dans ~/classement.txt (enregistre-le d'abord : Sophie le joint au signalement).",
     "Chaque ligne du classement donne le nombre d'échecs puis l'adresse (« head -1 classement.txt »). Réponds avec « submit » suivi de l'adresse seule.",
     `Tape exactement : submit ${FLAG}`,
   ] as [string, string, string],
@@ -178,4 +180,4 @@ COMMANDES À RETENIR
                                       le classement des adresses
 
 LA SUITE
-Deux façons d'y arriver : en un seul tube, ou par étapes avec un fichier intermédiaire. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). La mission suivante te confie les droits d'un serveur partagé.`;
+Deux façons d'y arriver : en un seul tube, ou par étapes avec un fichier intermédiaire. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). Si tu as trouvé la bonne adresse sans enregistrer ton classement dans ~/classement.txt avant de répondre, aucun chemin n'est compté : Sophie n'a rien à joindre au signalement. Rejoue la mission en l'enregistrant d'abord. La mission suivante te confie les droits d'un serveur partagé.`;

@@ -39,6 +39,11 @@ export type GameEvent =
   | { type: "file_created"; host: string; path: string }
   | { type: "file_modified"; host: string; path: string }
   | { type: "file_deleted"; host: string; path: string }
+  /**
+   * Fichier surveillé par la mission (`Host.watches`, Ruling P7-R28) dont le contenu, à la fin de la ligne
+   * qui l'a écrit, vérifie le test `check`.
+   */
+  | { type: "file_matched"; host: string; path: string; check: string }
   | { type: "host_discovered"; host: string }
   | { type: "port_discovered"; host: string; port: number }
   | {

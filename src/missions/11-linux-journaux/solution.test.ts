@@ -162,6 +162,43 @@ describe("Bases Linux 2 — les journaux du serveur", () => {
     expect(unrelated.pathsAchieved()).toEqual([]);
   });
 
+  it("le classement est jugé sur son contenu : fichiers vides, copies du journal ou tube inachevé restent à faire", () => {
+    for (const exploit of [
+      ["echo rien > classement.txt"],
+      ["touch classement.txt"],
+      [`cp ${LOG} classement.txt`],
+      [`cat ${LOG} > classement.txt`],
+      [`grep "Failed password" ${LOG} > echecs.txt`, "cp echecs.txt classement.txt"],
+      // Tube inachevé : les adresses triées, mais pas comptées.
+      [`grep "Failed password" ${LOG} | awk '{print $(NF-3)}' | sort > classement.txt`],
+      // Compté, mais pas trié par nombre.
+      [`grep "Failed password" ${LOG} | awk '{print $(NF-3)}' | sort | uniq -c > classement.txt`],
+      // Recopié à la main, incomplet.
+      [`echo "112 ${IP}" > classement.txt`],
+    ]) {
+      const run = play(["cat ticket.txt", `tail ${LOG}`, ...exploit, "cat inventaire.txt", `submit ${IP}`]);
+      expect(done(run), exploit.join(" ; ")).not.toContain("classement");
+      expect(run.pathsAchieved(), exploit.join(" ; ")).toEqual([]);
+    }
+  });
+
+  it("toute façon juste de classer valide l'objectif (awk, cut, sed, sort -k1,1nr, sort -nr), même réécrit plus tard", () => {
+    for (const pipeline of [
+      `grep "Failed password" ${LOG} | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > classement.txt`,
+      `grep "Failed password" ${LOG} | grep -oE "from [0-9.]+" | cut -d" " -f2 | sort | uniq -c | sort -nr > classement.txt`,
+      `awk '/Failed password/ {print $(NF-3)}' ${LOG} | sort | uniq -c | sort -k1,1nr > classement.txt`,
+      `grep "Failed password" ${LOG} | sed -E 's/.* from ([0-9.]+) port.*/\\1/' | sort | uniq -c | sort -rn | head -3 > classement.txt`,
+    ]) {
+      const run = play(["cat ticket.txt", pipeline]);
+      expect(done(run), pipeline).toEqual(["lire-ticket", "ouvrir-journal", "classement"]);
+    }
+    // Validé une fois, il le reste ; la même commande répétée (événements fusionnés) est revérifiée.
+    const run = play([`echo x > classement.txt`, `grep "Failed password" ${LOG} | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > classement.txt`]);
+    expect(done(run)).toContain("classement");
+    run.execute("echo x > classement.txt");
+    expect(done(run)).toContain("classement");
+  });
+
   it("refuse les mauvaises réponses (deuxième du classement, poste de l'atelier, autre format)", () => {
     const run = new MissionRun(def, { clock });
     for (const wrong of ["203.0.113.18", "192.0.2.144", "192.168.10.23", "198.51.100.7", "198.51.100.730", `CYBERLAB{${IP}}`, `112 ${IP}`]) {

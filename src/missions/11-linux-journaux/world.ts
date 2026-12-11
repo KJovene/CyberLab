@@ -1,5 +1,6 @@
 import { createHttpService } from "../../engine/services/http";
 import type { Host, World } from "../../engine/world/types";
+import { installPrograms } from "../shared/linuxSystem";
 import { Vfs } from "../../engine/world/vfs";
 import {
   ACCESS_LOG,
@@ -11,6 +12,7 @@ import {
   INDEX_HTML,
   INVENTORY_PATH,
   INVENTORY_TXT,
+  RANKING_PATH,
   SYSLOG,
   TICKET_PATH,
   TICKET_TXT,
@@ -235,6 +237,24 @@ function accessLog(now: number): string {
     .join("");
 }
 
+/** Les trois premières lignes attendues du classement : nombre d'échecs puis adresse. */
+const TOP3 = [...ATTACKERS].sort((a, b) => b.failures - a.failures).slice(0, 3);
+
+/**
+ * Contenu juste du classement (Ruling P7-R28) : ses trois premières lignes non vides sont, dans l'ordre, le
+ * nombre d'échecs puis l'adresse des trois adresses les plus insistantes (format de uniq -c, espaces libres).
+ */
+export function rankingIsCorrect(content: string): boolean {
+  const lines = content.split("\n").filter((l) => l.trim() !== "").slice(0, 3);
+  return (
+    lines.length === 3 &&
+    lines.every((l, i) => {
+      const m = /^\s*(\d+)\s+(\S+)\s*$/.exec(l);
+      return m !== null && Number(m[1]) === TOP3[i].failures && m[2] === TOP3[i].ip;
+    })
+  );
+}
+
 /**
  * Serveur web d'Atelier Lumen : la machine du joueur, qui est dans le groupe `adm` (lecture des
  * journaux). Les journaux couvrent les 24 heures qui précèdent la partie : l'horloge ne fixe que leurs
@@ -263,6 +283,8 @@ export function createJournauxWorld(clock: () => Date): World {
   vfs.setAttrs(TICKET_PATH, { mtime: new Date(now - 40 * MINUTE * 1000) });
   vfs.setAttrs(INVENTORY_PATH, { mtime: new Date(now - 30 * 86_400_000) });
 
+  installPrograms(vfs, new Date(now - 120 * 86_400_000));
+
   const host: Host = {
     ip: HOST_IP,
     hostname: HOSTNAME,
@@ -273,6 +295,7 @@ export function createJournauxWorld(clock: () => Date): World {
       { port: 22, protocol: "tcp", name: "ssh", version: "OpenSSH 9.2p1 Debian 2+deb12u3 (protocol 2.0)" },
       createHttpService({ version: "nginx 1.22.1" }),
     ],
+    watches: [{ path: RANKING_PATH, check: "classement", test: rankingIsCorrect }],
     accounts: [
       { user: "recrue", password: "recrue", uid: 1000, gid: 1000, groups: ["adm"] },
       { user: "sophie", password: "Lumen-Sophie-Admin-9!", uid: 1001, gid: 1001, groups: ["sudo", "adm"] },

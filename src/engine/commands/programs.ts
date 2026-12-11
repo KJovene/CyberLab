@@ -35,8 +35,8 @@ export const mergedDir = (dir: string) => (dir === "/bin" ? "/usr/bin" : dir ===
 
 /**
  * Commande simulée désignée par un chemin (`/usr/bin/cat`, `/bin/chmod`, `../../usr/bin/cat` depuis `cwd`) :
- * son nom, ou `null` (pas un chemin, pas l'emplacement d'une commande simulée, ou un vrai fichier du monde
- * à cet endroit, qui reste un script).
+ * son nom, ou `null` (pas un chemin, pas l'emplacement d'une commande simulée, ou un script du monde à cet
+ * endroit). Un fichier ELF à cet endroit est le programme installé (`installPrograms` des mondes Linux).
  */
 export function programAt(registry: CommandRegistry, vfs: Vfs, cwd: string, home: string, name: string): string | null {
   if (!name.includes("/") || name.endsWith("/")) return null;
@@ -45,7 +45,10 @@ export function programAt(registry: CommandRegistry, vfs: Vfs, cwd: string, home
   const base = abs.slice(slash + 1);
   if (installDir(registry, base) !== mergedDir(abs.slice(0, slash) || "/")) return null;
   try {
-    return vfs.lstat(abs) === null ? base : null;
+    // Absent du monde (emplacement virtuel), ou le programme lui-même (fichier ELF installé par le monde).
+    const info = vfs.stat(abs);
+    if (info === null) return base;
+    return info.kind === "file" && vfs.read(abs).startsWith("\x7fELF") ? base : null;
   } catch {
     return base;
   }

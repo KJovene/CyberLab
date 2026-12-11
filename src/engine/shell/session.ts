@@ -176,6 +176,8 @@ export class ShellSession {
     const start = { host: attacker, user: "recrue", home: "/home/recrue", cwd: "/home/recrue", label: attacker.ip };
     const cred = ensureAccount(attacker, "recrue") ?? { uid: 1000, gid: 1000, groups: [1000], user: "recrue" };
     this.frames = [{ ...start, cred, umask: 0o022, via: "login", ...initialEnv(start), ...this.terminalProcs(attacker) }];
+    // Contenu de départ des fichiers surveillés : seul un changement sera testé.
+    this.checkWatches(false);
   }
 
   /** Terminal du joueur sur sa machine : l'émulateur de terminal et son shell (`pts/0`). */
@@ -586,13 +588,35 @@ export class ShellSession {
    * journalisée) : pas de développement de l'historique, la ligne est déjà celle qui a été exécutée.
    */
   executeLine(line: string, opts: { history?: boolean } = {}): { output: ExecOutput; line: string | null } {
-    return this.guarded(
+    const result = this.guarded(
       () => this.executeGuarded(line, opts),
       () => {
         this.lastStatus = 1;
         return { output: this.finish({ stdout: "", stderr: UNBOUND_MESSAGE, exitCode: 1, clear: false }), line };
       },
     );
+    this.checkWatches();
+    return result;
+  }
+
+  /** Dernier contenu vu de chaque fichier surveillé (« ip\nchemin » → contenu, `null` : absent). */
+  private readonly watchSeen = new Map<string, string | null>();
+
+  /**
+   * Fin d'une ligne : chaque fichier surveillé dont le contenu a changé est testé (Ruling P7-R28) ; un test
+   * vérifié émet `file_matched`. Comparer les contenus (et non les événements d'écriture, fusionnés quand
+   * ils se répètent, P7-R9) voit chaque réécriture, avec le contenu final de la ligne.
+   */
+  private checkWatches(emit = true): void {
+    for (const host of this.world.hosts) {
+      for (const watch of host.watches ?? []) {
+        const key = `${host.ip}\n${watch.path}`;
+        const content = host.vfs.lstat(watch.path)?.kind === "file" ? host.vfs.read(watch.path) : null;
+        if (this.watchSeen.has(key) && this.watchSeen.get(key) === content) continue;
+        this.watchSeen.set(key, content);
+        if (emit && content !== null && watch.test(content)) this.events.emit({ type: "file_matched", host: host.ip, path: watch.path, check: watch.check });
+      }
+    }
   }
 
   private executeGuarded(line: string, opts: { history?: boolean }): { output: ExecOutput; line: string | null } {

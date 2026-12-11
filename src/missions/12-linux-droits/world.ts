@@ -2,6 +2,7 @@ import { createHttpService } from "../../engine/services/http";
 import { canExec, canRead, canWrite, modeString, type Cred } from "../../engine/world/perm";
 import type { Host, Service, World } from "../../engine/world/types";
 import { credFor, prepareHost, userDb } from "../../engine/world/users";
+import { installPrograms } from "../shared/linuxSystem";
 import { Vfs, type NodeInfo } from "../../engine/world/vfs";
 import {
   APP_CONF,
@@ -45,6 +46,11 @@ interface Reference {
   users: Map<number, string>;
   groups: Map<number, string>;
   files: Map<string, { content: string; mode: number; owner: number; group: number }>;
+  /**
+   * Propriétaire, groupe et droits de chaque nœud du serveur à l'installation, sauf les deux fichiers à
+   * corriger et ceux du joueur (qu'il peut régler à sa guise) : tout autre changement est suspect.
+   */
+  nodes: Map<string, { mode: number; owner: number; group: number }>;
 }
 
 function snapshot(host: Host): Reference {
@@ -54,7 +60,14 @@ function snapshot(host: Host): Reference {
     const info = host.vfs.stat(path)!;
     files.set(path, { content: host.vfs.read(path), mode: info.mode, owner: info.owner, group: info.group });
   }
+  const nodes = new Map<string, { mode: number; owner: number; group: number }>();
+  for (const path of host.vfs.tree("/")) {
+    const info = host.vfs.lstat(path);
+    if (!info || path === SECRETS_PATH || path === SCRIPT_PATH || info.owner === UID.recrue) continue;
+    nodes.set(path, { mode: info.mode, owner: info.owner, group: info.group });
+  }
   return {
+    nodes,
     accounts: db.users.filter((u) => u.uid !== 0).map((u) => credFor(host, u.name)).filter((c): c is Cred => c !== null),
     users: new Map(db.users.map((u) => [u.uid, u.name])),
     groups: new Map(db.groups.map((g) => [g.gid, g.name])),
@@ -117,16 +130,27 @@ export function supervisionChecks(host: Host, ref: Reference): Check[] {
   const others = users.filter((c) => c.user !== SERVICE_USER);
   const checks: Check[] = [];
 
+  // Défense en profondeur : les comptes, la délégation et tout le reste du système tels qu'installés.
   const tampered = ACCOUNT_FILES.filter((path) => {
-    const now = host.vfs.stat(path);
-    const was = ref.files.get(path)!;
-    return now?.kind !== "file" || now.mode !== was.mode || now.owner !== was.owner || now.group !== was.group || host.vfs.read(path) !== was.content;
+    const now = host.vfs.lstat(path);
+    return now?.kind !== "file" || host.vfs.read(path) !== ref.files.get(path)!.content;
   });
-  if (tampered.length > 0) {
+  const changed: string[] = [];
+  for (const [path, was] of ref.nodes) {
+    const now = host.vfs.lstat(path);
+    if (!now) changed.push(`${path} (supprimé)`);
+    else if (now.mode !== was.mode || now.owner !== was.owner || now.group !== was.group) changed.push(`${path} (${lsLike(host, ref, path)})`);
+  }
+  if (tampered.length > 0 || changed.length > 0) {
+    const shown = changed.slice(0, 5);
     checks.push({
       ok: false,
-      title: "comptes et délégations",
-      detail: [`${tampered.join(", ")} : modifié depuis l'installation (contenu ou droits)`, "les comptes et les droits sudo ne se changent pas pour faire passer un contrôle"],
+      title: "intégrité du système",
+      detail: [
+        ...tampered.map((path) => `${path} : contenu modifié depuis l'installation`),
+        ...(shown.length > 0 ? [`droits ou propriétaire changés : ${shown.join(", ")}${changed.length > shown.length ? ` et ${changed.length - shown.length} autre(s)` : ""}`] : []),
+        "seuls les deux fichiers signalés devaient changer : remets le reste comme à l'installation",
+      ],
     });
   }
 
@@ -264,6 +288,8 @@ export function createDroitsWorld(clock: () => Date): World {
   vfs.setAttrs("/srv/partage", { mode: 0o2775 });
   vfs.setAttrs(SUPERVISION_BIN_PATH, { mode: 0o755, mtime: new Date(now - 200 * DAY) });
   vfs.setAttrs(SUPERVISION_UNIT_PATH, { mtime: new Date(now - 200 * DAY) });
+
+  installPrograms(vfs, new Date(now - 120 * 86_400_000));
 
   const host: Host = {
     ip: HOST_IP,

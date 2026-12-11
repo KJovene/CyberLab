@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { vi } from "vitest";
-import { makeSession } from "../testing/fixtures";
+import { makeSession, makeTestWorld } from "../testing/fixtures";
 import type { ShellMode } from "./modes";
 import type { ShellSession } from "./session";
 
@@ -186,5 +186,29 @@ describe("ShellSession", () => {
       expect(s.currentHost).toBe(s.world.attacker);
       expect(s.cwd).toBe("/home/recrue");
     });
+  });
+});
+
+describe("fichiers surveillés par la mission (P7-R28)", () => {
+  const matched = (s: ReturnType<typeof makeSession>) => s.events.all().filter((e) => e.type === "file_matched");
+
+  it("le contenu final de la ligne qui a écrit le fichier est testé ; file_matched si le test passe", () => {
+    const world = makeTestWorld();
+    world.attacker.watches = [{ path: "/home/recrue/rapport.txt", check: "rapport", test: (c) => c.split("\n")[0] === "ok" }];
+    const s = makeSession(world);
+    s.execute("echo non > rapport.txt");
+    s.execute("touch rapport.txt");
+    expect(matched(s)).toEqual([]);
+    // Le fichier est créé (vide) à l'ouverture de la redirection : le test voit le contenu de fin de ligne.
+    s.execute("printf 'ok\\na\\n' | sort > rapport.txt");
+    expect(matched(s)).toEqual([]);
+    s.execute("printf 'ok\\na\\n' | sort -r > rapport.txt");
+    expect(matched(s)).toEqual([{ type: "file_matched", host: "10.10.0.2", path: "/home/recrue/rapport.txt", check: "rapport" }]);
+    // Écrit puis supprimé dans la même ligne : rien à tester.
+    s.execute("echo ok > rapport.txt; rm rapport.txt");
+    expect(matched(s)).toHaveLength(1);
+    // Un autre fichier n'est pas surveillé.
+    s.execute("echo ok > autre.txt");
+    expect(matched(s)).toHaveLength(1);
   });
 });

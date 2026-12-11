@@ -32,8 +32,9 @@ const isFileEvent = (e: GameEvent): e is FileEvent =>
  * les commandes ; une redirection `> f` crée son fichier juste avant le `command_run` de sa commande) :
  * - déplacé (`mv`) : chaque fichier ou dossier supprimé par mv est recréé par le premier fichier créé après
  *   sa suppression (sa nouvelle racine) ; l'export suit, au même chemin relatif ;
- * - copié : une lecture de l'export suivie d'une écriture (`cp`, `cp -r`, `tee`), ou la lecture qui ouvre
- *   une commande dont la redirection vient de créer un fichier (`cat export > x`) ;
+ * - copié : par `cp` (lecture de l'export suivie de l'écriture de la copie, `cp -r` compris), ou par une
+ *   commande dont la redirection crée un fichier et qui lit l'export (`cat export > x`, `sort`…), y compris
+ *   par une redirection d'entrée (`cat < export > x`, `cat > x < export`) ; `split` n'est pas simulé ;
  * - supprimé (`rm`, `find -delete`) : il disparaît ; une copie réécrite par autre chose (`echo > copie`) aussi.
  * Un contenu passé par un tube (`cat export | tee x`, `head export | sort > x`) n'est pas suivi.
  */
@@ -62,10 +63,17 @@ export function exportCopies(ev: readonly GameEvent[]): Set<string> {
     if (e.type === "file_read") {
       if (!copies.has(e.path)) continue;
       const next = ev[i + 1];
-      // `cat export > x` : [création de x][command_run cat][lecture de l'export].
+      // Redirections, ouvertes avant le command_run de leur commande :
+      // `cat export > x` : [création de x][command_run][lecture] ; `cat < export > x` : [lecture][création de x]
+      // [command_run] ; `cat > x < export` : [création de x][lecture][command_run].
       const before = ev[i - 2];
+      const prev = ev[i - 1];
       if (command === "cp" && isWrite(next) && next.path !== e.path) copying.add(next.path);
       else if (i === start + 1 && isWrite(before) && before.path !== e.path) copies.add(before.path);
+      // Une lecture qui suit directement un command_run est celle de cette commande (`head export` puis
+      // `ls > x` ne copie rien) : seules les autres peuvent être des redirections d'entrée.
+      else if (prev?.type !== "command_run" && isWrite(next) && next.path !== e.path && ev[i + 2]?.type === "command_run") copying.add(next.path);
+      else if (isWrite(prev) && prev.path !== e.path && next?.type === "command_run") copies.add(prev.path);
     } else if (e.type === "file_deleted") {
       for (const p of [...copies]) {
         if (p !== e.path && !p.startsWith(`${e.path}/`)) continue;
@@ -88,10 +96,30 @@ export function exportCopies(ev: readonly GameEvent[]): Set<string> {
   return copies;
 }
 
-/** Premier des deux fichiers du code ouvert par le joueur (le chemin qu'il a suivi), ou `null`. */
+/**
+ * Premier des deux fichiers du code ouvert par le joueur (le chemin qu'il a suivi), ou `null`. Une lecture
+ * par `cp` (copie, `cp -r` d'un dossier) n'ouvre pas le fichier. Une lecture par redirection (`cat < f`)
+ * appartient à la commande dont le command_run suit.
+ */
 function firstCodeFile(ev: readonly GameEvent[]): string | null {
-  const first = ev.find((e) => read(HIDDEN_CODE_PATH)(e) || read(LAST_NOTE_PATH)(e));
-  return first?.type === "file_read" ? first.path : null;
+  let command = "";
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.type === "command_run") command = e.name;
+    if (e.type !== "file_read" || (!read(HIDDEN_CODE_PATH)(e) && !read(LAST_NOTE_PATH)(e))) continue;
+    const next = ev[i + 1];
+    const after = ev[i + 2];
+    const redirected = ev[i - 1]?.type !== "command_run";
+    const owner = !redirected
+      ? command
+      : next?.type === "command_run"
+        ? next.name
+        : (next?.type === "file_created" || next?.type === "file_modified") && after?.type === "command_run"
+          ? after.name
+          : command;
+    if (owner !== "cp") return e.path;
+  }
+  return null;
 }
 
 export const linuxReperes: MissionDefinition = {

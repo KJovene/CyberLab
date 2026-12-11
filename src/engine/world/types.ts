@@ -126,6 +126,17 @@ export interface HostSystem {
   logins: LoginRecord[];
 }
 
+/**
+ * Fichier surveillé par la mission (Ruling P7-R28) : à la fin de chaque ligne (ou réponse à un programme)
+ * qui l'a créé ou modifié, `test` reçoit son contenu ; s'il est vrai, l'événement `file_matched` (`check`)
+ * est émis. `test` doit être pur et déterministe (ni horloge ni hasard) : le serveur le rejoue.
+ */
+export interface FileWatch {
+  path: string;
+  check: string;
+  test: (content: string) => boolean;
+}
+
 export interface Host {
   ip: string;
   hostname: string;
@@ -145,6 +156,8 @@ export interface Host {
   cron?: Record<string, string>;
   /** État système (préparé par `processes.ts`). */
   system?: HostSystem;
+  /** Fichiers dont la mission vérifie le contenu (`file_matched`). */
+  watches?: FileWatch[];
 }
 
 /** `hosts` contient aussi l'attaquant (il répond au ping et apparaît dans un scan du /24). */

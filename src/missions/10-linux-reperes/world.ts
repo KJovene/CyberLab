@@ -1,4 +1,5 @@
 import type { Host, World } from "../../engine/world/types";
+import { installPrograms } from "../shared/linuxSystem";
 import { Vfs } from "../../engine/world/vfs";
 import {
   ARCHIVES,
@@ -97,6 +98,8 @@ export function createReperesWorld(clock: () => Date): World {
   // Écrire la note a aussi modifié son dossier, comme sur un vrai système.
   at(LAST_NOTE_PATH, 21 * HOUR);
   at(LAST_NOTE_DIR, 21 * HOUR);
+
+  installPrograms(vfs, new Date(now - 120 * 86_400_000));
 
   const host: Host = {
     ip: HOST_IP,

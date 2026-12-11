@@ -77,14 +77,33 @@ describe("Bases Linux 3 — droits et comptes", () => {
     expect(done(run)).toEqual(["supervision"]);
   });
 
-  it("sudo -l montre une délégation limitée aux deux fichiers ; le reste est refusé", () => {
+  it("sudo -l montre une délégation exacte sur les deux fichiers, sans joker ; tout le reste est refusé", () => {
     const run = play(["sudo -l"]);
     const out = run.execute(PASSWORD).stdout;
-    expect(out).toContain(`(root) /usr/bin/chmod * ${SECRETS}, /usr/bin/chown * ${SECRETS}, /usr/bin/chgrp * ${SECRETS}, /usr/bin/chmod * ${SCRIPT}`);
-    expect(out).toContain(`(appli) /usr/bin/cat ${SECRETS}`);
-    for (const refused of [`sudo cat ${SECRETS}`, "sudo chmod 666 /etc/passwd", "sudo chown recrue /etc/sudoers", `sudo chown recrue ${SCRIPT}`, "sudo chmod 750 /srv/appli/config", "sudo -u appli cat /etc/crontab"]) {
+    for (const allowed of [`/usr/bin/chown appli ${SECRETS}`, `/usr/bin/chown root:appli ${SECRETS}`, `/usr/bin/chgrp appli ${SECRETS}`, `/usr/bin/chmod 600 ${SECRETS}`, `/usr/bin/chmod o-r ${SECRETS}`, `/usr/bin/chmod 755 ${SCRIPT}`, `/usr/bin/chmod go-w ${SCRIPT}`, `(appli) /usr/bin/cat ${SECRETS}`]) {
+      expect(out, allowed).toContain(allowed);
+    }
+    expect(run.session.world.attacker.vfs.read("/etc/sudoers")).not.toMatch(/\/usr\/bin\/\w+ \*/);
+    // Les escalades par plusieurs fichiers sur une ligne (le joker d'autrefois) sont refusées.
+    for (const refused of [
+      `sudo chmod 777 /etc/sudoers.d ${SECRETS}`,
+      `sudo chown recrue /etc/sudoers.d ${SECRETS}`,
+      `sudo chmod 777 /etc/sudoers ${SECRETS}`,
+      `sudo chmod 666 /etc/shadow ${SECRETS}`,
+      `sudo chown recrue /etc/crontab ${SECRETS}`,
+      `sudo chmod u+s /usr/bin/bash ${SECRETS}`,
+      `sudo chmod 777 /root ${SECRETS}`,
+      `sudo chmod 750 /srv/appli/config ${SECRETS}`,
+      `sudo cat ${SECRETS}`,
+      "sudo chmod 666 /etc/passwd",
+      `sudo chown recrue ${SCRIPT}`,
+      `sudo chmod 777 ${SECRETS}`,
+      "sudo -u appli cat /etc/crontab",
+    ]) {
       expect(run.execute(refused).stderr, refused).toMatch(/^Sorry, user recrue is not allowed to execute/);
     }
+    expect(run.execute('echo "recrue ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/moi').stderr).toContain("Permission denied");
+    expect(run.execute("sudo -i").stderr).toBe("Sorry, user recrue is not allowed to execute '/bin/bash' as root on srv-partage.");
     // Le chemin complet du programme est accepté (sudo compare des chemins absolus).
     expect(run.execute(`sudo /usr/bin/chown appli ${SECRETS}`).exitCode).toBe(0);
     expect(run.execute(`sudo -u appli /bin/cat ${SECRETS}`).stdout).toContain("DB_PASSWORD=");
@@ -119,12 +138,12 @@ describe("Bases Linux 3 — droits et comptes", () => {
     expect(run.pathsAchieved()).toEqual(["proprietaire"]);
   });
 
-  it("chemin « groupe » : root:appli en 640, formes symboliques", () => {
+  it("chemin « groupe » : root:appli en 640, go-w sur le script", () => {
     const run = play([
       "cat ticket.txt",
       PAGE,
       ...sudo(`sudo chown root:appli ${SECRETS}`),
-      `sudo chmod u=rw,g=r,o= ${SECRETS}`,
+      `sudo chmod 640 ${SECRETS}`,
       `sudo chmod go-w ${SCRIPT}`,
       `sudo -u appli cat ${SECRETS}`,
     ]);
@@ -148,7 +167,7 @@ describe("Bases Linux 3 — droits et comptes", () => {
     run.execute(`submit ${FLAG}`);
     expect(run.pathsAchieved()).toEqual(["proprietaire"]);
 
-    const other = play([...sudo(`sudo chgrp appli ${SECRETS}`), `sudo chmod 640 ${SECRETS}`, `sudo chown root ${SECRETS}`, `sudo chmod a-w,u+w ${SCRIPT}`]);
+    const other = play([...sudo(`sudo chgrp appli ${SECRETS}`), `sudo chmod 640 ${SECRETS}`, `sudo chown root ${SECRETS}`, `sudo chmod go-w ${SCRIPT}`]);
     expect(green(other)).toBe(true);
     other.execute(`submit ${FLAG}`);
     expect(other.pathsAchieved()).toEqual(["groupe"]);
@@ -165,46 +184,54 @@ describe("Bases Linux 3 — droits et comptes", () => {
     expect(done(owner)).not.toContain("verifier");
     expect(p).not.toContain("CYBERLAB{");
 
-    // Groupe appli, Léa toujours propriétaire, même sans aucun droit pour elle (040) : refusé.
-    const lea = play([...sudo(`sudo chgrp appli ${SECRETS}`), `sudo chmod 040 ${SECRETS}`, `sudo chmod 755 ${SCRIPT}`]);
+    // Groupe appli, Léa toujours propriétaire : elle lit encore, et pourrait tout rouvrir.
+    const lea = play([...sudo(`sudo chgrp appli ${SECRETS}`), `sudo chmod 640 ${SECRETS}`, `sudo chmod 755 ${SCRIPT}`]);
     p = page(lea);
+    expect(p).toContain("lisible par lea (-rw-r----- lea appli)");
     expect(p).toContain("appartient à lea : son propriétaire peut en rouvrir les droits à tout moment (attendu : root ou appli)");
     expect(p).not.toContain("CYBERLAB{");
     expect(done(lea)).not.toContain("confier");
 
-    // Groupe equipe : toute l'équipe lit les secrets.
-    const team = play([...sudo(`sudo chown appli:equipe ${SECRETS}`), `sudo chmod 640 ${SECRETS}`, `sudo chmod 755 ${SCRIPT}`]);
-    expect(page(team)).toContain("lisible par recrue, lea, marc (-rw-r----- appli equipe)");
-
-    // Script plus exécutable ; secrets refermés à tous, même au service.
-    expect(page(play([...sudo(`sudo chown appli ${SECRETS}`), `sudo chmod 600 ${SECRETS}`, `sudo chmod 644 ${SCRIPT}`]))).toContain(
-      "n'est plus exécutable : la sauvegarde de cette nuit échouera",
-    );
-    expect(page(play([...sudo(`sudo chmod 000 ${SECRETS}`), `sudo chmod 755 ${SCRIPT}`]))).toContain(
-      "ne peut plus lire /srv/appli/config/secrets.env : la facturation est en panne",
-    );
+    // Corrigé puis rendu à Léa : objectifs et page reviennent en arrière ensemble.
+    const undone = play([...OWNER_FIX]);
+    expect(done(undone)).toEqual(["confier", "secrets", "script"]);
+    expect(green(undone)).toBe(true);
+    undone.execute(`sudo chown root ${SECRETS}`);
+    expect(done(undone)).toEqual(["supervision", "secrets", "script"]);
+    expect(page(undone)).toContain("[CRITIQUE] service appli");
   });
 
-  it("le joker de sudoers : dossier seul fermé, ou /etc/passwd réécrit, la page reste au rouge", () => {
-    // Le dossier fermé (750) bloque l'accès, mais le fichier lui-même reste ouvert à tous.
-    const dir = play([...sudo(`sudo chown appli:appli ${SECRETS}`), `sudo chmod 750 /srv/appli/config ${SECRETS}`, `sudo chmod 644 ${SECRETS}`, `sudo chmod 755 ${SCRIPT}`]);
-    expect(dir.session.world.attacker.vfs.stat("/srv/appli/config")).toMatchObject({ mode: 0o750 });
-    expect(dir.execute(`cat ${SECRETS}`).stderr).toContain("Permission denied");
-    let p = page(dir);
-    expect(p).toContain("le fichier lui-même reste ouvert à tous (-rw-r--r-- appli appli) : seul son dossier bloque l'accès");
+  it("défense en profondeur : un système modifié hors des deux fichiers (sudoers.d, shadow, crontab, dossier seul) reste au rouge", () => {
+    const run = play([...OWNER_FIX]);
+    expect(green(run)).toBe(true);
+    const vfs = run.session.world.attacker.vfs;
+    // Ce que permettait un joker dans sudoers (ici simulé directement dans le monde).
+    vfs.setAttrs("/etc/sudoers.d", { mode: 0o777 });
+    vfs.setAttrs("/etc/shadow", { mode: 0o666 });
+    vfs.setAttrs("/etc/crontab", { owner: 1000 });
+    let p = page(run);
+    expect(p).toContain("[CRITIQUE] intégrité du système");
+    expect(p).toContain("/etc/sudoers.d (drwxrwxrwx root root)");
+    expect(p).toContain("/etc/shadow (-rw-rw-rw- root shadow)");
+    expect(p).toContain("/etc/crontab (-rw-r--r-- recrue root)");
     expect(p).not.toContain("CYBERLAB{");
-    expect(dir.pathsAchieved()).toEqual([]);
+    vfs.setAttrs("/etc/sudoers.d", { mode: 0o750 });
+    vfs.setAttrs("/etc/shadow", { mode: 0o640 });
+    vfs.setAttrs("/etc/crontab", { owner: 0 });
+    expect(green(run)).toBe(true);
+    // /etc/passwd réécrit : contenu signalé, droits jugés avec les comptes d'origine.
+    vfs.write("/etc/passwd", "root:x:0:0:root:/root:/bin/bash\nappli:x:997:997::/srv/appli:/usr/sbin/nologin\n");
+    p = page(run);
+    expect(p).toContain("/etc/passwd : contenu modifié depuis l'installation");
+    expect(p).not.toContain("CYBERLAB{");
 
-    // /etc/passwd ouvert puis réécrit (plus que root et appli) : la supervision juge avec les comptes d'origine.
-    const passwd = play([
-      ...sudo(`sudo chmod 666 /etc/passwd ${SECRETS}`),
-      "grep -E '^(root|appli):' /etc/passwd > /tmp/pw",
-      "cat /tmp/pw > /etc/passwd",
-      `sudo chmod 755 ${SCRIPT}`,
-    ]);
-    p = page(passwd);
-    expect(p).toContain("/etc/passwd : modifié depuis l'installation (contenu ou droits)");
-    expect(p).toContain("lisible par tous les comptes du serveur (-rw-rw-rw- lea lea)");
+    // Le dossier fermé (750) bloque l'accès, mais le fichier lui-même reste ouvert à tous.
+    const dir = play([...sudo(`sudo chown appli ${SECRETS}`), `sudo chmod 755 ${SCRIPT}`]);
+    dir.session.world.attacker.vfs.setAttrs("/srv/appli/config", { mode: 0o750, group: 997 });
+    expect(dir.execute(`cat ${SECRETS}`).stderr).toContain("Permission denied");
+    p = page(dir);
+    expect(p).toContain("le fichier lui-même reste ouvert à tous (-rw-r--r-- appli lea) : seul son dossier bloque l'accès");
+    expect(p).toContain("/srv/appli/config (drwxr-x--- appli appli)");
     expect(p).not.toContain("CYBERLAB{");
   });
 

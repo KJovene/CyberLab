@@ -54,10 +54,26 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 /** Ligne de secret que la supervision cherche aussi dans les copies. */
 export const DB_PASSWORD_LINE = "DB_PASSWORD=Ardoise-Velours-4821";
 
-/** Délégation de l'administrateur junior : les droits des deux fichiers signalés, et rien d'autre. */
+/**
+ * Formes de chmod, chown et chgrp permises sur chaque fichier (Ruling P7-R27 : aucun joker). Pas de forme
+ * avec une virgule ni un « = » (u=rw,go=) : ils ont un sens dans la syntaxe de sudoers.
+ */
+const SECRET_CHMOD = ["600", "0600", "640", "0640", "400", "440", "o-r", "o-rwx", "go-rwx"];
+const SECRET_CHOWN = ["appli", "appli:appli", "root:appli", "root"];
+const SCRIPT_CHMOD = ["755", "0755", "go-w"];
+const SCRIPT_CHOWN = ["root", "root:root"];
+
+const rule = (cmd: string, forms: string[], path: string) => forms.map((f) => `/usr/bin/${cmd} ${f} ${path}`).join(", ");
+
+/**
+ * Délégation de l'administrateur junior : des commandes exactes sur les deux fichiers signalés, et rien
+ * d'autre (un joker comme « chmod * fichier » accepterait aussi d'autres fichiers sur la même ligne).
+ */
 export const SUDOERS = `${DEFAULT_SUDOERS}
-# Administration déléguée (ticket ADM-114) : droits des deux fichiers signalés seulement.
-recrue  ALL=(root) /usr/bin/chmod * ${SECRETS_PATH}, /usr/bin/chown * ${SECRETS_PATH}, /usr/bin/chgrp * ${SECRETS_PATH}, /usr/bin/chmod * ${SCRIPT_PATH}
+# Administration déléguée (ticket ADM-114) : droits des deux fichiers signalés seulement, sans joker.
+recrue  ALL=(root) ${rule("chown", SECRET_CHOWN, SECRETS_PATH)}, /usr/bin/chgrp appli ${SECRETS_PATH}
+recrue  ALL=(root) ${rule("chmod", SECRET_CHMOD, SECRETS_PATH)}
+recrue  ALL=(root) ${rule("chmod", SCRIPT_CHMOD, SCRIPT_PATH)}, ${rule("chown", SCRIPT_CHOWN, SCRIPT_PATH)}
 # Vérifier que le service lit toujours ses secrets, avec son identité.
 recrue  ALL=(appli) /usr/bin/cat ${SECRETS_PATH}
 `;
@@ -97,9 +113,9 @@ Sa page d'état :  ${SUPERVISION_URL}
 (« curl » l'affiche dans le terminal)
 
 Je t'ai donné, avec sudo, le droit de changer les droits et le
-propriétaire des deux fichiers signalés (chmod, chown, chgrp), et rien
-d'autre. sudo compare la commande entière à ses règles : écris le chemin
-complet du fichier. Ton mot de passe est celui de ton compte :
+propriétaire des deux fichiers signalés (chmod, chown, chgrp), sous des
+formes précises, et rien d'autre. sudo compare la commande entière à ses
+règles : écris-la comme « sudo -l » la montre, avec le chemin complet. Ton mot de passe est celui de ton compte :
 ${PLAYER_PASSWORD}. « sudo -l » te rappelle ce que tu peux faire.
 
 Quand tout est au vert, la supervision affiche un code de clôture :
@@ -216,7 +232,7 @@ CE QUE TU AS APPRIS
 SUR UN VRAI SYSTÈME
 Ces deux erreurs sont parmi les plus fréquentes. Un fichier de configuration lisible par tous (mots de passe, clés d'API) est la première chose qu'un intrus cherche après être entré avec un compte sans privilèges. Un script lancé par root mais modifiable par d'autres (cron, sauvegardes, démarrage) est un chemin classique vers root. Pour les retrouver sur un serveur : « find / -perm -o+w -type f » (modifiables par tous) et « find /srv /etc -perm -o+r -name "*.env" ».
 
-Une remarque sur ta délégation sudo : chmod, chown et chgrp sur n'importe quel fichier auraient suffi à devenir root (en s'appropriant /etc/sudoers, par exemple) ; c'est pourquoi elle est limitée aux deux fichiers signalés. Même ainsi, l'étoile de sudoers (« /usr/bin/chmod * /srv/… ») accepte plusieurs fichiers d'un coup : « sudo chmod 666 /etc/passwd /srv/appli/config/secrets.env » passerait. En vrai, on évite les jokers dans sudoers, ou on confie ces changements à un outil de gestion de configuration. Moins de droits, moins de risques : c'est le principe du moindre privilège.
+Une remarque sur ta délégation sudo : elle énumère des commandes exactes. Avec un joker (« /usr/bin/chmod * /srv/appli/config/secrets.env »), l'étoile accepterait aussi d'autres fichiers sur la même ligne : « sudo chmod 777 /etc/sudoers.d /srv/appli/config/secrets.env » ouvrirait le dossier des règles de sudo, il suffirait d'y déposer « recrue ALL=(ALL) NOPASSWD: ALL » pour devenir root. Un joker dans sudoers, sur chmod ou chown, donne presque toujours root. En vrai, on énumère les commandes permises, ou on confie ces changements à un outil de gestion de configuration. Moins de droits, moins de risques : c'est le principe du moindre privilège.
 
 COMMANDES À RETENIR
   ls -l fichier                       lire les droits, le propriétaire et le groupe

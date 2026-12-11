@@ -111,6 +111,18 @@ describe("registre des missions", () => {
     expect(run.pathsAchieved()).toEqual([plan.path]);
   });
 
+  it.each(missions.filter((m) => m.domain === "linux").map((m) => [m.id, m] as const))("%s : /usr/bin et /bin s'accordent avec which (programmes installés, fusion de /usr)", (_id, m) => {
+    const run = new MissionRun(m, { clock: () => new Date("2026-12-10T09:00:00Z") });
+    expect(run.execute("which cat").stdout).toBe("/usr/bin/cat\n");
+    expect(run.execute("ls /usr/bin").stdout.split("\n")).toEqual(expect.arrayContaining(["cat", "grep", "chmod", "find"]));
+    expect(run.execute("file /usr/bin/cat").stdout).toMatch(/^\/usr\/bin\/cat: ELF 64-bit LSB pie executable/);
+    expect(run.execute("ls -l /").stdout).toMatch(/lrwxrwxrwx 1 root root +\d+ .* bin -> usr\/bin/);
+    expect(run.execute("/bin/echo ok").stdout).toBe("ok\n");
+    expect(run.execute("/usr/bin/ls /usr/sbin").stdout).toContain("ifconfig");
+    // Les commandes internes seules ne sont pas des programmes.
+    expect(run.execute("ls /usr/bin/cd").exitCode).not.toBe(0);
+  });
+
   it("nextMission : la suivante dans l'ordre pas encore réussie (sans aucun verrou), une fois la mission courante réussie", () => {
     expect(nextMission("initiation", [])?.id).toBe("boulangerie");
     expect(nextMission("boulangerie", ["initiation"])?.id).toBe("serveur-oublie");

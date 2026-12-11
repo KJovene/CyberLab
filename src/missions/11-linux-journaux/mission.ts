@@ -54,26 +54,23 @@ function lineage(ev: readonly GameEvent[], onWrite: (path: string, gen: number |
   }
 }
 
-/** Le classement demandé a été tiré du journal (directement ou par étapes). */
-function rankingWritten(ev: readonly GameEvent[]): boolean {
-  let written = false;
-  lineage(ev, (path, gen) => {
-    if (path === RANKING_PATH && gen !== undefined) written = true;
-  });
-  return written;
-}
+/** Le classement enregistré a le bon contenu (vérifié par le monde à la fin de la ligne, P7-R28). */
+const rankingMatched = (e: GameEvent) => e.type === "file_matched" && e.host === HOST_IP && e.path === RANKING_PATH && e.check === "classement";
 
 /**
- * Méthode du joueur, d'après la dernière écriture de ~/classement.txt avant sa première bonne réponse :
- * tiré du journal en un seul tube (génération 1), ou d'un fichier intermédiaire lui-même tiré du journal
- * (génération 2 ou plus). Les deux s'excluent et ne changent plus après la capture. Sans classement tiré
- * du journal (réponse recopiée d'un indice, tail puis submit), aucun chemin.
+ * Méthode du joueur, d'après la filiation de ~/classement.txt à la première fois que son contenu est juste
+ * (avant la première bonne réponse) : tiré du journal en un seul tube (génération 1), ou d'un fichier
+ * intermédiaire lui-même tiré du journal (génération 2 ou plus). Les deux s'excluent et ne changent plus
+ * après la capture. Sans classement juste enregistré avant la réponse (tail puis submit, indice recopié,
+ * fichier sans rapport), aucun chemin.
  */
 function approach(ev: readonly GameEvent[]): "tube" | "fichier" | null {
   const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
   if (captured < 0) return null;
+  const matched = ev.findIndex(rankingMatched);
+  if (matched < 0 || matched > captured) return null;
   let last: number | undefined;
-  lineage(ev.slice(0, captured), (path, gen) => {
+  lineage(ev.slice(0, matched), (path, gen) => {
     if (path === RANKING_PATH) last = gen;
   });
   return last === undefined ? null : last === 1 ? "tube" : "fichier";
@@ -114,7 +111,7 @@ export const linuxJournaux: MissionDefinition = {
       id: "classement",
       label: OBJECTIVE_LABELS.classement,
       guide: GUIDES.classement,
-      isDone: rankingWritten,
+      isDone: (ev) => ev.some(rankingMatched),
       hints: HINTS.classement,
     },
     {

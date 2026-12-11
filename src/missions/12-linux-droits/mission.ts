@@ -27,6 +27,23 @@ const isSecrets = permOf(SECRETS_PATH);
 const secretsClosed = (e: GameEvent) => isSecrets(e) && (e.mode & 0o007) === 0;
 /** Fichier confié au service : appli propriétaire, ou appli groupe d'un fichier de root. */
 const entrusted = (e: PermChanged) => e.owner === SERVICE_USER || (e.owner === "root" && e.group === SERVICE_USER);
+/** Script protégé : à root, sans écriture pour le groupe ni les autres. */
+const scriptSafe = (e: PermChanged) => (e.mode & 0o022) === 0 && e.owner === "root";
+
+/**
+ * État actuel d'un fichier d'après son dernier changement de droits, figé à la capture (événements
+ * antérieurs à la première bonne réponse) : un objectif rempli puis défait (chown lea après coup) ne
+ * l'est plus, comme la page de la supervision.
+ */
+function lastPerm(ev: readonly GameEvent[], path: string): PermChanged | undefined {
+  const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
+  const until = captured < 0 ? ev : ev.slice(0, captured);
+  return until.filter(permOf(path)).at(-1);
+}
+const currently = (path: string, test: (e: PermChanged) => boolean) => (ev: readonly GameEvent[]) => {
+  const last = lastPerm(ev, path);
+  return last !== undefined && test(last);
+};
 
 /**
  * Lecture des secrets avec l'identité du service : `sudo -u appli cat …` émet le changement d'utilisateur
@@ -92,21 +109,21 @@ export const linuxDroits: MissionDefinition = {
       id: "confier",
       label: OBJECTIVE_LABELS.confier,
       guide: GUIDES.confier,
-      isDone: (ev) => ev.some((e) => isSecrets(e) && entrusted(e)),
+      isDone: currently(SECRETS_PATH, entrusted),
       hints: HINTS.confier,
     },
     {
       id: "secrets",
       label: OBJECTIVE_LABELS.secrets,
       guide: GUIDES.secrets,
-      isDone: (ev) => ev.some(secretsClosed),
+      isDone: currently(SECRETS_PATH, (e) => (e.mode & 0o007) === 0),
       hints: HINTS.secrets,
     },
     {
       id: "script",
       label: OBJECTIVE_LABELS.script,
       guide: GUIDES.script,
-      isDone: (ev) => ev.some((e) => permOf(SCRIPT_PATH)(e) && (e.mode & 0o022) === 0 && e.owner === "root"),
+      isDone: currently(SCRIPT_PATH, scriptSafe),
       hints: HINTS.script,
     },
     {
