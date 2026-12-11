@@ -58,7 +58,7 @@ test("compte neuf, mission 2 ouverte directement : par la clé oubliée dans le 
   await expect(editor(PASSWORDS)).toContainText("deploy:Deploy2023!");
   await editor(PASSWORDS).fill("deploy:Falaise-Tram-Orbite-73!\nsauvegarde:Archives-Nas-58!rk\n");
   await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
-  await expect(panel.getByRole("status")).toContainText("Correction validée");
+  await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 15_000 });
   await expect(panel.getByText(/\+150 XP : 125 pour la correction, 25 pour le renforcement/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 

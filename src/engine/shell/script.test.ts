@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick } from "../testing/timing";
 import { makeSession } from "../testing/fixtures";
 import { MAX_NESTING, MAX_SCRIPT_COMMANDS } from "./limits";
 import type { ShellSession } from "./session";
@@ -231,7 +232,7 @@ describe("scripts : bornes (Review Focus 4)", () => {
     put(s, "a.sh", "echo tour\n./a.sh\necho jamais\n", 0o755);
     const t = Date.now();
     const r = s.execute("./a.sh; echo suite");
-    expect(Date.now() - t).toBeLessThan(2000);
+    expectQuick(Date.now() - t, 2000);
     expect(r.stdout).toBe("tour\n".repeat(8));
     expect(r.stderr).toBe("bash: (CyberLab) niveau d'imbrication des scripts (bash, ./script, source) limité à 8");
     expect(r.exitCode).toBe(1);
@@ -385,7 +386,7 @@ describe("fix round 2 : profondeurs explicites (P7-R23), préfixes, lancements i
     expect(s.execute("bash nc.sh").stdout).toBe("{".repeat(2000) + "}".repeat(2000) + "\n");
     put(s, "nn.sh", "echo " + "{a,".repeat(1000) + "b" + "}".repeat(1000) + "\n");
     expect(s.execute("bash nn.sh").stderr).toBe("bash: (CyberLab) niveau d'imbrication des accolades limité à 64");
-    expect(Date.now() - t).toBeLessThan(2000);
+    expectQuick(Date.now() - t, 2000);
   });
 
   it("accolades côte à côte : seule l'imbrication compte pour 64 ; nombre de groupes d'un mot borné à part", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick, PERF } from "../testing/timing";
 import { ReplayBudgetError } from "../shell/budget";
 import type { ShellSession } from "../shell/session";
 import { makeAccountsSession, makeSession } from "../testing/fixtures";
@@ -12,7 +13,7 @@ const out = (s: ShellSession, line: string) => s.execute(line).stdout;
 function fast(s: ShellSession, line: string, ms = 1000) {
   const t = performance.now();
   const r = s.execute(line);
-  expect(performance.now() - t, line.slice(0, 80)).toBeLessThan(ms);
+  expectQuick(performance.now() - t, ms, line.slice(0, 80));
   expect(r.stderr, line.slice(0, 80)).not.toContain("erreur interne");
   return r;
 }
@@ -54,13 +55,18 @@ describe("sed : fix round 1 (revue de Task 7)", () => {
   });
 
   it("M7 : shouldStop vu en moins de 200 ms sur une ligne coûteuse", () => {
+    // Projet perf : arrêt demandé 30 ms après le début de la ligne, vu en moins de 200 ms. Suite par défaut
+    // (déterministe) : arrêt demandé au 3e contrôle, qui doit arriver pendant la ligne coûteuse.
     let t0 = 0;
-    const s = makeSession(undefined, { shouldStop: () => t0 > 0 && performance.now() - t0 > 30 });
+    let calls = 0;
+    const s = makeSession(undefined, { shouldStop: () => t0 > 0 && (PERF ? performance.now() - t0 > 30 : ++calls > 2) });
     s.execute("printf '%0250000d\\n' 0 > z");
     for (const line of ["sed 's/\\(0*1\\)*/x/g' z", `sed '${Array(999).fill("y/0/1/").join(";")}' z`]) {
       t0 = performance.now();
+      calls = 0;
       expect(() => s.execute(line), line).toThrow(ReplayBudgetError);
-      expect(performance.now() - t0, line).toBeLessThan(200);
+      expectQuick(performance.now() - t0, 200, line);
+      if (!PERF) expect(calls, line).toBe(3);
       t0 = 0;
     }
   });

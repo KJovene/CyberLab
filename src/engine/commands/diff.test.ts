@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick } from "../testing/timing";
 import { makeSession } from "../testing/fixtures";
 import { diffBlocks, MAX_EDIT_DISTANCE, type Block } from "./diff";
 
@@ -61,7 +62,7 @@ describe("diffBlocks (Myers borné)", () => {
     const b = Int32Array.from({ length: n + 2 }, (_, i) => (i === 0 || i === n + 1 ? -1 : n + i));
     const t = performance.now();
     const { blocks, simplified } = diffBlocks(a, b);
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000);
     expect(simplified).toBe(true);
     expect(blocks).toEqual([{ a0: 1, a1: n + 1, b0: 1, b1: n + 1 }]);
     expect(apply(a, b, blocks)).toEqual([...b]);
@@ -74,7 +75,7 @@ describe("diffBlocks (Myers borné)", () => {
     for (let k = 0; k < 50; k++) b[k * 1997] = -k - 1;
     const t = performance.now();
     const { blocks, simplified } = diffBlocks(a, b);
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000);
     expect(simplified).toBe(false);
     expect(blocks).toHaveLength(50);
   });

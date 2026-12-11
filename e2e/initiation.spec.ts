@@ -143,7 +143,7 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
   await expect(editor(USERS)).toContainText("webadmin:Pixel2024!");
   await editor(USERS).fill("webadmin:Lanterne-Corail-58!\n");
   await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
-  await expect(panel.getByRole("status")).toContainText("Correction validée");
+  await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 15_000 });
   await expect(panel.getByText("Faille corrigée", { exact: true })).toBeVisible();
   await expect(panel.getByText(/\+60 XP/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();

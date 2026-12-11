@@ -12,6 +12,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:perf": "vitest run --mode perf",
     "e2e": "playwright test",
     "typecheck": "next typegen && tsc --noEmit",
     "db:generate": "drizzle-kit generate",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick, PERF } from "../testing/timing";
 import { makeSession } from "../testing/fixtures";
 import { expandHistory } from "./expand";
 import {
@@ -300,7 +301,7 @@ describe("bornes de taille et de temps du développement", () => {
   const fast = (s: ReturnType<typeof makeSession>, line: string) => {
     const t = performance.now();
     const r = s.execute(line);
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000, line.slice(0, 80));
     return r;
   };
   const LIMIT = limitMessage("nombre de caractères produits par le développement d'une commande", MAX_EXPANDED_CHARS);
@@ -352,7 +353,7 @@ describe("bornes de taille et de temps du développement", () => {
     s.execute("Y=$(printf '%02000d' 0)");
     const t = performance.now();
     const r = s.execute("for i in {1..1000}; do : ${Y##*[z]}; done; echo jamais");
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000);
     expect(r).toMatchObject({
       stdout: "",
       stderr: limitMessage("nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne", MAX_PATTERN_STEPS),
@@ -381,10 +382,13 @@ describe("bornes de taille et de temps du développement", () => {
       ["X=a", "for i in {1..30}; do X=$X$X; done"],
       ["printf '%0100000000d' 1 > /dev/null"],
     ]) {
+      // Budget de 3 s en temps réel : vérifié dans le projet perf seulement (sur une machine chargée, il
+      // pourrait expirer) ; ici, chaque ligne est refusée par ses bornes et le rejeu aboutit.
       const deadline = Date.now() + 3000;
       const t = performance.now();
-      MissionRun.restore(def, lines.map((line) => ({ type: "cmd" as const, line })), { ...AT, shouldStop: () => Date.now() > deadline });
-      expect(performance.now() - t).toBeLessThan(1500);
+      const run = MissionRun.restore(def, lines.map((line) => ({ type: "cmd" as const, line })), { ...AT, ...(PERF ? { shouldStop: () => Date.now() > deadline } : {}) });
+      expect(run.actions()).toHaveLength(lines.length);
+      expectQuick(performance.now() - t, 1500, lines.join("; "));
     }
   });
 });
@@ -408,7 +412,7 @@ describe("$((…)) : longueur et imbrication bornées (pas d'erreur interne)", (
     expect(out(s, "echo $((B))")).toBe("1024\n");
     const t = performance.now();
     const r = s.execute("echo $((C+C+C+C+C+C+C+C)) $((C+C+C+C+C+C+C+C)) $((C+C+C+C+C+C+C+C)); echo jamais");
-    expect(performance.now() - t).toBeLessThan(100);
+    expectQuick(performance.now() - t, 100);
     expect(r).toMatchObject({
       stdout: "",
       stderr: `bash: ${limitText("travail d'évaluation d'une expression $((…)) (caractères analysés, variables comprises)", MAX_ARITH_WORK)}`,
@@ -421,7 +425,7 @@ describe("$((…)) : longueur et imbrication bornées (pas d'erreur interne)", (
     s.execute("W=$(printf '%1000000s' 1)");
     const t = performance.now();
     const r = s.execute("for i in {1..50}; do : $((W+W+W+W)); done; echo jamais");
-    expect(performance.now() - t).toBeLessThan(100);
+    expectQuick(performance.now() - t, 100);
     expect(r).toMatchObject({ stdout: "", stderr: `bash: ${limitText("nombre de caractères d'une expression $((…))", 4096)}`, exitCode: 1 });
     expect(out(s, "V='   7   '; echo $((V*2))")).toBe("14\n");
   });

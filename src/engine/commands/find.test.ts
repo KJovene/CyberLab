@@ -3,6 +3,7 @@ import { ReplayBudgetError } from "../shell/budget";
 import type { ShellSession } from "../shell/session";
 import { makeAccountsSession, makeSession, makeTestWorld } from "../testing/fixtures";
 import { aloneOnLine } from "./limits";
+import { expectQuick, PERF } from "../testing/timing";
 
 const out = (s: ShellSession, line: string) => s.execute(line).stdout;
 
@@ -91,14 +92,17 @@ describe("find : exemples du brief", () => {
       world.attacker.vfs.mkdirp(`/data/d${d}`);
       for (let f = 0; f < 100; f++) world.attacker.vfs.write(`/data/d${d}/f${f}.txt`, `ligne ${d}-${f}\n`);
     }
+    // Budget de rejeu en temps réel vérifié dans le projet perf seulement ; ici, le travail de la ligne.
     const start = Date.now();
-    const s = makeSession(world, { shouldStop: () => Date.now() - start > 3000 });
+    const s = makeSession(world, PERF ? { shouldStop: () => Date.now() - start > 3000 } : {});
     const r = s.execute("find /");
+    expect(s.work.left).toBeGreaterThanOrEqual(0);
     expect(r.exitCode).toBe(1); // /root est fermé à recrue
     expect(r.stdout.split("\n").filter((l) => l.startsWith("/data/")).length).toBe(3030);
     const all = s.execute("find /data -name 'f9*' -type f -exec cat {} +");
     expect(all.stdout.split("\n").length - 1).toBe(30 * 11);
-    expect(Date.now() - start).toBeLessThan(3000);
+    expect(s.work.left).toBeGreaterThanOrEqual(0);
+    expectQuick(Date.now() - start, 3000);
   });
 
   it("le parcours consulte le budget : un rejeu qui dépasse s'interrompt", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick } from "../testing/timing";
 import { makeSshWorld, makeTestWorld, TEST_PRIVATE_KEY } from "../testing/fixtures";
 import { sshPublicKey } from "../services/ssh";
 import { createDefaultRegistry } from "../commands/registry";
@@ -276,11 +277,12 @@ describe("restore : budget", () => {
         return Date.now() > deadline;
       };
       expect(() => MissionRun.restore(def, actions, { ...AT, keepTranscript: false, shouldStop })).toThrow(ReplayBudgetError);
-      // Bornes larges : les temps réels dépendent de la machine ; la propriété exacte est testée dans text.test.ts.
-      expect(performance.now() - t0).toBeLessThan(1000 + 2500);
-      expect(maxGap).toBeLessThan(2500);
+      // Temps réel : bornes vérifiées dans le projet perf seulement ; la propriété exacte (contrôle avant
+      // chaque ligne lue) est testée de façon déterministe dans text.test.ts.
+      expectQuick(performance.now() - t0, 1000 + 2500);
+      expectQuick(maxGap, 2500);
     },
-    15_000,
+    30_000,
   );
 
   it("keepTranscript:false ne conserve pas les sorties", () => {

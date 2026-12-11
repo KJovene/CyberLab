@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { makeSession } from "../testing/fixtures";
 import { ReplayBudgetError } from "../shell/budget";
+import { MAX_LINE_WORK } from "../limits";
+import { expectQuick, lineWork } from "../testing/timing";
 
 
 function run(line: string) {
@@ -64,7 +66,9 @@ describe("garde-fous (DoS)", () => {
     const s = makeSession();
     const t = performance.now();
     const r = s.execute(`echo ${"a".repeat(60)}! | grep -E "(a+)+b"`);
-    expect(performance.now() - t).toBeLessThan(200);
+    expectQuick(performance.now() - t, 200);
+    // Automate sans retour arrière : quelques unités de travail, pas une explosion exponentielle.
+    expect(lineWork(s)).toBeLessThan(100);
     expect(r.exitCode).toBe(1);
     expect(s.execute(`echo ${"a".repeat(60)}b | grep -E "(a+)+b"`).exitCode).toBe(0);
   });
@@ -136,7 +140,9 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     const s = heavy();
     for (const line of [`grep -n '' ${many("n", 64)}`, `grep -v x ${many("n", 64)}`, `tail -n 999999 ${many("n", 64)}`, `cat ${many("d", 64)}`]) {
       const { r, ms } = timed(s, line);
-      expect(ms).toBeLessThan(300);
+      expectQuick(ms, 300, line);
+      // Arrêt à 1 Mio d'entrée : loin du travail de la ligne (4 096 unités par Mio lu).
+      expect(lineWork(s), line).toBeLessThan(MAX_LINE_WORK / 8);
       // grep lit fichier par fichier : sa sortie peut atteindre 1 Mio (tronquée par le shell) avant l'entrée.
       expect(`${r.stderr}${r.stdout}`).toMatch(/\(CyberLab\) (entrée limitée à 1 Mio par commande|sortie tronquée à 1 Mio)/);
       expect(r.stdout.length).toBeLessThan(4 * 1024 * 1024);
@@ -146,7 +152,7 @@ describe("garde-fous : entrées et durée d'une commande", () => {
   it("chaîne de base64 : chaque étage reste borné", () => {
     const s = heavy();
     const { r, ms } = timed(s, `cat ${many("d", 5)} | base64${" | base64".repeat(25)}`);
-    expect(ms).toBeLessThan(1500); // borne généreuse : la charge de la suite complète fait varier le temps
+    expectQuick(ms, 1500);
     expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 60);
   });
 
@@ -159,7 +165,8 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     // s'arrête d'elle-même après une douzaine d'étages, sans dépendre du budget de temps.
     const t0 = performance.now();
     const r = s2.execute(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expectQuick(performance.now() - t0, 1000);
+    expect(s2.work.left).toBeLessThan(0);
     expect(r.stderr).toContain("base64: (CyberLab) arrêt : trop de texte traité sur cette ligne");
     expect(r.stdout).toBe("");
   });
@@ -203,7 +210,9 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     const nested = "(".repeat(122) + "." + ")".repeat(122) + "{254}[^a]";
     for (const p of [nested, "(a{0,2}){120}[^a]"]) {
       const { r, ms } = timed(s, `grep -E '${p}' b`);
-      expect(ms).toBeLessThan(300);
+      expectQuick(ms, 300);
+      // Refusé à la compilation, avant toute recherche.
+      expect(lineWork(s)).toBeLessThanOrEqual(1);
       expect(r).toMatchObject({ exitCode: 2, stderr: expect.stringContaining("trop grosse") });
     }
   });
@@ -215,13 +224,15 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     s.execute(`cat ${many("e1", 8)} > e2`);
     for (const p of [".{254}[^a]", "(a|b)*a(a|b){20}c"]) {
       const { r, ms } = timed(s, `cat ${many("e2", 4)} | grep -E '${p}'`);
-      expect(ms).toBeLessThan(300);
+      expectQuick(ms, 300);
+      expect(lineWork(s)).toBeLessThan(MAX_LINE_WORK / 8);
       expect([1, 2]).toContain(r.exitCode);
     }
     const costly = timed(s, `grep -iE '[a-z]{200}[^a-z]' e2`);
     expect(costly.r.exitCode).toBe(2);
     expect(costly.r.stderr).toContain("motif trop coûteux pour une ligne aussi longue");
-    expect(costly.ms).toBeLessThan(300);
+    expectQuick(costly.ms, 300);
+    expect(lineWork(s)).toBeLessThan(MAX_LINE_WORK / 8);
   });
 
   it("grep : budget contrôlé avant chaque ligne", () => {
@@ -259,7 +270,7 @@ describe("garde-fous : entrées et durée d'une commande", () => {
   it("ls : la sortie est bornée pendant la construction", () => {
     const s = heavy();
     const { r, ms } = timed(s, `ls -l ${many("/tmp", 64)}`);
-    expect(ms).toBeLessThan(300);
+    expectQuick(ms, 300);
     expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 100);
   });
 });

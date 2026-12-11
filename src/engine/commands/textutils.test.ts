@@ -3,6 +3,8 @@ import { ReplayBudgetError } from "../shell/budget";
 import { makeAccountsSession, makeSession, makeTestWorld } from "../testing/fixtures";
 import type { ShellSession } from "../shell/session";
 import { digest } from "./hash";
+import { MAX_LINE_WORK } from "../limits";
+import { expectQuick, lineWork } from "../testing/timing";
 
 const H = "/home/recrue";
 
@@ -264,7 +266,7 @@ describe("rev, nl, column, seq, paste, comm", () => {
   it("seq : sortie bornée, vite", () => {
     const t = performance.now();
     const r = s.execute("seq 100000000");
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000);
     expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 100);
   });
   it("paste", () => {
@@ -496,10 +498,12 @@ describe("travail de la ligne et budget de rejeu", () => {
     const { r, ms } = timed(s, "cat big big big big | sort | uniq -c | sort -rn | head -2");
     expect(r.stderr).toBe("");
     expect(r.stdout.split("\n")[0]).toMatch(/^ {6}4 ligne \d+$/);
-    expect(ms).toBeLessThan(2000);
+    expectQuick(ms, 2000);
+    expect(lineWork(s)).toBeLessThan(MAX_LINE_WORK / 2);
     const d = timed(s, "cat big big big big | sort -n | diff - big");
     expect(d.r.exitCode).toBe(1);
-    expect(d.ms).toBeLessThan(2000);
+    expectQuick(d.ms, 2000);
+    expect(lineWork(s)).toBeLessThan(MAX_LINE_WORK / 2);
   });
 
   it("une boucle qui relit sans fin un gros fichier s'arrête avec un message (en jeu comme au rejeu)", () => {
@@ -507,7 +511,7 @@ describe("travail de la ligne et budget de rejeu", () => {
       const s = bigSession();
       const { r, ms } = timed(s, `for i in $(seq 1 200); do ${tool} big > /dev/null; done`);
       expect(r.stderr).toContain("(CyberLab) arrêt");
-      expect(ms).toBeLessThan(3000);
+      expectQuick(ms, 3000, tool);
     }
   });
 
@@ -516,7 +520,8 @@ describe("travail de la ligne et budget de rejeu", () => {
     put(s, "x", Array.from({ length: 20000 }, (_, i) => `x${i}\n`).join(""));
     put(s, "y", Array.from({ length: 20000 }, (_, i) => `y${i}\n`).join(""));
     const { r, ms } = timed(s, "diff x y | head -1");
-    expect(ms).toBeLessThan(1500);
+    expectQuick(ms, 1500);
+    expect(lineWork(s)).toBeLessThan(MAX_LINE_WORK / 4);
     expect(r.stdout).toBe("1,20000c1,20000\n");
     expect(r.stderr).toContain("diff: (CyberLab) trop de différences");
   });
@@ -541,7 +546,8 @@ describe("travail de la ligne et budget de rejeu", () => {
     }
     const t = performance.now();
     const r = s.execute("for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do chmod -R u+r arbre; done");
-    expect(performance.now() - t).toBeLessThan(5000);
+    expectQuick(performance.now() - t, 5000);
+    expect(s.work.left).toBeLessThan(0);
     expect(r.stderr).toContain("chmod: (CyberLab) arrêt : plus de 100000 fichiers parcourus");
     const g = s.execute("for i in $(seq 1 30); do grep -r zzz arbre; done");
     expect(g.stderr).toContain("grep: (CyberLab) arrêt");
@@ -565,8 +571,7 @@ describe("coût piloté par les arguments et la sortie (fix round 1, Ruling P7-R
   const fast = (s: ShellSession, line: string) => {
     const t = performance.now();
     const r = s.execute(line);
-    const ms = performance.now() - t;
-    expect(ms, line.slice(0, 80)).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000, line.slice(0, 80));
     return r;
   };
   const count = (r: { stdout: string }) => Number(r.stdout.trim());
@@ -709,7 +714,7 @@ describe("fix round 2 : grep -o compté sur le texte réellement lu (Ruling P7-R
   const timed = (s: ShellSession, line: string) => {
     const t = performance.now();
     const r = s.execute(line);
-    expect(performance.now() - t, line).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000, line);
     return r;
   };
 

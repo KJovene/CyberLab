@@ -5,6 +5,7 @@ import { ShellSession } from "../shell/session";
 import { EventLog } from "../events/eventLog";
 import { createDefaultRegistry } from "./registry";
 import { UnboundShellError } from "../shell/budget";
+import { expectQuick } from "../testing/timing";
 import { makeFtpWorld, makeSession, makeSshWorld, TEST_PRIVATE_KEY } from "../testing/fixtures";
 
 const makeFtpLike = () => makeFtpWorld();
@@ -168,7 +169,7 @@ describe("ps", () => {
     s.execute("X=$(seq 1 50000)");
     const t = Date.now();
     const r = s.execute(`echo "${"$X".repeat(3000)}" | cat`);
-    expect(Date.now() - t).toBeLessThan(2000);
+    expectQuick(Date.now() - t, 2000);
     expect(r.exitCode).not.toBe(0);
     expect(s.execute('ps aux | tee /tmp/ps.txt | : "$X"').exitCode).toBe(0);
     const out = s.execute("cat /tmp/ps.txt").stdout.split("\n");
@@ -430,7 +431,7 @@ describe("respawn : relance au pas d'horloge suivant", () => {
     tick();
     const t = Date.now();
     const r = s.execute("for i in $(seq 1 50); do kill -0 $(seq -s ' ' 1 64) 2>/dev/null; done; pgrep -f sync.sh");
-    expect(Date.now() - t).toBeLessThan(1500);
+    expectQuick(Date.now() - t, 1500);
     expect(r.stdout).toBe("");
     // Lu une fois pour ce pas : le travail de la ligne a été débité.
     expect(s.work.left).toBeLessThan(100_000 - 3_000_000 / 256 + 2000);
@@ -768,7 +769,8 @@ describe("réseau local et système", () => {
     web01Of(s).vfs.write("/var/log/wtmp", "root pts/1 203.0.113.7 2026-12-09T02:14:00Z 2026-12-09T02:31:00Z\n".repeat(3500));
     const t = Date.now();
     const r = s.execute("for i in $(seq 1 400); do last -n 1 >/dev/null; done");
-    expect(Date.now() - t).toBeLessThan(2000);
+    expectQuick(Date.now() - t, 2000);
+    expect(s.work.left).toBeLessThan(0);
     expect(r.stderr).toContain("(CyberLab) arrêt");
   });
 

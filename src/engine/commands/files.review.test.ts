@@ -6,7 +6,8 @@ import { createDefaultRegistry } from "./registry";
 import { makeAccountsSession, makeSession, makeTestWorld } from "../testing/fixtures";
 import { credFor } from "../world/users";
 import { MAX_NODES } from "../world/vfs";
-import { MAX_OUTPUT } from "./limits";
+import { MAX_OUTPUT, STEPS_PER_WORK } from "./limits";
+import { expectQuick } from "../testing/timing";
 
 /** Revue de la Task 5 (fix round 1) : un test par point. */
 
@@ -19,8 +20,8 @@ const fileEvents = (s: ShellSession, from = 0) =>
     .filter((e) => e.type === "file_created" || e.type === "file_modified" || e.type === "file_deleted" || e.type === "file_read")
     .map((e) => `${e.type.slice(5)} ${"path" in e ? e.path : ""}`);
 
-describe("1. chaîne de 2000 dossiers : parcours en temps linéaire", () => {
-  it("find, du, tree et rm -rf restent rapides", () => {
+describe("1. chaîne de 2000 dossiers : parcours borné par le travail de la ligne", () => {
+  it("find, du, tree et rm -rf aboutissent dans le travail de la ligne (composants de chemin comptés)", () => {
     const s = makeAccountsSession();
     const vfs = s.world.attacker.vfs;
     const recrue = credFor(s.world.attacker, "recrue")!;
@@ -28,11 +29,16 @@ describe("1. chaîne de 2000 dossiers : parcours en temps linéaire", () => {
     vfs.mkdir(p, { cred: recrue });
     for (let i = 0; i < 2000; i++) vfs.mkdir((p += "/n"), { cred: recrue });
     for (const line of ["find /tmp/c -name zz", "du -s /tmp/c", "tree /tmp/c", "rm -rf /tmp/c"]) {
-      const t = Date.now();
+      const steps = vfs.walkSteps();
+      const t = performance.now();
       const r = s.execute(line);
       expect(r.stderr, line).toBe("");
       expect(r.exitCode, line).toBe(0);
-      expect(Date.now() - t, line).toBeLessThan(3000);
+      // Compteurs déterministes : la ligne finit sans épuiser son travail, chaque composant de chemin parcouru
+      // par le VFS y est compté (STEPS_PER_WORK par unité).
+      expect(s.work.left, line).toBeGreaterThanOrEqual(0);
+      expect(vfs.walkSteps() - steps, line).toBeLessThanOrEqual(MAX_LINE_WORK * STEPS_PER_WORK);
+      expectQuick(performance.now() - t, 3000, line);
     }
     expect(vfs.lstat("/tmp/c")).toBeNull();
   });
@@ -86,12 +92,13 @@ describe("3. P7-R6 : au plus MAX_NODES nœuds par machine (ENOSPC)", () => {
   it("cp -r d e ; mv e d/e$i (doublement) s'arrête à la limite, vite", () => {
     const s = makeSession();
     const vfs = s.world.attacker.vfs;
-    const t = Date.now();
+    const t = performance.now();
     s.execute("mkdir d; touch d/f");
     const r = s.execute("for i in {1..20}; do cp -r d e; mv e d/e$i; done");
     expect(r.stderr).toContain("No space left on device");
     expect(vfs.nodeCount()).toBeLessThanOrEqual(MAX_NODES);
-    expect(Date.now() - t).toBeLessThan(5000);
+    expect(s.work.left).toBeGreaterThanOrEqual(0);
+    expectQuick(performance.now() - t, 5000);
   });
 });
 
@@ -171,12 +178,12 @@ describe("5. find -exec : erreurs bornées, travail partagé avec les commandes 
 
   it("find . -type d -exec cp -r /etc {} \\; s'arrête vite (travail de la ligne)", () => {
     const s = makeSession();
-    const t = Date.now();
+    const t = performance.now();
     const r = s.execute("find . -type d -exec cp -r /etc {} \\;");
     expect(r.exitCode).toBe(1);
     // Arrêt par le travail de la ligne (ou la limite de nœuds) ; le message final peut être tronqué à 1 Mio.
     expect(s.work.left < 0 || s.world.attacker.vfs.nodeCount() === MAX_NODES).toBe(true);
-    expect(Date.now() - t).toBeLessThan(5000);
+    expectQuick(performance.now() - t, 5000);
     expect(MAX_LINE_WORK).toBe(100_000);
     // La ligne suivante a de nouveau tout son budget.
     expect(s.execute("find /etc -maxdepth 0").stdout).toBe("/etc\n");

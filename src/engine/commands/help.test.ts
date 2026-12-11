@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick } from "../testing/timing";
 import type { Script } from "../shell/ast";
 import { literalText } from "../shell/ast";
 import { parseScript } from "../shell/parser";
@@ -257,7 +258,8 @@ describe("man et help : travail borné et compté (DoS)", () => {
     const t0 = performance.now();
     // 4 000 mots distincts (le maximum d'une commande) : vite fait, mais compté ; deux fois épuisent la ligne.
     const r = s.execute(`man -k ${words(4000)}; man -k ${words(4000)}`);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expectQuick(performance.now() - t0, 1000);
+    expect(s.work.left).toBeLessThan(0);
     expect(r).toMatchObject({ stdout: "", exitCode: 1, stderr: expect.stringContaining("man: (CyberLab) arrêt") });
     // Les doublons ne coûtent rien de plus : 4 000 fois le même mot passent.
     expect(s.execute(`man -k ${"reseau ".repeat(4000)}`).stdout).toContain("nmap (1)");
@@ -267,7 +269,8 @@ describe("man et help : travail borné et compté (DoS)", () => {
     const s = makeSession();
     const t0 = performance.now();
     const r = s.execute(`for i in $(seq 1 100); do man -k ${words(300)}; done`);
-    expect(performance.now() - t0).toBeLessThan(2000);
+    expectQuick(performance.now() - t0, 2000);
+    expect(s.work.left).toBeLessThan(0);
     expect(r.stderr).toContain("arrêt");
   });
 
@@ -275,7 +278,7 @@ describe("man et help : travail borné et compté (DoS)", () => {
     const s = makeSession();
     const t0 = performance.now();
     const r = s.execute(`man ${"ls ".repeat(4000)}`);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expectQuick(performance.now() - t0, 1000);
     expect(r.stdout.length).toBeLessThanOrEqual(MAX_OUTPUT + 200);
     const h = s.execute(`help ${"cd ".repeat(20000)}`);
     expect(h.stdout.length).toBeLessThanOrEqual(MAX_OUTPUT + 200);

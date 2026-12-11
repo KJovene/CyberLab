@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick } from "../testing/timing";
 import { ReplayBudgetError } from "../shell/budget";
 import type { ShellSession } from "../shell/session";
 import { makeAccountsSession, makeSession } from "../testing/fixtures";
@@ -13,11 +14,11 @@ function put(s: ShellSession, path: string, content: string) {
 
 const out = (s: ShellSession, line: string) => s.execute(line).stdout;
 
-/** Exécute une ligne et vérifie qu'elle se termine vite (borne des coûts pilotés par les arguments). */
+/** Exécute une ligne ; sa durée n'est bornée que dans le projet perf (`expectQuick`) : ici, ses bornes et sa sortie. */
 function fast(s: ShellSession, line: string, ms = 1000) {
   const t = performance.now();
   const r = s.execute(line);
-  expect(performance.now() - t, line.slice(0, 80)).toBeLessThan(ms);
+  expectQuick(performance.now() - t, ms, line.slice(0, 80));
   return r;
 }
 

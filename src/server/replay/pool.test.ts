@@ -173,13 +173,15 @@ describe("ReplayPool : défauts du moteur contenus dans le processus de rejeu", 
       expect((error as ReplayAbortedError).reason).toBe("timeout");
       // Les minuteries de Node peuvent se déclencher un peu avant l'heure mesurée par performance.now().
       expect(elapsed).toBeGreaterThanOrEqual(395);
-      expect(elapsed).toBeLessThan(3000);
+      // Borne haute large (25 fois le délai) : la machine peut être chargée ; la raison « timeout » prouve
+      // que c'est bien le délai dur qui a arrêté le processus.
+      expect(elapsed).toBeLessThan(10_000);
       await new Promise((r) => (child.signalCode ? r(null) : child.once("exit", r)));
       expect(child.signalCode).toBe("SIGKILL");
       hostAlive();
       await expect(pool.run(input(INITIATION_SOLUTION))).resolves.toMatchObject({ captured: true });
     },
-    15_000,
+    30_000,
   );
 
   it("le délai dur ne compte ni la file ni le démarrage", async () => {
@@ -260,9 +262,11 @@ describe("ReplayPool : démarrage impossible (point d'entrée absent ou cassé)"
     for (let i = 0; i < 3; i++) await expect(pool.run(input([]))).rejects.toBeInstanceOf(ReplayUnavailableError);
     expect(spawned).toBe(3);
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[cyberlab\] processus de rejeu indisponible : 3 échecs de démarrage consécutifs/));
-    const t0 = performance.now();
-    await expect(pool.run(input([]))).rejects.toBeInstanceOf(ReplayUnavailableError);
-    expect(performance.now() - t0).toBeLessThan(50);
+    // Refus immédiat : rejeté avant la prochaine minuterie (aucun processus lancé, aucune attente), quelle que
+    // soit la charge de la machine.
+    const refused = settle(pool.run(input([])));
+    const first = await Promise.race([refused, new Promise((r) => setTimeout(() => r("minuterie"), 0))]);
+    expect(first).toBeInstanceOf(ReplayUnavailableError);
     expect(spawned).toBe(3);
     await new Promise((r) => setTimeout(r, 350));
     await expect(pool.run(input([]))).rejects.toBeInstanceOf(ReplayUnavailableError);
@@ -296,13 +300,12 @@ describe("ReplayPool : processus fautif (messages mal formés)", () => {
       process.on("uncaughtException", uncaught);
       try {
         const pool = malformedPool(mode);
-        const t0 = performance.now();
         const error = await settle(pool.run(input([])));
         expect(error).toBeInstanceOf(Error);
+        // Rejeté comme fautif, pas par le délai dur (ReplayAbortedError « timeout ») : la sauvegarde ne reste
+        // jamais « en cours ».
         expect(error).not.toBeInstanceOf(ReplayAbortedError);
         expect((error as Error).message).toMatch(/^Processus de rejeu fautif : /);
-        // Bien avant le délai dur : la sauvegarde ne reste jamais « en cours ».
-        expect(performance.now() - t0).toBeLessThan(REPLAY_HARD_TIMEOUT_MS);
         expect(pool.stats()).toMatchObject({ processes: 0, active: 0, failed: 1 });
         expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[cyberlab\] processus de rejeu fautif : /));
         expect(uncaught).not.toHaveBeenCalled();
@@ -346,10 +349,13 @@ describe("ReplayPool : concurrence, file et réutilisation", () => {
   it("attente bornée dans la file : refus (ReplayBusyError) au-delà, la sauvegarde en cours aboutit", async () => {
     const pool = hostilePool({ maxProcesses: 1, maxQueueWaitMs: 200 });
     const first = pool.run(input([cmd("__pause__ 800")]));
-    const t0 = performance.now();
+    let firstSettled = false;
+    void settle(first).then(() => (firstSettled = true));
     const waiting = await settle(pool.run(input([])));
     expect(waiting).toBeInstanceOf(ReplayBusyError);
-    expect(performance.now() - t0).toBeLessThan(700);
+    // Refus au bout de l'attente maximale (200 ms), pendant la sauvegarde en cours (pause de 800 ms) : l'ordre
+    // des deux fins est vérifié plutôt qu'une durée, qui dépend de la charge de la machine.
+    expect(firstSettled).toBe(false);
     expect(pool.stats()).toMatchObject({ queued: 0 });
     await expect(first).resolves.toMatchObject({ done: 0 });
   });

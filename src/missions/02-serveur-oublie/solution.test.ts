@@ -3,6 +3,7 @@ import { checkFix, fixOriginals } from "../../engine/game/fix";
 import { MissionRun } from "../../engine/game/missionRun";
 import type { FixEdit } from "../../engine/game/missionTypes";
 import { ReplayBudgetError } from "../../engine/shell/budget";
+import { expectQuick } from "../../engine/testing/timing";
 import { getMission, missions } from "../index";
 
 const def = getMission("serveur-oublie")!;
@@ -387,7 +388,7 @@ describe("correction du serveur oublié", () => {
     const huge = edit(PASSWORDS, lines.join("\n").slice(0, 100_000) + "\n");
     const t0 = performance.now();
     const r = checkFix(def, withEdits(huge));
-    expect(performance.now() - t0).toBeLessThan(300);
+    expectQuick(performance.now() - t0, 300);
     expect(r.validated).toBe(false);
     expect(result(r, "mot-de-passe-devine").detail).toBe("Plus de 50 comptes dans /etc/cyberlab/passwords : ce serveur n'en a que quelques-uns, vérification refusée.");
     expect(result(r, "ancienne-cle")).toMatchObject({ passed: false });

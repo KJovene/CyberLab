@@ -41,7 +41,8 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
       open: (name: RegExp) => panel.getByRole("button", { name }).click(),
       validate: async (bonus: RegExp) => {
         await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
-        await expect(panel.getByRole("status")).toContainText("Correction validée");
+        // La vérification rejoue l'attaque sur un monde neuf, dans le navigateur : plus longue sur une machine chargée.
+        await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 15_000 });
         await expect(panel.getByText(bonus)).toBeVisible();
         await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
       },

@@ -56,7 +56,7 @@ test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ 
   await open(/site-config\.bak/);
   await editor(BACKUP).fill("");
   await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
-  await expect(panel.getByRole("status")).toContainText("Correction validée");
+  await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 15_000 });
   await expect(panel.getByText(/\+90 XP : 75 pour la correction, 15 pour le renforcement/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 

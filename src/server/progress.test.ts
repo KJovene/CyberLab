@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expectQuick } from "@/engine/testing/timing";
 import { eq } from "drizzle-orm";
 import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FILE_BYTES, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
 import { makeTestWorld } from "@/engine/testing/fixtures";
@@ -111,7 +112,7 @@ describe("saveRun / getRun / clearRun", () => {
     const heavy = Array.from({ length: 2000 }, () => cmd("nmap -p- 10.10.0.0/24"));
     const t0 = performance.now();
     const r = await saveRun(t.db, A, "initiation", heavy, NOW);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expectQuick(performance.now() - t0, 1000);
     expect(r).toMatchObject({ captured: false });
   });
 
@@ -144,7 +145,7 @@ describe("saveRun / getRun / clearRun", () => {
     actions.push(cmd(`grep -E '[A-Za-z](\\B*.){49}[^A-Za-z0-9]' G G G G`));
     const t0 = performance.now();
     await expect(saveRun(t.db, A, "initiation", actions, NOW, { budgetMs: 100 })).rejects.toBeInstanceOf(ReplayBudgetError);
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expectQuick(performance.now() - t0, 1000);
   });
 
   it("refuse une mission inconnue", async () => {

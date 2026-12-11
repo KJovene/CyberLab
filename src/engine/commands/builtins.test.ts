@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick } from "../testing/timing";
 import { makeSession, makeTestWorld } from "../testing/fixtures";
 import { createDefaultRegistry } from "./registry";
 
@@ -193,7 +194,7 @@ describe("echo et printf", () => {
     expect(s.execute("printf '%d' 3.5")).toMatchObject({ stdout: "3", stderr: "bash: printf: 3.5: invalid number", exitCode: 1 });
     const t = performance.now();
     const big = s.execute("printf '%0100000000d' 1 | head -1");
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000);
     expect(big.stderr).toBe("");
     expect(s.execute("printf")).toMatchObject({ stderr: "printf: usage: printf [-v var] format [arguments]", exitCode: 2 });
   });
@@ -205,7 +206,7 @@ describe("echo et printf", () => {
     expect(out(s, "printf '%f %f %g\\n' inf -inf nan")).toBe("inf -inf nan\n");
     const t = performance.now();
     const r = s.execute("for i in $(seq 1 200); do printf '%.1000000g' 0.1; done | wc -c");
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000);
     expect(r.stdout).toBe("11400\n");
   });
 
