@@ -6,6 +6,9 @@ export type SyncState = { status: SyncStatus; message?: string };
 
 const RETRY_LATER = "Sauvegarde momentanément impossible — nouvel essai à ta prochaine commande.";
 const TOO_LONG = "Cette partie est trop longue pour être sauvegardée. Recommence-la pour continuer à sauvegarder.";
+/** 422 : le rejeu serveur a dépassé son budget (ou son processus a été arrêté) ; le journal ne fait que grandir. */
+const TOO_HEAVY =
+  "Cette partie est devenue trop longue à vérifier pour être sauvegardée : recommence la mission pour sauvegarder à nouveau ta progression.";
 const INVALID = "Une commande de cette partie est invalide : la sauvegarde est suspendue. Recommence la partie pour la reprendre.";
 const RESTART_FAILED = "Impossible de recommencer — vérifie ta connexion et réessaie.";
 const RESTARTED_ELSEWHERE = "Cette partie a été recommencée dans un autre onglet : recharge la page pour continuer à sauvegarder.";
@@ -118,9 +121,12 @@ export function useRunSync(
           c.dirty = true;
           await sleep(RETRY_429_DELAY_MS);
           continue;
-        } // Rejeu serveur refusé (hors budget, processus de rejeu arrêté) ou serveur occupé (503) : la commande
-        // suivante renvoie toute la liste.
-        else if (res.status === 422 || res.status === 503) next = { status: "error", message: RETRY_LATER };
+        } // Rejeu serveur refusé (hors budget, processus de rejeu arrêté) : le journal ne fait que grandir, la
+        // partie ne sera sans doute plus sauvegardable ; la commande suivante renvoie quand même toute la liste
+        // (un arrêt du processus de rejeu peut être passager).
+        else if (res.status === 422) next = { status: "error", message: TOO_HEAVY };
+        // Serveur occupé (503) : la commande suivante renvoie toute la liste.
+        else if (res.status === 503) next = { status: "error", message: RETRY_LATER };
         // Partie recommencée ailleurs pendant la vérification : cet onglet n'est plus à jour, il n'envoie plus rien
         // (un nouvel envoi recréerait la partie effacée).
         else if (res.status === 409) {

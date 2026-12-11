@@ -68,10 +68,24 @@ describe("MissionScreen — reprise et sauvegarde", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
   });
 
-  it.each([
-    [422, "Cette partie est trop lourde à vérifier."],
-    [503, "Le serveur est occupé, réessaie dans un instant."],
-  ])("%i : sauvegarde momentanément impossible, nouvel essai à la commande suivante", async (status, error) => {
+  it("422 (rejeu hors budget) : partie trop longue à vérifier, recommencer la mission est suggéré ; nouvel essai à la commande suivante", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementationOnce(() => ok(422, { error: "Cette partie est trop lourde à vérifier." }));
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Cette partie est devenue trop longue à vérifier pour être sauvegardée : recommence la mission pour sauvegarder à nouveau ta progression.",
+      ),
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("momentanément");
+    // Un refus passager (processus de rejeu arrêté) reste possible : la commande suivante renvoie tout.
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
+  });
+
+  it.each([[503, "Le serveur est occupé, réessaie dans un instant."]])("%i : sauvegarde momentanément impossible, nouvel essai à la commande suivante", async (status, error) => {
     const user = userEvent.setup();
     fetchMock.mockImplementationOnce(() => ok(status, { error }));
     render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
