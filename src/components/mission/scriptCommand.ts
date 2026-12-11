@@ -1,4 +1,4 @@
-import type { ScriptLang } from "@/engine/game/runActions";
+import { isBashScriptPath, type ScriptLang } from "@/engine/game/runActions";
 import type { ShellSession } from "@/engine/shell/session";
 import { simpleCommandArgv } from "@/engine/shell/parser";
 import type { Cred } from "@/engine/world/perm";
@@ -79,6 +79,31 @@ export function parseScriptLine(line: string, shell: Shell): ScriptLine | null {
 }
 
 type Output = { stdout: string; stderr: string; exitCode: number };
+
+/**
+ * Ligne qui lance un script bash de ~/scripts absent de la machine (`bash f`, `sh f`, `source f`, `. f`,
+ * `./f`, commande seule) : son chemin dans la bibliothèque, à copier avant d'exécuter la ligne. Sinon `null`.
+ */
+export function launchedScript(line: string, shell: Shell): string | null {
+  if (line.includes("!") || shell.currentHost !== shell.world.attacker) return null;
+  const argv = simpleCommandArgv(line);
+  if (argv === null) return null;
+  const target = ["bash", "sh", "source", "."].includes(argv[0]) ? argv[1] : argv[0].includes("/") ? argv[0] : undefined;
+  if (target === undefined || target.startsWith("-")) return null;
+  const vfs = shell.world.attacker.vfs;
+  const dir = scriptsDir(shell.home);
+  const abs = vfs.resolve(shell.cwd, target, shell.home);
+  if (!abs.startsWith(`${dir}/`)) return null;
+  const path = abs.slice(dir.length + 1);
+  if (!isBashScriptPath(path)) return null;
+  try {
+    if (vfs.lstat(abs) !== null) return null;
+  } catch (e) {
+    if (!(e instanceof VfsError)) throw e;
+    return null;
+  }
+  return path;
+}
 
 /** Entrées de ~/scripts dans la machine (au plus `MAX_WORLD_ENTRIES`). */
 const MAX_WORLD_ENTRIES = 1000;

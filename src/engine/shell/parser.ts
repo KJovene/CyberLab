@@ -15,7 +15,7 @@ const unsimulated = (op: string) => new ParseError(`(CyberLab) l'opérateur « $
 export const BACKGROUND_MESSAGE = "(CyberLab) les tâches de fond (&) ne sont pas simulées";
 
 /** Boucles `for` imbriquées au plus (analyse et exécution récursives : pile JavaScript bornée). */
-export const MAX_FOR_NESTING = 64;
+export const MAX_FOR_NESTING = 32;
 
 /** Mots réservés de bash en tête de commande : structures pas (encore) simulées (`for` l'est). */
 const RESERVED = new Set([

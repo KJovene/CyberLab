@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeSession } from "../testing/fixtures";
-import { MAX_SCRIPT_COMMANDS } from "./limits";
+import { MAX_NESTING, MAX_SCRIPT_COMMANDS } from "./limits";
 import type { ShellSession } from "./session";
 
 /** Écrit un fichier de recrue (0644 recrue:recrue, comme un fichier enregistré depuis l'onglet Code). */
@@ -233,7 +233,7 @@ describe("scripts : bornes (Review Focus 4)", () => {
   it("boucles imbriquées à l'extrême : message, pas de débordement de pile", () => {
     const s = makeSession();
     put(s, "n.sh", "for a in b; do ".repeat(4500) + "true" + "; done".repeat(4500) + "\n");
-    expect(s.execute("bash n.sh")).toMatchObject({ stderr: "n.sh: line 1: (CyberLab) boucles for imbriquées limitées à 64.", exitCode: 2 });
+    expect(s.execute("bash n.sh")).toMatchObject({ stderr: "n.sh: line 1: (CyberLab) boucles for imbriquées limitées à 32.", exitCode: 2 });
   });
 
   it("script trop long refusé", () => {
@@ -242,3 +242,94 @@ describe("scripts : bornes (Review Focus 4)", () => {
     expect(s.execute("bash big.sh")).toMatchObject({ stderr: "bash: big.sh: (CyberLab) script trop long (100000 caractères au plus)", exitCode: 126 });
   });
 });
+
+describe("fix round 1 : imbrication globale (P7-R20) et sémantique des scripts", () => {
+  const NESTED = `bash: (CyberLab) niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec) limité à ${MAX_NESTING}`;
+
+  it("bash -c / sh -c qui se relancent par une variable exportée : borne, aucune exception, la session continue", () => {
+    const s = makeSession();
+    for (const line of [`export X='bash -c "$X"'; bash -c "$X"; echo jamais`, `export Y='sh -c "$Y"'; sh -c "$Y"; echo jamais`]) {
+      const r = s.execute(line);
+      expect(r).toMatchObject({ stdout: "", exitCode: 1 });
+      expect(r.stderr).toContain("limité à");
+    }
+    expect(s.execute("echo vivant").stdout).toBe("vivant\n");
+  });
+
+  it("profondeur pilotée par une variable temporaire : même borne déterministe", () => {
+    const s = makeSession();
+    const r = s.execute(`export X='[ \${#N} -lt 4000 ] && N=x\$N bash -c "\$X"; true'; bash -c "$X"; echo fin`);
+    expect(r).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(r.stderr).toContain("limité à");
+    // En dessous de la borne : terminé normalement.
+    expect(s.execute(`export X='[ \${#N} -lt 5 ] && N=x\$N bash -c "\$X"; true'; bash -c "$X"; echo fin`).stdout).toBe("fin\n");
+  });
+
+  it("chaînes mêlant source, bash -c, $(…) et for : une seule borne globale", () => {
+    const s = makeSession();
+    const nest = (inner: string) => "for a in b; do ".repeat(30) + inner + "; done".repeat(30) + "\n";
+    put(s, "k.sh", nest("echo $(source k.sh)"));
+    put(s, "m.sh", nest("bash -c 'bash m.sh'"));
+    put(s, "z.sh", 'export Z=\'echo $(bash -c "$Z")\'; bash -c "$Z"\n');
+    for (const line of ["bash k.sh", "bash m.sh", "echo $(echo $(echo $(bash k.sh)))"]) {
+      const r = s.execute(line);
+      expect(r.stderr, line).toBe(NESTED);
+      expect(r.exitCode, line).toBe(1);
+    }
+    // Sans boucle : la borne propre aux scripts (8, bash -c compris) arrive la première.
+    expect(s.execute("bash z.sh").stderr).toBe("bash: (CyberLab) niveau d'imbrication des scripts (bash, ./script, source) limité à 8");
+  });
+
+  it("travail de la ligne épuisé dans un script : la ligne s'arrête (pas un message par script)", () => {
+    const s = makeSession();
+    put(s, "b.sh", "#".repeat(99_990) + "\ntrue\n");
+    put(s, "a.sh", "bash b.sh\n".repeat(9_999));
+    const r = s.execute("bash a.sh; echo fin");
+    expect(r.stdout).toBe("");
+    expect(r.stderr.split("\n")).toHaveLength(1);
+    expect(r.stderr).toContain("(CyberLab) arrêt");
+  });
+
+  it("messages CyberLab préfixés par la ligne ; set -e, shift, read… arrêtent le script", () => {
+    const s = makeSession();
+    put(s, "o.sh", "echo a\nssh admin@10.10.0.10\necho b\n");
+    expect(s.execute("bash o.sh").stderr).toMatch(/^o\.sh: line 2: \(CyberLab\) tape « ssh » seule sur sa ligne/);
+    put(s, "se.sh", "set -e\nfalse\necho after\n");
+    expect(s.execute("bash se.sh")).toMatchObject({ stdout: "", stderr: "se.sh: line 1: (CyberLab) « set -e » n'est pas simulé dans un script : le script s'arrête.", exitCode: 2 });
+    put(s, "sh2.sh", "echo $1\nshift\necho $1\n");
+    expect(s.execute("bash sh2.sh a b")).toMatchObject({ stdout: "a\n", stderr: "sh2.sh: line 2: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête.", exitCode: 2 });
+    put(s, "r.sh", "read x\necho got $x\n");
+    expect(s.execute("echo hi | bash r.sh; echo suite")).toMatchObject({ stdout: "suite\n", stderr: "r.sh: line 1: (CyberLab) « read » n'est pas simulé dans un script : le script s'arrête." });
+    // À l'invite, rien ne change.
+    expect(s.execute("set").stderr).toContain("la commande « set » n'est pas simulée");
+  });
+
+  it("bash - < f, bash < f, cat f | bash : le script est lu sur l'entrée standard", () => {
+    const s = makeSession();
+    put(s, "ri.sh", "echo un\nfoo\n");
+    for (const line of ["bash - < ri.sh", "bash < ri.sh", "cat ri.sh | bash", "cat ri.sh | sh -"]) {
+      expect(s.execute(line), line).toMatchObject({ stdout: "un\n", stderr: expect.stringMatching(/^(bash|sh): line 2: foo: command not found/) });
+    }
+    expect(s.execute("bash").stderr).toContain("interactif imbriqué");
+  });
+
+  it("sudo ./f et sudo /chemin/x.sh : même message que sudo bash f", () => {
+    const s = makeSession();
+    put(s, "k.sh", "whoami\n", 0o755);
+    s.world.attacker.vfs.write("/etc/sudoers", "recrue ALL=(ALL) NOPASSWD: ALL\n");
+    for (const line of ["sudo bash k.sh", "sudo ./k.sh", "sudo /home/recrue/k.sh"]) {
+      expect(s.execute(line).stderr, line).toContain("(CyberLab) un script lancé par un autre programme");
+    }
+  });
+
+  it("#!/bin/bash -e : les options de l'interpréteur ne sont pas simulées", () => {
+    const s = makeSession();
+    put(s, "shb.sh", "#!/bin/bash -e\necho hi\n", 0o755);
+    expect(s.execute("./shb.sh")).toMatchObject({
+      stdout: "",
+      stderr: "bash: ./shb.sh: (CyberLab) les options de l'interpréteur (« #!/bin/bash -e ») ne sont pas simulées : écris #!/bin/bash seul.",
+      exitCode: 126,
+    });
+  });
+});
+

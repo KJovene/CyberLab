@@ -21,6 +21,7 @@ import {
   MAX_SUBSTITUTION_DEPTH,
 } from "./limits";
 import { parseScript, ScriptReader } from "./parser";
+import { interactiveShell } from "../commands/bash";
 import type { HostFrame } from "./modes";
 import type { ExecOutput, OutputChunk, ShellSession } from "./session";
 
@@ -185,11 +186,16 @@ interface Ctx {
   scriptDepth: number;
 }
 
-/** Message du shell (`bash: …`) tel qu'un script l'affiche : `./x.sh: line 3: …`. */
+/**
+ * Message du shell (`bash: …`) tel qu'un script l'affiche : `./x.sh: line 3: …`. Un message CyberLab
+ * (refus d'une commande interactive…) reçoit le même préfixe ; ses lignes de conseil suivantes non.
+ */
 function say(ctx: Ctx, text: string): string {
   const frame = ctx.script;
-  if (!frame || frame.name === null || !text.includes("bash: ")) return text;
-  return text.replace(/^bash: /gm, () => `${frame.name}: line ${frame.line}: `);
+  if (!frame || frame.name === null) return text;
+  const where = `${frame.name}: line ${frame.line}: `;
+  const shown = text.startsWith("(CyberLab)") ? where + text : text;
+  return shown.includes("bash: ") ? shown.replace(/^bash: /gm, () => where) : shown;
 }
 
 interface Streams {
@@ -384,7 +390,7 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
         // celle de la commande qui la contient.
         const script = ctx.script ? { ...ctx.script, fixed: true } : undefined;
         const sub: Ctx = { ...ctx, subshell: true, interactive: false, depth: ctx.depth + 1, script };
-        r = inSubshell(sub, err, () => runList(sub, parsed.script, "", { out: capture, err }));
+        r = session.nest(() => inSubshell(sub, err, () => runList(sub, parsed.script, "", { out: capture, err })));
       } finally {
         session.restore(state);
       }
@@ -547,6 +553,11 @@ function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, s
   const x = expander(ctx, streams.err);
   // Ordre de bash : mots, redirections, puis affectations (de gauche à droite).
   const argv = expandWords(cmd.words, x);
+  // Dans un script, une commande interne qui en changerait le déroulement (set -e, shift, read…) l'arrête.
+  if (ctx.script && argv.length > 0 && SCRIPT_STOPPERS.has(argv[0]) && !(argv[0] === "set" && argv.length === 1)) {
+    const shown = argv[0] === "set" ? `set ${argv[1]}` : argv[0];
+    throw new ScriptStop(say(ctx, `(CyberLab) « ${shown} » n'est pas simulé dans un script : le script s'arrête.`));
+  }
   const { fds, error } = applyRedirects(ctx, cmd.redirects, streams, x);
   if (error !== undefined) {
     fds.err.write(say(ctx, error), true);
@@ -626,8 +637,13 @@ function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outco
     return { status: 1, exitShell: false };
   }
   const body: Ctx = { ...ctx, interactive: false, stdinTerminal: ctx.stdinTerminal && fds.in === null };
+  return session.nest(() => loopBody(ctx, loop, items, body, fds.in ?? stdin, fds));
+}
+
+function loopBody(ctx: Ctx, loop: ForLoop, items: readonly string[], body: Ctx, stdin: string, fds: Fds): Outcome {
+  const session = ctx.line.env.session;
   let status = 0;
-  let input = fds.in ?? stdin;
+  let input = stdin;
   for (const item of items) {
     if (ctx.line.iterations >= MAX_LOOP_ITERATIONS) {
       throw new LimitExceeded(limitMessage("nombre d'itérations de boucle", MAX_LOOP_ITERATIONS));
@@ -687,13 +703,23 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean,
       ...(stdinFile ? { stdinFile } : {}),
     }));
   } catch (e) {
-    if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError) throw e;
+    // Borne dépassée par un enfant (`xargs`, `find -exec`, `sudo commande`) : toute la ligne s'arrête.
+    if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError || e instanceof LimitExceeded) throw e;
     console.error(e);
     return { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
   }
 }
 
 // ———————————————————————————————————————— scripts
+
+/**
+ * Commandes internes de bash qui changent le déroulement d'un script et ne sont pas simulées : un script
+ * qui en lance une s'arrête (exécuter la suite sans elles donnerait un faux résultat).
+ */
+const SCRIPT_STOPPERS = new Set(["set", "shift", "read", "return", "local", "declare", "typeset", "readonly", "trap", "eval", "exec", "getopts", "let", "wait", "mapfile", "readarray"]);
+
+/** Arrêt d'un script (commande non simulée) : rattrapé par le script en cours, avec son message. */
+class ScriptStop extends Error {}
 
 /** Script lancé par une commande : exécuté avec les descripteurs de la commande (redirections appliquées). */
 type ScriptLaunch = (fds: Fds, stdin: string) => Outcome;
@@ -709,12 +735,25 @@ function scriptLaunch(ctx: Ctx, argv: string[]): ScriptLaunch | null {
     let k = 1;
     if (argv[k] === "--") k++;
     const first = argv[k];
-    if (first === undefined) return null;
+    // `bash < f`, `cat f | bash`, `bash - < f` : le script est lu sur l'entrée standard ; depuis le
+    // terminal, ce serait un bash interactif imbriqué (non simulé).
+    if (first === undefined || (first === "-" && k === 1)) {
+      return (fds, stdin) => {
+        if (fds.in === null && ctx.stdinTerminal) {
+          fds.err.write(say(ctx, interactiveShell(name)), true);
+          return { status: 2, exitShell: false };
+        }
+        deeper(ctx);
+        return inChild(ctx, () => runText(ctx, fds.in ?? stdin, { name, args: { zero: name, params: argv.slice(k + 1) }, subshell: true }, { ...fds, in: "" }, ""));
+      };
+    }
     if (k === 1 && first === "-c") {
       if (argv.length < 3) return null;
       const zero = argv[3] ?? name;
-      return (fds, stdin) =>
-        inChild(ctx, () => runText(ctx, argv[2], { name: zero, args: { zero, params: argv.slice(4) }, subshell: true }, fds, stdin));
+      return (fds, stdin) => {
+        deeper(ctx);
+        return inChild(ctx, () => runText(ctx, argv[2], { name: zero, args: { zero, params: argv.slice(4) }, subshell: true }, fds, stdin));
+      };
     }
     if (k === 1 && first.startsWith("-") && first !== "-") return null;
     return (fds, stdin) => runFile(ctx, fds, stdin, { path: first, args: argv.slice(k + 1), prog: name, exec: false });
@@ -774,8 +813,9 @@ function readScript(
   ctx.line.env.events.emit({ type: "file_read", host: host.ip, path: abs });
   if (text.includes("\0") || text.startsWith("\x7fELF")) return fail(who.exec ? "cannot execute binary file: Exec format error" : "cannot execute binary file", 126);
   if (text.length > MAX_SCRIPT_CHARS) return fail(`(CyberLab) script trop long (${MAX_SCRIPT_CHARS} caractères au plus)`, 126);
-  // Lire un script coûte au travail de la ligne (un script relancé en boucle ne lit pas sans fin).
-  if (!spendWork({ session, host }, 1 + Math.floor(text.length / 256))) return { ok: false, message: workNotice("bash"), status: 1 };
+  // Lire un script coûte au travail de la ligne (un script relancé en boucle ne lit pas sans fin) ; épuisé,
+  // toute la ligne s'arrête.
+  if (!spendWork({ session, host }, 1 + Math.floor(text.length / 256))) throw new LimitExceeded(workNotice("bash"));
   return { ok: true, abs, text };
 }
 
@@ -819,7 +859,12 @@ function runFile(ctx: Ctx, fds: Fds, stdin: string, o: { path: string; args: str
   if (o.exec && r.text.startsWith("#!")) {
     const interp = r.text.slice(2, (r.text.indexOf("\n") + 1 || r.text.length + 1) - 1).trim().replace(/\s+/g, " ");
     if (!SHEBANGS.has(interp)) {
-      const message = `bash: ${o.path}: (CyberLab) l'interpréteur « ${interp} » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont.`;
+      const words = interp.split(" ");
+      const base = words[0] === "/usr/bin/env" ? words.slice(0, 2).join(" ") : words[0];
+      // Interpréteur connu suivi d'options (`#!/bin/bash -e`) : les options changeraient le déroulement.
+      const message = SHEBANGS.has(base)
+        ? `bash: ${o.path}: (CyberLab) les options de l'interpréteur (« #!${interp} ») ne sont pas simulées : écris #!${base} seul.`
+        : `bash: ${o.path}: (CyberLab) l'interpréteur « ${interp} » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont.`;
       fds.err.write(say(ctx, message), true);
       return { status: 126, exitShell: false };
     }
@@ -872,6 +917,18 @@ function runText(
     scriptDepth: ctx.scriptDepth + 1,
     pipeline: undefined,
   };
+  return ctx.line.env.session.nest(() => readAndRun(ctx, c, frame, text, o, fds, stdin));
+}
+
+function readAndRun(
+  ctx: Ctx,
+  c: Ctx,
+  frame: ScriptFrame,
+  text: string,
+  o: { name: string | null; syntaxName?: string; subshell: boolean },
+  fds: Fds,
+  stdin: string,
+): Outcome {
   const streams: Streams = { out: fds.out, err: fds.err };
   const reader = new ScriptReader(text);
   const prefix = o.syntaxName ?? o.name ?? "bash";
@@ -889,6 +946,11 @@ function runText(
     try {
       r = runList(c, step.script, input, streams);
     } catch (e) {
+      // Commande non simulée qui changerait le déroulement : le script s'arrête (code 2).
+      if (e instanceof ScriptStop) {
+        fds.err.write(e.message, true);
+        return { status: 2, exitShell: false };
+      }
       // Développement impossible (`${X?vide}`) : comme bash non interactif, le script s'arrête là.
       if (!(e instanceof ExpansionError)) throw e;
       fds.err.write(say(c, e.message), true);

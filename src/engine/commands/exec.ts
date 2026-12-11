@@ -1,4 +1,5 @@
 import { ReplayBudgetError, ShellClosed, UnboundShellError } from "../shell/budget";
+import { LimitExceeded } from "../shell/limits";
 import { checkBudget, spendWork } from "./limits";
 import { SHELL_ONLY } from "./perm";
 import type { CommandContext, CommandResult } from "./types";
@@ -43,12 +44,13 @@ export function runChild(ctx: CommandContext, argv: string[]): ChildOutcome {
   const { stdinFile: _stdinFile, ...parent } = ctx;
   void _stdinFile;
   try {
-    const result = cmd.run({ ...parent, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false, execDepth: depth + 1, asProgram: true });
+    // Un niveau d'imbrication de plus (borne globale du moteur, Ruling P7-R20).
+    const result = session.nest(() => cmd.run({ ...parent, argv, stdin: "", interactive: false, subshell: true, stdinTerminal: false, execDepth: depth + 1, asProgram: true }));
     // L'enfant a fermé le shell de sa commande parente (`find … -exec kill -9 $$`) : comme un SIGHUP.
     if (session.activeClosed) throw new ShellClosed();
     return { kind: "ran", result };
   } catch (e) {
-    if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError) throw e;
+    if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError || e instanceof LimitExceeded) throw e;
     console.error(e);
     return { kind: "ran", result: { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 } };
   } finally {

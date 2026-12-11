@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
-import { listScripts, notFound, parseScriptLine, worldScripts, wrongLanguage } from "./scriptCommand";
+import { launchedScript, listScripts, notFound, parseScriptLine, worldScripts, wrongLanguage } from "./scriptCommand";
 
 /** Date de début des parties de test (horloge simulée). */
 const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
@@ -163,6 +163,25 @@ describe("ls ~/scripts : union de la machine (scripts bash) et de la bibliothèq
     expect(listScripts(entries, { targets: [{ arg: "~/scripts/outils", dir: "outils" }] }).stdout).toBe("a.js\nscan.sh\n");
     expect(listScripts(entries, { targets: [{ arg: "~/scripts/vide", dir: "vide" }] })).toEqual({ stdout: "", stderr: "", exitCode: 0 });
     expect(listScripts(entries, { targets: [{ arg: "scripts/verif.sh", dir: "verif.sh" }] }).stdout).toBe("scripts/verif.sh\n");
+  });
+});
+
+describe("launchedScript : script bash de ~/scripts absent de la machine, lancé au terminal", () => {
+  it("bash, sh, source, ., ./ ; chemin relatif au dossier courant ; rien si présent, hors ~/scripts ou autre forme", () => {
+    const run = new MissionRun(getMission("initiation")!, AT);
+    const s = run.session;
+    expect(launchedScript("bash scripts/verif.sh", s)).toBe("verif.sh");
+    expect(launchedScript("sh ~/scripts/a/b.sh x", s)).toBe("a/b.sh");
+    expect(launchedScript("source scripts/v.sh", s)).toBe("v.sh");
+    expect(launchedScript(". /home/recrue/scripts/v.sh", s)).toBe("v.sh");
+    expect(launchedScript("./scripts/v.sh 10.10.0.10", s)).toBe("v.sh");
+    for (const line of ["bash v.sh", "bash scripts/v.py", "cat scripts/v.sh", "bash -c x", "bash scripts/v.sh | cat", "bash scripts/!x.sh", "bash"]) {
+      expect(launchedScript(line, s), line).toBeNull();
+    }
+    run.writeFile("verif.sh", "echo\n");
+    expect(launchedScript("bash scripts/verif.sh", s)).toBeNull();
+    s.cwd = "/home/recrue/scripts";
+    expect(launchedScript("bash autre.sh", s)).toBe("autre.sh");
   });
 });
 

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { INTERNAL_LINE_MESSAGE, ShellSession } from "../shell/session";
 import { makeTestWorld } from "../testing/fixtures";
 import { MissionRun } from "./missionRun";
 import type { MissionDefinition } from "./missionTypes";
-import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FILE_CHARS, type RunAction, type SavedAction } from "./runActions";
+import { fileWriteBytes, MAX_FIX_CONTENT_BYTES, MAX_RUN_FILE_BYTES, type RunAction, type SavedAction } from "./runActions";
 
 /**
  * Action `file-write` : un fichier .sh de l'onglet Code écrit dans `~/scripts/` de la machine du joueur,
@@ -102,18 +103,19 @@ describe("file-write : écriture d'un script dans ~/scripts", () => {
     expect(run.actions().filter((a) => a.type === "file-write")).toEqual([]);
   });
 
-  it("journal des fichiers plein : écriture refusée", () => {
+  it("journal des fichiers plein (octets UTF-8 du JSON, virgule comprise) : écriture refusée", () => {
     const run = MissionRun.create(def, { startedAt: START });
-    const big = "x".repeat(MAX_FIX_CONTENT_BYTES - 10);
+    const big = "é".repeat(MAX_FIX_CONTENT_BYTES / 2 - 10);
     let refused = 0;
     for (let i = 0; i < 12; i++) {
       const r = run.writeFile(`f${i}.sh`, big);
       if (!r.ok) refused++;
       run.execute("true");
     }
-    const chars = run.actions().filter((a) => a.type === "file-write").reduce((n, a) => n + JSON.stringify(a).length, 0);
+    const bytes = run.actions().filter((a) => a.type === "file-write").reduce((n, a) => n + fileWriteBytes(a as RunAction), 0);
     expect(refused).toBeGreaterThan(0);
-    expect(chars).toBeLessThanOrEqual(MAX_RUN_FILE_CHARS);
+    expect(run.actions().filter((a) => a.type === "file-write").length).toBe(9);
+    expect(bytes).toBeLessThanOrEqual(MAX_RUN_FILE_BYTES);
   });
 
   it("rejeu : file-write invalide (hors ~/scripts, .., extension, trop gros) écarté sans effet", () => {
@@ -128,5 +130,25 @@ describe("file-write : écriture d'un script dans ~/scripts", () => {
     const run = MissionRun.restore(def, saved, { startedAt: START });
     expect(run.actions()).toEqual([write("ok.sh", "echo ok\n"), { type: "file-write", path: 3, content: "x" }]);
     expect(run.execute("ls ~/scripts; ls /home").stdout).toBe("ok.sh\nrecrue\n");
+  });
+
+  it("erreur interne inattendue après un changement du monde : la ligne reste journalisée, le rejeu est identique", () => {
+    const original = ShellSession.prototype.runScript;
+    // Erreur déterministe (comme un débordement de pile) après une écriture.
+    const spy = vi.spyOn(ShellSession.prototype, "runScript").mockImplementation(function (this: ShellSession, script, io) {
+      const out = original.call(this, script, io);
+      if (this.history.at(-1)?.startsWith("touch /tmp/marqueur")) throw new RangeError("Maximum call stack size exceeded");
+      return out;
+    });
+    try {
+      const run = MissionRun.create(def, { startedAt: START });
+      expect(run.execute("touch /tmp/marqueur; echo x")).toMatchObject({ stderr: INTERNAL_LINE_MESSAGE, exitCode: 1 });
+      expect(run.actions()).toEqual([cmd("touch /tmp/marqueur; echo x")]);
+      const replay = MissionRun.restore(def, run.actions(), { startedAt: START });
+      expect(replay.execute("ls /tmp").stdout).toBe(run.execute("ls /tmp").stdout);
+      expect(replay.events.all()).toEqual(run.events.all());
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

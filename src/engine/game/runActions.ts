@@ -82,14 +82,19 @@ export const MAX_FIX_PATH_LENGTH = 1024;
 export const MAX_RUN_FIX_CHARS = 1_000_000;
 
 /**
- * Taille cumulée des actions `file-write` d'une partie (longueur de leur JSON) : borne le corps d'une
- * sauvegarde (`MAX_RUN_BODY_BYTES`). Au-delà, les écritures sont refusées.
+ * Poids cumulé des actions `file-write` d'une partie (`fileWriteBytes` : octets UTF-8 de leur JSON, virgule
+ * comprise) : borne le corps d'une sauvegarde (`MAX_RUN_BODY_BYTES`). Au-delà, les écritures sont refusées.
  */
-export const MAX_RUN_FILE_CHARS = 1_000_000;
+export const MAX_RUN_FILE_BYTES = 1_000_000;
 
 /** Taille en octets UTF-8 d'une chaîne (un substitut isolé compte 3 octets, comme U+FFFD). */
 export function utf8Bytes(s: string): number {
   return new TextEncoder().encode(s).length;
+}
+
+/** Poids d'une action dans le corps d'une sauvegarde : octets UTF-8 de son JSON, plus la virgule. */
+export function fileWriteBytes(action: RunAction): number {
+  return utf8Bytes(JSON.stringify(action)) + 1;
 }
 
 /** Chemin d'un fichier de script : ≤ 120 caractères `[A-Za-z0-9_./-]`, relatif, sans `..`, segment `.` ni segment vide. */

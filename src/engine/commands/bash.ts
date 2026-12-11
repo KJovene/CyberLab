@@ -13,8 +13,13 @@ import type { Command, CommandResult } from "./types";
 
 const fail = (stderr: string, exitCode = 2): CommandResult => ({ stdout: "", stderr, exitCode });
 
-const INDIRECT = (name: string) =>
-  `(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « ${name} fichier » directement.`;
+/** `bash` seul depuis le terminal : un shell interactif imbriqué, non simulé. */
+export const interactiveShell = (name: string) =>
+  `(CyberLab) un ${name} interactif imbriqué n'est pas simulé : pour lancer un script, tape « ${name} fichier.sh ».`;
+
+/** Script lancé par un autre programme (`sudo bash f`, `sudo ./f`, `xargs bash`…) : non simulé. */
+export const indirectScript = (example: string) =>
+  `(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « ${example} » directement.`;
 
 function shell(name: "bash" | "sh", summary: string, manual: ManPage): Command {
   return {
@@ -24,11 +29,11 @@ function shell(name: "bash" | "sh", summary: string, manual: ManPage): Command {
     run({ argv }) {
       const first = argv[1] === "--" ? argv[2] : argv[1];
       if (first === undefined) {
-        return fail(`(CyberLab) un ${name} interactif imbriqué n'est pas simulé : pour lancer un script, tape « ${name} fichier.sh ».`);
+        return fail(interactiveShell(name));
       }
       if (first === "-c") return fail(`${name}: -c: option requires an argument`);
       if (argv[1] !== "--" && first.startsWith("-") && first !== "-") return unsupportedOption(name, first);
-      return fail(INDIRECT(name), 126);
+      return fail(indirectScript(`${name} fichier`), 126);
     },
   };
 }

@@ -8,6 +8,7 @@ import { ensureAccount, prepareWorld } from "../world/users";
 import { addProc, freePts, prepareSystems, procTable, recordLogin, removeProcs, unitMainPid } from "../world/processes";
 import { MAX_LINE_WORK } from "../limits";
 import { ReplayBudgetError, ShellClosed, UnboundShellError } from "./budget";
+import { LimitExceeded, limitMessage, MAX_NESTING, NESTING_WHAT } from "./limits";
 import type { FrameProc, HostFrame, ShellMode } from "./modes";
 import type { Script } from "./ast";
 import { cap, executeScript, type ScriptIo } from "./executor";
@@ -50,6 +51,12 @@ const EMPTY: ExecOutput = { stdout: "", stderr: "", exitCode: 0, clear: false };
 
 /** Refus d'une ligne qui aurait lu une identité hors de son shell (P7-R18, hors tests). */
 const UNBOUND_MESSAGE = "(CyberLab) erreur interne du simulateur : commande arrêtée (shell introuvable). Recommence la commande.";
+
+/**
+ * Erreur inattendue du simulateur pendant une ligne (défense en profondeur, Ruling P7-R20) : la ligne
+ * s'arrête avec ce message mais reste journalisée, son rejeu suit le même chemin.
+ */
+export const INTERNAL_LINE_MESSAGE = "bash: (CyberLab) erreur interne du simulateur : ligne arrêtée.";
 
 export const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
@@ -134,6 +141,23 @@ export class ShellSession {
   gameLineAtCap = false;
   /** Scripts en cours d'exécution (une ligne tapée, puis les scripts qu'elle lance). */
   private running = 0;
+  /** Niveaux d'imbrication en cours, tous chemins récursifs confondus (`nest`, Ruling P7-R20). */
+  private nesting = 0;
+
+  /**
+   * Exécute `fn` un niveau plus bas (script, `bash -c`, `source`, `$(…)`, `for`, commande lancée par
+   * `xargs`, `find -exec` ou `sudo`) : au-delà de `MAX_NESTING`, toute la ligne s'arrête (`LimitExceeded`),
+   * de la même façon au navigateur et au rejeu, bien avant la limite de la pile JavaScript.
+   */
+  nest<T>(fn: () => T): T {
+    if (this.nesting >= MAX_NESTING) throw new LimitExceeded(limitMessage(NESTING_WHAT, MAX_NESTING));
+    this.nesting++;
+    try {
+      return fn();
+    } finally {
+      this.nesting--;
+    }
+  }
 
   constructor(opts: { world: World; events: EventLog; registry: CommandRegistry; game?: GameHooks; shouldStop?: () => boolean; strictBinding?: boolean }) {
     this.strictBinding = opts.strictBinding === true;
@@ -596,10 +620,11 @@ export class ShellSession {
           this.lastStatus = n.exitCode;
           return { output: this.finish({ stdout: n.stdout, stderr: n.stderr, exitCode: n.exitCode, clear: false }), line };
         }
-        console.error(e);
+        // Borne dépassée par la commande lancée après un mot de passe (sudo) : son message.
+        if (!(e instanceof LimitExceeded)) console.error(e);
         // Programme interactif en erreur : retiré, retour à l'invite (la session reste utilisable).
         if (this.mode === mode) this.popMode();
-        out = { stdout: "", stderr: "erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
+        out = { stdout: "", stderr: e instanceof LimitExceeded ? e.message : "erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
       }
       if (this.shouldStop?.()) throw new ReplayBudgetError();
       return { output: this.finish(this.withNotice({ ...out, stdout: cap(out.stdout) })), line };
@@ -632,7 +657,16 @@ export class ShellSession {
       out = { stdout: "", stderr: parsed.error, exitCode: 2, clear: false };
     } else {
       // La ligne s'exécute dans le shell du dessus, où elle a été tapée.
-      out = this.bindTo(this.frame, () => this.runScript(parsed.script, { stdin: "", interactive: true }));
+      try {
+        out = this.bindTo(this.frame, () => this.runScript(parsed.script, { stdin: "", interactive: true }));
+      } catch (e) {
+        if (e instanceof ReplayBudgetError || e instanceof UnboundShellError) throw e;
+        // Erreur inattendue (pile JavaScript…) après que la ligne a pu changer le monde : elle reste
+        // journalisée (rien n'est annulé), avec un message ; le rejeu repasse par le même chemin.
+        console.error(e);
+        this.lastStatus = 1;
+        out = { stdout: "", stderr: INTERNAL_LINE_MESSAGE, exitCode: 1, clear: false };
+      }
     }
     if (echo !== "" && !out.clear) {
       // Ligne développée affichée avant sa sortie, sur la sortie d'erreur (comme bash).

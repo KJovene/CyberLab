@@ -154,9 +154,9 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setInputState(value.slice(0, MAX_COMMAND_LENGTH));
   }, []);
 
-  /** Exécute `line` par le moteur et affiche l'invite (`promptLine`) puis la sortie. */
+  /** Exécute `line` par le moteur et affiche l'invite (`promptLine`, déjà affichée si `null`) puis la sortie. */
   const executeShown = useCallback(
-    (line: string, promptLine: TerminalLine) => {
+    (line: string, promptLine: TerminalLine | null) => {
       let out: ReturnType<typeof run.execute>;
       try {
         out = run.execute(line);
@@ -164,7 +164,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
         console.error(e);
         out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
       }
-      setLines((l) => (out.clear ? cap(outputLines(out, nextId)) : cap([...l, promptLine, ...outputLines(out, nextId)])));
+      setLines((l) => (out.clear ? cap(outputLines(out, nextId)) : cap([...l, ...(promptLine ? [promptLine] : []), ...outputLines(out, nextId)])));
       setPrompt(run.session.prompt());
       setMasked(run.session.inputMasked());
       setInMode(run.session.inMode());
@@ -333,6 +333,20 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setSuggestions([]);
   }, []);
 
+  /**
+   * Ligne prise en charge par l'interface (`intercept`, invite déjà affichée) puis rendue au moteur : la
+   * copie d'un script bash de la bibliothèque faite, elle s'exécute comme tapée (action `cmd`), sans
+   * doublon dans l'historique.
+   */
+  const resume = useCallback(
+    (line: string) => {
+      const h = run.session.history;
+      if (h[h.length - 1] === line) h.pop();
+      executeShown(line, null);
+    },
+    [run, executeShown],
+  );
+
   return {
     lines,
     input,
@@ -348,6 +362,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     write,
     echo,
     runLine,
+    resume,
     suggestions,
     submit,
     historyUp,

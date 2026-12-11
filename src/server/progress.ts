@@ -16,7 +16,8 @@ import {
   MAX_FIX_CONTENT_BYTES,
   MAX_FIX_HOST_LENGTH,
   MAX_FIX_PATH_LENGTH,
-  MAX_RUN_FILE_CHARS,
+  fileWriteBytes,
+  MAX_RUN_FILE_BYTES,
   MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_SCRIPT_OUTPUT,
@@ -113,8 +114,8 @@ export const ACTION_MAX_BYTES = {
   cmd: { perAction: MAX_COMMAND_LENGTH * 6 + 64 },
   hint: { perAction: 64 },
   interrupt: { perAction: 64 },
-  // JSON cumulé des actions `file-write` d'une partie : `MAX_RUN_FILE_CHARS` unités, 3 octets au plus chacune.
-  "file-write": { perRun: 3 * MAX_RUN_FILE_CHARS },
+  // Actions `file-write` d'une partie : bornées directement en octets UTF-8 de leur JSON (virgule comprise).
+  "file-write": { perRun: MAX_RUN_FILE_BYTES },
   // JSON cumulé des actions `fix-edit` d'une partie : `MAX_RUN_FIX_CHARS` unités, 3 octets au plus chacune.
   "fix-edit": { perRun: 3 * MAX_RUN_FIX_CHARS },
   "fix-check": { perAction: 64 },
@@ -157,14 +158,15 @@ const ForeignActionSchema = z
 
 type ScriptAction = Extract<RunAction, { type: "script" }>;
 const isScript = (a: SavedAction): a is ScriptAction => a.type === "script";
+const isFileWrite = (a: SavedAction): a is Extract<RunAction, { type: "file-write" }> => a.type === "file-write";
 const jsonChars = (actions: readonly SavedAction[], type: RunActionType) =>
   actions.filter((a) => a.type === type).reduce((n, a) => n + JSON.stringify(a).length, 0);
 
 /**
  * Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur).
  * Pour toute la partie : au plus `MAX_RUN_SCRIPT_CALLS` appels réseau, `MAX_RUN_SCRIPT_CHARS`
- * caractères de JSON d'actions `script`, `MAX_RUN_FIX_CHARS` d'actions `fix-edit` et `MAX_RUN_FILE_CHARS`
- * d'actions `file-write` (mêmes bornes que `MissionRun`).
+ * caractères de JSON d'actions `script`, `MAX_RUN_FIX_CHARS` d'actions `fix-edit` et `MAX_RUN_FILE_BYTES`
+ * octets d'actions `file-write` (mêmes bornes que `MissionRun`).
  */
 export const RunActionsSchema = z
   .array(z.union([RunActionSchema, ForeignActionSchema]))
@@ -175,7 +177,10 @@ export const RunActionsSchema = z
   )
   .refine((actions) => jsonChars(actions, "script") <= MAX_RUN_SCRIPT_CHARS, "journal des scripts trop volumineux")
   .refine((actions) => jsonChars(actions, "fix-edit") <= MAX_RUN_FIX_CHARS, "journal des corrections trop volumineux")
-  .refine((actions) => jsonChars(actions, "file-write") <= MAX_RUN_FILE_CHARS, "journal des fichiers trop volumineux") satisfies z.ZodType<
+  .refine(
+    (actions) => actions.filter(isFileWrite).reduce((n, a) => n + fileWriteBytes(a), 0) <= MAX_RUN_FILE_BYTES,
+    "journal des fichiers trop volumineux",
+  ) satisfies z.ZodType<
   SavedAction[]
 >;
 

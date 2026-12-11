@@ -20,7 +20,7 @@ import { SaveStatus } from "./SaveStatus";
 import { useRunSync } from "./useRunSync";
 import { MobileTabs, type TabId } from "./MobileTabs";
 import { HintPanel, ObjectivesPanel, type HintView } from "./ObjectivesPanel";
-import { listScripts, notFound, parseScriptLine, scriptsDir, worldScripts, wrongLanguage, type ScriptLine } from "./scriptCommand";
+import { launchedScript, listScripts, notFound, parseScriptLine, scriptsDir, worldScripts, wrongLanguage, type ScriptLine } from "./scriptCommand";
 import { useFixEditor } from "./useFixEditor";
 import { useScriptRunner, type ScriptLoad } from "./useScriptRunner";
 import { useWorldScripts } from "./useWorldScripts";
@@ -211,11 +211,11 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
   /** `null` au rendu serveur et avant l'hydratation. */
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
   // Scripts bash : chaque enregistrement est copié dans ~/scripts de la machine (`useWorldScripts`).
-  const syncScript = useRef<(path: string, content: string) => void>(() => {});
-  const lib = useLibrary({ enabled: codeOpened, onSaved: (path, content) => syncScript.current(path, content) });
+  const savedScript = useRef<(path: string, content: string) => void>(() => {});
+  const lib = useLibrary({ enabled: codeOpened, onSaved: (path, content) => savedScript.current(path, content) });
   const copies = useWorldScripts(run, lib);
   useEffect(() => {
-    syncScript.current = copies.sync;
+    savedScript.current = copies.saved;
   });
   /** Incrémenté par « Exécuter » : demande de focus sur le terminal (0 : aucune). */
   const [focusRequest, setFocusRequest] = useState(0);
@@ -231,7 +231,10 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
     beforeLine: copies.beforeLine,
     intercept: (line) => {
       const cmd = parseScriptLine(line, run.session);
-      return cmd ? () => runScriptLine(cmd) : null;
+      if (cmd) return () => runScriptLine(cmd);
+      // Script bash de la bibliothèque lancé alors qu'il est absent de la machine : copié d'abord.
+      const launched = launchedScript(line, run.session);
+      return launched ? () => launchFromLibrary(launched, line) : null;
     },
   });
 
@@ -262,6 +265,16 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
     fixHeading.current?.focus({ preventScroll: true });
     fixHeading.current?.scrollIntoView?.({ block: "start" });
   }, [fixFocus]);
+
+  /** `bash scripts/x.sh` (ou `./`, `source`) d'un script de la bibliothèque absent de la machine. */
+  function launchFromLibrary(path: string, line: string) {
+    void scripts.exclusive(async (signal) => {
+      const r = await lib.read(path);
+      if (signal.aborted) return;
+      if (r.ok && r.file.language === "bash") copies.copy(path, r.file.content);
+      term.resume(line);
+    });
+  }
 
   /** `python|node <fichier>` ou `ls ~/scripts` tapés dans le terminal (voir `scriptCommand.ts`). */
   function runScriptLine(cmd: ScriptLine) {
@@ -310,10 +323,12 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
    * est d'abord copié dans la machine, puis lancé comme une ligne tapée (`bash ~/scripts/…`, journalisée).
    */
   function runFromEditor(file: OpenFile) {
+    // Script bash : version de la machine modifiée au terminal → rien n'est lancé sans le choix du joueur
+    // (message dans l'onglet Code, qui reste affiché).
+    if (file.language === "bash" && copies.copy(file.path, file.content) !== "copied") return;
     showView("terminal");
     setFocusRequest((n) => n + 1);
     if (file.language === "bash") {
-      copies.sync(file.path, file.content);
       term.runLine(`bash ~/scripts/${file.path}`);
       return;
     }
@@ -328,7 +343,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
       ? {
           state: copies.stateOf(shown.path, shown.content),
           error: copies.error?.path === shown.path ? copies.error.message : null,
-          onCopy: () => copies.sync(shown.path, shown.content),
+          onCopy: () => void copies.copy(shown.path, shown.content, { replace: true }),
         }
       : null;
 
@@ -420,6 +435,9 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
                 busy={scripts.busy}
                 blocked={run.scriptBlocked()}
                 world={worldCopy}
+                onOpened={(f) => {
+                  if (f.language === "bash") copies.copy(f.path, f.content, { quiet: true });
+                }}
                 onRun={runFromEditor}
                 onStop={scripts.stop}
                 className="min-h-0 flex-1"

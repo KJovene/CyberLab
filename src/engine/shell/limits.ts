@@ -7,6 +7,14 @@
 export const MAX_LOOP_ITERATIONS = 1000;
 /** Substitutions de commande `$(…)` imbriquées. */
 export const MAX_SUBSTITUTION_DEPTH = 8;
+/**
+ * Imbrication de tout le moteur (Ruling P7-R20) : un seul compteur pour chaque chemin récursif (scripts,
+ * `bash -c`, `source`, `$(…)`, boucles `for`, `find -exec`, `xargs`, `sudo commande`). Bien en dessous de
+ * la pile JavaScript du navigateur comme du processus de rejeu : au-delà, toute la ligne s'arrête.
+ */
+export const MAX_NESTING = 64;
+/** Ce que compte `MAX_NESTING` (message de la borne). */
+export const NESTING_WHAT = "niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec)";
 /** Scripts imbriqués (`bash f`, `./f`, `source f` lancés par un script), Review Focus 4. */
 export const MAX_SCRIPT_DEPTH = 8;
 /** Commandes exécutées par les scripts d'une même ligne tapée (scripts imbriqués compris). */

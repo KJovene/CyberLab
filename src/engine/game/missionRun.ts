@@ -23,7 +23,8 @@ import {
   asRunAction,
   isBashScriptPath,
   MAX_FIX_CONTENT_BYTES,
-  MAX_RUN_FILE_CHARS,
+  fileWriteBytes,
+  MAX_RUN_FILE_BYTES,
   MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_TRANSCRIPT_ENTRIES,
@@ -154,8 +155,8 @@ export class MissionRun implements GameHooks {
   /** Actions du journal qui avancent l'horloge (toutes sauf `fix-edit`, voir `tick`). */
   private clockSteps = 0;
 
-  /** Taille cumulée du JSON des actions `file-write` du journal. */
-  private fileChars = 0;
+  /** Poids cumulé des actions `file-write` du journal (`fileWriteBytes`). */
+  private fileBytes = 0;
 
   /** Phase de correction : dernière version de chaque fichier modifié (ordre de première modification). */
   private readonly edits = new Map<string, FixEdit>();
@@ -531,6 +532,18 @@ export class MissionRun implements GameHooks {
   }
 
   /**
+   * Contenu de la dernière action `file-write` du journal pour `path` (`null` : jamais écrit par l'onglet
+   * Code). Si la machine a encore ce contenu, sa copie n'a pas été modifiée au terminal depuis.
+   */
+  lastFileWrite(path: string): string | null {
+    for (let i = this.log.length - 1; i >= 0; i--) {
+      const a = asRunAction(this.log[i]);
+      if (a?.type === "file-write" && a.path === path) return a.content;
+    }
+    return null;
+  }
+
+  /**
    * Écrit `content` dans `~/scripts/<path>` de la machine du joueur, avec son identité (action `file-write`) :
    * dossiers manquants créés (0755), fichier créé en 0644, fichier existant réécrit (droits gardés). Comme
    * une action du joueur, elle avance l'horloge. Sans changement (même contenu) : rien n'est journalisé.
@@ -547,11 +560,11 @@ export class MissionRun implements GameHooks {
     if (utf8Bytes(content) > MAX_FIX_CONTENT_BYTES) return refuse(FILE_WRITE_REFUSED.tooLarge);
     if (this.scriptFile(path) === content) return { ok: true, changed: false };
     const action: FileWriteAction = { type: "file-write", path, content };
-    const size = JSON.stringify(action).length;
+    const size = fileWriteBytes(action);
     const last = this.log[this.log.length - 1];
     const previous = !this.replaying && last?.type === "file-write" && asRunAction(last) !== null && (last as FileWriteAction).path === path ? (last as FileWriteAction) : null;
-    const chars = this.fileChars - (previous ? JSON.stringify(previous).length : 0) + size;
-    if (chars > MAX_RUN_FILE_CHARS) return refuse(FILE_WRITE_REFUSED.logFull);
+    const bytes = this.fileBytes - (previous ? fileWriteBytes(previous) : 0) + size;
+    if (bytes > MAX_RUN_FILE_BYTES) return refuse(FILE_WRITE_REFUSED.logFull);
     // Même instant que l'action remplacée ; sinon le pas suivant de l'horloge.
     if (previous) {
       this.clock.rewind(this.clockSteps - 1);
@@ -561,7 +574,7 @@ export class MissionRun implements GameHooks {
     if (!done.changed) return refuse(done.message!);
     if (previous) this.log[this.log.length - 1] = action;
     else this.append(action);
-    this.fileChars = chars;
+    this.fileBytes = bytes;
     this.notify();
     return done.message === undefined ? { ok: true, changed: true } : refuse(done.message);
   }
@@ -673,7 +686,7 @@ export class MissionRun implements GameHooks {
         const current = this.edits.get(key)?.content ?? this.originalContent(host, path);
         if (content === current) return { result: { ok: true }, action: null };
         const action: FixEditAction = { type: "fix-edit", host, path, content };
-        const size = JSON.stringify(action).length;
+        const size = fileWriteBytes(action);
         // Fusion : seulement pour une modification du joueur (journalisée), pas pour une étape interne.
         const pending = this.depth === 1 ? this.pendingEdits.get(key) : undefined;
         if (pending) {

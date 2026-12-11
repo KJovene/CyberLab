@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FILE_CHARS, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
+import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FILE_BYTES, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
 import { makeTestWorld } from "@/engine/testing/fixtures";
 import { FIX_SECRET, FIX_TARGET, GOOD_FIX, makeFixMission, REFERENCE_FIX, SITE_CONF } from "@/engine/testing/fixMission";
 import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
@@ -542,16 +542,18 @@ describe("RunActionsSchema et saveRun : file-write (scripts bash de l'onglet Cod
     expect(ok([{ type: "file-write", path: 1, content: "" }])).toBe(false);
   });
 
-  it("taille cumulée bornée par MAX_RUN_FILE_CHARS ; le pire corps tient dans son poids", () => {
-    const big = write("a.sh", "x".repeat(MAX_FIX_CONTENT_BYTES));
-    const n = Math.floor(MAX_RUN_FILE_CHARS / JSON.stringify(big).length);
-    expect(ok(Array.from({ length: n }, () => big))).toBe(true);
-    expect(ok(Array.from({ length: n + 1 }, () => big))).toBe(false);
-    const heavy = write("a.sh", "€".repeat(MAX_FIX_CONTENT_BYTES / 3));
-    const m = Math.floor(MAX_RUN_FILE_CHARS / JSON.stringify(heavy).length);
-    const actions = Array.from({ length: m }, () => heavy);
-    expect(ok(actions)).toBe(true);
-    expect(Buffer.byteLength(JSON.stringify(actions))).toBeLessThanOrEqual(ACTION_MAX_BYTES["file-write"].perRun);
+  it("taille cumulée bornée par MAX_RUN_FILE_BYTES (octets UTF-8 du JSON) ; le pire corps tient dans son poids", () => {
+    const weight = (a: unknown) => Buffer.byteLength(JSON.stringify(a)) + 1;
+    for (const big of [write("a.sh", "x".repeat(MAX_FIX_CONTENT_BYTES)), write("a.sh", "€".repeat(MAX_FIX_CONTENT_BYTES / 3)), write("a.sh", "\u0001".repeat(16_000))]) {
+      const n = Math.floor(MAX_RUN_FILE_BYTES / weight(big));
+      expect(ok(Array.from({ length: n }, () => big))).toBe(true);
+      expect(ok(Array.from({ length: n + 1 }, () => big))).toBe(false);
+      expect(Buffer.byteLength(JSON.stringify(Array.from({ length: n }, () => big)))).toBeLessThanOrEqual(ACTION_MAX_BYTES["file-write"].perRun);
+    }
+  });
+
+  it("corps maximal d'une sauvegarde sous 16 Mio (taille par défaut du proxy de Next)", () => {
+    expect(MAX_RUN_BODY_BYTES).toBeLessThan(16 * 1024 * 1024);
   });
 
   it("le serveur rejoue file-write : même monde, mêmes objectifs que la partie du navigateur", async () => {

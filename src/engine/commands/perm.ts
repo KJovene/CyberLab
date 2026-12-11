@@ -1,4 +1,6 @@
 import { ReplayBudgetError, ShellClosed, UnboundShellError } from "../shell/budget";
+import { LimitExceeded } from "../shell/limits";
+import { indirectScript } from "./bash";
 import { modeOutput, type ShellMode } from "../shell/modes";
 import type { ExecOutput, ShellSession } from "../shell/session";
 import { modeString, S_ISGID, S_ISUID, S_ISVTX, type Cred } from "../world/perm";
@@ -957,6 +959,8 @@ const sudo: Command = {
         return { stdout: "", exitCode: 0 };
       }
       const cmd = session.registry.get(argv[0]);
+      // `sudo ./f`, `sudo /chemin/x.sh` : comme `sudo bash f`, un script lancé par sudo n'est pas simulé.
+      if (!cmd && argv[0].includes("/")) return { stdout: "", stderr: indirectScript(argv.join(" ")), exitCode: 126 };
       if (!cmd || SHELL_ONLY.has(argv[0])) return fail(`sudo: ${argv[0]}: command not found`);
       // Un shell ouvert par un sudo lancé par sudo (`sudo sudo -i`) : refusé comme hors d'une ligne seule ;
       // tape directement « sudo -i ».
@@ -969,9 +973,10 @@ const sudo: Command = {
       }
       ctx.events.emit({ type: "command_run", name: argv[0] });
       try {
-        return session.runAs(targetCred, () => cmd.run({ ...ctx, argv, asProgram: true, interactive }));
+        // Un niveau d'imbrication de plus (`sudo sudo …`, borne globale du moteur, Ruling P7-R20).
+        return session.runAs(targetCred, () => session.nest(() => cmd.run({ ...ctx, argv, asProgram: true, interactive })));
       } catch (e) {
-        if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError) throw e;
+        if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError || e instanceof LimitExceeded) throw e;
         console.error(e);
         return fail(`${argv[0]}: erreur interne du simulateur (CyberLab)`);
       }

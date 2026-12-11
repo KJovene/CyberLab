@@ -136,6 +136,8 @@ Avec Docker Compose : copie `docker-compose.example.yml` en `docker-compose.yml`
 fichier `.env` (jamais commité) avec les variables ci-dessus, puis `docker compose up -d --build`.
 Le port n'écoute que sur `127.0.0.1` : place devant un proxy HTTPS qui **remplace** l'en-tête
 `X-Real-Ip` (nginx : `proxy_set_header X-Real-IP $remote_addr;`).
+Le proxy doit accepter des corps de requête d'au moins **16 Mo** (sauvegarde d'une partie : journal,
+scripts copiés dans la machine ; nginx est limité à 1 Mo par défaut : `client_max_body_size 16m;`).
 
 ## Vérifications après la mise en ligne
 
