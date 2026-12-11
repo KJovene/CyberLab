@@ -211,4 +211,26 @@ describe("fichiers surveillés par la mission (P7-R28)", () => {
     s.execute("echo ok > autre.txt");
     expect(matched(s)).toHaveLength(1);
   });
+
+  it("réécrit à une action suivante avec le même contenu : testé de nouveau (date de modification changée)", () => {
+    let now = new Date("2026-12-08T13:32:00Z").getTime();
+    const world = makeTestWorld(() => new Date(now));
+    world.attacker.watches = [{ path: "/home/recrue/rapport.txt", check: "rapport", test: (c) => c === "ok\n" }];
+    const s = makeSession(world);
+    s.execute("echo ok > rapport.txt");
+    expect(matched(s)).toHaveLength(1);
+    now += 1000;
+    // Lu sans être réécrit : rien de nouveau.
+    s.execute("cat rapport.txt; echo ok > autre.txt");
+    expect(matched(s)).toHaveLength(1);
+    now += 1000;
+    // Réécrit, même contenu (par une autre commande) : un nouvel événement, que la mission attribue à son auteur.
+    s.execute("cp autre.txt rapport.txt");
+    expect(matched(s)).toHaveLength(2);
+    now += 1000;
+    s.execute("echo non > rapport.txt");
+    now += 1000;
+    s.execute("echo ok > rapport.txt");
+    expect(matched(s)).toHaveLength(3);
+  });
 });

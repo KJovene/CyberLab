@@ -834,10 +834,19 @@ function deeper(ctx: Ctx): void {
   }
 }
 
-/** Événement d'un script lancé, avec l'identité et la machine de la commande qui le lance. */
-function scriptRun(ctx: Ctx, abs: string): void {
+/**
+ * Script lancé : `script_run` (identité et machine de la commande qui le lance), puis `script_ended` quand il
+ * se termine, même sur une erreur ou une borne dépassée (les événements entre les deux viennent du script).
+ */
+function scripted(ctx: Ctx, abs: string, run: () => Outcome): Outcome {
   const session = ctx.line.env.session;
-  ctx.line.env.events.emit({ type: "script_run", host: session.currentHost.ip, path: abs, user: session.cred.user });
+  const at = { host: session.currentHost.ip, path: abs, user: session.cred.user };
+  ctx.line.env.events.emit({ type: "script_run", ...at });
+  try {
+    return run();
+  } finally {
+    ctx.line.env.events.emit({ type: "script_ended", ...at });
+  }
 }
 
 /**
@@ -878,8 +887,7 @@ function runFile(ctx: Ctx, fds: Fds, stdin: string, o: { path: string; args: str
     }
   }
   deeper(ctx);
-  scriptRun(ctx, r.abs);
-  return inChild(ctx, () => runText(ctx, r.text, { name: o.path, args: { zero: o.path, params: o.args }, subshell: true }, fds, stdin));
+  return scripted(ctx, r.abs, () => inChild(ctx, () => runText(ctx, r.text, { name: o.path, args: { zero: o.path, params: o.args }, subshell: true }, fds, stdin)));
 }
 
 /** `source f [args]`, `. f [args]` : le fichier est exécuté dans le shell courant. */
@@ -895,10 +903,11 @@ function sourceFile(ctx: Ctx, argv: string[], fds: Fds, stdin: string): Outcome 
   const r = readScript(ctx, file, { prefix: "bash", exec: false });
   if (!r.ok) return fail(r.status === 126 && r.message.endsWith("Is a directory") ? `bash: ${name}: ${file}: is a directory` : r.message, 1);
   deeper(ctx);
-  scriptRun(ctx, r.abs);
   const params = argv.slice(k + 1);
   // Lu par un script : messages au nom du fichier ; à l'invite, bash interactif garde « bash: ».
-  return runText(ctx, r.text, { name: ctx.script ? file : null, syntaxName: ctx.script ? file : `bash: ${file}`, args: params.length > 0 ? { zero: ctx.args.zero, params } : ctx.args, subshell: ctx.subshell }, fds, stdin);
+  return scripted(ctx, r.abs, () =>
+    runText(ctx, r.text, { name: ctx.script ? file : null, syntaxName: ctx.script ? file : `bash: ${file}`, args: params.length > 0 ? { zero: ctx.args.zero, params } : ctx.args, subshell: ctx.subshell }, fds, stdin),
+  );
 }
 
 /**

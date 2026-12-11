@@ -460,18 +460,21 @@ function mainOfTemplates(procs: Proc[]): Proc {
 /**
  * Table de la machine, préparée au besoin, avec les relances `respawn` dues (pas d'horloge passé). Les
  * relances ne sont évaluées qu'une fois par pas d'horloge et par machine ; `charge` reçoit le nombre de
- * caractères de crontabs lus pour les décider (travail de la ligne de la commande qui consulte la table).
+ * caractères de crontabs lus pour les décider (travail de la ligne de la commande qui consulte la table) ;
+ * `onRespawn` reçoit chaque processus relancé par cron (pas les ouvriers d'un service). Le shell les évalue
+ * au début de chaque ligne (`ShellSession`, événement `process_respawned`) : les autres consultations du même
+ * pas n'ont plus rien à relancer.
  */
-export function procTable(host: Host, now: number, charge?: (chars: number) => void): Proc[] {
+export function procTable(host: Host, now: number, charge?: (chars: number) => void, onRespawn?: (p: Proc) => void): Proc[] {
   const system = prepareSystem(host, now);
   if (system.respawns.length > 0 && system.respawnSync !== now) {
     system.respawnSync = now;
-    syncRespawns(host, system, now, charge);
+    syncRespawns(host, system, now, charge, onRespawn);
   }
   return host.processes!;
 }
 
-function syncRespawns(host: Host, system: HostSystem, now: number, charge?: (chars: number) => void): void {
+function syncRespawns(host: Host, system: HostSystem, now: number, charge?: (chars: number) => void, onRespawn?: (p: Proc) => void): void {
   const waiting: HostSystem["respawns"] = [];
   const read = cronReader(host, charge);
   for (const r of system.respawns) {
@@ -492,7 +495,9 @@ function syncRespawns(host: Host, system: HostSystem, now: number, charge?: (cha
     const { stopped: _s, pending: _p, ...base } = r.proc;
     void _s;
     void _p;
-    if (!addProc(host, { ...base, ppid, startedAt: new Date(now) })) waiting.push(r);
+    const started = addProc(host, { ...base, ppid, startedAt: new Date(now) });
+    if (!started) waiting.push(r);
+    else onRespawn?.(started);
   }
   system.respawns = waiting;
 }

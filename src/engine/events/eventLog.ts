@@ -46,7 +46,8 @@ export type GameEvent =
   | { type: "file_copied"; host: string; from: string; to: string }
   /**
    * Fichier surveillé par la mission (`Host.watches`, Ruling P7-R28) dont le contenu, à la fin de la ligne
-   * qui l'a écrit, vérifie le test `check`.
+   * qui l'a écrit (contenu ou date de modification changés : une réécriture à l'identique compte), vérifie le
+   * test `check`.
    */
   | { type: "file_matched"; host: string; path: string; check: string }
   | { type: "host_discovered"; host: string }
@@ -73,6 +74,13 @@ export type GameEvent =
    */
   | { type: "process_killed"; host: string; pid: number; command: string; signal: string }
   /**
+   * Processus tué puis relancé par cron (`Proc.respawn`) au pas d'horloge suivant sa mort : évalué au début de
+   * chaque ligne (ou réponse à un programme), tant qu'une ligne active d'une crontab le lance et que le démon
+   * cron tourne. Nouveau numéro (`pid`), même commande et même utilisateur. Les ouvriers d'un service
+   * relancés par leur maître n'en émettent pas.
+   */
+  | { type: "process_respawned"; host: string; pid: number; command: string; user: string }
+  /**
    * Unité systemd dont l'état change (`service` : nom sans `.service`) : `systemctl start|stop|restart`
    * (root), ou processus principal tué (`killed` ; `state` final : `inactive`, `failed`, ou `active` si
    * systemd l'a relancée). `systemctl start` d'une unité déjà active ou `stop` d'une unité arrêtée n'en
@@ -90,6 +98,12 @@ export type GameEvent =
    * l'exécute, machine (IP).
    */
   | { type: "script_run"; host: string; path: string; user: string }
+  /**
+   * Fin d'un script (même s'il s'arrête sur une erreur ou une borne) : ferme le `script_run` de même chemin
+   * (les scripts s'imbriquent : chaque fin ferme le dernier ouvert). Entre les deux, les événements viennent du
+   * script ; une mission sait ainsi si un fichier a été écrit par un script ou depuis l'invite.
+   */
+  | { type: "script_ended"; host: string; path: string; user: string }
   | { type: "flag_submitted"; correct: boolean }
   | { type: "hint_used"; objectiveId: string; level: number };
 

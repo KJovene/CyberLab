@@ -128,7 +128,7 @@ export interface HostSystem {
 
 /**
  * Fichier surveillé par la mission (Ruling P7-R28) : à la fin de chaque ligne (ou réponse à un programme)
- * qui l'a créé ou modifié, `test` reçoit son contenu ; s'il est vrai, l'événement `file_matched` (`check`)
+ * qui l'a créé ou modifié (contenu ou date de modification changés), `test` reçoit son contenu ; s'il est vrai, l'événement `file_matched` (`check`)
  * est émis. `test` doit être pur et déterministe (ni horloge ni hasard) : le serveur le rejoue.
  */
 export interface FileWatch {

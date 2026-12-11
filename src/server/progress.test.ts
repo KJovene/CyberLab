@@ -734,6 +734,9 @@ describe("mission 1 (boulangerie) : ouverte d'emblée, chemins trouvés", () => 
       ["linux-reperes", "nouvelle"],
       ["linux-journaux", "nouvelle"],
       ["linux-droits", "nouvelle"],
+      ["linux-processus", "nouvelle"],
+      ["linux-donnees", "nouvelle"],
+      ["linux-script", "nouvelle"],
     ]);
   });
 
@@ -786,6 +789,9 @@ describe("mission 1 (boulangerie) : ouverte d'emblée, chemins trouvés", () => 
       ["linux-reperes", { found: 0, total: 2 }, null],
       ["linux-journaux", { found: 0, total: 2 }, null],
       ["linux-droits", { found: 0, total: 2 }, null],
+      ["linux-processus", { found: 0, total: 2 }, null],
+      ["linux-donnees", { found: 0, total: 2 }, null],
+      ["linux-script", { found: 0, total: 2 }, null],
     ]);
     expect(d.maxXp).toBe(missions.reduce((n, m) => n + maxMissionXp(m), 0));
   });

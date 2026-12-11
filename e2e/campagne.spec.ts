@@ -148,8 +148,9 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   }
   await expect(page.getByText(`${TOTAL_XP} XP`, { exact: true }).locator("visible=true")).toBeVisible();
   await expect(page.getByText("Pentesteur", { exact: true }).locator("visible=true")).toBeVisible();
-  await expect(page.getByText("D'autres missions arriveront").locator("visible=true")).toBeVisible();
-  await expect(page.getByText(/pour devenir Expert/).locator("visible=true")).toHaveCount(0);
+  // Avec le parcours Bases Linux complet (6 missions), le rang Expert (1 500 XP) est à portée des missions actuelles.
+  await expect(page.getByText(`Encore ${1500 - TOTAL_XP} XP pour devenir Expert`).locator("visible=true")).toBeVisible();
+  await expect(page.getByText("D'autres missions arriveront").locator("visible=true")).toHaveCount(0);
 
   expect(errors.filter((e) => /hydrat/i.test(e)), "erreurs d'hydratation").toEqual([]);
 });

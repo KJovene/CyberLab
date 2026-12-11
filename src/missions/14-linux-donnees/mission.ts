@@ -1,0 +1,172 @@
+import type { GameEvent } from "../../engine/events/eventLog";
+import type { MissionDefinition } from "../../engine/game/missionTypes";
+import {
+  BRIEFING,
+  CORRUPTED,
+  CORRUPTED_PATH,
+  DEBRIEF,
+  DEPOT_DIR,
+  DEPOT_IP,
+  DOWNLOADS,
+  FLAG,
+  GUIDES,
+  HINTS,
+  HOST_IP,
+  LIST_PATH,
+  NAS_DIR,
+  OBJECTIVE_LABELS,
+  PACKAGE,
+  PATH_CATEGORIES,
+  PATH_LABELS,
+  REPORT_PATH,
+  SUMMARY,
+  TICKET_PATH,
+  TITLE,
+} from "./content";
+import { createDonneesWorld } from "./world";
+
+const matched = (path: string, check: string) => (e: GameEvent) => e.type === "file_matched" && e.host === HOST_IP && e.path === path && e.check === check;
+const FILES = new Set(PACKAGE.map((name) => `${DOWNLOADS}/${name}`));
+
+/**
+ * Fichiers de la livraison abîmés, événement par événement : au départ le seul fichier abîmé ; un fichier
+ * redevenu intact (`file_matched` « intact ») en sort, un fichier réécrit autrement (« abime » : sa version de
+ * l'indice B par exemple) ou supprimé y entre. `onRepaired` est appelé à chaque fois que la livraison redevient
+ * entièrement intacte (indice de l'événement).
+ */
+function damaged(ev: readonly GameEvent[], end: number, onRepaired?: (i: number) => void): Set<string> {
+  const broken = new Set([CORRUPTED_PATH]);
+  for (let i = 0; i < end; i++) {
+    const e = ev[i];
+    if (e.type === "file_matched" && e.host === HOST_IP && FILES.has(e.path)) {
+      const had = broken.size;
+      if (e.check === "intact") broken.delete(e.path);
+      else if (e.check === "abime") broken.add(e.path);
+      if (had > 0 && broken.size === 0) onRepaired?.(i);
+    } else if (e.type === "file_deleted" && e.host === HOST_IP && FILES.has(e.path)) broken.add(e.path);
+  }
+  return broken;
+}
+
+const untilCapture = (ev: readonly GameEvent[]) => {
+  const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
+  return captured < 0 ? ev.length : captured;
+};
+
+type Origin = "depot" | "nas" | "autre";
+
+/** Le fichier abîmé téléchargé depuis le dépôt (réponse 200 du serveur du bureau d'études). */
+const fromDepot = (e: GameEvent | undefined) =>
+  e?.type === "http_request" && e.host === DEPOT_IP && e.path === `${DEPOT_DIR}${CORRUPTED}` && e.status === 200;
+
+/**
+ * Provenance du contenu de chaque fichier écrit sur le poste, d'après les événements (même méthode que la
+ * filiation de la mission « Les journaux du serveur ») : les fichiers de la sauvegarde viennent du NAS ; une
+ * écriture tient son contenu
+ * - de la copie qui la suit (`cp source f` : `file_copied`) ;
+ * - de la lecture ou du téléchargement de sa commande, quand c'est une redirection ouverte juste avant
+ *   (`cat source > f`, `curl adresse > f` : écriture, `command_run`, puis lecture ou requête) ;
+ * - sinon du dernier événement qui la précède (`curl … | tee f`, `mv source f` : suppression de la source).
+ * Le dépôt compte seulement pour le fichier abîmé lui-même (son adresse). Toute autre écriture vaut « autre ».
+ *
+ * Renvoie la provenance du contenu du fichier abîmé d'après les événements antérieurs à `end`.
+ */
+export function repairOrigin(ev: readonly GameEvent[], end: number): Origin {
+  const origin = new Map<string, Origin>();
+  const of = (path: string): Origin => origin.get(path) ?? (path.startsWith(`${NAS_DIR}/`) ? "nas" : "autre");
+  const source = (e: GameEvent | undefined): Origin | undefined => {
+    if (fromDepot(e)) return "depot";
+    if ((e?.type === "file_read" || e?.type === "file_deleted") && e.host === HOST_IP) return of(e.path);
+    return undefined;
+  };
+  for (let i = 0; i < end; i++) {
+    const e = ev[i];
+    if ((e.type !== "file_created" && e.type !== "file_modified") || e.host !== HOST_IP) continue;
+    const next = ev[i + 1];
+    let from: Origin | undefined;
+    if (next?.type === "file_copied" && next.host === HOST_IP && next.to === e.path) from = of(next.from);
+    else if (next?.type === "command_run") from = source(ev[i + 2]);
+    if (from === undefined) {
+      let j = i - 1;
+      while (j >= 0 && ev[j].type === "command_run") j--;
+      from = source(ev[j]);
+    }
+    origin.set(e.path, from ?? "autre");
+  }
+  return of(CORRUPTED_PATH);
+}
+
+/**
+ * Source de la réparation : provenance du fichier abîmé la première fois que toute la livraison est intacte,
+ * avant la première bonne réponse. Sans réparation avant la réponse (nom trouvé puis répondu tout de suite, ou
+ * deviné), aucun chemin.
+ */
+function repairPath(ev: readonly GameEvent[]): "depot" | "nas" | null {
+  const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
+  if (captured < 0) return null;
+  let first = -1;
+  damaged(ev, captured, (i) => {
+    if (first < 0) first = i;
+  });
+  if (first < 0) return null;
+  const o = repairOrigin(ev, first);
+  return o === "depot" || o === "nas" ? o : null;
+}
+
+export const linuxDonnees: MissionDefinition = {
+  id: "linux-donnees",
+  order: 14,
+  title: TITLE,
+  domain: "linux",
+  difficulty: 2,
+  xp: 120,
+  summary: SUMMARY,
+  briefing: BRIEFING,
+  scope: [HOST_IP],
+  objectives: [
+    {
+      id: "ticket",
+      label: OBJECTIVE_LABELS.ticket,
+      guide: GUIDES.ticket,
+      isDone: (ev) => ev.some((e) => e.type === "file_read" && e.host === HOST_IP && e.path === TICKET_PATH),
+      hints: HINTS.ticket,
+    },
+    {
+      // Le compte rendu enregistré a le contenu d'un sha256sum -c complet (vérifié par le monde, P7-R28).
+      id: "verifier",
+      label: OBJECTIVE_LABELS.verifier,
+      guide: GUIDES.verifier,
+      isDone: (ev) => ev.some(matched(REPORT_PATH, "verification")),
+      hints: HINTS.verifier,
+    },
+    {
+      id: "reparer",
+      label: OBJECTIVE_LABELS.reparer,
+      guide: GUIDES.reparer,
+      // Toute la livraison intacte (et non seulement le fichier abîmé), d'après les événements jusqu'à la capture.
+      isDone: (ev) => damaged(ev, untilCapture(ev)).size === 0,
+      hints: HINTS.reparer,
+    },
+    {
+      id: "liste",
+      label: OBJECTIVE_LABELS.liste,
+      guide: GUIDES.liste,
+      isDone: (ev) => ev.some(matched(LIST_PATH, "liste")),
+      hints: HINTS.liste,
+    },
+    {
+      id: "flag",
+      label: OBJECTIVE_LABELS.flag,
+      guide: GUIDES.flag,
+      isDone: (ev) => ev.some((e) => e.type === "flag_submitted" && e.correct),
+      hints: HINTS.flag,
+    },
+  ],
+  flag: FLAG,
+  paths: [
+    { id: "depot", label: PATH_LABELS.depot, category: PATH_CATEGORIES.depot, achieved: (ev) => repairPath(ev) === "depot" },
+    { id: "sauvegarde", label: PATH_LABELS.sauvegarde, category: PATH_CATEGORIES.sauvegarde, achieved: (ev) => repairPath(ev) === "nas" },
+  ],
+  debrief: DEBRIEF,
+  createWorld: createDonneesWorld,
+};

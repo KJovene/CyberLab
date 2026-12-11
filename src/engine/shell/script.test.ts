@@ -169,6 +169,34 @@ describe("scripts : exécution", () => {
     expect(s.events.some((e) => e.type === "file_read" && e.path === "/home/recrue/e.sh")).toBe(true);
   });
 
+  it("événement script_ended à la fin de chaque script, imbrications et arrêts compris", () => {
+    const s = makeSession();
+    put(s, "in.sh", "echo x > /tmp/in\n", 0o755);
+    put(s, "out.sh", "bash in.sh\necho y > /tmp/out\n", 0o755);
+    s.execute("./out.sh; echo z > /tmp/z");
+    const marks = s.events
+      .all()
+      .filter((e) => e.type === "script_run" || e.type === "script_ended" || (e.type === "file_created" && e.path.startsWith("/tmp/")))
+      .map((e) => `${e.type} ${"path" in e ? e.path : ""}`);
+    expect(marks).toEqual([
+      "script_run /home/recrue/out.sh",
+      "script_run /home/recrue/in.sh",
+      "file_created /tmp/in",
+      "script_ended /home/recrue/in.sh",
+      "file_created /tmp/out",
+      "script_ended /home/recrue/out.sh",
+      "file_created /tmp/z",
+    ]);
+    // Erreur de syntaxe, exit, source : la fin est toujours notée.
+    put(s, "bad.sh", "echo a\nfor x in; do\n", 0o755);
+    put(s, "quit.sh", "exit 3\necho jamais\n", 0o755);
+    s.execute("./bad.sh; ./quit.sh; source quit.sh");
+    const runs = s.events.all().filter((e) => e.type === "script_run").length;
+    const ends = s.events.all().filter((e) => e.type === "script_ended").length;
+    expect(ends).toBe(runs);
+    expect(s.events.all().at(-1)).toMatchObject({ type: "script_ended", path: "/home/recrue/quit.sh", user: "recrue", host: "10.10.0.2" });
+  });
+
   it("un script n'ouvre aucun shell ni mode interactif (ssh, su, mot de passe de sudo)", () => {
     const s = makeSession();
     put(s, "o.sh", "ssh admin@10.10.0.10\nsu root\nsudo cat /etc/shadow\nwhoami\n");

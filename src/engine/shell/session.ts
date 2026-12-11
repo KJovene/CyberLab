@@ -7,6 +7,7 @@ import type { Vfs } from "../world/vfs";
 import { ensureAccount, prepareWorld } from "../world/users";
 import { addProc, freePts, prepareSystems, procTable, recordLogin, removeProcs, unitMainPid } from "../world/processes";
 import { MAX_LINE_WORK } from "../limits";
+import { TEXT_BYTES_PER_WORK } from "../commands/textio";
 import { ReplayBudgetError, ShellClosed, UnboundShellError } from "./budget";
 import { LimitExceeded, limitMessage, MAX_NESTING, NESTING_WHAT } from "./limits";
 import type { FrameProc, HostFrame, ShellMode } from "./modes";
@@ -599,21 +600,49 @@ export class ShellSession {
     return result;
   }
 
-  /** Dernier contenu vu de chaque fichier surveillé (« ip\nchemin » → contenu, `null` : absent). */
+  /**
+   * Relances de cron dues à ce pas d'horloge, sur chaque machine : évaluées au début de
+   * chaque ligne, même si rien ne consulte la table des processus, avec la crontab de ce moment ; chaque
+   * relance émet `process_respawned`. Les crontabs lues sont comptées au travail de la ligne.
+   */
+  private respawnDue(): void {
+    const now = this.world.clock().getTime();
+    const hosts = this.world.hosts.includes(this.world.attacker) ? this.world.hosts : [this.world.attacker, ...this.world.hosts];
+    for (const host of hosts) {
+      if (!host.system || host.system.respawns.length === 0) continue;
+      procTable(
+        host,
+        now,
+        (chars) => {
+          this.work.left -= Math.floor(chars / TEXT_BYTES_PER_WORK);
+        },
+        (p) => this.events.emit({ type: "process_respawned", host: host.ip, pid: p.pid, command: p.command, user: p.user }),
+      );
+    }
+  }
+
+  /**
+   * Dernier état vu de chaque fichier surveillé (« ip\nchemin\ntest » → numéro de nœud, date de modification et
+   * contenu ; `null` : absent).
+   */
   private readonly watchSeen = new Map<string, string | null>();
 
   /**
-   * Fin d'une ligne : chaque fichier surveillé dont le contenu a changé est testé (Ruling P7-R28) ; un test
-   * vérifié émet `file_matched`. Comparer les contenus (et non les événements d'écriture, fusionnés quand
-   * ils se répètent, P7-R9) voit chaque réécriture, avec le contenu final de la ligne.
+   * Fin d'une ligne : chaque fichier surveillé dont le contenu ou la date de modification a changé est testé
+   * (Ruling P7-R28) ; un test vérifié émet `file_matched`. Comparer les contenus (et non les événements
+   * d'écriture, fusionnés quand ils se répètent, P7-R9) voit chaque réécriture, avec le contenu final de la
+   * ligne ; la date (un pas d'horloge par action) voit aussi un fichier réécrit à l'identique par une action
+   * suivante, que la mission peut ainsi attribuer à son nouvel auteur (script, commande tapée).
    */
   private checkWatches(emit = true): void {
     for (const host of this.world.hosts) {
       for (const watch of host.watches ?? []) {
-        const key = `${host.ip}\n${watch.path}`;
-        const content = host.vfs.lstat(watch.path)?.kind === "file" ? host.vfs.read(watch.path) : null;
-        if (this.watchSeen.has(key) && this.watchSeen.get(key) === content) continue;
-        this.watchSeen.set(key, content);
+        const key = `${host.ip}\n${watch.path}\n${watch.check}`;
+        const info = host.vfs.lstat(watch.path);
+        const content = info?.kind === "file" ? host.vfs.read(watch.path) : null;
+        const state = info?.kind === "file" ? `${info.ino}\n${info.mtime.getTime()}\n${content}` : null;
+        if (this.watchSeen.has(key) && this.watchSeen.get(key) === state) continue;
+        this.watchSeen.set(key, state);
         if (emit && content !== null && watch.test(content)) this.events.emit({ type: "file_matched", host: host.ip, path: watch.path, check: watch.check });
       }
     }
@@ -631,6 +660,7 @@ export class ShellSession {
     if (mode) {
       // Ligne lue par un programme (mot de passe de sudo…) : elle peut lancer une commande, budget neuf.
       this.work = { left: MAX_LINE_WORK };
+      this.respawnDue();
       let out: ExecOutput;
       try {
         // La saisie est traitée dans le shell où le programme a été lancé (P7-R18), même s'il a été fermé.
@@ -724,8 +754,12 @@ export class ShellSession {
    * seule sur sa ligne (sans tube, redirection ni affectation) peut ouvrir un mode interactif.
    */
   runScript(script: Script, io: ScriptIo): ExecOutput {
-    // Une nouvelle ligne (et non un script lancé par elle) reçoit un budget de travail neuf.
-    if (this.running === 0) this.work = { left: MAX_LINE_WORK };
+    // Une nouvelle ligne (et non un script lancé par elle) reçoit un budget de travail neuf, et cron relance
+    // d'abord ce qui doit l'être à ce pas d'horloge.
+    if (this.running === 0) {
+      this.work = { left: MAX_LINE_WORK };
+      this.respawnDue();
+    }
     this.running++;
     try {
       return executeScript(

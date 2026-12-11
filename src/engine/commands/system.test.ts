@@ -352,6 +352,38 @@ describe("respawn : relance au pas d'horloge suivant", () => {
     expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
   });
 
+  it("relance évaluée au début de chaque ligne (sans consulter la table) et notée par process_respawned", () => {
+    const { clock, tick } = ticking();
+    const s = onWeb01(makeSession(sysWorld(clock)), "admin");
+    s.execute("kill 4300");
+    tick();
+    // Ligne suivante, sans ps ni kill : cron l'a déjà relancé (sa ligne était encore là à ce pas).
+    s.execute("echo rien");
+    const respawned = s.events.all().filter((e) => e.type === "process_respawned");
+    expect(respawned).toEqual([{ type: "process_respawned", host: "10.10.0.10", pid: 4304, command: "/bin/sh /usr/local/bin/sync.sh", user: "admin" }]);
+    // Crontab vidée après coup : le processus relancé tourne toujours, il faut le tuer de nouveau.
+    tick();
+    s.execute("crontab -r");
+    expect(s.execute("pgrep -f sync.sh").stdout).toBe("4304\n");
+    s.execute("kill 4304");
+    tick();
+    s.execute("echo rien");
+    tick();
+    expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
+    expect(s.events.all().filter((e) => e.type === "process_respawned")).toHaveLength(1);
+  });
+
+  it("tué puis crontab vidée sur la même ligne : il ne revient pas", () => {
+    const { clock, tick } = ticking();
+    const s = onWeb01(makeSession(sysWorld(clock)), "admin");
+    s.execute("kill 4300; crontab -r");
+    tick();
+    s.execute("echo rien");
+    tick();
+    expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
+    expect(s.events.some((e) => e.type === "process_respawned")).toBe(false);
+  });
+
   it("systemctl stop cron : plus de relance ; start cron : elles reprennent (« tué → revient → c'est cron »)", () => {
     const { clock, tick } = ticking();
     const s = onWeb01(makeSession(sysWorld(clock)), "root");

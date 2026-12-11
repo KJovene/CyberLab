@@ -5,8 +5,11 @@ import { serveurOublie } from "./02-serveur-oublie/mission";
 import { linuxReperes } from "./10-linux-reperes/mission";
 import { linuxJournaux } from "./11-linux-journaux/mission";
 import { linuxDroits } from "./12-linux-droits/mission";
+import { linuxProcessus } from "./13-linux-processus/mission";
+import { linuxDonnees } from "./14-linux-donnees/mission";
+import { linuxScript } from "./15-linux-script/mission";
 
-export const missions: MissionDefinition[] = [initiation, boulangerie, serveurOublie, linuxReperes, linuxJournaux, linuxDroits].sort((a, b) => a.order - b.order);
+export const missions: MissionDefinition[] = [initiation, boulangerie, serveurOublie, linuxReperes, linuxJournaux, linuxDroits, linuxProcessus, linuxDonnees, linuxScript].sort((a, b) => a.order - b.order);
 
 export function getMission(id: string): MissionDefinition | undefined {
   return missions.find((m) => m.id === id);

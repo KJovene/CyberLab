@@ -32,7 +32,7 @@ describe("registre des missions", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("ordre : les missions d'attaque (0 à 2), puis le parcours Bases Linux (10 à 12), sans correction", () => {
+  it("ordre : les missions d'attaque (0 à 2), puis le parcours Bases Linux (10 à 15), sans correction", () => {
     expect(missions.map((m) => [m.id, m.order, m.domain])).toEqual([
       ["initiation", 0, "bases"],
       ["boulangerie", 1, "web"],
@@ -40,6 +40,9 @@ describe("registre des missions", () => {
       ["linux-reperes", 10, "linux"],
       ["linux-journaux", 11, "linux"],
       ["linux-droits", 12, "linux"],
+      ["linux-processus", 13, "linux"],
+      ["linux-donnees", 14, "linux"],
+      ["linux-script", 15, "linux"],
     ]);
     for (const m of missions.filter((x) => x.domain === "linux")) {
       expect(m.correction, m.id).toBeUndefined();
@@ -86,12 +89,16 @@ describe("registre des missions", () => {
     "linux-reperes": { path: "par-nom" },
     "linux-journaux": { path: "tube-direct" },
     "linux-droits": { after: { confier: ["recrue"] }, path: "proprietaire" },
+    "linux-processus": { after: { retirer: ["recrue"] }, path: "tuer-d-abord" },
+    "linux-donnees": { path: "depot" },
+    "linux-script": { path: "script" },
   };
 
   it.each(missions.map((m) => [m.id, m] as const))("%s : chaque indice 3 est une seule ligne qui, tapée telle quelle, valide son objectif", (_id, m) => {
     const plan = HINT_RUNS[m.id];
     expect(plan, `${m.id} : ajoute la mission à HINT_RUNS`).toBeDefined();
-    const run = new MissionRun(m, { clock: () => new Date("2026-12-10T09:00:00Z") });
+    // Horloge simulée de la partie (un pas par action), comme en jeu : cron relance au pas suivant.
+    const run = new MissionRun(m, { startedAt: new Date("2026-12-10T09:00:00Z") });
     m.objectives.forEach((o, i) => {
       expect(o.hints[2]).toMatch(/^Tape exactement : [^\n]+$/);
       const line = o.hints[2].replace(/^Tape exactement : /, "");
@@ -136,12 +143,15 @@ describe("registre des missions", () => {
     expect(nextMission("serveur-oublie", [])?.id).toBe("linux-reperes");
     expect(nextMission("linux-reperes", ["serveur-oublie"])?.id).toBe("linux-journaux");
     expect(nextMission("linux-journaux", [])?.id).toBe("linux-droits");
+    expect(nextMission("linux-droits", [])?.id).toBe("linux-processus");
+    expect(nextMission("linux-processus", [])?.id).toBe("linux-donnees");
+    expect(nextMission("linux-donnees", [])?.id).toBe("linux-script");
     // Dernière mission : on repart du début, vers la première pas encore réussie.
-    expect(nextMission("linux-droits", [])?.id).toBe("initiation");
-    expect(nextMission("linux-droits", ["initiation"])?.id).toBe("boulangerie");
+    expect(nextMission("linux-script", [])?.id).toBe("initiation");
+    expect(nextMission("linux-script", ["initiation"])?.id).toBe("boulangerie");
     // Toutes réussies : rien à proposer.
-    const others = missions.map((m) => m.id).filter((id) => id !== "linux-droits");
-    expect(nextMission("linux-droits", others)).toBeUndefined();
+    const others = missions.map((m) => m.id).filter((id) => id !== "linux-script");
+    expect(nextMission("linux-script", others)).toBeUndefined();
     // Mission rejouée : la suivante non réussie, même plus loin.
     expect(nextMission("initiation", ["initiation", "boulangerie"])?.id).toBe("serveur-oublie");
     expect(nextMission("initiation", ["initiation", "boulangerie", "serveur-oublie", "linux-reperes"])?.id).toBe("linux-journaux");

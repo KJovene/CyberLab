@@ -47,3 +47,14 @@ export type ReplaySnapshot = ReturnType<typeof snapshot>;
 export function replayUnderClocks(def: MissionDefinition, actions: RunAction[]): ReplaySnapshot[] {
   return REPLAY_CLOCKS.map((clock) => snapshot(MissionRun.restore(def, actions, { clock, keepTranscript: false })));
 }
+
+/** Dates de début très différentes, pour l'horloge simulée de la partie (un pas par action, comme en jeu). */
+export const REPLAY_STARTS = REPLAY_CLOCKS.map((clock) => clock());
+
+/**
+ * La partie rejouée avec l'horloge simulée, partie de chaque date (sans transcription) : ce qui dépend du
+ * temps qui passe d'une action à l'autre (relances de cron) est rejoué comme en jeu.
+ */
+export function replayUnderStarts(def: MissionDefinition, actions: RunAction[]): ReplaySnapshot[] {
+  return REPLAY_STARTS.map((startedAt) => snapshot(MissionRun.restore(def, actions, { startedAt, keepTranscript: false })));
+}
