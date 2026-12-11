@@ -140,6 +140,9 @@ export interface Parsed {
 }
 
 /** Analyse l'expression (GNU : `!` > `-a` implicite > `-o` > `,`). Les erreurs sont des `FindError`. */
+/** Parenthèses et négations (`!`, `-not`) imbriquées dans une expression de find (P7-R23). */
+export const MAX_FIND_NESTING = 64;
+
 export function parseExpression(tokens: string[], run: Run): Parsed {
   const { ctx } = run;
   const { host, session } = ctx;
@@ -171,19 +174,38 @@ export function parseExpression(tokens: string[], run: Run): Parsed {
   };
   const startsOperand = (t: string | undefined) => t !== undefined && t !== ")" && t !== "-o" && t !== "-or" && t !== ",";
 
+  let nesting = 0;
+  /** Un niveau de parenthèses ou de négation de plus : la récursion de l'analyse et de l'évaluation est bornée. */
+  const nested = <T,>(fn: () => T): T => {
+    if (++nesting > MAX_FIND_NESTING) {
+      throw new FindError(`find: (CyberLab) expression trop imbriquée : ${MAX_FIND_NESTING} niveaux au plus (parenthèses, !, -not)`);
+    }
+    try {
+      return fn();
+    } finally {
+      nesting--;
+    }
+  };
+
   function primary(): Expr {
     const t = tokens[i++];
-    if (t === "(") {
-      if (peek() === ")") throw new FindError("find: invalid expression; empty parentheses are not allowed.");
-      const e = parseOr();
-      if (peek() !== ")") throw new FindError("find: invalid expression; I was expecting to find a ')' somewhere but did not see one.");
-      i++;
-      return e;
-    }
+    if (t === "(") return nested(group);
     if (t === "!" || t === "-not") {
       if (!startsOperand(peek())) throw new FindError(`find: invalid expression; you have used a binary operator '${t}' with nothing after it.`);
-      return { op: "not", e: primary() };
+      return { op: "not", e: nested(primary) };
     }
+    return leaf(t);
+  }
+
+  function group(): Expr {
+    if (peek() === ")") throw new FindError("find: invalid expression; empty parentheses are not allowed.");
+    const e = parseOr();
+    if (peek() !== ")") throw new FindError("find: invalid expression; I was expecting to find a ')' somewhere but did not see one.");
+    i++;
+    return e;
+  }
+
+  function leaf(t: string): Expr {
     if (t === ")") throw new FindError("find: invalid expression; you have too many ')'");
     if (t === "-o" || t === "-or" || t === "-a" || t === "-and" || t === ",") {
       throw new FindError(`find: invalid expression; you have used a binary operator '${t}' with nothing before it.`);
@@ -412,18 +434,24 @@ export function parseExpression(tokens: string[], run: Run): Parsed {
   return p;
 }
 
+/**
+ * Évalue l'expression pour un nœud. Les chaînes `a -a b -a c …` (arbre penché à gauche, une par argument)
+ * sont parcourues sans récursion ; la récursion ne suit que les parenthèses et `!` (`MAX_FIND_NESTING`).
+ */
 export function evaluate(e: Expr, v: Visit): boolean {
-  switch (e.op) {
-    case "and":
-      return evaluate(e.l, v) && evaluate(e.r, v);
-    case "or":
-      return evaluate(e.l, v) || evaluate(e.r, v);
-    case "comma":
-      evaluate(e.l, v);
-      return evaluate(e.r, v);
-    case "not":
-      return !evaluate(e.e, v);
-    case "test":
-      return e.test(v);
+  const spine: Extract<Expr, { op: "and" | "or" | "comma" }>[] = [];
+  let cur: Expr = e;
+  while (cur.op === "and" || cur.op === "or" || cur.op === "comma") {
+    spine.push(cur);
+    cur = cur.l;
   }
+  const leaf: Expr = cur;
+  let acc = leaf.op === "not" ? !evaluate(leaf.e, v) : leaf.op === "test" ? leaf.test(v) : false;
+  for (let k = spine.length - 1; k >= 0; k--) {
+    const n = spine[k];
+    if (n.op === "and") acc = acc && evaluate(n.r, v);
+    else if (n.op === "or") acc = acc || evaluate(n.r, v);
+    else acc = evaluate(n.r, v);
+  }
+  return acc;
 }

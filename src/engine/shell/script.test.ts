@@ -232,8 +232,8 @@ describe("scripts : bornes (Review Focus 4)", () => {
 
   it("boucles imbriquées à l'extrême : message, pas de débordement de pile", () => {
     const s = makeSession();
-    put(s, "n.sh", "for a in b; do ".repeat(4500) + "true" + "; done".repeat(4500) + "\n");
-    expect(s.execute("bash n.sh")).toMatchObject({ stderr: "n.sh: line 1: (CyberLab) boucles for imbriquées limitées à 32.", exitCode: 2 });
+    put(s, "n.sh", "for a in b; do\n".repeat(3000) + "true\n" + "done\n".repeat(3000));
+    expect(s.execute("bash n.sh")).toMatchObject({ stderr: "n.sh: line 33: (CyberLab) boucles for imbriquées limitées à 32.", exitCode: 2 });
   });
 
   it("script trop long refusé", () => {
@@ -282,7 +282,7 @@ describe("fix round 1 : imbrication globale (P7-R20) et sémantique des scripts"
 
   it("travail de la ligne épuisé dans un script : la ligne s'arrête (pas un message par script)", () => {
     const s = makeSession();
-    put(s, "b.sh", "#".repeat(99_990) + "\ntrue\n");
+    put(s, "b.sh", ("#".repeat(999) + "\n").repeat(99) + "true\n");
     put(s, "a.sh", "bash b.sh\n".repeat(9_999));
     const r = s.execute("bash a.sh; echo fin");
     expect(r.stdout).toBe("");
@@ -330,6 +330,72 @@ describe("fix round 1 : imbrication globale (P7-R20) et sémantique des scripts"
       stderr: "bash: ./shb.sh: (CyberLab) les options de l'interpréteur (« #!/bin/bash -e ») ne sont pas simulées : écris #!/bin/bash seul.",
       exitCode: 126,
     });
+  });
+});
+
+describe("fix round 2 : profondeurs explicites (P7-R23), préfixes, lancements indirects", () => {
+  it("$((…)) à travers des variables : chaînes longues évaluées sans récursion, imbrication bornée (256 en tout)", () => {
+    const s = makeSession();
+    s.execute("U=+1; U=$U$U; U=$U$U; U=$U$U; U=$U$U; U=$U$U; U=$U$U; U=$U$U; U=$U$U; U=$U$U; U=$U$U");
+    for (let i = 0; i < 16; i++) s.execute(`A${i}=A${i + 1}$U`);
+    s.execute("A16=1");
+    expect(s.execute("echo $((A1)); echo $((A8))")).toMatchObject({ stdout: `${15 * 1024 + 1}\n${8 * 1024 + 1}\n`, stderr: "", exitCode: 0 });
+    for (let i = 0; i < 16; i++) s.execute(`B${i}='${"- ".repeat(60)}B${i + 1}'`);
+    s.execute("B16=1");
+    const r = s.execute("echo $((B0)); echo jamais");
+    expect(r).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(r.stderr).toContain("limité à 256");
+  });
+
+  it("accolades : imbrication limitée à 64, balayage linéaire (pas d'explosion de temps ni de mémoire)", () => {
+    const s = makeSession();
+    const nested = s.execute("echo " + "{a,".repeat(100) + "b" + "}".repeat(100));
+    expect(nested).toMatchObject({ stdout: "", exitCode: 1, stderr: "bash: (CyberLab) niveau d'imbrication des accolades limité à 64" });
+    expect(s.execute("echo " + "{a,".repeat(5) + "b" + "}".repeat(5)).stdout).toBe("a a a a a b\n");
+    put(s, "nc.sh", "echo " + "{".repeat(2000) + "}".repeat(2000) + "\n");
+    const t = Date.now();
+    expect(s.execute("bash nc.sh").stdout).toBe("{".repeat(2000) + "}".repeat(2000) + "\n");
+    put(s, "nn.sh", "echo " + "{a,".repeat(1000) + "b" + "}".repeat(1000) + "\n");
+    expect(s.execute("bash nn.sh").stderr).toBe("bash: (CyberLab) niveau d'imbrication des accolades limité à 64");
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+
+  it("ligne de script limitée à 4096 caractères : le script s'arrête à cette ligne", () => {
+    const s = makeSession();
+    put(s, "long.sh", "echo avant\necho " + "x".repeat(5000) + "\necho apres\n");
+    expect(s.execute("bash long.sh")).toMatchObject({ stdout: "avant\n", stderr: "long.sh: line 2: (CyberLab) ligne limitée à 4096 caractères", exitCode: 2 });
+    expect(s.execute(`X=$(printf 'y%.0s' {1..900}); bash -c "echo ok; echo $X$X$X$X$X"`).stderr).toBe("bash: line 2: (CyberLab) ligne limitée à 4096 caractères".replace("line 2", "line 1"));
+  });
+
+  it("find et test : ! et parenthèses limités à 64 niveaux, longues chaînes évaluées sans récursion", () => {
+    const s = makeSession();
+    s.execute("N=$(printf '! %.0s' {1..900})");
+    const f = s.execute("find /tmp $N -name x");
+    expect(f.stderr).toBe("find: (CyberLab) expression trop imbriquée : 64 niveaux au plus (parenthèses, !, -not)");
+    expect(f.exitCode).toBe(1);
+    expect(s.execute("find /tmp $(printf -- '-name * %.0s' {1..900}) -print | head -1").stdout).toBe("/tmp\n");
+    const t = s.execute("[ $N 1 ]");
+    expect(t).toMatchObject({ exitCode: 2, stderr: "bash: [: (CyberLab) expression trop imbriquée : 64 niveaux au plus (parenthèses, !)" });
+    expect(s.execute("[ ! ! ! 1 ] && echo oui").stdout).toBe("");
+    expect(s.execute("[ ! ! 1 ] && echo oui").stdout).toBe("oui\n");
+  });
+
+  it("bash -c, bash < f : préfixe « bash: line N: » une seule fois, aussi pour les messages CyberLab", () => {
+    const s = makeSession();
+    expect(s.execute("bash -c 'ssh admin@10.10.0.10; echo x'")).toMatchObject({ stdout: "x\n", stderr: expect.stringMatching(/^bash: line 1: \(CyberLab\) tape « ssh »/) });
+    expect(s.execute("bash -c 'shift'").stderr).toBe("bash: line 1: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête.");
+    put(s, "o.sh", "echo a\nssh admin@10.10.0.10\n");
+    expect(s.execute("bash < o.sh").stderr).toMatch(/^bash: line 2: \(CyberLab\) tape « ssh »/);
+    expect(s.execute("cat o.sh | sh").stderr).toMatch(/^sh: line 2: \(CyberLab\) tape « ssh »/);
+  });
+
+  it("sudo bash -c, find -exec bash -c, xargs bash -c : lancement indirect expliqué", () => {
+    const s = makeSession();
+    s.world.attacker.vfs.write("/etc/sudoers", "recrue ALL=(ALL) NOPASSWD: ALL\n");
+    for (const line of ["sudo bash -c whoami", "find /tmp -maxdepth 0 -exec bash -c 'echo hi' \\;", "echo x | xargs bash -c 'echo hi'", "echo x | xargs sh -c 'echo $0'"]) {
+      expect(s.execute(line).stderr, line).toContain("(CyberLab) un script lancé par un autre programme");
+    }
+    expect(s.execute("bash -c").stderr).toBe("bash: -c: option requires an argument");
   });
 });
 

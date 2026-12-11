@@ -281,6 +281,9 @@ function isUnary(op: string): boolean {
   return UNARY_FILE.has(op) || UNARY_UNSUPPORTED.has(op) || op === "-z" || op === "-n" || op === "-a";
 }
 
+/** Parenthèses et `!` imbriqués dans une expression de `test` / `[` (P7-R23). */
+export const MAX_TEST_NESTING = 64;
+
 function makeTest(ctx: CommandContext, tool: string) {
   const { session, host } = ctx;
   const vfs = host.vfs;
@@ -387,6 +390,16 @@ function makeTest(ctx: CommandContext, tool: string) {
   /** Analyse générale (plus de 4 arguments) : `-o` < `-a` < `!` < primaire, parenthèses. */
   const general = (args: string[]): boolean => {
     let i = 0;
+    // Parenthèses et `!` imbriqués : récursion bornée (P7-R23) ; les chaînes `-a`/`-o` sont des boucles.
+    let nesting = 0;
+    const nested = <T,>(fn: () => T): T => {
+      if (++nesting > MAX_TEST_NESTING) throw fail(`(CyberLab) expression trop imbriquée : ${MAX_TEST_NESTING} niveaux au plus (parenthèses, !)`);
+      try {
+        return fn();
+      } finally {
+        nesting--;
+      }
+    };
     const or = (): boolean => {
       let v = and();
       while (args[i] === "-o") {
@@ -408,7 +421,7 @@ function makeTest(ctx: CommandContext, tool: string) {
     const not = (): boolean => {
       if (args[i] === "!") {
         i++;
-        return !not();
+        return !nested(not);
       }
       return primary();
     };
@@ -417,7 +430,7 @@ function makeTest(ctx: CommandContext, tool: string) {
       if (a === undefined) throw fail("argument expected");
       if (a === "(") {
         i++;
-        const v = or();
+        const v = nested(or);
         if (args[i] !== ")") throw fail("`)' expected");
         i++;
         return v;

@@ -21,6 +21,8 @@ export const MAX_SCRIPT_DEPTH = 8;
 export const MAX_SCRIPT_COMMANDS = 10_000;
 /** Taille d'un script exécuté (caractères) : celle d'un fichier écrit depuis l'onglet Code. */
 export const MAX_SCRIPT_CHARS = 100_000;
+/** Groupes d'accolades développés l'un dans l'autre (`{a,{b,{c,…}}}`) : récursion bornée (P7-R23). */
+export const MAX_BRACE_DEPTH = 64;
 /** Mots produits par les accolades d'un mot (`{1..5}`, `{a,b}{c,d}`). */
 export const MAX_BRACE_ITEMS = 1000;
 /** Chemins trouvés par un motif (`*`, `?`, `[…]`). */
@@ -37,6 +39,8 @@ export const MAX_EXPANDED_CHARS = 1024 * 1024;
  * motif quelconque (coût quadratique) ; les formes simples (`*.txt`, `abc*`, sans joker) sont linéaires.
  */
 export const MAX_PATTERN_VALUE = 4096;
+/** Évaluations `$((…))` imbriquées en cours, variables comprises (pile JavaScript bornée, P7-R23). */
+export const MAX_ARITH_EVAL_DEPTH = 256;
 /** Caractères d'une expression `$((…))` (et de la valeur d'une variable qu'elle évalue). */
 export const MAX_ARITH_LENGTH = 4096;
 /** Parenthèses et opérateurs unaires imbriqués d'une expression `$((…))`. */

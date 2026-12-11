@@ -6,7 +6,7 @@
  */
 
 import { ReplayBudgetError } from "./budget";
-import { limitText, MAX_ARITH_LENGTH, MAX_ARITH_LINE_WORK, MAX_ARITH_NESTING, MAX_ARITH_WORK } from "./limits";
+import { limitText, MAX_ARITH_EVAL_DEPTH, MAX_ARITH_LENGTH, MAX_ARITH_LINE_WORK, MAX_ARITH_NESTING, MAX_ARITH_WORK } from "./limits";
 
 export class ArithError extends Error {}
 /** Borne dépassée (longueur, imbrication, travail) : arrête toute la ligne. */
@@ -198,6 +198,8 @@ function pow(base: bigint, exp: bigint): bigint {
 /** Travail partagé par toute l'évaluation d'un `$((…))` (variables comprises) et par la ligne. */
 interface Work {
   done: number;
+  /** Évaluations imbriquées en cours, variables comprises (`MAX_ARITH_EVAL_DEPTH`, Ruling P7-R23). */
+  frames: number;
   line?: { used: number };
   shouldStop?: () => boolean;
 }
@@ -225,7 +227,7 @@ export function evaluate(
   lookup: (name: string) => string | undefined,
   opts: { line?: { used: number }; shouldStop?: () => boolean } = {},
 ): bigint {
-  return evaluateIn(expr, lookup, 0, { done: 0, ...opts });
+  return evaluateIn(expr, lookup, 0, { done: 0, frames: 0, ...opts });
 }
 
 function evaluateIn(expr: string, lookup: (name: string) => string | undefined, depth: number, work: Work): bigint {
@@ -247,7 +249,65 @@ function evaluateIn(expr: string, lookup: (name: string) => string | undefined, 
     return evaluateIn(v, lookup, depth + 1, work);
   };
   const bool = (b: boolean) => (b ? ONE : ZERO);
+  // Profondeur d'évaluation partagée par tous les niveaux de variables : la pile JavaScript reste bornée
+  // de la même façon au navigateur et au rejeu.
   const ev = (n: Node): bigint => {
+    if (++work.frames > MAX_ARITH_EVAL_DEPTH) {
+      throw new ArithLimit(limitText("niveau d'imbrication de l'évaluation d'une expression $((…)) (variables comprises)", MAX_ARITH_EVAL_DEPTH));
+    }
+    try {
+      return evNode(n);
+    } finally {
+      work.frames--;
+    }
+  };
+  /** Opérateur binaire appliqué à `a` ; `right` évalue l'opérande droit (pas toujours : `&&`, `||`). */
+  const apply = (n: Extract<Node, { k: "bin" }>, a: bigint, right: () => bigint): bigint => {
+    if (n.op === "&&") return bool(a !== ZERO && right() !== ZERO);
+    if (n.op === "||") return bool(a !== ZERO || right() !== ZERO);
+    const b = right();
+    switch (n.op) {
+      case ",":
+        return b;
+      case "+":
+        return wrap(a + b);
+      case "-":
+        return wrap(a - b);
+      case "*":
+        return wrap(a * b);
+      case "/":
+      case "%":
+        if (b === ZERO) throw new ArithError(`${expr}: division by 0 (error token is "${expr.slice(n.at)}")`);
+        return wrap(n.op === "/" ? a / b : a % b);
+      case "**":
+        if (b < ZERO) throw new ArithError(`${expr}: exponent less than 0 (error token is "${expr.slice(n.at)}")`);
+        return pow(a, b);
+      case "<<":
+        return wrap(a << (b & SHIFT_MASK));
+      case ">>":
+        return wrap(a >> (b & SHIFT_MASK));
+      case "<":
+        return bool(a < b);
+      case "<=":
+        return bool(a <= b);
+      case ">":
+        return bool(a > b);
+      case ">=":
+        return bool(a >= b);
+      case "==":
+        return bool(a === b);
+      case "!=":
+        return bool(a !== b);
+      case "&":
+        return a & b;
+      case "|":
+        return a | b;
+      case "^":
+        return a ^ b;
+    }
+    throw new ArithError(`${expr}: syntax error in expression`);
+  };
+  const evNode = (n: Node): bigint => {
     switch (n.k) {
       case "num":
         return n.v;
@@ -263,50 +323,19 @@ function evaluateIn(expr: string, lookup: (name: string) => string | undefined, 
       case "tern":
         return ev(n.c) !== ZERO ? ev(n.a) : ev(n.b);
       case "bin": {
-        if (n.op === "&&") return bool(ev(n.a) !== ZERO && ev(n.b) !== ZERO);
-        if (n.op === "||") return bool(ev(n.a) !== ZERO || ev(n.b) !== ZERO);
-        const a = ev(n.a);
-        const b = ev(n.b);
-        switch (n.op) {
-          case ",":
-            return b;
-          case "+":
-            return wrap(a + b);
-          case "-":
-            return wrap(a - b);
-          case "*":
-            return wrap(a * b);
-          case "/":
-          case "%":
-            if (b === ZERO) throw new ArithError(`${expr}: division by 0 (error token is "${expr.slice(n.at)}")`);
-            return wrap(n.op === "/" ? a / b : a % b);
-          case "**":
-            if (b < ZERO) throw new ArithError(`${expr}: exponent less than 0 (error token is "${expr.slice(n.at)}")`);
-            return pow(a, b);
-          case "<<":
-            return wrap(a << (b & SHIFT_MASK));
-          case ">>":
-            return wrap(a >> (b & SHIFT_MASK));
-          case "<":
-            return bool(a < b);
-          case "<=":
-            return bool(a <= b);
-          case ">":
-            return bool(a > b);
-          case ">=":
-            return bool(a >= b);
-          case "==":
-            return bool(a === b);
-          case "!=":
-            return bool(a !== b);
-          case "&":
-            return a & b;
-          case "|":
-            return a | b;
-          case "^":
-            return a ^ b;
+        // Chaîne `a + b + c + …` (arbre penché à gauche) : parcourue sans récursion.
+        const spine: Extract<Node, { k: "bin" }>[] = [];
+        let cur: Node = n;
+        while (cur.k === "bin") {
+          spine.push(cur);
+          cur = cur.a;
         }
-        throw new ArithError(`${expr}: syntax error in expression`);
+        let acc = ev(cur);
+        for (let k = spine.length - 1; k >= 0; k--) {
+          const node = spine[k];
+          acc = apply(node, acc, () => ev(node.b));
+        }
+        return acc;
       }
     }
   };

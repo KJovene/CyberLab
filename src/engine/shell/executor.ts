@@ -194,8 +194,8 @@ function say(ctx: Ctx, text: string): string {
   const frame = ctx.script;
   if (!frame || frame.name === null) return text;
   const where = `${frame.name}: line ${frame.line}: `;
-  const shown = text.startsWith("(CyberLab)") ? where + text : text;
-  return shown.includes("bash: ") ? shown.replace(/^bash: /gm, () => where) : shown;
+  const replaced = text.includes("bash: ") ? text.replace(/^bash: /gm, () => where) : text;
+  return replaced.startsWith("(CyberLab)") ? where + replaced : replaced;
 }
 
 interface Streams {

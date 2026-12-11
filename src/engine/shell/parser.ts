@@ -17,6 +17,12 @@ export const BACKGROUND_MESSAGE = "(CyberLab) les tâches de fond (&) ne sont pa
 /** Boucles `for` imbriquées au plus (analyse et exécution récursives : pile JavaScript bornée). */
 export const MAX_FOR_NESTING = 32;
 
+/**
+ * Caractères d'une ligne de script (`bash f`, `bash -c`, `source`) : les lignes restent courtes comme à
+ * l'invite, et aucune analyse ou expansion (accolades, `$((…))`…) ne reçoit de texte démesuré (P7-R23).
+ */
+export const MAX_SCRIPT_LINE = 4096;
+
 /** Mots réservés de bash en tête de commande : structures pas (encore) simulées (`for` l'est). */
 const RESERVED = new Set([
   "while", "until", "if", "then", "else", "elif", "fi", "case", "esac",
@@ -325,8 +331,16 @@ export class ScriptReader {
 
   constructor(text: string) {
     this.lines = text.split("\n");
-    const lexed = lex(text);
-    this.lexError = lexed.ok ? null : { error: lexed.error, line: lexed.line };
+    // Une ligne trop longue arrête le script là (P7-R23) : seul le texte d'avant est analysé, puis l'erreur
+    // est signalée comme un guillemet non fermé (une structure ouverte avant elle n'est pas exécutée).
+    const long = this.lines.findIndex((l) => l.length > MAX_SCRIPT_LINE);
+    const kept = long === -1 ? text : this.lines.slice(0, long).join("\n") + (long > 0 ? "\n" : "");
+    const lexed = lex(kept);
+    this.lexError = !lexed.ok
+      ? { error: lexed.error, line: lexed.line }
+      : long !== -1
+        ? { error: `(CyberLab) ligne limitée à ${MAX_SCRIPT_LINE} caractères`, line: long + 1 }
+        : null;
     // Fin de texte : la ligne qui suit le dernier retour à la ligne (comme le compteur de lignes de bash).
     this.parser = new Parser(lexed.tokens, this.lines.length);
   }

@@ -8,6 +8,7 @@ import { lex, lexWord } from "./lexer";
 import {
   LimitExceeded,
   limitMessage,
+  MAX_BRACE_DEPTH,
   MAX_BRACE_ITEMS,
   MAX_EXPANDED_CHARS,
   MAX_GLOB_MATCHES,
@@ -167,21 +168,38 @@ function braceWords(pieces: Piece[], ctx: ExpandContext): Piece[][] {
   return braces(toItems(pieces), ctx).map(fromItems);
 }
 
-/** Développement des accolades (`a{b,c}d`, `{1..3}`) : chaque résultat, de gauche à droite. */
-function braces(items: Item[], ctx: ExpandContext): Item[][] {
-  for (let i = 0; i < items.length; i++) {
-    if (!isCh(items[i], "{")) continue;
-    let depth = 0;
-    let close = -1;
-    const commas: number[] = [];
-    for (let j = i; j < items.length; j++) {
-      if (isCh(items[j], "{")) depth++;
-      else if (isCh(items[j], "}") && --depth === 0) {
-        close = j;
-        break;
-      } else if (isCh(items[j], ",") && depth === 1) commas.push(j);
+/**
+ * Accolades appariées de `items`, en une passe : pour chaque `{` fermé, sa `}` et ses virgules de premier
+ * niveau (une `{` jamais fermée n'a rien).
+ */
+function braceGroups(items: Item[]): Map<number, { close: number; commas: number[] }> {
+  const groups = new Map<number, { close: number; commas: number[] }>();
+  const open: { at: number; commas: number[] }[] = [];
+  items.forEach((it, j) => {
+    if (isCh(it, "{")) open.push({ at: j, commas: [] });
+    else if (isCh(it, ",") && open.length > 0) open[open.length - 1].commas.push(j);
+    else if (isCh(it, "}") && open.length > 0) {
+      const g = open.pop()!;
+      groups.set(g.at, { close: j, commas: g.commas });
     }
-    if (close === -1) continue;
+  });
+  return groups;
+}
+
+/**
+ * Développement des accolades (`a{b,c}d`, `{1..3}`) : chaque résultat, de gauche à droite. Chaque appel
+ * traite un groupe (`depth` : groupes déjà développés sur ce chemin, `MAX_BRACE_DEPTH` au plus) et compte
+ * les caractères parcourus dans le budget de la commande (Ruling P7-R23).
+ */
+function braces(items: Item[], ctx: ExpandContext, depth = 0): Item[][] {
+  if (depth > MAX_BRACE_DEPTH) throw new LimitExceeded(limitMessage("niveau d'imbrication des accolades", MAX_BRACE_DEPTH));
+  charge(ctx, items.length);
+  tick(ctx);
+  const groups = braceGroups(items);
+  for (let i = 0; i < items.length; i++) {
+    const g = groups.get(i);
+    if (!g) continue;
+    const { close, commas } = g;
     let alts: Item[][] | null = null;
     if (commas.length > 0) {
       alts = [];
@@ -200,7 +218,7 @@ function braces(items: Item[], ctx: ExpandContext): Item[][] {
     const out: Item[][] = [];
     for (const alt of alts) {
       tick(ctx);
-      for (const r of braces([...prefix, ...alt, ...suffix], ctx)) {
+      for (const r of braces([...prefix, ...alt, ...suffix], ctx, depth + 1)) {
         out.push(r);
         if (out.length > MAX_BRACE_ITEMS) throw braceLimit();
       }

@@ -31,7 +31,8 @@ function shell(name: "bash" | "sh", summary: string, manual: ManPage): Command {
       if (first === undefined) {
         return fail(interactiveShell(name));
       }
-      if (first === "-c") return fail(`${name}: -c: option requires an argument`);
+      // `bash -c texte` lancé par sudo, xargs, find -exec : un script lancé par un autre programme.
+      if (first === "-c") return argv.length > 2 ? fail(indirectScript(`${name} -c …`), 126) : fail(`${name}: -c: option requires an argument`);
       if (argv[1] !== "--" && first.startsWith("-") && first !== "-") return unsupportedOption(name, first);
       return fail(indirectScript(`${name} fichier`), 126);
     },
