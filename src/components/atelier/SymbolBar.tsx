@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { EditorLanguage } from "./codemirror";
 import { barTransform, keyboardPlacement, setKeyboardBand, type KeyboardPlacement } from "./keyboard";
@@ -8,9 +8,32 @@ import { barTransform, keyboardPlacement, setKeyboardBand, type KeyboardPlacemen
 /** Indentation insérée par la touche Tab (4 espaces, comme l'éditeur). */
 export const INDENT = "    ";
 
-type Key = { label: string; aria: string; text: string };
+/**
+ * Touche de la barre : insère `text` (par `onInsert`), ou déclenche `action` (touches du terminal :
+ * complétion, historique, Ctrl+C). Les libellés d'une même barre sont uniques.
+ */
+export type SymbolKey = { label: string; aria: string } & ({ text: string } | { action: () => void });
+type Key = SymbolKey;
 
 const TAB: Key = { label: "Tab", aria: "Indenter (4 espaces)", text: INDENT };
+
+/** Symboles du shell, partagés par les scripts bash de l'éditeur et la saisie du terminal. */
+const PIPE: Key = { label: "|", aria: "Barre verticale (tube)", text: "|" };
+const DOLLAR: Key = { label: "$", aria: "Dollar (variable)", text: "$" };
+const REDIRECT: Key = { label: ">", aria: "Chevron fermant (redirection)", text: ">" };
+const AMPERSAND: Key = { label: "&", aria: "Esperluette", text: "&" };
+const SEMICOLON: Key = { label: ";", aria: "Point-virgule", text: ";" };
+const DOUBLE_QUOTE: Key = { label: '"', aria: "Guillemet", text: '"' };
+const SINGLE_QUOTE: Key = { label: "'", aria: "Apostrophe", text: "'" };
+const DASH: Key = { label: "-", aria: "Tiret (option)", text: "-" };
+const TILDE: Key = { label: "~", aria: "Tilde (dossier personnel)", text: "~" };
+const SLASH: Key = { label: "/", aria: "Barre oblique", text: "/" };
+
+/**
+ * Symboles du shell pour la ligne de commande du terminal : tubes, variables, redirections, listes,
+ * dossier personnel, chemins, options, guillemets (sans `#` : un commentaire ne sert à rien sur une ligne tapée).
+ */
+export const SHELL_SYMBOLS: readonly Key[] = [PIPE, DOLLAR, REDIRECT, AMPERSAND, SEMICOLON, TILDE, SLASH, DASH, DOUBLE_QUOTE, SINGLE_QUOTE];
 
 /** Python et JavaScript. */
 const CODE_KEYS: Key[] = [
@@ -59,20 +82,20 @@ const CONF_KEYS: Key[] = [
 /** Scripts bash : tubes, variables, redirections, listes, guillemets, commentaires, options, chemins. */
 const BASH_KEYS: Key[] = [
   TAB,
-  { label: "|", aria: "Barre verticale (tube)", text: "|" },
-  { label: "$", aria: "Dollar (variable)", text: "$" },
-  { label: ">", aria: "Chevron fermant (redirection)", text: ">" },
-  { label: "&", aria: "Esperluette", text: "&" },
-  { label: ";", aria: "Point-virgule", text: ";" },
-  { label: '"', aria: "Guillemet", text: '"' },
-  { label: "'", aria: "Apostrophe", text: "'" },
+  PIPE,
+  DOLLAR,
+  REDIRECT,
+  AMPERSAND,
+  SEMICOLON,
+  DOUBLE_QUOTE,
+  SINGLE_QUOTE,
   { label: "#", aria: "Dièse (commentaire)", text: "#" },
-  { label: "-", aria: "Tiret (option)", text: "-" },
-  { label: "~", aria: "Tilde (dossier personnel)", text: "~" },
-  { label: "/", aria: "Barre oblique", text: "/" },
+  DASH,
+  TILDE,
+  SLASH,
 ];
 
-const KEYS: Record<EditorLanguage, Key[]> = { python: CODE_KEYS, js: CODE_KEYS, bash: BASH_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };
+const KEYS: Record<EditorLanguage, readonly Key[]> = { python: CODE_KEYS, js: CODE_KEYS, bash: BASH_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };
 
 const KEY =
   "min-h-11 min-w-11 flex-auto whitespace-nowrap rounded-control border border-trait bg-encre px-2 font-mono text-base text-papier select-none touch-manipulation hover:border-brume hover:bg-trait/25 active:bg-trait/40 data-[pressed=true]:bg-trait/40";
@@ -94,9 +117,13 @@ const TAP_CLICK_WINDOW = 500;
 
 const COARSE = "(pointer: coarse)";
 
-/** Le focus est-il dans un éditeur CodeMirror de `container` (le panneau de la barre) ? */
-function editorFocusedIn(container: Element | null | undefined): boolean {
+/**
+ * Le focus est-il dans le champ servi par la barre : `target` s'il est donné (saisie du terminal), sinon un
+ * éditeur CodeMirror de `container` (le panneau de la barre) ?
+ */
+function targetFocused(container: Element | null | undefined, target: HTMLElement | null | undefined): boolean {
   const active = document.activeElement;
+  if (target !== undefined) return !!target && active === target;
   return !!container && !!active && active.classList.contains("cm-content") && container.contains(active);
 }
 
@@ -106,7 +133,7 @@ const cancelFrame = (id: number) => (typeof cancelAnimationFrame === "function" 
 
 /**
  * Symboles difficiles d'accès sur un clavier de téléphone (écran tactile seulement, `pointer: coarse`),
- * selon le langage du fichier ouvert (Python par défaut).
+ * selon le langage du fichier ouvert (Python par défaut), ou jeu de touches fourni (`keys` : terminal).
  *
  * Le clavier virtuel reste ouvert : l'insertion se fait au `pointerdown`, et `pointerdown`, `mousedown`
  * et `touchstart` sont annulés sur toute la barre — WebKit (iOS) déplace le focus sur les événements de
@@ -115,12 +142,28 @@ const cancelFrame = (id: number) => (typeof cancelAnimationFrame === "function" 
  * arrêt de tabulation (barre d'outils ARIA, flèches, Début, Fin) ; un lecteur d'écran les active par un
  * `click` simple, qui insère aussi.
  *
- * Quand le clavier virtuel est ouvert et que le focus est dans l'éditeur du même panneau, la barre est
- * rendue dans `body`, fixée juste au-dessus du clavier (`visualViewport`), et publie la bande visible
- * pour que l'éditeur garde la ligne du curseur au-dessus d'elle ; sa place habituelle garde sa hauteur.
+ * Quand le clavier virtuel est ouvert et que le focus est dans le champ servi (l'éditeur du même panneau,
+ * ou `focusTarget`), la barre est rendue dans `body`, fixée juste au-dessus du clavier (`visualViewport`),
+ * et publie la bande visible pour que le champ reste au-dessus d'elle (ligne du curseur de l'éditeur,
+ * ligne de saisie du terminal) ; sa place habituelle garde sa hauteur.
  */
-export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: string) => void; language?: EditorLanguage }) {
-  const keys = KEYS[language];
+export function SymbolBar({
+  onInsert,
+  language = "python",
+  keys: ownKeys,
+  label = "Symboles de code",
+  focusTarget,
+}: {
+  onInsert: (text: string) => void;
+  language?: EditorLanguage;
+  /** Jeu de touches propre (terminal) : remplace celui du langage. */
+  keys?: readonly SymbolKey[];
+  /** Nom de la barre d'outils. */
+  label?: string;
+  /** Champ dont le focus fait flotter la barre au-dessus du clavier ; par défaut, un éditeur du même panneau. */
+  focusTarget?: RefObject<HTMLElement | null>;
+}) {
+  const keys = ownKeys ?? KEYS[language];
   const anchor = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement | null>(null);
   const placement = useRef<KeyboardPlacement | null>(null);
@@ -152,7 +195,7 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
     const place = () => {
       const container = anchor.current?.parentElement;
       const p =
-        coarse?.matches && editorFocusedIn(container)
+        coarse?.matches && targetFocused(container, focusTarget ? focusTarget.current : undefined)
           ? keyboardPlacement(window.visualViewport, document.documentElement.clientHeight)
           : null;
       const wasFloating = placement.current !== null;
@@ -190,7 +233,7 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
       placement.current = null;
       setKeyboardBand(owner, null);
     };
-  }, [owner, applyPlacement]);
+  }, [owner, applyPlacement, focusTarget]);
 
   /** Barre montée (à sa place ou au-dessus du clavier) : écouteurs natifs non passifs. */
   const attach = useCallback(
@@ -211,6 +254,8 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
     [applyPlacement],
   );
 
+  const press = (k: Key) => ("action" in k ? k.action() : onInsert(k.text));
+
   const moveFocus = (e: KeyboardEvent<HTMLDivElement>) => {
     const last = keys.length - 1;
     const to =
@@ -229,7 +274,7 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
     <div
       ref={attach}
       role="toolbar"
-      aria-label="Symboles de code"
+      aria-label={label}
       className={floating ? FLOATING : IN_FLOW}
       onKeyDown={moveFocus}
     >
@@ -248,7 +293,7 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
             handled.current = true;
             if (e.pointerType === "touch" || e.pointerType === "pen") touchedAt.current = Date.now();
             setPressed(k.label);
-            onInsert(k.text);
+            press(k);
           }}
           onPointerUp={() => {
             setPressed(null);
@@ -266,7 +311,7 @@ export function SymbolBar({ onInsert, language = "python" }: { onInsert: (text: 
               return;
             }
             if (Date.now() - touchedAt.current < TAP_CLICK_WINDOW) return;
-            onInsert(k.text);
+            press(k);
           }}
         >
           {k.label}

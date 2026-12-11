@@ -1,5 +1,4 @@
 import type { MissionDefinition } from "../engine/game/missionTypes";
-import { isUnlocked } from "../engine/game/scoring";
 import { initiation } from "./00-initiation/mission";
 import { boulangerie } from "./01-boulangerie/mission";
 import { serveurOublie } from "./02-serveur-oublie/mission";
@@ -11,8 +10,9 @@ export function getMission(id: string): MissionDefinition | undefined {
 }
 
 /**
- * Mission à proposer après la réussite de `currentId` : la première (dans l'ordre) qui est débloquée
- * — la mission courante comptant comme réussie — et pas encore réussie ; `undefined` s'il n'y en a pas.
+ * Mission à proposer après la réussite de `currentId` (toutes les missions sont ouvertes, aucun prérequis) :
+ * la suivante dans l'ordre qui n'est pas encore réussie — la mission courante comptant comme réussie ;
+ * après la dernière, on repart du début. `undefined` si toutes sont réussies.
  */
 export function nextMission(
   currentId: string,
@@ -20,5 +20,7 @@ export function nextMission(
   list: readonly MissionDefinition[] = missions,
 ): MissionDefinition | undefined {
   const done = new Set([...completedIds, currentId]);
-  return list.find((m) => !done.has(m.id) && isUnlocked(m, done));
+  const at = list.findIndex((m) => m.id === currentId);
+  const after = at < 0 ? list : [...list.slice(at + 1), ...list.slice(0, at)];
+  return after.find((m) => !done.has(m.id));
 }

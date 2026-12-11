@@ -355,7 +355,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
   const thisRun = capturedRun(run);
   // Progression avec la partie en cours, fusionnée comme le serveur la fusionne à la sauvegarde.
   const record = captured ? mergeCapturedRun(def.xp, earlier, thisRun) : earlier;
-  // Proposée une fois la capture enregistrée : avant, le serveur peut encore la tenir pour verrouillée.
+  // Proposée une fois la capture enregistrée (la réussite est alors acquise côté serveur, et l'accueil la montre).
   const next = captured && sync.captureSaved ? nextMission(def.id, completedIds) : undefined;
 
   // Efface la sauvegarde (après l'envoi en cours) puis repart d'une partie neuve ; en cas d'échec, rien ne change.

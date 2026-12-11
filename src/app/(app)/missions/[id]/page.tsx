@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { MissionScreen } from "@/components/mission/MissionScreen";
 import { getMission, missions } from "@/missions";
 import { getDb } from "@/server/db/client";
-import { getCompletedIds, getProgress, getRun, isMissionUnlocked } from "@/server/progress";
+import { getCompletedIds, getProgress, getRun } from "@/server/progress";
 import { requireUser } from "@/server/session";
 
 // Les ids sont connus au build (generateStaticParams) ; la navigation peut bloquer pour un id inconnu (404).
@@ -15,7 +15,7 @@ export function generateStaticParams() {
   return missions.map((m) => ({ id: m.id }));
 }
 
-/** Partie dynamique (session, déblocage, sauvegarde) : sous `<Suspense>` à cause de `cacheComponents`. */
+/** Partie dynamique (session, sauvegarde ; toutes les missions sont ouvertes) : sous `<Suspense>` à cause de `cacheComponents`. */
 async function SavedMission({ id }: { id: string }) {
   // Pilote SQLite synchrone : ne jamais l'ouvrir pendant le prérendu.
   await connection();
@@ -23,7 +23,6 @@ async function SavedMission({ id }: { id: string }) {
   if (!def) notFound();
   const user = await requireUser(`/missions/${id}`);
   const db = getDb();
-  if (!isMissionUnlocked(db, user.id, def)) redirect("/");
   const saved = await getRun(db, user.id, id);
   // Clé = compte + identité de la sauvegarde (ou jeton propre à cette requête pour une partie neuve) :
   // avec cacheComponents la page quittée reste montée ; sans cela, une instance d'un autre compte, ou d'une

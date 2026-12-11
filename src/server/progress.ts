@@ -2,7 +2,6 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
-  isUnlocked,
   maxMissionXp,
   mergeCapturedRun,
   progressXp,
@@ -208,7 +207,6 @@ export type DashboardMission = {
   difficulty: MissionDefinition["difficulty"];
   summary: string;
   order: number;
-  unlocked: boolean;
   state: "nouvelle" | "en-cours" | "terminee";
   run: { done: number; total: number; captured: boolean } | null;
   completedAt: string | null;
@@ -297,10 +295,6 @@ export function getProgress(db: Db, userId: string, def: MissionDefinition): Mis
     .get();
   const p = progressOf(row);
   return p && { ...p, pathsFound: knownPaths(def, p) };
-}
-
-export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition): boolean {
-  return isUnlocked(def, getCompletedIds(db, userId));
 }
 
 const runKey = (userId: string, missionId: string) => and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId));
@@ -448,7 +442,6 @@ export async function getDashboard(
   const progress = new Map(
     db.select().from(missionProgress).where(eq(missionProgress.userId, userId)).all().map((r) => [r.missionId, r]),
   );
-  const completed = new Set(progress.keys());
 
   const rows = [...list]
     .sort((a, b) => a.order - b.order)
@@ -463,7 +456,6 @@ export async function getDashboard(
         difficulty: def.difficulty,
         summary: def.summary,
         order: def.order,
-        unlocked: isUnlocked(def, completed),
         state: p ? "terminee" : r ? "en-cours" : "nouvelle",
         run: r ? { done: r.done, total: r.total, captured: r.captured } : null,
         completedAt: p ? p.firstCompletedAt.toISOString() : null,

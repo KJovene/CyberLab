@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { keyboardBand, subscribeKeyboardBand } from "@/components/atelier/keyboard";
+import { SHELL_SYMBOLS, SymbolBar, type SymbolKey } from "@/components/atelier/SymbolBar";
 import type { MissionRun } from "@/engine/game/missionRun";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
-import { KeyBar } from "./KeyBar";
 import { useTerminal, type TerminalApi } from "./useTerminal";
 
 /** Puces de complétion affichées au plus : au-delà, la liste se gèle (dossiers de milliers de fichiers). */
@@ -32,6 +33,7 @@ export function TerminalView({
   const ownInput = useRef<HTMLInputElement>(null);
   const inputRef = input ?? ownInput;
   const logRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLLabelElement>(null);
   const caret = useRef<number | null>(null);
 
   // Suit le bas du journal : à chaque nouvelle ligne, et quand la zone se redimensionne
@@ -68,7 +70,33 @@ export function TerminalView({
     return () => ro.disconnect();
   }, []);
 
-  // Restaure le curseur après une insertion par la KeyBar.
+  /**
+   * Clavier virtuel ouvert, champ focalisé : la barre de touches flotte sur le clavier (`SymbolBar`), là où
+   * le navigateur a amené la ligne de saisie. Celle-ci remonte juste au-dessus de la barre (marge basse ;
+   * le journal rétrécit et reste collé en bas) : ni la page ni le journal ne défilent pour cela.
+   */
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    let lift = 0;
+    const sync = () => {
+      const band = keyboardBand();
+      const focused = !!inputRef.current && document.activeElement === inputRef.current;
+      const natural = row.getBoundingClientRect().bottom + lift;
+      const next = band && focused ? Math.max(0, Math.ceil(natural - band.barTop)) : 0;
+      if (next === lift) return;
+      lift = next;
+      row.style.marginBottom = next > 0 ? `${next}px` : "";
+    };
+    sync();
+    const stop = subscribeKeyboardBand(sync);
+    return () => {
+      stop();
+      row.style.marginBottom = "";
+    };
+  }, [inputRef]);
+
+  // Restaure le curseur après une insertion par la barre de touches.
   useLayoutEffect(() => {
     if (caret.current !== null && inputRef.current) {
       inputRef.current.setSelectionRange(caret.current, caret.current);
@@ -76,13 +104,36 @@ export function TerminalView({
     }
   }, [t.input, inputRef]);
 
+  /** Insère au curseur (remplace la sélection), comme une frappe ; le champ garde (ou prend) le focus. */
   const insert = (text: string) => {
     const el = inputRef.current;
-    const start = el?.selectionStart ?? t.input.length;
-    const end = el?.selectionEnd ?? t.input.length;
-    caret.current = start + text.length;
-    t.setInput(t.input.slice(0, start) + text + t.input.slice(end));
+    if (!(t.busy && !t.awaitingInput)) {
+      const start = el?.selectionStart ?? t.input.length;
+      const end = el?.selectionEnd ?? t.input.length;
+      caret.current = start + text.length;
+      t.setInput(t.input.slice(0, start) + text + t.input.slice(end));
+    }
+    el?.focus();
   };
+  const andFocus = (action: () => void) => () => {
+    action();
+    inputRef.current?.focus();
+  };
+  const ctrlC: SymbolKey = { label: "Ctrl+C", aria: "Interrompre (Ctrl+C)", action: andFocus(t.cancel) };
+  /**
+   * Tab y est la complétion du terminal (comme la touche Tab), pas une indentation : le clavier d'un téléphone
+   * n'a pas de Tab, et seule cette barre reste visible au-dessus du clavier. Invite de mot de passe : ni
+   * symboles du shell, ni complétion, ni historique (sans effet dans une invite) ; Ctrl+C reste, pour l'abandonner.
+   */
+  const keys: readonly SymbolKey[] = t.masked
+    ? [ctrlC]
+    : [
+        { label: "Tab", aria: "Tabulation (complétion)", action: andFocus(t.completeInput) },
+        { label: "↑", aria: "Historique précédent", action: andFocus(t.historyUp) },
+        { label: "↓", aria: "Historique suivant", action: andFocus(t.historyDown) },
+        ctrlC,
+        ...SHELL_SYMBOLS,
+      ];
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // Le Entrée qui valide une composition IME (clavier mobile) ne doit pas envoyer la commande.
@@ -161,7 +212,10 @@ export function TerminalView({
         </div>
       )}
       {/* Une invite longue (question de ssh sur téléphone) passe sur plusieurs lignes et le champ passe dessous. */}
-      <label className="flex flex-wrap items-center gap-x-2 border-t border-trait/40 px-3 py-2 focus-within:border-sodium focus-within:ring-2 focus-within:ring-inset focus-within:ring-sodium">
+      <label
+        ref={rowRef}
+        className="flex flex-wrap items-center gap-x-2 border-t border-trait/40 px-3 py-2 focus-within:border-sodium focus-within:ring-2 focus-within:ring-inset focus-within:ring-sodium"
+      >
         <span className={`max-w-full whitespace-pre-wrap break-words ${t.busy ? "text-papier" : "text-sodium"}`} aria-hidden="true">
           {t.prompt.trimEnd()}
         </span>
@@ -184,14 +238,7 @@ export function TerminalView({
           className="min-w-[10ch] flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none placeholder:text-brume focus-visible:outline-none"
         />
       </label>
-      <KeyBar
-        inputRef={inputRef}
-        onInsert={insert}
-        onTab={t.completeInput}
-        onUp={t.historyUp}
-        onDown={t.historyDown}
-        onCtrlC={t.cancel}
-      />
+      <SymbolBar keys={keys} label="Touches du terminal" onInsert={insert} focusTarget={inputRef} />
     </div>
   );
 }

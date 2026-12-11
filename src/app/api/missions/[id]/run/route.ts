@@ -6,7 +6,6 @@ import { getDb } from "@/server/db/client";
 import {
   clearRun,
   getRun,
-  isMissionUnlocked,
   MAX_ACTIONS,
   MAX_RUN_BODY_BYTES as MAX_BODY_BYTES,
   ReplayBudgetError,
@@ -56,10 +55,6 @@ export async function PUT(request: Request, ctx: Ctx) {
   const auth = await authorize(ctx);
   if (auth.response) return auth.response;
   const db = getDb();
-  if (!isMissionUnlocked(db, auth.user.id, auth.def)) {
-    return fail("Cette mission n'est pas encore débloquée.", 403);
-  }
-
   if (inFlight.has(auth.user.id)) return fail("Une sauvegarde est déjà en cours.", 429);
   inFlight.add(auth.user.id);
   try {

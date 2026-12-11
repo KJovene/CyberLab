@@ -282,7 +282,6 @@ export const boulangerie: MissionDefinition = {
   domain: "web",
   difficulty: 1,
   xp: 150,
-  requires: ["initiation"],
   summary: SUMMARY,
   briefing: BRIEFING,
   scope: [TARGET_IP],

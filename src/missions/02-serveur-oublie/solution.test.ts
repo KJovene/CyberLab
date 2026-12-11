@@ -24,9 +24,10 @@ const SSH_KEY = ["ssh -i deploy_id_ed25519 deploy@10.10.3.10", "yes"];
 const SSH_PASSWORD = ["ssh deploy@10.10.3.10", "yes", "Deploy2023!"];
 
 describe("mission 2 — le serveur oublié", () => {
-  it("est enregistrée après la boulangerie, qu'elle exige", () => {
+  it("est enregistrée après la boulangerie, sans l'exiger (toutes les missions sont ouvertes)", () => {
     expect(missions.map((m) => m.id)).toEqual(["initiation", "boulangerie", "serveur-oublie"]);
-    expect(def).toMatchObject({ order: 2, requires: ["boulangerie"], difficulty: 2, xp: 250, domain: "reseau", scope: ["10.10.3.10"] });
+    expect(def).not.toHaveProperty("requires");
+    expect(def).toMatchObject({ order: 2, difficulty: 2, xp: 250, domain: "reseau", scope: ["10.10.3.10"] });
     expect(def.paths.map((p) => p.id)).toEqual(["cle-ftp", "mot-de-passe-devine"]);
   });
 

@@ -1,5 +1,5 @@
 import { anonymousTest as test, expect } from "./fixtures";
-import { card, expectLocked, goHome, goTab, INITIATION_SOLUTION, missionReady, newAccount, run, runSaved, signUp, startMission, type } from "./helpers";
+import { card, expectAllOpen, goHome, goTab, INITIATION_SOLUTION, missionReady, newAccount, run, runSaved, signUp, startMission, type } from "./helpers";
 
 // XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75
 // correction + 15 renforcement (mot de passe robuste) ; serveur oublié 250 + 125 correction + 25 renforcement.
@@ -17,8 +17,8 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
 
   await signUp(page, newAccount());
   await expect(page.getByText("0 XP", { exact: true }).locator("visible=true")).toBeVisible();
-  await expectLocked(page, "La boulangerie en ligne", "Premier contact");
-  await expectLocked(page, "Le serveur oublié", "La boulangerie en ligne");
+  // Compte neuf : toutes les missions sont ouvertes, sans en réussir d'autres d'abord.
+  await expectAllOpen(page, ["Premier contact", "La boulangerie en ligne", "Le serveur oublié"]);
 
   const open = async (title: string, slug: string) => {
     await startMission(page, title, slug);
@@ -69,9 +69,8 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await expect(initiation.getByText("Chemins trouvés : 1/1")).toBeVisible();
   await expect(initiation.getByText("Correction ✓")).toBeVisible();
 
-  // 2. Boulangerie débloquée ; le serveur oublié attend encore la boulangerie.
-  await expect(card(page, "La boulangerie en ligne").getByText(/Réussis d'abord/)).toHaveCount(0);
-  await expectLocked(page, "Le serveur oublié", "La boulangerie en ligne");
+  // 2. Boulangerie ; le serveur oublié reste ouvert lui aussi.
+  await expectAllOpen(page, ["La boulangerie en ligne", "Le serveur oublié"]);
   await open("La boulangerie en ligne", "boulangerie");
   await run(page, "curl http://10.10.1.10/sauvegardes/");
   await run(page, "curl http://10.10.1.10/sauvegardes/site-config.bak");
@@ -90,7 +89,7 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await fix.validate(/\+90 XP/);
   await expectXp(240);
 
-  // 3. Serveur oublié, débloqué : « Mission suivante » du débrief ; jusqu'à la session ssh, puis rechargement.
+  // 3. Serveur oublié : « Mission suivante » du débrief ; jusqu'à la session ssh, puis rechargement.
   await debrief.getByRole("link", { name: "Mission suivante : Le serveur oublié" }).click();
   await missionReady(page, "serveur-oublie");
   await goTab(page, "Terminal");

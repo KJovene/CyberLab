@@ -298,7 +298,7 @@ describe("survol : chaque élément cliquable", () => {
   it("l'analyse trouve bien les éléments cliquables (garde-fou du test lui-même)", () => {
     expect(all.length).toBeGreaterThan(10);
     const files = new Set(all.map((c) => c.file));
-    for (const f of ["src/components/atelier/FileTree.tsx", "src/components/mission/MobileTabs.tsx", "src/components/terminal/KeyBar.tsx", "src/components/settings/ThemePicker.tsx"]) {
+    for (const f of ["src/components/atelier/FileTree.tsx", "src/components/mission/MobileTabs.tsx", "src/components/terminal/Terminal.tsx", "src/components/settings/ThemePicker.tsx"]) {
       expect(files, f).toContain(f);
     }
   });

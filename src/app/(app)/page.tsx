@@ -4,7 +4,6 @@ import { MissionCard } from "@/components/home/MissionCard";
 import { PlayerSummary } from "@/components/home/PlayerSummary";
 import { MenuButton } from "@/components/shell/MenuButton";
 import { Logo } from "@/components/ui/Logo";
-import { missions } from "@/missions";
 import { getDb } from "@/server/db/client";
 import { getDashboard } from "@/server/progress";
 import { requireUser } from "@/server/session";
@@ -22,9 +21,6 @@ async function Dashboard() {
   await connection();
   const user = await requireUser("/");
   const dashboard = await getDashboard(getDb(), user.id);
-  const titles = new Map(missions.map((m) => [m.id, m.title]));
-  const requires = new Map(missions.map((m) => [m.id, m.requires ?? []]));
-  const done = new Set(dashboard.missions.filter((m) => m.state === "terminee").map((m) => m.id));
 
   return (
     <>
@@ -44,7 +40,6 @@ async function Dashboard() {
           <li key={m.id} className="grid">
             <MissionCard
               mission={m}
-              lockedBy={(requires.get(m.id) ?? []).filter((id) => !done.has(id)).map((id) => titles.get(id) ?? id)}
               completedOn={m.completedAt ? DATE_FORMAT.format(new Date(m.completedAt)) : null}
             />
           </li>

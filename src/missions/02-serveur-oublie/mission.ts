@@ -360,7 +360,6 @@ export const serveurOublie: MissionDefinition = {
   domain: "reseau",
   difficulty: 2,
   xp: 250,
-  requires: ["boulangerie"],
   summary: SUMMARY,
   briefing: BRIEFING,
   scope: [TARGET_IP],

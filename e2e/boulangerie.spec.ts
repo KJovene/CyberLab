@@ -1,30 +1,17 @@
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { card, expectLocked, goHome, goTab, INITIATION_SOLUTION, run, saveRun, startMission } from "./helpers";
+import { card, expectAllOpen, goHome, goTab, missionReady, run, startMission } from "./helpers";
 
-/** Réussit l'initiation par l'API de sauvegarde (le serveur rejoue les commandes). */
-async function completeInitiation(page: Page) {
-  const res = await saveRun(page, "initiation", INITIATION_SOLUTION);
-  expect(await res.json()).toMatchObject({ captured: true });
-}
-
-test("mission 1 verrouillée tant que l'initiation n'est pas réussie : carte et redirection", async ({ page }) => {
+test("compte neuf : la mission 1 s'ouvre directement (carte et adresse tapée), sans l'initiation", async ({ page }) => {
   await page.goto("/");
-  await expectLocked(page, "La boulangerie en ligne", "Premier contact");
+  await expectAllOpen(page, ["Premier contact", "La boulangerie en ligne", "Le serveur oublié"]);
 
-  // Adresse tapée directement : retour à l'accueil.
+  // Adresse tapée directement : la mission s'affiche (plus de retour à l'accueil).
   await page.goto("/missions/boulangerie");
-  await expect(page).toHaveURL(/\/$/);
-  await expect(card(page, "Premier contact").getByRole("link", { name: "Commencer" })).toBeVisible();
+  await missionReady(page, "boulangerie");
 
-  // La sauvegarde d'une mission verrouillée est refusée.
-  const refused = await page.request.put("/api/missions/boulangerie/run", { data: { actions: [] } });
-  expect(refused.status()).toBe(403);
-
-  await completeInitiation(page);
-  await page.reload();
-  await expect(card(page, "La boulangerie en ligne").getByRole("link", { name: "Commencer" })).toBeVisible();
-  await expect(card(page, "La boulangerie en ligne").getByText(/Réussis d'abord/)).toHaveCount(0);
+  // Sa sauvegarde est acceptée.
+  const saved = await page.request.put("/api/missions/boulangerie/run", { data: { actions: [] } });
+  expect(saved.status()).toBe(200);
 });
 
 const USERS = "/etc/webapp/users.conf";
@@ -33,7 +20,6 @@ const SITE = "/etc/apache2/sites-enabled/000-default.conf";
 const BACKUP = "/var/www/html/sauvegardes/site-config.bak";
 
 test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ page }) => {
-  await completeInitiation(page);
   await page.goto("/");
   await startMission(page, "La boulangerie en ligne", "boulangerie");
 

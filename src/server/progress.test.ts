@@ -18,10 +18,10 @@ import { missionProgress, missionRuns, user } from "./db/schema";
 import {
   ACTION_MAX_BYTES,
   clearRun,
+  getCompletedIds,
   getDashboard,
   getProgress,
   getRun,
-  isMissionUnlocked,
   MAX_FOREIGN_ACTION_BYTES,
   MAX_RUN_BODY_BYTES,
   ReplayBudgetError,
@@ -690,18 +690,18 @@ describe("getDashboard", () => {
     id: "suite",
     order: 2,
     title: "Suite",
-    requires: ["initiation"],
   };
   const list = [missions[0], fake];
 
-  it("calcule états, déblocage et XP", async () => {
+  it("calcule états et XP ; aucune mission verrouillée", async () => {
     let d = await getDashboard(t.db, A, list);
     expect(d.totalXp).toBe(0);
     expect(d.rank.current.id).toBe("recrue");
-    expect(d.missions.map((m) => [m.id, m.unlocked, m.state, m.run])).toEqual([
-      ["initiation", true, "nouvelle", null],
-      ["suite", false, "nouvelle", null],
+    expect(d.missions.map((m) => [m.id, m.state, m.run])).toEqual([
+      ["initiation", "nouvelle", null],
+      ["suite", "nouvelle", null],
     ]);
+    for (const m of d.missions) expect(m).not.toHaveProperty("unlocked");
 
     await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), NOW);
     d = await getDashboard(t.db, A, list);
@@ -710,7 +710,6 @@ describe("getDashboard", () => {
     await saveRun(t.db, A, "initiation", SOLUTION, NOW);
     d = await getDashboard(t.db, A, list);
     expect(d.missions[0]).toMatchObject({ state: "terminee", xp: 100, completedAt: NOW.toISOString() });
-    expect(d.missions[1].unlocked).toBe(true);
     expect(d.totalXp).toBe(100);
 
     await clearRun(t.db, A, "initiation");
@@ -719,34 +718,30 @@ describe("getDashboard", () => {
   });
 });
 
-describe("mission 1 (boulangerie) : verrou et chemins trouvés", () => {
+describe("mission 1 (boulangerie) : ouverte d'emblée, chemins trouvés", () => {
   const LOGIN = "http://10.10.1.10/gestion/connexion.php";
   const SUBMIT = cmd("submit CYBERLAB{fournil_grand_ouvert}");
   const DEFAUT = [cmd("curl http://10.10.1.10/gestion/LISEZMOI.txt"), cmd(`curl -d "identifiant=admin&motdepasse=admin123" ${LOGIN}`), SUBMIT];
   const SAUVEGARDE = [cmd("curl http://10.10.1.10/sauvegardes/site-config.bak"), cmd(`curl -d "identifiant=martin&motdepasse=Chouquette1987" ${LOGIN}`), SUBMIT];
   const boulangerie = missions.find((m) => m.id === "boulangerie")!;
 
-  it("verrouillée tant que l'initiation n'est pas réussie", async () => {
-    let d = await getDashboard(t.db, A);
-    expect(d.missions.map((m) => [m.id, m.unlocked])).toEqual([
-      ["initiation", true],
-      ["boulangerie", false],
-      ["serveur-oublie", false],
+  it("compte neuf : toutes les missions sont proposées, sans en réussir d'autres d'abord", async () => {
+    const d = await getDashboard(t.db, A);
+    expect(d.missions.map((m) => [m.id, m.state])).toEqual([
+      ["initiation", "nouvelle"],
+      ["boulangerie", "nouvelle"],
+      ["serveur-oublie", "nouvelle"],
     ]);
-    expect(isMissionUnlocked(t.db, A, boulangerie)).toBe(false);
-    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
-    d = await getDashboard(t.db, A);
-    expect(d.missions[1]).toMatchObject({ id: "boulangerie", unlocked: true, state: "nouvelle", xp: 0 });
-    expect(isMissionUnlocked(t.db, B, boulangerie)).toBe(false);
   });
 
-  it("le serveur oublié se déverrouille une fois la boulangerie réussie", async () => {
+  it("le serveur oublié se réussit directement, sans l'initiation ni la boulangerie", async () => {
     const serveur = missions.find((m) => m.id === "serveur-oublie")!;
-    await saveRun(t.db, A, "initiation", SOLUTION, NOW);
-    expect(isMissionUnlocked(t.db, A, serveur)).toBe(false);
-    await saveRun(t.db, A, "boulangerie", DEFAUT, NOW);
-    expect(isMissionUnlocked(t.db, A, serveur)).toBe(true);
-    expect((await getDashboard(t.db, A)).missions[2]).toMatchObject({ id: "serveur-oublie", unlocked: true, state: "nouvelle" });
+    const actions = EXAMPLE_RUNS.find(([id]) => id === "serveur-oublie")![1];
+    const r = await saveRun(t.db, A, "serveur-oublie", actions, NOW);
+    expect(r).toMatchObject({ captured: true });
+    expect(getCompletedIds(t.db, A)).toEqual(new Set(["serveur-oublie"]));
+    expect(getProgress(t.db, A, serveur)).toMatchObject({ bestBaseXp: expect.any(Number) });
+    expect((await getDashboard(t.db, A)).missions[2]).toMatchObject({ id: "serveur-oublie", state: "terminee" });
   });
 
   it("getProgress : chemins fusionnés de toutes les parties réussies, filtrés par la mission", async () => {

@@ -8,8 +8,14 @@ describe("registre des missions", () => {
     for (const addr of m.scope) expect(addr.trim()).not.toBe("");
   });
 
-  // Toutes les missions livrées ont une phase de correction (le type la garde facultative pour les tests).
-  it.each(missions.map((m) => [m.id, m] as const))("%s a une phase de correction complète", (_id, m) => {
+  // Toute mission livrée hors du domaine « linux » a une phase de correction (le type la garde facultative :
+  // missions de tests, missions Linux sans faille à corriger).
+  const withCorrection = missions.filter((m) => m.domain !== "linux");
+  it("toute mission dont le domaine n'est pas « linux » a une correction", () => {
+    for (const m of withCorrection) expect(m.correction, m.id).toBeDefined();
+  });
+
+  it.each(withCorrection.map((m) => [m.id, m] as const))("%s a une phase de correction complète", (_id, m) => {
     const c = m.correction;
     expect(c).toBeDefined();
     expect(c!.files.length).toBeGreaterThan(0);
@@ -25,21 +31,18 @@ describe("registre des missions", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it.each(missions.map((m) => [m.id, m] as const))("%s : chaque mission exigée existe et la précède", (_id, m) => {
-    for (const id of m.requires ?? []) {
-      const req = getMission(id);
-      expect(req, id).toBeDefined();
-      expect(req!.order, id).toBeLessThan(m.order);
-    }
+  it.each(missions.map((m) => [m.id, m] as const))("%s : aucune mission exigée (toutes les missions sont ouvertes)", (_id, m) => {
+    expect(m).not.toHaveProperty("requires");
+    expect(getMission(m.id)).toBe(m);
   });
 
-  it.each(missions.map((m) => [m.id, m] as const))("%s : le correctif de référence passe chaque attaque, test fonctionnel et renforcement", (_id, m) => {
+  it.each(withCorrection.map((m) => [m.id, m] as const))("%s : le correctif de référence passe chaque attaque, test fonctionnel et renforcement", (_id, m) => {
     const r = checkFix(m, m.correction!.reference);
     expect(r.validated).toBe(true);
     for (const t of [...r.attacks, ...r.functional, ...r.hardening]) expect(t.passed, `${t.id} : ${t.detail ?? ""}`).toBe(true);
   });
 
-  it.each(missions.map((m) => [m.id, m] as const))("%s : avec les fichiers d'origine, chaque attaque passe encore", (_id, m) => {
+  it.each(withCorrection.map((m) => [m.id, m] as const))("%s : avec les fichiers d'origine, chaque attaque passe encore", (_id, m) => {
     for (const edits of [[], fixOriginals(m)]) {
       const r = checkFix(m, edits);
       expect(r.validated).toBe(false);
@@ -47,9 +50,14 @@ describe("registre des missions", () => {
     }
   });
 
-  it("nextMission : première mission débloquée et pas encore réussie, une fois la mission courante réussie", () => {
+  it("nextMission : la suivante dans l'ordre pas encore réussie (sans aucun verrou), une fois la mission courante réussie", () => {
     expect(nextMission("initiation", [])?.id).toBe("boulangerie");
     expect(nextMission("boulangerie", ["initiation"])?.id).toBe("serveur-oublie");
+    // Compte neuf : une mission réussie directement propose la suivante, sans exiger les précédentes.
+    expect(nextMission("boulangerie", [])?.id).toBe("serveur-oublie");
+    // Dernière mission : on repart du début, vers la première pas encore réussie.
+    expect(nextMission("serveur-oublie", [])?.id).toBe("initiation");
+    expect(nextMission("serveur-oublie", ["initiation"])?.id).toBe("boulangerie");
     // Toutes réussies : rien à proposer.
     expect(nextMission("serveur-oublie", ["initiation", "boulangerie"])).toBeUndefined();
     // Mission rejouée : la suivante non réussie, même plus loin.

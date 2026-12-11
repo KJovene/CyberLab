@@ -65,6 +65,20 @@ describe("SymbolBar", () => {
     expect(labels()).toEqual(["Tab", "|", "$", ">", "&", ";", '"', "'", "#", "-", "~", "/"]);
   });
 
+  it("jeu de touches fourni (terminal) : nom de la barre, touches d'action (sans insertion) et de texte", () => {
+    const onInsert = vi.fn();
+    const action = vi.fn();
+    render(<SymbolBar label="Touches du terminal" keys={[{ label: "Tab", aria: "Complétion", action }, { label: "|", aria: "Tube", text: "|" }]} onInsert={onInsert} />);
+    const bar = screen.getByRole("toolbar", { name: "Touches du terminal" });
+    expect(bar).toHaveClass("hidden", "coarse:flex");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Complétion" }), { isPrimary: true, button: 0 });
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(onInsert).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Tube" }), { isPrimary: true, button: 0 });
+    expect(onInsert).toHaveBeenCalledWith("|");
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+
   it("chaque touche a un nom accessible", () => {
     for (const language of ["html", "ini", "python"] as const) {
       const { unmount } = render(<SymbolBar language={language} onInsert={() => {}} />);
@@ -274,6 +288,28 @@ describe("SymbolBar : au-dessus du clavier virtuel", () => {
     await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
     expect(toolbar().className).toContain("pl-[max(0.25rem,env(safe-area-inset-left))]");
     expect(toolbar().className).toContain("pr-[max(0.25rem,env(safe-area-inset-right))]");
+  });
+
+  it("champ servi fourni (`focusTarget`) : flotte quand ce champ a le focus, pas pour un éditeur", async () => {
+    function Field() {
+      const target = useRef<HTMLInputElement>(null);
+      return (
+        <>
+          <div className="cm-content" contentEditable tabIndex={0} data-testid="code" />
+          <input ref={target} aria-label="Commande" />
+          <SymbolBar onInsert={() => {}} focusTarget={target} />
+        </>
+      );
+    }
+    render(<Field />);
+    const inFlow = toolbar().parentElement;
+    act(() => screen.getByTestId("code").focus());
+    openKeyboard(500);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(toolbar().parentElement).toBe(inFlow);
+    act(() => screen.getByLabelText("Commande").focus());
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
+    expect(keyboardBand()).toEqual({ visibleTop: 0, barTop: 500 });
   });
 
   it("pointeur fin (souris) : jamais déplacée", async () => {

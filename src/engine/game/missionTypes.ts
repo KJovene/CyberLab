@@ -1,7 +1,7 @@
 import type { EventLog, GameEvent } from "../events/eventLog";
 import type { World } from "../world/types";
 
-export type Domain = "bases" | "web" | "reseau";
+export type Domain = "bases" | "web" | "reseau" | "linux";
 
 /**
  * Objectif d'une mission. `isDone` ne lit que les événements, et aucun objectif, chemin ou événement ne
@@ -42,8 +42,6 @@ export interface MissionDefinition {
   domain: Domain;
   difficulty: 1 | 2 | 3;
   xp: number;
-  /** Ids des missions à réussir avant celle-ci. */
-  requires?: string[];
   summary: string;
   briefing: string;
   /** Adresses autorisées pour l'engagement, affichées dans le bandeau de périmètre. */
@@ -55,9 +53,10 @@ export interface MissionDefinition {
   /** L'horloge n'alimente que l'affichage : aucun événement ne doit en dépendre. */
   createWorld: (clock: () => Date) => World;
   /**
-   * Phase de correction (après la capture). Toutes les missions livrées en ont une (vérifié par
-   * `src/missions/missions.test.ts`) ; le type la garde facultative pour les missions factices des tests :
-   * sans `correction`, les actions `fix-*` sont refusées, sans bonus possible.
+   * Phase de correction (après la capture). Toute mission livrée hors du domaine `"linux"` en a une
+   * (vérifié par `src/missions/missions.test.ts`) ; le type la garde facultative pour les missions Linux
+   * (sans faille à corriger) et les missions factices des tests : sans `correction`, les actions `fix-*`
+   * sont refusées, sans bonus possible.
    */
   correction?: MissionCorrection;
 }

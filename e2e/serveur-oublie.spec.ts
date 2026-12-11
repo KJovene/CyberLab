@@ -1,26 +1,13 @@
 import { expect, test } from "./fixtures";
-import { card, goHome, goTab, INITIATION_SOLUTION, saveRun, startMission, type } from "./helpers";
-
-/** Parties réussies des missions précédentes, sauvegardées par l'API (le serveur rejoue les commandes). */
-const PREREQUISITES: [string, string[]][] = [
-  ["initiation", INITIATION_SOLUTION],
-  [
-    "boulangerie",
-    [
-      "curl http://10.10.1.10/gestion/LISEZMOI.txt",
-      'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',
-      "submit CYBERLAB{fournil_grand_ouvert}",
-    ],
-  ],
-];
+import { card, goHome, goTab, startMission, type } from "./helpers";
 
 const VSFTPD = "/etc/vsftpd.conf";
 const KEYS = "/home/deploy/.ssh/authorized_keys";
 const SSHD = "/etc/ssh/sshd_config";
 const PASSWORDS = "/etc/cyberlab/passwords";
 
-test("mission 2 par la clé oubliée dans le FTP anonyme, puis correction validée", async ({ page }) => {
-  for (const [id, lines] of PREREQUISITES) await saveRun(page, id, lines);
+test("compte neuf, mission 2 ouverte directement : par la clé oubliée dans le FTP anonyme, puis correction validée", async ({ page }) => {
+  // Aucune mission réussie avant : « Le serveur oublié » se commence d'emblée.
   await page.goto("/");
   await startMission(page, "Le serveur oublié", "serveur-oublie");
 
@@ -45,6 +32,8 @@ test("mission 2 par la clé oubliée dans le FTP anonyme, puis correction valid�
   const debrief = page.getByRole("region", { name: "Mission accomplie" });
   await expect(debrief).toContainText("Ancienne clé SSH oubliée dans le FTP anonyme");
   await expect(debrief).toContainText("Il reste 1 chemin : Mot de passe prévisible");
+  // Dernière mission, réussie la première : le débrief propose la première pas encore réussie.
+  await expect(debrief.getByRole("link", { name: "Mission suivante : Premier contact" })).toBeVisible();
   await debrief.getByRole("button", { name: "Corriger la faille" }).click();
   const panel = page.getByRole("region", { name: "Corriger la faille" });
   const editor = (path: string) => panel.getByRole("textbox", { name: `Fichier ${path}` });

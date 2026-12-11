@@ -54,7 +54,7 @@ test("indice et guide de l'objectif courant", async ({ page }, info) => {
 });
 
 test("barre de touches mobile : flèche haut rappelle la commande", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "KeyBar visible uniquement sur mobile");
+  test.skip(!isMobile, "barre de touches du terminal visible uniquement sur écran tactile");
   await openMission(page);
   await goTab(page, "Terminal");
   await run(page, "cat mission.txt");

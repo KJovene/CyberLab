@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { fakeKeyboard, setKeyboard } from "./helpers";
 
 /** Captures relues à la main (barre au-dessus du clavier, liste d'autocomplétion). */
 const SHOTS = process.env.E2E_SHOTS_DIR ?? "test-results";
@@ -30,29 +31,6 @@ const settled = (page: Page) => page.waitForTimeout(200);
 
 const blurs = (page: Page) => page.evaluate(() => (window as unknown as { blurs: number }).blurs);
 
-/**
- * Clavier virtuel simulé : Playwright n'en affiche pas. `visualViewport` est remplacé avant le chargement
- * par un double qui suit le vrai, avec `keyboard(h)` pour réduire sa hauteur de `h` px (comme un clavier).
- */
-async function fakeKeyboard(page: Page) {
-  await page.addInitScript(() => {
-    const real = window.visualViewport;
-    if (!real) return;
-    const fake = new EventTarget();
-    let keyboard = 0;
-    for (const key of ["width", "offsetLeft", "offsetTop", "pageLeft", "pageTop", "scale"] as const) {
-      Object.defineProperty(fake, key, { get: () => real[key] });
-    }
-    Object.defineProperty(fake, "height", { get: () => real.height - keyboard });
-    for (const type of ["resize", "scroll"]) real.addEventListener(type, () => fake.dispatchEvent(new Event(type)));
-    Object.defineProperty(window, "visualViewport", { get: () => fake, configurable: true });
-    (window as unknown as { keyboard: (h: number) => void }).keyboard = (h) => {
-      keyboard = h;
-      fake.dispatchEvent(new Event("resize"));
-    };
-  });
-}
-
 test.describe("Éditeur sur écran tactile", () => {
   test.skip(({ isMobile }) => !isMobile, "barre de symboles : écran tactile seulement");
 
@@ -80,7 +58,7 @@ test.describe("Éditeur sur écran tactile", () => {
     const atRest = await symbols(page).boundingBox();
 
     const keyboardHeight = 320;
-    await page.evaluate((h) => (window as unknown as { keyboard: (h: number) => void }).keyboard(h), keyboardHeight);
+    await setKeyboard(page, keyboardHeight);
     const visibleBottom = await page.evaluate(() => window.visualViewport!.height);
     await expect.poll(async () => (await symbols(page).boundingBox())?.y).toBeLessThan(atRest!.y);
     const floating = (await symbols(page).boundingBox())!;
@@ -100,7 +78,7 @@ test.describe("Éditeur sur écran tactile", () => {
     expect(await blurs(page)).toBe(0);
     await page.screenshot({ path: `${SHOTS}/editeur-clavier-${info.project.name}.png`, animations: "disabled" });
 
-    await page.evaluate(() => (window as unknown as { keyboard: (h: number) => void }).keyboard(0));
+    await setKeyboard(page, 0);
     await expect.poll(async () => (await symbols(page).boundingBox())?.y).toBe(atRest!.y);
   });
 

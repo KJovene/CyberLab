@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   fixBonusXp,
   fixXpAvailable,
-  isUnlocked,
   maxMissionXp,
   mergeCapturedRun,
   missionXp,
@@ -62,12 +61,6 @@ describe("scoring", () => {
     expect(top.next).toBeNull();
     expect(top.progress).toBe(1);
     expect(rankFor(275).progress).toBe(0.5);
-  });
-
-  it("isUnlocked", () => {
-    expect(isUnlocked({}, new Set())).toBe(true);
-    expect(isUnlocked({ requires: ["initiation"] }, new Set())).toBe(false);
-    expect(isUnlocked({ requires: ["initiation"] }, new Set(["initiation"]))).toBe(true);
   });
 
   // Mission de 100 XP : deux chemins, deux renforcements.

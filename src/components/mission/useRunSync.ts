@@ -37,7 +37,7 @@ const hasCapture = (run: MissionRun) => run.phase() !== "attack" && !run.scriptR
  * budget ; sinon il part dès que possible, et `beforeunload` avertit si `beforeExit` avait des brouillons.
  *
  * `captureSaved` : le serveur a enregistré un journal qui contient la capture du flag (partie restaurée
- * déjà capturée, ou envoi réussi après la capture). Avant, la mission suivante peut encore y être verrouillée.
+ * déjà capturée, ou envoi réussi après la capture). Avant, la réussite n'est pas encore acquise côté serveur.
  *
  * Date de début : chaque réponse donne celle que le serveur a retenue pour la partie (son rejeu en part).
  * Si elle diffère de celle de `run` (date refusée, partie recréée entre-temps par un autre onglet ou par
