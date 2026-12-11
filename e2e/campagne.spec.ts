@@ -3,8 +3,8 @@ import { card, expectAllOpen, goHome, goTab, INITIATION_SOLUTION, missionReady, 
 
 // XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75
 // correction + 15 renforcement (mot de passe robuste) ; serveur oublié 250 + 125 correction + 25 renforcement.
-// Total 800 : Pentesteur (800). Expert (1500) est hors de portée des missions actuelles (956 XP au plus) :
-// l'accueil annonce d'autres missions plutôt qu'un objectif impossible.
+// Total 800 : Pentesteur (800). Expert (1500) est hors de portée des missions actuelles (1 331 XP au plus,
+// parcours Bases Linux compris) : l'accueil annonce d'autres missions plutôt qu'un objectif impossible.
 const TOTAL_XP = 160 + 240 + 400;
 
 test("campagne complète : initiation, boulangerie, serveur oublié, reprise distante", async ({ page }) => {
@@ -130,8 +130,8 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await fix.editor("/etc/cyberlab/passwords").fill("deploy:Falaise-Tram-Orbite-73!\nsauvegarde:Archives-Nas-58!rk\n");
   await fix.validate(/\+150 XP/);
   await expectXp(400);
-  // Dernière mission : aucune autre à proposer.
-  await expect(debrief.getByRole("link", { name: /Mission suivante/ })).toHaveCount(0);
+  // Dernière mission d'attaque : le débrief propose le parcours Bases Linux, pas encore commencé.
+  await expect(debrief.getByRole("link", { name: "Mission suivante : Premiers pas sur le poste" })).toBeVisible();
   await home();
 
   // Bilan : trois missions terminées et corrigées, chemins trouvés, XP exacte, rang.

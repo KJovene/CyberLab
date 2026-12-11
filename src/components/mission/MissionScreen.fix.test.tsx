@@ -63,6 +63,18 @@ describe("MissionScreen — phase de correction", () => {
     expect(screen.getByRole("heading", { name: "Corriger la faille" })).toHaveFocus();
   });
 
+  it("mission sans phase de correction (parcours Bases Linux) : l'onglet reste « Objectifs », aucune faille à corriger", () => {
+    const solved = ["cat ticket.txt", "tail -n 20 /var/log/auth.log", "cat inventaire.txt", "submit 198.51.100.73"].map(cmd);
+    render(<MissionScreen missionId="linux-journaux" initialActions={solved} />);
+    expect(tabs()).toEqual(["Mission", "Terminal", "Code", "Objectifs"]);
+    expect(screen.getByRole("region", { name: "Mission accomplie" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Objectifs" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Corriger la faille" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Corriger la faille/ })).toBeNull();
+    expect(screen.getByText("Mission accomplie ! Lis le débrief (onglet Mission).")).toBeInTheDocument();
+    expect(screen.queryByText(/corrige la faille/)).toBeNull();
+  });
+
   it("corriger puis vérifier : actions sauvegardées, « Faille corrigée », reprise à l'identique", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<MissionScreen missionId="initiation" initialActions={SOLVED} />);

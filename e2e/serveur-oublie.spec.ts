@@ -32,8 +32,8 @@ test("compte neuf, mission 2 ouverte directement : par la clé oubliée dans le 
   const debrief = page.getByRole("region", { name: "Mission accomplie" });
   await expect(debrief).toContainText("Ancienne clé SSH oubliée dans le FTP anonyme");
   await expect(debrief).toContainText("Il reste 1 chemin : Mot de passe prévisible");
-  // Dernière mission, réussie la première : le débrief propose la première pas encore réussie.
-  await expect(debrief.getByRole("link", { name: "Mission suivante : Premier contact" })).toBeVisible();
+  // Dernière mission d'attaque, réussie la première : le débrief propose la suivante, le parcours Bases Linux.
+  await expect(debrief.getByRole("link", { name: "Mission suivante : Premiers pas sur le poste" })).toBeVisible();
   await debrief.getByRole("button", { name: "Corriger la faille" }).click();
   const panel = page.getByRole("region", { name: "Corriger la faille" });
   const editor = (path: string) => panel.getByRole("textbox", { name: `Fichier ${path}` });

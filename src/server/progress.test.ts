@@ -731,6 +731,9 @@ describe("mission 1 (boulangerie) : ouverte d'emblée, chemins trouvés", () => 
       ["initiation", "nouvelle"],
       ["boulangerie", "nouvelle"],
       ["serveur-oublie", "nouvelle"],
+      ["linux-reperes", "nouvelle"],
+      ["linux-journaux", "nouvelle"],
+      ["linux-droits", "nouvelle"],
     ]);
   });
 
@@ -779,6 +782,10 @@ describe("mission 1 (boulangerie) : ouverte d'emblée, chemins trouvés", () => 
       ["initiation", { found: 1, total: missions[0].paths.length }, "a-faire"],
       ["boulangerie", { found: 1, total: boulangerie.paths.length }, "a-faire"],
       ["serveur-oublie", { found: 0, total: missions[2].paths.length }, "a-faire"],
+      // Parcours Bases Linux : pas de phase de correction.
+      ["linux-reperes", { found: 0, total: 2 }, null],
+      ["linux-journaux", { found: 0, total: 2 }, null],
+      ["linux-droits", { found: 0, total: 2 }, null],
     ]);
     expect(d.maxXp).toBe(missions.reduce((n, m) => n + maxMissionXp(m), 0));
   });

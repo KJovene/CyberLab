@@ -4,7 +4,8 @@ export type TabId = "mission" | "terminal" | "code" | "objectifs" | "correction"
 
 /**
  * Quatre onglets : après la capture, « Objectifs » (tous faits, rappelés en tête du panneau) devient
- * « Correction ».
+ * « Correction ». `captured` : partie capturée d'une mission qui a une phase de correction (une mission du
+ * parcours Bases Linux garde « Objectifs »).
  */
 function tabsFor(captured: boolean): { id: TabId; label: string }[] {
   return [

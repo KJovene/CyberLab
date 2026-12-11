@@ -375,8 +375,10 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
     setBriefingOpen(false);
   }
 
-  // Après la capture, l'onglet Objectifs devient Correction (P5-R14).
-  const activeTab: TabId = captured && tab === "objectifs" ? "correction" : tab;
+  // Après la capture, l'onglet Objectifs devient Correction (P5-R14), si la mission en a une (le parcours
+  // Bases Linux n'en a pas : l'onglet reste Objectifs).
+  const correcting = captured && def.correction !== undefined;
+  const activeTab: TabId = correcting && tab === "objectifs" ? "correction" : tab;
   const show = (...t: TabId[]) => (t.includes(activeTab) ? "" : "hidden lg:block");
   const openCorrection = () => {
     setTab("correction");
@@ -421,7 +423,9 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
           </div>
           {captured && view === "terminal" && (
             <p className="mb-2 rounded-control border border-signal bg-ardoise px-3 py-2 text-base text-signal lg:hidden">
-              Mission accomplie ! Lis le débrief (onglet Mission), puis corrige la faille (onglet Correction).
+              {correcting
+                ? "Mission accomplie ! Lis le débrief (onglet Mission), puis corrige la faille (onglet Correction)."
+                : "Mission accomplie ! Lis le débrief (onglet Mission)."}
             </p>
           )}
           <div className={`min-h-0 flex-1 flex-col ${view === "terminal" ? "flex" : "hidden"}`}>
@@ -502,7 +506,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
           </div>
         </aside>
       </main>
-      <MobileTabs tab={activeTab} onChange={changeTab} captured={captured} />
+      <MobileTabs tab={activeTab} onChange={changeTab} captured={correcting} />
     </div>
   );
 }
