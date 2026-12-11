@@ -65,4 +65,30 @@ describe("automatiser : rejeu indépendant de la date de départ", () => {
     expect(restored.events.all()).toEqual(live.events.all());
     expect(restored.progress()).toEqual({ done: 6, total: 6, captured: true });
   });
+
+  it("enregistrement annulé (W, commande, W+a, puis retour à W) : rejeu identique, horloge comprise", () => {
+    const W = "#!/bin/bash\necho bonjour\n";
+    const startedAt = REPLAY_STARTS[1];
+    const live = new MissionRun(def, { startedAt });
+    live.writeFile("verif.sh", W);
+    live.execute("cat ticket.txt");
+    // Un caractère tapé (enregistrement automatique), puis annulé : la seconde écriture remplace la
+    // première sur place (aucune action entre elles), le fichier revient au contenu qu'il avait déjà.
+    expect(live.writeFile("verif.sh", W + "a")).toEqual({ ok: true, changed: true });
+    expect(live.writeFile("verif.sh", W)).toEqual({ ok: true, changed: true });
+    expect(live.actions()).toEqual([write("verif.sh", W), cmd("cat ticket.txt"), write("verif.sh", W)]);
+    const saved = [...live.actions()];
+    // Rechargement au navigateur (avec transcript) et rejeu serveur (sans, avec budget).
+    const restored = MissionRun.restore(def, saved, { startedAt });
+    const replayed = MissionRun.restore(def, saved, { startedAt, keepTranscript: false, shouldStop: () => false });
+    const runs = [live, restored, replayed];
+    const time = runs.map((r) => r.execute("date +%T").stdout);
+    expect(time[0]).toBe("13:47:16\n");
+    for (const r of runs.slice(1)) {
+      expect(r.actions()).toEqual(live.actions());
+      expect(r.events.all()).toEqual(live.events.all());
+    }
+    expect(time).toEqual([time[0], time[0], time[0]]);
+    expect(live.events.all().filter((e) => e.type === "file_modified")).toHaveLength(1);
+  });
 });

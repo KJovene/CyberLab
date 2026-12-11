@@ -78,6 +78,23 @@ describe("file-write : écriture d'un script dans ~/scripts", () => {
     expect(snapshot(replay)).toEqual(snapshot(run));
   });
 
+  it("écriture fusionnée qui ramène le fichier à son contenu : le rejeu l'applique quand même, à la même heure", () => {
+    const run = MissionRun.create(def, { startedAt: START });
+    run.writeFile("verif.sh", VERIF);
+    run.execute("true");
+    run.writeFile("verif.sh", VERIF + "#");
+    run.writeFile("verif.sh", VERIF);
+    run.execute("true");
+    expect(run.actions()).toEqual([write("verif.sh", VERIF), cmd("true"), write("verif.sh", VERIF), cmd("true")]);
+    const replay = MissionRun.restore(def, run.actions(), { startedAt: START, keepTranscript: false });
+    expect(replay.actions()).toEqual(run.actions());
+    expect(snapshot(replay)).toEqual(snapshot(run));
+    for (const r of [run, replay]) {
+      expect(r.execute("stat scripts/verif.sh | grep Modify").stdout).toContain("13:32:03");
+      expect(r.session.world.clock().toISOString()).toBe("2026-12-08T13:32:05.000Z");
+    }
+  });
+
   it("une action d'horloge : la date de modification est celle de l'action, au navigateur comme au rejeu", () => {
     const run = MissionRun.create(def, { startedAt: START });
     run.execute("true");

@@ -559,7 +559,8 @@ export class MissionRun implements GameHooks {
   /**
    * Écrit `content` dans `~/scripts/<path>` de la machine du joueur, avec son identité (action `file-write`) :
    * dossiers manquants créés (0755), fichier créé en 0644, fichier existant réécrit (droits gardés). Comme
-   * une action du joueur, elle avance l'horloge. Sans changement (même contenu) : rien n'est journalisé.
+   * une action du joueur, elle avance l'horloge. Sans changement (même contenu) : rien n'est journalisé, sauf
+   * au rejeu, qui applique chaque écriture du journal à sa place (voir plus bas).
    * Plusieurs enregistrements du même fichier à la suite, sans autre action entre eux, n'en font qu'une : la
    * dernière action du journal est remplacée sur place, au même instant, sans nouvel événement (son rejeu
    * donne le même monde : rien ne s'est passé entre elles). Refusée sans effet : chemin hors des règles
@@ -571,7 +572,10 @@ export class MissionRun implements GameHooks {
     if (this.depth === 0 && this.script !== null) return refuse(FILE_WRITE_REFUSED.scriptRunning);
     if (!isBashScriptPath(path)) return refuse(FILE_WRITE_REFUSED.path);
     if (utf8Bytes(content) > MAX_FIX_CONTENT_BYTES) return refuse(FILE_WRITE_REFUSED.tooLarge);
-    if (this.scriptFile(path) === content) return { ok: true, changed: false };
+    // Au rejeu, toute écriture journalisée est appliquée, même sans changement : une écriture fusionnée en
+    // direct (W, commande, W+a, puis W remplace W+a sur place) retrouve un fichier qui contient déjà W ;
+    // l'écarter décalerait l'horloge de toutes les actions suivantes et perdrait l'événement de W+a.
+    if (!this.replaying && this.scriptFile(path) === content) return { ok: true, changed: false };
     const action: FileWriteAction = { type: "file-write", path, content };
     const size = fileWriteBytes(action);
     const last = this.log[this.log.length - 1];
