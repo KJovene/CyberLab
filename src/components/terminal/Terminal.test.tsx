@@ -131,7 +131,9 @@ describe("Terminal", () => {
     const bar = screen.getByRole("toolbar", { name: "Touches du terminal" });
     expect(bar).toHaveClass("hidden", "coarse:flex");
     const keys = within(bar).getAllByRole("button");
-    expect(keys.map((b) => b.textContent)).toEqual(["Tab", "↑", "↓", "Ctrl+C", "|", "$", ">", "&", ";", "~", "/", "-", '"', "'"]);
+    // « ^C » (notation du terminal) : libellé court, pour que les 14 touches tiennent en deux rangées à 375 px.
+    expect(keys.map((b) => b.textContent)).toEqual(["Tab", "↑", "↓", "^C", "|", "$", ">", "&", ";", "~", "/", "-", '"', "'"]);
+    expect(within(bar).getByRole("button", { name: "Interrompre (Ctrl+C)" })).toHaveTextContent("^C");
     for (const k of keys) {
       expect(k.getAttribute("aria-label")).toBeTruthy();
       expect(k).toHaveClass("min-h-11", "min-w-11");
@@ -153,7 +155,7 @@ describe("Terminal", () => {
     await user.type(input, "yes{Enter}");
     expect(input).toHaveAttribute("type", "password");
     const bar = screen.getByRole("toolbar", { name: "Touches du terminal" });
-    expect(within(bar).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ctrl+C"]);
+    expect(within(bar).getAllByRole("button").map((b) => b.textContent)).toEqual(["^C"]);
     fireEvent.pointerDown(within(bar).getByRole("button", { name: "Interrompre (Ctrl+C)" }), { isPrimary: true, button: 0 });
     expect(input).toHaveAttribute("type", "text");
     // De retour au shell : toutes les touches.

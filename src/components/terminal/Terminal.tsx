@@ -119,7 +119,9 @@ export function TerminalView({
     action();
     inputRef.current?.focus();
   };
-  const ctrlC: SymbolKey = { label: "Ctrl+C", aria: "Interrompre (Ctrl+C)", action: andFocus(t.cancel) };
+  // « ^C », la notation du terminal : un libellé court, pour que les 14 touches tiennent en deux rangées sur un
+  // téléphone de 375 px (« Ctrl+C » faisait passer la dernière touche sur une troisième rangée).
+  const ctrlC: SymbolKey = { label: "^C", aria: "Interrompre (Ctrl+C)", action: andFocus(t.cancel) };
   /**
    * Tab y est la complétion du terminal (comme la touche Tab), pas une indentation : le clavier d'un téléphone
    * n'a pas de Tab, et seule cette barre reste visible au-dessus du clavier. Invite de mot de passe : ni

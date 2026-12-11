@@ -50,6 +50,17 @@ test.describe("Terminal sur écran tactile", () => {
     }
   });
 
+  test("téléphone de 375 px : les 14 touches tiennent en deux rangées, cibles de 44 px", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await focusedTerminal(page);
+    const keys = await bar(page).getByRole("button").all();
+    expect(keys).toHaveLength(14);
+    const boxes = await Promise.all(keys.map(async (k) => (await k.boundingBox())!));
+    expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(2);
+    for (const box of boxes) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await expect(bar(page).getByRole("button", { name: "Interrompre (Ctrl+C)" })).toHaveText("^C");
+  });
+
   test("clavier ouvert : la barre se pose dessus, la ligne de saisie juste au-dessus, sans défilement de page ; refermé : à sa place", async ({
     page,
   }, info) => {
