@@ -284,10 +284,10 @@ describe("état du shell et sous-shells", () => {
   it("exit sur la machine d'attaque dans une liste : message, puis la ligne s'arrête", () => {
     const s = makeSession();
     expect(s.execute("echo a; exit; echo b")).toMatchObject({
-      stdout: "a\nlogout\n(CyberLab) Tu es déjà sur ta machine.\n",
+      stdout: "a\n(CyberLab) Tu es déjà sur ta machine.\n",
       exitCode: 0,
     });
     expect(s.remote).toBe(false);
-    expect(s.execute("exit 3 && echo b")).toMatchObject({ stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", exitCode: 3 });
+    expect(s.execute("exit 3 && echo b")).toMatchObject({ stdout: "(CyberLab) Tu es déjà sur ta machine.\n", exitCode: 3 });
   });
 });

@@ -328,7 +328,8 @@ const exit: Command = {
     // Dans un sous-shell (tube, $(…)), exit ne termine que lui. Sinon, le reste de la ligne n'est pas exécuté.
     if (subshell) return { stdout: "", stderr, exitCode, exitShell: true };
     const frame = session.popHost();
-    if (!frame) return { stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode, exitShell: true };
+    // Aucun shell à quitter (ta machine) : seulement le message CyberLab, sans « logout » (rien ne se ferme).
+    if (!frame) return { stdout: "(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode, exitShell: true };
     // Shell ouvert par su (ou sudo -s) : bash affiche « exit » ; shell de connexion (su -, sudo -i) : « logout ».
     if (frame.via === "su") return { stdout: frame.loginShell ? "logout\n" : "exit\n", stderr, exitCode, exitShell: true };
     return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode, exitShell: true };

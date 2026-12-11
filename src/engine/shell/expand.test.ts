@@ -227,7 +227,7 @@ describe("boucles for", () => {
 
   it("exit dans une boucle : la ligne s'arrête (la machine d'attaque reste ouverte)", () => {
     const s = makeSession();
-    expect(s.execute("for i in 1 2; do echo $i; exit; done; echo jamais").stdout).toBe("1\nlogout\n(CyberLab) Tu es déjà sur ta machine.\n");
+    expect(s.execute("for i in 1 2; do echo $i; exit; done; echo jamais").stdout).toBe("1\n(CyberLab) Tu es déjà sur ta machine.\n");
     expect(s.execute("for i in 1 2; do echo $i; exit; done | cat; echo suite").stdout).toBe("1\nsuite\n");
   });
 });
