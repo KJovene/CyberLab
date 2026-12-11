@@ -2,14 +2,25 @@ import type { CommandRegistry } from "../commands/registry";
 import type { CommandResult, GameHooks } from "../commands/types";
 import { EVENT_LIMIT_MESSAGE, type EventLog } from "../events/eventLog";
 import { MAX_OUTPUT } from "../limits";
+import { spendWork, workNotice } from "../commands/limits";
+import { canExec } from "../world/perm";
 import type { World } from "../world/types";
 import { DEV_NULL, VfsError, vfsMessage, type VfsErrorCode } from "../world/vfs";
 import type { ForLoop, Pipeline, Redirect, Script, SimpleCommand, Word } from "./ast";
 import { ReplayBudgetError, ShellClosed, UnboundShellError } from "./budget";
 import { expandAssignment, expandWords, ExpansionError, type ExpandContext } from "./expand";
 import type { PatternSteps } from "./glob";
-import { LimitExceeded, limitMessage, MAX_LOOP_ITERATIONS, MAX_PATTERN_STEPS, MAX_SUBSTITUTION_DEPTH } from "./limits";
-import { parseScript } from "./parser";
+import {
+  LimitExceeded,
+  limitMessage,
+  MAX_LOOP_ITERATIONS,
+  MAX_PATTERN_STEPS,
+  MAX_SCRIPT_CHARS,
+  MAX_SCRIPT_COMMANDS,
+  MAX_SCRIPT_DEPTH,
+  MAX_SUBSTITUTION_DEPTH,
+} from "./limits";
+import { parseScript, ScriptReader } from "./parser";
 import type { HostFrame } from "./modes";
 import type { ExecOutput, OutputChunk, ShellSession } from "./session";
 
@@ -140,6 +151,20 @@ interface LineState {
   patterns: PatternSteps;
   /** Shell où la ligne a commencé : fermé (processus tué), la ligne s'arrête (Ruling P7-R17). */
   frame: HostFrame;
+  /** Commandes exécutées par des scripts lancés par la ligne (`MAX_SCRIPT_COMMANDS`). */
+  scriptCommands: number;
+}
+
+/**
+ * Script en cours (fichier lu par `bash`, `./f`, `source`) : `name` préfixe les messages du shell
+ * (`./x.sh: line 3: …` au lieu de `bash: …`, comme bash non interactif), `null` pour un fichier lu par
+ * `source` à l'invite (bash interactif garde `bash: …`) ; `line` : ligne de la commande en cours ;
+ * `fixed` : ligne figée (commandes d'une substitution `$(…)`, numérotées dans leur propre texte).
+ */
+interface ScriptFrame {
+  name: string | null;
+  line: number;
+  fixed?: boolean;
 }
 
 /** Contexte d'exécution d'une liste : sous-shell ou non, profondeur de substitution, paramètres. */
@@ -154,6 +179,17 @@ interface Ctx {
   args: { zero: string; params: readonly string[] };
   /** Maillons du tube en cours (texte de chaque commande) et place de celle-ci (`ps` les voit tourner). */
   pipeline?: { index: number; count: number; text(k: number): string };
+  /** Script en cours d'exécution, s'il y en a un. */
+  script?: ScriptFrame;
+  /** Scripts imbriqués en cours (`MAX_SCRIPT_DEPTH`). */
+  scriptDepth: number;
+}
+
+/** Message du shell (`bash: …`) tel qu'un script l'affiche : `./x.sh: line 3: …`. */
+function say(ctx: Ctx, text: string): string {
+  const frame = ctx.script;
+  if (!frame || frame.name === null || !text.includes("bash: ")) return text;
+  return text.replace(/^bash: /gm, () => `${frame.name}: line ${frame.line}: `);
 }
 
 interface Streams {
@@ -182,11 +218,12 @@ export function executeScript(env: ExecEnv, script: Script, io: ScriptIo): ExecO
     err: { write: (t) => (screen.add("stderr", t), null) },
   };
   const ctx: Ctx = {
-    line: { env, screen, iterations: 0, arith: { used: 0 }, patterns: { left: MAX_PATTERN_STEPS }, frame: env.session.currentFrame },
+    line: { env, screen, iterations: 0, arith: { used: 0 }, patterns: { left: MAX_PATTERN_STEPS }, frame: env.session.currentFrame, scriptCommands: 0 },
     subshell: io.subshell === true,
     interactive: io.interactive === true && lone,
     stdinTerminal: io.stdinTerminal ?? true,
     depth: 0,
+    scriptDepth: 0,
     args: io.args ?? { zero: "bash", params: [] },
   };
   const state = io.subshell ? env.session.snapshot() : null;
@@ -228,12 +265,12 @@ function abortStatus(e: unknown): number | null {
  * Exécute `fn` dans un sous-shell : un développement impossible n'arrête que lui (message, code). Une
  * borne dépassée (`LimitExceeded`) arrête toute la ligne.
  */
-function inSubshell(err: Stream, fn: () => Outcome): Outcome {
+function inSubshell(ctx: Ctx, err: Stream, fn: () => Outcome): Outcome {
   try {
     return fn();
   } catch (e) {
     if (!(e instanceof ExpansionError)) throw e;
-    err.write(e.message, true);
+    err.write(say(ctx, e.message), true);
     return { status: e.status, exitShell: true };
   }
 }
@@ -277,7 +314,7 @@ function runPipeline(ctx: Ctx, pipeline: Pipeline, stdin: string, streams: Strea
     const c: Ctx = i > 0 ? { ...base, stdinTerminal: false } : base;
     const run = () => (cmd.kind === "for" ? runFor(c, cmd, input, io) : runCommand(c, cmd, input, io));
     try {
-      last = sub ? inSubshell(io.err, run) : run();
+      last = sub ? inSubshell(c, io.err, run) : run();
     } finally {
       if (state) session.restore(state);
     }
@@ -343,8 +380,11 @@ function expander(ctx: Ctx, err: Stream): ExpandContext & { substStatus: number 
       const state = session.snapshot();
       let r: Outcome;
       try {
-        const sub: Ctx = { ...ctx, subshell: true, interactive: false, depth: ctx.depth + 1 };
-        r = inSubshell(err, () => runList(sub, parsed.script, "", { out: capture, err }));
+        // Les commandes de la substitution sont numérotées dans son propre texte : la ligne du script reste
+        // celle de la commande qui la contient.
+        const script = ctx.script ? { ...ctx.script, fixed: true } : undefined;
+        const sub: Ctx = { ...ctx, subshell: true, interactive: false, depth: ctx.depth + 1, script };
+        r = inSubshell(sub, err, () => runList(sub, parsed.script, "", { out: capture, err }));
       } finally {
         session.restore(state);
       }
@@ -491,15 +531,25 @@ function applyRedirects(ctx: Ctx, redirects: Redirect[], streams: Streams, x: Ex
   return { fds };
 }
 
+/** Une commande de plus exécutée dans un script : ligne en cours, borne `MAX_SCRIPT_COMMANDS`. */
+function scriptStep(ctx: Ctx, line: number | undefined): void {
+  if (!ctx.script) return;
+  if (!ctx.script.fixed && line !== undefined) ctx.script.line = line;
+  if (++ctx.line.scriptCommands > MAX_SCRIPT_COMMANDS) {
+    throw new LimitExceeded(limitMessage("nombre de commandes exécutées par les scripts", MAX_SCRIPT_COMMANDS));
+  }
+}
+
 function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, stdin: string, streams: Streams): Outcome {
   const env = ctx.line.env;
   const session = env.session;
+  scriptStep(ctx, cmd.line);
   const x = expander(ctx, streams.err);
   // Ordre de bash : mots, redirections, puis affectations (de gauche à droite).
   const argv = expandWords(cmd.words, x);
   const { fds, error } = applyRedirects(ctx, cmd.redirects, streams, x);
   if (error !== undefined) {
-    fds.err.write(error, true);
+    fds.err.write(say(ctx, error), true);
     return { status: 1, exitShell: false };
   }
   const assign = (a: { name: string; value: string; append: boolean }) =>
@@ -522,6 +572,9 @@ function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, s
       session.exported.add(a.name);
     }
     env.events.emit({ type: "command_run", name: argv[0] });
+    // Script (`bash f`, `./f`, `source f`) : exécuté ici, sa sortie va directement aux descripteurs.
+    const script = scriptLaunch(ctx, argv);
+    if (script) return script(fds, fds.in ?? stdin);
     result = invoke(ctx, argv, fds.in ?? stdin, ctx.stdinTerminal && fds.in === null, fds.in !== null ? fds.inFile : null);
   } finally {
     for (const [name, s] of saved) {
@@ -544,11 +597,11 @@ function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, s
     if (failure) {
       exitCode = 1;
       // Vers le même fichier plein, ce message est perdu, comme dans bash.
-      fds.err.write(`${argv[0] === "echo" ? "bash: echo" : argv[0]}: write error: ${vfsReason(failure.code)}`, true);
+      fds.err.write(say(ctx, `${argv[0] === "echo" ? "bash: echo" : argv[0]}: write error: ${vfsReason(failure.code)}`), true);
     }
   };
   const writeErr = () => {
-    if (result.stderr && fds.err.write(result.stderr, true)) exitCode = 1;
+    if (result.stderr && fds.err.write(say(ctx, result.stderr), true)) exitCode = 1;
   };
   // À l'écran, les erreurs d'une commande précèdent sa sortie ; dans un fichier, la sortie vient d'abord.
   if (fds.out.screen) {
@@ -564,11 +617,12 @@ function runCommand(ctx: Ctx, cmd: Extract<SimpleCommand, { kind: "simple" }>, s
 /** `for NOM in MOTS; do LISTE; done` : la liste est exécutée pour chaque mot, dans le shell courant. */
 function runFor(ctx: Ctx, loop: ForLoop, stdin: string, streams: Streams): Outcome {
   const session = ctx.line.env.session;
+  scriptStep(ctx, loop.line);
   const x = expander(ctx, streams.err);
   const items = loop.items === null ? ctx.args.params : expandWords(loop.items, x);
   const { fds, error } = applyRedirects(ctx, loop.redirects, streams, x);
   if (error !== undefined) {
-    fds.err.write(error, true);
+    fds.err.write(say(ctx, error), true);
     return { status: 1, exitShell: false };
   }
   const body: Ctx = { ...ctx, interactive: false, stdinTerminal: ctx.stdinTerminal && fds.in === null };
@@ -637,4 +691,213 @@ function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean,
     console.error(e);
     return { stdout: "", stderr: `${name}: erreur interne du simulateur (CyberLab)`, exitCode: 1 };
   }
+}
+
+// ———————————————————————————————————————— scripts
+
+/** Script lancé par une commande : exécuté avec les descripteurs de la commande (redirections appliquées). */
+type ScriptLaunch = (fds: Fds, stdin: string) => Outcome;
+
+/**
+ * `bash f`, `sh f`, `bash -c texte`, `./f` (chemin avec `/`), `source f`, `. f` : le script s'exécute dans
+ * l'exécuteur, avec le travail, les itérations et le shell de la ligne qui le lance. Sinon `null` (commande
+ * du registre : `bash` seul, `bash --help`, options non simulées).
+ */
+function scriptLaunch(ctx: Ctx, argv: string[]): ScriptLaunch | null {
+  const name = argv[0];
+  if (name === "bash" || name === "sh") {
+    let k = 1;
+    if (argv[k] === "--") k++;
+    const first = argv[k];
+    if (first === undefined) return null;
+    if (k === 1 && first === "-c") {
+      if (argv.length < 3) return null;
+      const zero = argv[3] ?? name;
+      return (fds, stdin) =>
+        inChild(ctx, () => runText(ctx, argv[2], { name: zero, args: { zero, params: argv.slice(4) }, subshell: true }, fds, stdin));
+    }
+    if (k === 1 && first.startsWith("-") && first !== "-") return null;
+    return (fds, stdin) => runFile(ctx, fds, stdin, { path: first, args: argv.slice(k + 1), prog: name, exec: false });
+  }
+  if (name === "source" || name === ".") {
+    if (argv[1] === "--help") return null;
+    return (fds, stdin) => sourceFile(ctx, argv, fds, stdin);
+  }
+  if (name.includes("/") && !name.endsWith("/") && !ctx.line.env.registry.get(name)) {
+    return (fds, stdin) => runFile(ctx, fds, stdin, { path: name, args: argv.slice(1), prog: "bash", exec: true });
+  }
+  return null;
+}
+
+/** Interpréteurs lus sur la ligne `#!` d'un script exécuté par `./f` : bash, ou sh (le même shell ici). */
+const SHEBANGS = new Set(["/bin/bash", "/usr/bin/bash", "/bin/sh", "/usr/bin/sh", "/usr/bin/env bash", "/usr/bin/env sh"]);
+
+/**
+ * Fichier d'un script, lu avec l'identité de la commande : contenu, ou message d'erreur et code (comme
+ * bash : 127 fichier absent, 126 dossier, droits, fichier binaire).
+ */
+function readScript(
+  ctx: Ctx,
+  path: string,
+  who: { prefix: string; exec: boolean },
+): { ok: true; abs: string; text: string } | { ok: false; message: string; status: number } {
+  const session = ctx.line.env.session;
+  const host = session.currentHost;
+  const vfs = host.vfs;
+  const cred = session.cred;
+  const fail = (reason: string, status: number) => ({ ok: false as const, message: `${who.prefix}: ${path}: ${reason}`, status });
+  const abs = vfs.resolve(session.cwd, path, session.home);
+  try {
+    vfs.checkSlash(path, abs, cred);
+  } catch (e) {
+    if (!(e instanceof VfsError)) throw e;
+    return fail(vfsMessage(e.code), e.code === "ENOENT" ? 127 : 126);
+  }
+  let info;
+  try {
+    info = vfs.stat(abs, cred);
+  } catch (e) {
+    if (!(e instanceof VfsError)) throw e;
+    return fail(vfsMessage(e.code), 126);
+  }
+  if (info === null) return fail("No such file or directory", 127);
+  if (info.kind === "dir") return fail("Is a directory", 126);
+  // `./f` : le bit x est exigé (le noyau refuse sinon) ; `bash f` lit seulement le fichier.
+  if (who.exec && !canExec(info, cred)) return fail("Permission denied", 126);
+  let text: string;
+  try {
+    text = vfs.read(abs, cred);
+  } catch (e) {
+    if (!(e instanceof VfsError)) throw e;
+    return fail(vfsMessage(e.code), 126);
+  }
+  ctx.line.env.events.emit({ type: "file_read", host: host.ip, path: abs });
+  if (text.includes("\0") || text.startsWith("\x7fELF")) return fail(who.exec ? "cannot execute binary file: Exec format error" : "cannot execute binary file", 126);
+  if (text.length > MAX_SCRIPT_CHARS) return fail(`(CyberLab) script trop long (${MAX_SCRIPT_CHARS} caractères au plus)`, 126);
+  // Lire un script coûte au travail de la ligne (un script relancé en boucle ne lit pas sans fin).
+  if (!spendWork({ session, host }, 1 + Math.floor(text.length / 256))) return { ok: false, message: workNotice("bash"), status: 1 };
+  return { ok: true, abs, text };
+}
+
+/** Un script de plus dans la pile : au-delà de `MAX_SCRIPT_DEPTH`, toute la ligne s'arrête. */
+function deeper(ctx: Ctx): void {
+  if (ctx.scriptDepth >= MAX_SCRIPT_DEPTH) {
+    throw new LimitExceeded(limitMessage("niveau d'imbrication des scripts (bash, ./script, source)", MAX_SCRIPT_DEPTH));
+  }
+}
+
+/** Événement d'un script lancé, avec l'identité et la machine de la commande qui le lance. */
+function scriptRun(ctx: Ctx, abs: string): void {
+  const session = ctx.line.env.session;
+  ctx.line.env.events.emit({ type: "script_run", host: session.currentHost.ip, path: abs, user: session.cred.user });
+}
+
+/**
+ * Processus fils (`bash f`, `./f`) : il hérite du dossier, de l'umask et des seules variables exportées ;
+ * rien n'en ressort (variables, `cd`, `exit` ne terminent que lui).
+ */
+function inChild(ctx: Ctx, fn: () => Outcome): Outcome {
+  const session = ctx.line.env.session;
+  const state = session.snapshot();
+  try {
+    for (const k of [...session.env.keys()]) if (!session.exported.has(k)) session.env.delete(k);
+    session.lastStatus = 0;
+    return { status: fn().status, exitShell: false };
+  } finally {
+    session.restore(state);
+  }
+}
+
+/** `bash f`, `sh f` ou `./f` : le fichier est lu puis exécuté dans un processus fils. */
+function runFile(ctx: Ctx, fds: Fds, stdin: string, o: { path: string; args: string[]; prog: string; exec: boolean }): Outcome {
+  const r = readScript(ctx, o.path, { prefix: o.prog, exec: o.exec });
+  if (!r.ok) {
+    // `./f` : message du shell qui le lance ; `bash f` : message du nouveau bash.
+    fds.err.write(o.exec ? say(ctx, r.message) : r.message, true);
+    return { status: r.status, exitShell: false };
+  }
+  if (o.exec && r.text.startsWith("#!")) {
+    const interp = r.text.slice(2, (r.text.indexOf("\n") + 1 || r.text.length + 1) - 1).trim().replace(/\s+/g, " ");
+    if (!SHEBANGS.has(interp)) {
+      const message = `bash: ${o.path}: (CyberLab) l'interpréteur « ${interp} » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont.`;
+      fds.err.write(say(ctx, message), true);
+      return { status: 126, exitShell: false };
+    }
+  }
+  deeper(ctx);
+  scriptRun(ctx, r.abs);
+  return inChild(ctx, () => runText(ctx, r.text, { name: o.path, args: { zero: o.path, params: o.args }, subshell: true }, fds, stdin));
+}
+
+/** `source f [args]`, `. f [args]` : le fichier est exécuté dans le shell courant. */
+function sourceFile(ctx: Ctx, argv: string[], fds: Fds, stdin: string): Outcome {
+  const name = argv[0];
+  const k = argv[1] === "--" ? 2 : 1;
+  const file = argv[k];
+  const fail = (message: string, status: number): Outcome => {
+    fds.err.write(say(ctx, message), true);
+    return { status, exitShell: false };
+  };
+  if (file === undefined) return fail(`bash: ${name}: filename argument required\n${name}: usage: ${name} filename [arguments]`, 2);
+  const r = readScript(ctx, file, { prefix: "bash", exec: false });
+  if (!r.ok) return fail(r.status === 126 && r.message.endsWith("Is a directory") ? `bash: ${name}: ${file}: is a directory` : r.message, 1);
+  deeper(ctx);
+  scriptRun(ctx, r.abs);
+  const params = argv.slice(k + 1);
+  // Lu par un script : messages au nom du fichier ; à l'invite, bash interactif garde « bash: ».
+  return runText(ctx, r.text, { name: ctx.script ? file : null, syntaxName: ctx.script ? file : `bash: ${file}`, args: params.length > 0 ? { zero: ctx.args.zero, params } : ctx.args, subshell: ctx.subshell }, fds, stdin);
+}
+
+/**
+ * Exécute le texte d'un script ligne par ligne, comme bash : chaque ligne est analysée puis exécutée ;
+ * une erreur de syntaxe (ou une structure non simulée) arrête le script à sa ligne (code 2), un
+ * développement impossible aussi. `exit` y met fin (`exitShell` : au processus fils de le rendre).
+ */
+function runText(
+  ctx: Ctx,
+  text: string,
+  o: { name: string | null; syntaxName?: string; args: { zero: string; params: readonly string[] }; subshell: boolean },
+  fds: Fds,
+  stdin: string,
+): Outcome {
+  const frame: ScriptFrame = { name: o.name, line: 0 };
+  const c: Ctx = {
+    ...ctx,
+    subshell: o.subshell,
+    // Un script ne lit jamais une saisie : ni ssh, ni su, ni mot de passe (P7-R19).
+    interactive: false,
+    stdinTerminal: ctx.stdinTerminal && fds.in === null,
+    args: o.args,
+    script: frame,
+    scriptDepth: ctx.scriptDepth + 1,
+    pipeline: undefined,
+  };
+  const streams: Streams = { out: fds.out, err: fds.err };
+  const reader = new ScriptReader(text);
+  const prefix = o.syntaxName ?? o.name ?? "bash";
+  let status = 0;
+  let input = stdin;
+  for (let step = reader.next(); step !== null; step = reader.next()) {
+    if (step.kind === "error") {
+      const where = `${prefix}: line ${step.line}: `;
+      const message = where + step.error.replace(/^bash: /, "");
+      const shown = step.near ? `${message}\n${where}\`${reader.lines[step.line - 1] ?? ""}'` : message;
+      fds.err.write(shown, true);
+      return { status: 2, exitShell: false };
+    }
+    let r: Outcome;
+    try {
+      r = runList(c, step.script, input, streams);
+    } catch (e) {
+      // Développement impossible (`${X?vide}`) : comme bash non interactif, le script s'arrête là.
+      if (!(e instanceof ExpansionError)) throw e;
+      fds.err.write(say(c, e.message), true);
+      return { status: e.status, exitShell: false };
+    }
+    input = "";
+    status = r.status;
+    if (r.exitShell) return { status, exitShell: true };
+    checkStop(c);
+  }
+  return { status, exitShell: false };
 }

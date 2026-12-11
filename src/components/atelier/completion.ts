@@ -1,8 +1,9 @@
 /**
- * Autocomplétion de l'éditeur (Python et JavaScript seulement) : mots-clés, fonctions natives et objets
+ * Autocomplétion de l'éditeur (Python, JavaScript et bash) : mots-clés, fonctions natives et objets
  * courants (listes choisies pour un débutant), méthodes usuelles après un point, et noms déjà présents
- * dans le fichier (sources locales de lang-python / lang-javascript). Rien dans les chaînes ni dans les
- * commentaires ; rien pour le HTML, la configuration et le texte.
+ * dans le fichier (sources locales de lang-python / lang-javascript) ; en bash, les mots-clés simulés et
+ * les commandes du terminal (liste fixe : aucune requête). Rien dans les chaînes ni dans les commentaires ;
+ * rien pour le HTML, la configuration et le texte.
  */
 import {
   acceptCompletion,
@@ -17,6 +18,7 @@ import { localCompletionSource as pyLocal } from "@codemirror/lang-python";
 import { syntaxTree } from "@codemirror/language";
 import { Prec, type EditorState, type Extension } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
+import { FAMILIES } from "@/engine/commands/families";
 import type { EditorLanguage } from "./codemirror";
 
 const KEYWORD = "mot-clé";
@@ -169,10 +171,49 @@ const JS_SOURCE = languageSource({
   word: /[A-Za-z_$][\w$]*/,
 });
 
-/** Source d'autocomplétion du langage : aucune hors Python et JavaScript. */
+/** Bash : mots-clés de la boucle for (seule structure simulée) et commandes du terminal, par famille. */
+const BASH_GLOBALS: Completion[] = [
+  ...keywords("for in do done"),
+  ...FAMILIES.flatMap((f) =>
+    f.names.filter((n) => /^[a-z]/.test(n) && n !== "for").map((label) => ({ label, type: "function", detail: f.title.toLowerCase() })),
+  ),
+];
+
+/** Le curseur est dans une chaîne (`'…'`, `"…"`) ou un commentaire (`#` hors guillemets) de sa ligne. */
+function quietBash(before: string): boolean {
+  let quote: string | null = null;
+  for (let i = 0; i < before.length; i++) {
+    const c = before[i];
+    if (quote) {
+      if (c === "\\" && quote === '"') i++;
+      else if (c === quote) quote = null;
+    } else if (c === "\\") i++;
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === "#" && (i === 0 || /\s/.test(before[i - 1]))) return true;
+  }
+  return quote !== null;
+}
+
+const BASH_SOURCE: CompletionSource = (context: CompletionContext): CompletionResult | null => {
+  const typed = context.matchBefore(/[A-Za-z_][\w-]*$/);
+  const text = typed?.text ?? "";
+  const from = typed?.from ?? context.pos;
+  if (!context.explicit && text.length < MIN_TYPED) return null;
+  const line = context.state.doc.lineAt(from);
+  const before = context.state.sliceDoc(line.from, from);
+  // Variable (`$HO`) : pas une commande.
+  if (quietBash(before) || before.endsWith("$") || before.endsWith("${")) return null;
+  if (text && BASH_GLOBALS.some((o) => o.label === text)) return null;
+  const prefix = text.toLowerCase();
+  const options = text.length < FUZZY_FROM ? BASH_GLOBALS.filter((o) => o.label.startsWith(prefix)) : BASH_GLOBALS;
+  return options.length > 0 ? { from, options } : null;
+};
+
+/** Source d'autocomplétion du langage : aucune pour le HTML, la configuration et le texte. */
 export function completionSources(lang: EditorLanguage): CompletionSource[] {
   if (lang === "python") return [PYTHON_SOURCE];
   if (lang === "js") return [JS_SOURCE];
+  if (lang === "bash") return [BASH_SOURCE];
   return [];
 }
 

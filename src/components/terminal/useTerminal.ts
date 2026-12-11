@@ -25,10 +25,13 @@ export type OutputStream = "stdout" | "stderr";
  * - `intercept` : ligne prise en charge par l'interface plutôt que par le moteur ; renvoie l'action à
  *   lancer une fois la ligne d'invite affichée (la sortie arrive ensuite par `write`), ou `null` ;
  * - `busy` : un script s'exécute, la saisie est bloquée sauf Ctrl+C (`onInterrupt`) ;
- * - `inputPrompt` : le script attend une saisie (`input()`) ; Entrée l'envoie à `onInput`.
+ * - `inputPrompt` : le script attend une saisie (`input()`) ; Entrée l'envoie à `onInput` ;
+ * - `beforeLine` : appelé juste avant qu'une ligne du shell s'exécute (hors programme interactif) :
+ *   l'onglet Code y copie dans la machine un script bash modifié mais pas encore enregistré.
  */
 export type TerminalOptions = {
   intercept?: (line: string) => (() => void) | null;
+  beforeLine?: () => void;
   busy?: boolean;
   inputPrompt?: string | null;
   onInput?: (value: string) => void;
@@ -151,6 +154,24 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setInputState(value.slice(0, MAX_COMMAND_LENGTH));
   }, []);
 
+  /** Exécute `line` par le moteur et affiche l'invite (`promptLine`) puis la sortie. */
+  const executeShown = useCallback(
+    (line: string, promptLine: TerminalLine) => {
+      let out: ReturnType<typeof run.execute>;
+      try {
+        out = run.execute(line);
+      } catch (e) {
+        console.error(e);
+        out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
+      }
+      setLines((l) => (out.clear ? cap(outputLines(out, nextId)) : cap([...l, promptLine, ...outputLines(out, nextId)])));
+      setPrompt(run.session.prompt());
+      setMasked(run.session.inputMasked());
+      setInMode(run.session.inMode());
+    },
+    [run, nextId],
+  );
+
   const submit = useCallback(() => {
     const { busy: running, inputPrompt, onInput, intercept } = opts.current;
     if (running) {
@@ -179,6 +200,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     // (pas de développement, ou erreur), le moteur s'en charge.
     const expanded = inMode || !intercept ? null : expandHistory(line, run.session.history);
     const target = expanded?.ok && expanded.changed ? expanded.line : line;
+    if (!inMode) opts.current.beforeLine?.();
     const handler = inMode ? null : (intercept?.(target) ?? null);
     if (handler) {
       // Pris en charge par l'interface (script) : pas d'action `cmd` ; l'historique garde la ligne (développée).
@@ -188,20 +210,23 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
       handler();
       return;
     }
-    let out: ReturnType<typeof run.execute>;
-    try {
-      out = run.execute(line);
-    } catch (e) {
-      console.error(e);
-      out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
-    }
-    setLines((l) =>
-      out.clear ? cap(outputLines(out, nextId)) : cap([...l, promptLine, ...outputLines(out, nextId)]),
-    );
-    setPrompt(run.session.prompt());
-    setMasked(run.session.inputMasked());
-    setInMode(run.session.inMode());
-  }, [input, run, nextId]);
+    executeShown(line, promptLine);
+  }, [input, run, nextId, executeShown]);
+
+  /**
+   * Ligne exécutée comme si elle avait été tapée (« Exécuter » d'un script bash de l'onglet Code : `bash
+   * ~/scripts/…`) : action `cmd` journalisée, historique, invite et sortie. Sans effet pendant un script ou
+   * un programme interactif (la ligne serait lue comme une réponse).
+   */
+  const runLine = useCallback(
+    (line: string) => {
+      if (opts.current.busy || run.session.inMode()) return;
+      const promptLine: TerminalLine = { id: nextId(), kind: "prompt", prompt: run.session.prompt(), text: line };
+      opts.current.beforeLine?.();
+      executeShown(line, promptLine);
+    },
+    [run, nextId, executeShown],
+  );
 
   const historyUp = useCallback(() => {
     if (opts.current.busy || run.session.inMode()) return;
@@ -322,6 +347,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     awaitingInput,
     write,
     echo,
+    runLine,
     suggestions,
     submit,
     historyUp,

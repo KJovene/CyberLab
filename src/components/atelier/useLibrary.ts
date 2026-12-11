@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MAX_SCRIPT_PATH_LENGTH, scriptPathLang, type ScriptLang } from "@/engine/game/runActions";
+import { filePathLang, MAX_SCRIPT_PATH_LENGTH, type FileLang } from "@/engine/game/runActions";
 
-export type LibraryFile = { path: string; language: ScriptLang };
+export type LibraryFile = { path: string; language: FileLang };
 
 /** Fichier ouvert ; `content` : contenu de l'éditeur (enregistré ou non). */
-export type OpenFile = { path: string; language: ScriptLang; content: string };
+export type OpenFile = { path: string; language: FileLang; content: string };
 
 /** Lecture d'un fichier pour l'exécuter (terminal de mission). */
 export type ReadResult =
@@ -40,8 +40,8 @@ const TRANSIENT_STATUSES = new Set([401, 408, 429]);
 /** Erreur du nom d'un fichier (mêmes règles que le serveur), ou `null` s'il est valide. */
 export function pathError(path: string): string | null {
   if (path.trim() === "") return "Donne un nom au fichier (par exemple algos/tri.py).";
-  if (scriptPathLang(path)) return null;
-  if (!/\.(py|js)$/.test(path)) return "Le nom doit se terminer par .py (Python) ou .js (JavaScript).";
+  if (filePathLang(path)) return null;
+  if (!/\.(py|js|sh)$/.test(path)) return "Le nom doit se terminer par .py (Python), .js (JavaScript) ou .sh (script bash).";
   return `Nom invalide : lettres, chiffres, _ . / - seulement, ${MAX_SCRIPT_PATH_LENGTH} caractères au maximum, sans « .. », sans « / » au début ni dossier vide.`;
 }
 
@@ -138,7 +138,7 @@ type Draft = { content: string; base: string | null; refused: string | null };
 /** Brouillon vu de l'interface ; `pending` : à envoyer, ou refusé et pas encore revu par le joueur. */
 type DraftView = { path: string; refused: string | null; pending: boolean };
 
-type FileJson = { path: string; language: ScriptLang; content: string; updatedAt?: string };
+type FileJson = { path: string; language: FileLang; content: string; updatedAt?: string };
 
 /** Budget d'une requête `keepalive` (64 Ko pour toutes celles en cours, marge pour l'enveloppe). */
 const KEEPALIVE_BUDGET_BYTES = 60_000;
@@ -160,8 +160,15 @@ const KEEPALIVE_BUDGET_BYTES = 60_000;
  *
  * `enabled: false` (mission, tant que l'onglet Code n'a pas été ouvert) : rien n'est chargé au montage ;
  * `read` et `list` restent utilisables (commandes du terminal).
+ *
+ * `onSaved` : prévenu de chaque contenu enregistré par le serveur (fichier affiché ou brouillon), dans
+ * l'ordre des enregistrements (onglet Code d'une mission : copie d'un script bash dans la machine).
  */
-export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
+export function useLibrary({ enabled = true, onSaved }: { enabled?: boolean; onSaved?: (path: string, content: string) => void } = {}) {
+  const savedListener = useRef(onSaved);
+  useEffect(() => {
+    savedListener.current = onSaved;
+  });
   const [files, setFiles] = useState<LibraryFile[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [current, setCurrent] = useState<OpenFile | null>(null);
@@ -244,6 +251,7 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
   /** `content` est enregistré pour `path`, en version `base` : brouillon retiré, fichier affiché marqué enregistré. */
   const markSaved = useCallback(
     (path: string, content: string, base: string | null) => {
+      savedListener.current?.(path, content);
       const draft = drafts.current.get(path);
       if (draft?.content === content) setDraft(path, undefined);
       else if (draft) setDraft(path, { ...draft, base });
@@ -364,7 +372,7 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
         const draft = drafts.current.get(path);
         if (draft !== undefined) setDraft(path, undefined);
         if (!file) {
-          show({ path, language: scriptPathLang(path)!, content: draft!.content, saved: "", base: null, conflict: "missing", refused: null });
+          show({ path, language: filePathLang(path)!, content: draft!.content, saved: "", base: null, conflict: "missing", refused: null });
           setSave({ state: "error", message: MISSING + KEPT });
           acknowledge(path, draft!.content);
         } else {
@@ -423,7 +431,7 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
       );
       if (!res) return OFFLINE;
       if (!res.ok) return errorOf(res);
-      setFiles((fs) => [...(fs ?? []).filter((f) => f.path !== path), { path, language: scriptPathLang(path)! }].sort(byPath));
+      setFiles((fs) => [...(fs ?? []).filter((f) => f.path !== path), { path, language: filePathLang(path)! }].sort(byPath));
       await open(path);
       return null;
     },
@@ -444,7 +452,7 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
         if (!res) return OFFLINE;
         if (!res.ok) return (await failureOf(res)).message;
         const version = (await versionOf(res)) ?? known;
-        const language = scriptPathLang(to)!;
+        const language = filePathLang(to)!;
         setFiles((fs) => (fs ?? []).map((f) => (f.path === from ? { path: to, language } : f)).sort(byPath));
         const draft = drafts.current.get(from);
         if (draft !== undefined) {
@@ -482,7 +490,7 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
     if (cur && (cur.content !== cur.saved || cur.conflict)) extra.push(cur.path);
     const known = new Set(list.map((f) => f.path));
     const missing = [...new Set(extra)].filter((p) => !known.has(p));
-    return missing.length === 0 ? list : [...list, ...missing.map((path) => ({ path, language: scriptPathLang(path)! }))].sort(byPath);
+    return missing.length === 0 ? list : [...list, ...missing.map((path) => ({ path, language: filePathLang(path)! }))].sort(byPath);
   }, []);
 
   const applyList = useCallback(
@@ -765,7 +773,7 @@ export function useLibrary({ enabled = true }: { enabled?: boolean } = {}) {
       const cur = currentRef.current;
       if (cur?.path === path) return { ok: true, file: { path, language: cur.language, content: cur.content } };
       const draft = drafts.current.get(path);
-      const language = scriptPathLang(path);
+      const language = filePathLang(path);
       if (draft !== undefined && language) return { ok: true, file: { path, language, content: draft.content } };
       const res = await enqueue(() => request(fileUrl(path)));
       if (res?.status === 404) return { ok: false, missing: true };

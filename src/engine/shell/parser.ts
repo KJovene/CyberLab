@@ -3,13 +3,19 @@ import { lex, type RedirOperator, type Token } from "./lexer";
 
 export type ParseResult = { ok: true; script: Script } | { ok: false; error: string };
 
-class ParseError extends Error {}
+class ParseError extends Error {
+  /** Ligne de l'erreur quand elle n'est pas celle du jeton courant (mot-clé déjà lu). */
+  line?: number;
+}
 
 const near = (tok: string) => new ParseError(`bash: syntax error near unexpected token \`${tok}'`);
 const unexpectedEof = () => new ParseError("bash: syntax error: unexpected end of file");
 const unsimulated = (op: string) => new ParseError(`(CyberLab) l'opérateur « ${op} » n'est pas simulé.`);
 
 export const BACKGROUND_MESSAGE = "(CyberLab) les tâches de fond (&) ne sont pas simulées";
+
+/** Boucles `for` imbriquées au plus (analyse et exécution récursives : pile JavaScript bornée). */
+export const MAX_FOR_NESTING = 64;
 
 /** Mots réservés de bash en tête de commande : structures pas (encore) simulées (`for` l'est). */
 const RESERVED = new Set([
@@ -62,10 +68,26 @@ function toRedirect(op: RedirOperator, fd: number | null, target: Word): Redirec
 }
 
 class Parser {
-  private pos = 0;
-  constructor(private readonly tokens: Token[]) {}
+  pos = 0;
+  /** Boucles `for` ouvertes autour de la position courante. */
+  private loops = 0;
+  /** `eofLine` : ligne d'une erreur en fin de texte (après la dernière ligne). */
+  constructor(
+    private readonly tokens: Token[],
+    private readonly eofLine = 1,
+  ) {}
 
-  private peek(): Token | undefined {
+  /** Ligne où l'analyse s'est arrêtée : celle du jeton courant, ou la fin du texte. */
+  errorLine(e: ParseError): number {
+    return e.line ?? this.tokens[this.pos]?.line ?? this.eofLine;
+  }
+
+  /** Plus aucun jeton à lire. */
+  get atEnd(): boolean {
+    return this.pos >= this.tokens.length;
+  }
+
+  peek(): Token | undefined {
     return this.tokens[this.pos];
   }
 
@@ -74,7 +96,7 @@ class Parser {
     return t?.kind === "op" && t.op === op;
   }
 
-  private skipNewlines(): void {
+  skipNewlines(): void {
     while (this.isOp("\n")) this.pos++;
   }
 
@@ -118,6 +140,45 @@ class Parser {
     return { kind: "list", items };
   }
 
+  /**
+   * Une ligne d'un script : commandes jusqu'au retour à la ligne (`a; b && c`, une boucle sur plusieurs
+   * lignes), comme bash qui lit et exécute un script ligne par ligne. `terminated` : la ligne finit par un
+   * retour à la ligne (sinon par la fin du texte).
+   */
+  unit(): { script: Script; terminated: boolean } {
+    const items: Script["items"] = [];
+    let op: ";" | null = null;
+    for (;;) {
+      items.push({ op, pipeline: this.pipeline() });
+      while (this.isOp("&&") || this.isOp("||")) {
+        const andOr = (this.tokens[this.pos++] as { op: "&&" | "||" }).op;
+        this.skipNewlines();
+        if (!this.peek()) throw unexpectedEof();
+        items.push({ op: andOr, pipeline: this.pipeline() });
+      }
+      const done = (terminated: boolean) => ({ script: { kind: "list" as const, items }, terminated });
+      const t = this.peek();
+      if (!t) return done(false);
+      if (t.kind === "op" && t.op === "\n") {
+        this.pos++;
+        return done(true);
+      }
+      if (t.kind === "op" && t.op === ";") {
+        this.pos++;
+        const n = this.peek();
+        if (!n) return done(false);
+        if (n.kind === "op" && n.op === "\n") {
+          this.pos++;
+          return done(true);
+        }
+        op = ";";
+        continue;
+      }
+      if (t.kind === "op" && t.op === "&") throw new ParseError(BACKGROUND_MESSAGE);
+      throw near(tokenText(t));
+    }
+  }
+
   private pipeline(): Pipeline {
     const commands = [this.command()];
     for (;;) {
@@ -132,6 +193,17 @@ class Parser {
 
   /** `for NOM [in MOTS] ; do LISTE ; done [redirections]` (le `for` est le jeton courant). */
   private forLoop(): ForLoop {
+    const line = this.tokens[this.pos].line;
+    if (this.loops >= MAX_FOR_NESTING) throw new ParseError(`(CyberLab) boucles for imbriquées limitées à ${MAX_FOR_NESTING}.`);
+    this.loops++;
+    try {
+      return this.forBody(line);
+    } finally {
+      this.loops--;
+    }
+  }
+
+  private forBody(line: number): ForLoop {
     this.pos++;
     const nameTok = this.peek();
     if (!nameTok) throw near("newline");
@@ -171,7 +243,7 @@ class Parser {
     }
     const after = this.peek();
     if (after?.kind === "word" || (after?.kind === "op" && after.op === "(")) throw near(tokenText(after));
-    return { kind: "for", name, items, body, redirects };
+    return { kind: "for", line, name, items, body, redirects };
   }
 
   private command(): SimpleCommand {
@@ -182,6 +254,7 @@ class Parser {
     }
     if (first?.kind === "word" && isKeyword(first.word, "for")) return this.forLoop();
     if (first?.kind === "word" && (isKeyword(first.word, "do") || isKeyword(first.word, "done"))) throw near(first.word.raw);
+    const line = first?.line;
     const assignments: Word[] = [];
     const words: Word[] = [];
     const redirects: Redirect[] = [];
@@ -193,7 +266,9 @@ class Parser {
         if (words.length === 0 && isAssignment(t.word)) assignments.push(t.word);
         else {
           if (words.length === 0 && assignments.length === 0 && redirects.length === 0 && isReserved(t.word)) {
-            throw new ParseError(`(CyberLab) le mot-clé « ${t.word.raw} » n'est pas simulé.`);
+            const e = new ParseError(`(CyberLab) le mot-clé « ${t.word.raw} » n'est pas simulé.`);
+            e.line = t.line;
+            throw e;
           }
           words.push(t.word);
         }
@@ -205,24 +280,79 @@ class Parser {
         this.pos++;
         redirects.push(toRedirect(t.op, t.fd, target.word));
       } else if (t.op === "(") {
+        // `nom() { … }` : définition de fonction.
+        const next = this.tokens[this.pos + 1];
+        if (words.length === 1 && assignments.length === 0 && redirects.length === 0 && next?.kind === "op" && next.op === ")") {
+          throw new ParseError("(CyberLab) les fonctions ne sont pas simulées.");
+        }
         throw near("(");
       } else {
         break;
       }
     }
-    return { kind: "simple", assignments, words, redirects };
+    return { kind: "simple", line, assignments, words, redirects };
   }
 }
 
 /** Analyse une ligne ou un script en liste de tubes, comme bash (sans rien développer). */
 export function parseScript(text: string): ParseResult {
   const lexed = lex(text);
-  if (!lexed.ok) return lexed;
+  if (!lexed.ok) return { ok: false, error: lexed.error };
   try {
     return { ok: true, script: new Parser(lexed.tokens).script() };
   } catch (e) {
     if (e instanceof ParseError) return { ok: false, error: e.message };
     throw e;
+  }
+}
+
+/** Étape d'un script lu ligne par ligne : une ligne à exécuter, ou l'erreur qui arrête le script. */
+export type ScriptStep =
+  | { kind: "run"; line: number; script: Script }
+  /** `near` : erreur « syntax error near unexpected token » (bash affiche ensuite la ligne fautive). */
+  | { kind: "error"; line: number; error: string; near: boolean };
+
+/**
+ * Lecture d'un script comme bash : une ligne (ou une structure sur plusieurs lignes) est analysée puis
+ * exécutée avant la suivante ; une erreur de syntaxe n'arrête le script qu'à sa ligne (les précédentes
+ * ont été exécutées). Le texte est découpé une seule fois.
+ */
+export class ScriptReader {
+  private readonly parser: Parser;
+  private readonly lexError: { error: string; line: number } | null;
+  private failed = false;
+  readonly lines: string[];
+
+  constructor(text: string) {
+    this.lines = text.split("\n");
+    const lexed = lex(text);
+    this.lexError = lexed.ok ? null : { error: lexed.error, line: lexed.line };
+    // Fin de texte : la ligne qui suit le dernier retour à la ligne (comme le compteur de lignes de bash).
+    this.parser = new Parser(lexed.tokens, this.lines.length);
+  }
+
+  /** Ligne suivante, ou `null` à la fin (et après une erreur). */
+  next(): ScriptStep | null {
+    if (this.failed) return null;
+    const p = this.parser;
+    p.skipNewlines();
+    const lexFailure = (): ScriptStep => {
+      this.failed = true;
+      return { kind: "error", line: this.lexError!.line, error: this.lexError!.error, near: false };
+    };
+    const first = p.peek();
+    if (!first) return this.lexError ? lexFailure() : null;
+    try {
+      const { script, terminated } = p.unit();
+      // Ligne coupée par le mot qui n'a pas pu être lu (guillemet non fermé) : elle n'est pas exécutée.
+      if (!terminated && this.lexError) return lexFailure();
+      return { kind: "run", line: first.line, script };
+    } catch (e) {
+      if (!(e instanceof ParseError)) throw e;
+      if (this.lexError && p.atEnd) return lexFailure();
+      this.failed = true;
+      return { kind: "error", line: p.errorLine(e), error: e.message, near: e.message.includes("near unexpected token") };
+    }
   }
 }
 

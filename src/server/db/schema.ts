@@ -133,7 +133,8 @@ export const userFiles = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     path: text("path").notNull(),
     content: text("content").notNull().default(""),
-    language: text("language", { enum: ["python", "js"] }).notNull(),
+    // Pas de contrainte en base (texte) : ajouter un langage ne demande pas de migration.
+    language: text("language", { enum: ["python", "js", "bash"] }).notNull(),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.userId, t.path] })],

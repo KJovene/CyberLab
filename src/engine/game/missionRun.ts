@@ -16,11 +16,14 @@ import {
   type NetCall,
   type NetResult,
 } from "../net/types";
+import { VfsError, vfsMessage } from "../world/vfs";
 import { checkFix as runFixCheck, FIX_REFUSED, fixOriginals, type FixReport } from "./fix";
 import type { FixEdit, FixFile, MissionDefinition, MissionPhase } from "./missionTypes";
 import {
   asRunAction,
+  isBashScriptPath,
   MAX_FIX_CONTENT_BYTES,
+  MAX_RUN_FILE_CHARS,
   MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_TRANSCRIPT_ENTRIES,
@@ -39,6 +42,18 @@ import { ReplayBudgetError } from "../shell/budget";
 
 type ScriptAction = Extract<RunAction, { type: "script" }>;
 type FixEditAction = Extract<RunAction, { type: "fix-edit" }>;
+type FileWriteAction = Extract<RunAction, { type: "file-write" }>;
+
+/** Écriture d'un fichier de l'onglet Code dans la machine : `changed` faux si le fichier avait déjà ce contenu. */
+export type FileWriteResult = { ok: true; changed: boolean } | { ok: false; message: string };
+
+/** Messages d'une écriture refusée (`writeFile`). */
+export const FILE_WRITE_REFUSED = {
+  path: "(CyberLab) nom de script invalide : un fichier .sh de ~/scripts (lettres, chiffres, _ . / -).",
+  tooLarge: `(CyberLab) script trop volumineux pour ta machine (${MAX_FIX_CONTENT_BYTES / 1000} Ko au plus).`,
+  logFull: "(CyberLab) journal des fichiers de la partie plein : recommence la mission pour repartir de zéro.",
+  scriptRunning: "(CyberLab) un script est en cours d'exécution — attends sa fin ou arrête-le (Ctrl+C).",
+} as const;
 /** Action journalisée par une entrée du joueur (le script a son propre chemin : `endScript`). */
 type PlayerAction = Exclude<RunAction, ScriptAction>;
 
@@ -138,6 +153,9 @@ export class MissionRun implements GameHooks {
   private readonly clock: SimClock;
   /** Actions du journal qui avancent l'horloge (toutes sauf `fix-edit`, voir `tick`). */
   private clockSteps = 0;
+
+  /** Taille cumulée du JSON des actions `file-write` du journal. */
+  private fileChars = 0;
 
   /** Phase de correction : dernière version de chaque fichier modifié (ordre de première modification). */
   private readonly edits = new Map<string, FixEdit>();
@@ -445,6 +463,10 @@ export class MissionRun implements GameHooks {
         case "interrupt":
           run.interrupt();
           break;
+        // Une écriture refusée (chemin invalide, trop gros…) est écartée du journal, sans effet.
+        case "file-write":
+          run.writeFile(known.path, known.content);
+          break;
         case "script":
           run.replayScript(known, opts.shouldStop);
           break;
@@ -491,6 +513,95 @@ export class MissionRun implements GameHooks {
     const level = Math.min(used + 1, 3);
     this.events.emit({ type: "hint_used", objectiveId: current.id, level });
     return { objectiveLabel: def.label, level, text: def.hints[level - 1] };
+  }
+
+  // --- Fichiers de l'onglet Code (scripts bash) ---
+
+  /** Contenu de `~/scripts/<path>` sur la machine du joueur, ou `null` (absent, dossier, illisible). */
+  scriptFile(path: string): string | null {
+    const { cred, home } = this.session.login;
+    const vfs = this.session.world.attacker.vfs;
+    const abs = `${home}/scripts/${path}`;
+    try {
+      return vfs.stat(abs, cred)?.kind === "file" ? vfs.read(abs, cred) : null;
+    } catch (e) {
+      if (e instanceof VfsError) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Écrit `content` dans `~/scripts/<path>` de la machine du joueur, avec son identité (action `file-write`) :
+   * dossiers manquants créés (0755), fichier créé en 0644, fichier existant réécrit (droits gardés). Comme
+   * une action du joueur, elle avance l'horloge. Sans changement (même contenu) : rien n'est journalisé.
+   * Plusieurs enregistrements du même fichier à la suite, sans autre action entre eux, n'en font qu'une : la
+   * dernière action du journal est remplacée sur place, au même instant, sans nouvel événement (son rejeu
+   * donne le même monde : rien ne s'est passé entre elles). Refusée sans effet : chemin hors des règles
+   * (`.sh` sous `~/scripts`), plus de 100 000 octets, journal des fichiers plein, script en cours, écriture
+   * impossible dès le premier dossier (droits).
+   */
+  writeFile(path: string, content: string): FileWriteResult {
+    const refuse = (message: string): FileWriteResult => ({ ok: false, message });
+    if (this.depth === 0 && this.script !== null) return refuse(FILE_WRITE_REFUSED.scriptRunning);
+    if (!isBashScriptPath(path)) return refuse(FILE_WRITE_REFUSED.path);
+    if (utf8Bytes(content) > MAX_FIX_CONTENT_BYTES) return refuse(FILE_WRITE_REFUSED.tooLarge);
+    if (this.scriptFile(path) === content) return { ok: true, changed: false };
+    const action: FileWriteAction = { type: "file-write", path, content };
+    const size = JSON.stringify(action).length;
+    const last = this.log[this.log.length - 1];
+    const previous = !this.replaying && last?.type === "file-write" && asRunAction(last) !== null && (last as FileWriteAction).path === path ? (last as FileWriteAction) : null;
+    const chars = this.fileChars - (previous ? JSON.stringify(previous).length : 0) + size;
+    if (chars > MAX_RUN_FILE_CHARS) return refuse(FILE_WRITE_REFUSED.logFull);
+    // Même instant que l'action remplacée ; sinon le pas suivant de l'horloge.
+    if (previous) {
+      this.clock.rewind(this.clockSteps - 1);
+      this.clock.tick();
+    } else this.tick();
+    const done = this.depositFile(path, content, previous === null);
+    if (!done.changed) return refuse(done.message!);
+    if (previous) this.log[this.log.length - 1] = action;
+    else this.append(action);
+    this.fileChars = chars;
+    this.notify();
+    return done.message === undefined ? { ok: true, changed: true } : refuse(done.message);
+  }
+
+  /**
+   * Écrit le fichier dans le monde ; `changed` : le monde a changé (même si l'écriture du fichier a échoué
+   * après la création d'un dossier : l'action est alors journalisée, son rejeu refait la même chose).
+   */
+  private depositFile(path: string, content: string, emit: boolean): { changed: boolean; message?: string } {
+    const { cred, home } = this.session.login;
+    const host = this.session.world.attacker;
+    const vfs = host.vfs;
+    const shown = `scripts/${path}`;
+    const created: string[] = [];
+    const report = (changed: boolean, message?: string) => {
+      if (emit) for (const p of created) this.events.emit({ type: "file_created", host: host.ip, path: p });
+      return { changed, message };
+    };
+    try {
+      let dir = home;
+      for (const seg of ["scripts", ...path.split("/").slice(0, -1)]) {
+        dir += `/${seg}`;
+        const kind = vfs.stat(dir, cred)?.kind;
+        if (kind === undefined) {
+          vfs.mkdir(dir, { cred, mode: 0o755 });
+          created.push(dir);
+        } else if (kind !== "dir") throw new VfsError("ENOTDIR", dir);
+      }
+      const abs = `${home}/scripts/${path}`;
+      const existed = vfs.stat(abs, cred) !== null;
+      vfs.write(abs, content, { cred, mode: 0o644 });
+      if (emit) {
+        report(true);
+        this.events.emit({ type: existed ? "file_modified" : "file_created", host: host.ip, path: abs });
+      }
+      return { changed: true };
+    } catch (e) {
+      if (!(e instanceof VfsError)) throw e;
+      return report(created.length > 0, `(CyberLab) impossible de copier ${shown} dans ta machine : ${vfsMessage(e.code)}`);
+    }
   }
 
   // --- Phase de correction ---

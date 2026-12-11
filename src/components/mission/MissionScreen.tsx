@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { scriptCommandLine, scriptPathLang, type SavedAction } from "@/engine/game/runActions";
+import { filePathLang, scriptCommandLine, type SavedAction } from "@/engine/game/runActions";
 import { MissionRun } from "@/engine/game/missionRun";
 import { fixXpAvailable, mergeCapturedRun, progressXp, type CapturedRun, type MissionProgress } from "@/engine/game/scoring";
 import { getMission, nextMission } from "@/missions";
@@ -20,9 +20,10 @@ import { SaveStatus } from "./SaveStatus";
 import { useRunSync } from "./useRunSync";
 import { MobileTabs, type TabId } from "./MobileTabs";
 import { HintPanel, ObjectivesPanel, type HintView } from "./ObjectivesPanel";
-import { listScripts, notFound, parseScriptLine, wrongLanguage, type ScriptLine } from "./scriptCommand";
+import { listScripts, notFound, parseScriptLine, scriptsDir, worldScripts, wrongLanguage, type ScriptLine } from "./scriptCommand";
 import { useFixEditor } from "./useFixEditor";
 import { useScriptRunner, type ScriptLoad } from "./useScriptRunner";
+import { useWorldScripts } from "./useWorldScripts";
 
 /** Zone principale (ordinateur : bascule au-dessus ; mobile : onglets Terminal et Code). */
 type MainView = "terminal" | "code";
@@ -209,7 +210,13 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
   const [briefingAutoClosed, setBriefingAutoClosed] = useState(false);
   /** `null` au rendu serveur et avant l'hydratation. */
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
-  const lib = useLibrary({ enabled: codeOpened });
+  // Scripts bash : chaque enregistrement est copié dans ~/scripts de la machine (`useWorldScripts`).
+  const syncScript = useRef<(path: string, content: string) => void>(() => {});
+  const lib = useLibrary({ enabled: codeOpened, onSaved: (path, content) => syncScript.current(path, content) });
+  const copies = useWorldScripts(run, lib);
+  useEffect(() => {
+    syncScript.current = copies.sync;
+  });
   /** Incrémenté par « Exécuter » : demande de focus sur le terminal (0 : aucune). */
   const [focusRequest, setFocusRequest] = useState(0);
   const terminalInput = useRef<HTMLInputElement>(null);
@@ -221,6 +228,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
     inputPrompt: scripts.inputPrompt,
     onInput: scripts.answer,
     onInterrupt: scripts.stop,
+    beforeLine: copies.beforeLine,
     intercept: (line) => {
       const cmd = parseScriptLine(line, run.session);
       return cmd ? () => runScriptLine(cmd) : null;
@@ -261,10 +269,13 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
       void scripts.exclusive(async (signal) => {
         const r = await lib.list();
         if (signal.aborted) return;
+        // Bibliothèque Python/JS et fichiers de la machine (scripts bash copiés, fichiers créés au terminal).
+        const { cred, home } = run.session.login;
+        const machine = worldScripts(run.session.world.attacker.vfs, scriptsDir(home), cred);
         const out =
           "error" in r
             ? { stdout: "", stderr: `ls: cannot access '${cmd.targets[0].arg}': ${r.error}` }
-            : listScripts(r.files, cmd);
+            : listScripts([...r.files.filter((f) => f.language !== "bash"), ...machine], cmd);
         term.write("stdout", out.stdout);
         term.write("stderr", endLine(out.stderr));
       });
@@ -272,7 +283,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
     }
     const { command, lang, path, abs } = cmd;
     const load = async (): Promise<ScriptLoad> => {
-      const fileLang = path === null ? null : scriptPathLang(path);
+      const fileLang = path === null ? null : filePathLang(path);
       if (path === null || fileLang === null) return { ok: false, ...notFound(command, abs) };
       if (fileLang !== lang) return { ok: false, ...wrongLanguage(command, path) };
       const r = await lib.read(path);
@@ -294,13 +305,32 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
     else setTab(t);
   }
 
-  /** « Exécuter » de l'onglet Code : la commande et la sortie s'affichent dans le terminal. */
+  /**
+   * « Exécuter » de l'onglet Code : la commande et la sortie s'affichent dans le terminal. Un script bash
+   * est d'abord copié dans la machine, puis lancé comme une ligne tapée (`bash ~/scripts/…`, journalisée).
+   */
   function runFromEditor(file: OpenFile) {
     showView("terminal");
     setFocusRequest((n) => n + 1);
-    term.echo(scriptCommandLine(file.language, file.path));
-    void scripts.execute({ lang: file.language, file: file.path, load: async () => ({ ok: true, code: file.content }) }, term.write);
+    if (file.language === "bash") {
+      copies.sync(file.path, file.content);
+      term.runLine(`bash ~/scripts/${file.path}`);
+      return;
+    }
+    const lang = file.language;
+    term.echo(scriptCommandLine(lang, file.path));
+    void scripts.execute({ lang, file: file.path, load: async () => ({ ok: true, code: file.content }) }, term.write);
   }
+
+  const shown = lib.current;
+  const worldCopy =
+    shown?.language === "bash"
+      ? {
+          state: copies.stateOf(shown.path, shown.content),
+          error: copies.error?.path === shown.path ? copies.error.message : null,
+          onCopy: () => copies.sync(shown.path, shown.content),
+        }
+      : null;
 
   const objectives = run.objectives();
   const phase = run.phase();
@@ -389,6 +419,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
                 supported={supported}
                 busy={scripts.busy}
                 blocked={run.scriptBlocked()}
+                world={worldCopy}
                 onRun={runFromEditor}
                 onStop={scripts.stop}
                 className="min-h-0 flex-1"

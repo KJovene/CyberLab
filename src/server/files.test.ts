@@ -24,6 +24,17 @@ describe("validatePath", () => {
     expect(validatePath("a.py")).toEqual({ ok: true, language: "python" });
     expect(validatePath("dossier/sous-dossier/mon_script.js")).toEqual({ ok: true, language: "js" });
     expect(validatePath("a".repeat(117) + ".py").ok).toBe(true);
+    // Scripts bash : copiés dans ~/scripts de la mission par l'onglet Code.
+    expect(validatePath("outils/verif.sh")).toEqual({ ok: true, language: "bash" });
+  });
+
+  it("un script bash s'enregistre, se relit et se renomme comme les autres", async () => {
+    expect(await writeFile(t.db, A, "verif.sh", "#!/bin/bash\necho ok\n")).toMatchObject({ ok: true });
+    const r = await readFile(t.db, A, "verif.sh");
+    expect(r.ok && [r.file.content, r.file.language]).toEqual(["#!/bin/bash\necho ok\n", "bash"]);
+    expect(await renameFile(t.db, A, "verif.sh", "verif.py")).toMatchObject({ ok: true });
+    const p = await readFile(t.db, A, "verif.py");
+    expect(p.ok && p.file.language).toBe("python");
   });
 
   it.each([
@@ -42,6 +53,9 @@ describe("validatePath", () => {
     ["é.py"],
     ["a\\b.py"],
     ["a.PY"],
+    ["../x.sh"],
+    ["a.SH"],
+    [".sh"],
   ])("refuse %j", (p) => {
     expect(validatePath(p).ok).toBe(false);
   });

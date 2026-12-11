@@ -50,6 +50,8 @@ export interface Redirect {
 /** `for NAME in WORDS; do LIST; done` (Task 2) : `items` absent = `"$@"`. */
 export interface ForLoop {
   kind: "for";
+  /** Ligne du script où commence la boucle (messages `./x.sh: line N: …`). */
+  line?: number;
   name: string;
   items: Word[] | null;
   body: Script;
@@ -59,6 +61,8 @@ export interface ForLoop {
 export type SimpleCommand =
   | {
       kind: "simple";
+      /** Ligne du script où commence la commande (messages `./x.sh: line N: …`). */
+      line?: number;
       /** `NOM=valeur` en tête de commande. */
       assignments: Word[];
       words: Word[];

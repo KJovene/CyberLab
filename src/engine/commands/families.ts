@@ -37,7 +37,7 @@ export const FAMILIES: { title: string; names: string[] }[] = [
     title: "Shell",
     names: [
       "help", "man", "history", "clear", "env", "export", "unset", "set", "type", "test", "[", "true",
-      "false", ":", "for", "exit",
+      "false", ":", "for", "bash", "sh", "source", ".", "exit",
     ],
   },
   {

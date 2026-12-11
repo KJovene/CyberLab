@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
+import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FILE_CHARS, MAX_RUN_FIX_CHARS, MAX_RUN_SCRIPT_CHARS, type RunAction } from "@/engine/game/runActions";
+import { makeTestWorld } from "@/engine/testing/fixtures";
 import { FIX_SECRET, FIX_TARGET, GOOD_FIX, makeFixMission, REFERENCE_FIX, SITE_CONF } from "@/engine/testing/fixMission";
 import { MAX_NET_CALL_CHARS, type NetCall } from "@/engine/net/types";
 import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
@@ -391,9 +392,13 @@ describe("RunActionsSchema : actions script", () => {
   });
 
   it("MAX_RUN_BODY_BYTES déduit du poids maximal déclaré par chaque type ; chaque action la plus lourde tient dans le sien", () => {
-    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "fix-check", "fix-edit", "fix-reveal", "hint", "interrupt", "script"]);
+    expect(Object.keys(ACTION_MAX_BYTES).sort()).toEqual(["cmd", "file-write", "fix-check", "fix-edit", "fix-reveal", "hint", "interrupt", "script"]);
     expect(MAX_RUN_BODY_BYTES).toBe(
-      MAX_ACTIONS * ACTION_MAX_BYTES.cmd.perAction + ACTION_MAX_BYTES.script.perRun + ACTION_MAX_BYTES["fix-edit"].perRun + 1024,
+      MAX_ACTIONS * ACTION_MAX_BYTES.cmd.perAction +
+        ACTION_MAX_BYTES.script.perRun +
+        ACTION_MAX_BYTES["fix-edit"].perRun +
+        ACTION_MAX_BYTES["file-write"].perRun +
+        1024,
     );
     for (const type of ["fix-check", "fix-reveal"] as const) {
       expect(Buffer.byteLength(JSON.stringify({ type }) + ","), type).toBeLessThanOrEqual(ACTION_MAX_BYTES[type].perAction);
@@ -492,6 +497,72 @@ describe("RunActionsSchema : actions de correction", () => {
     const actions = Array.from({ length: m }, () => heavy);
     expect(ok(actions)).toBe(true);
     expect(Buffer.byteLength(JSON.stringify(actions))).toBeLessThanOrEqual(ACTION_MAX_BYTES["fix-edit"].perRun);
+  });
+});
+
+describe("RunActionsSchema et saveRun : file-write (scripts bash de l'onglet Code)", () => {
+  const write = (path: string, content: string) => ({ type: "file-write", path, content });
+  const ok = (actions: unknown[]) => RunActionsSchema.safeParse(actions).success;
+  const def: MissionDefinition = {
+    id: "script-bash",
+    order: 1,
+    title: "Script",
+    domain: "bases",
+    difficulty: 1,
+    xp: 10,
+    summary: "s",
+    briefing: "b",
+    scope: ["10.10.0.10"],
+    objectives: [
+      { id: "lance", label: "lance", isDone: (ev) => ev.some((e) => e.type === "script_run" && e.path === "/home/recrue/scripts/verif.sh"), hints: ["a", "b", "c"] },
+      { id: "web", label: "web", isDone: (ev) => ev.some((e) => e.type === "http_request" && e.host === "10.10.0.10"), hints: ["a", "b", "c"] },
+    ],
+    flag: "CYBERLAB{x}",
+    paths: [],
+    debrief: "d",
+    createWorld: (clock) => makeTestWorld(clock),
+  };
+  const list = [def];
+  const VERIF = "#!/bin/bash\ncurl -s http://10.10.0.10/ > /dev/null && echo ok\n";
+
+  it("accepte un file-write bien formé, tel quel", () => {
+    const actions = [write("verif.sh", VERIF), write("outils/scan-v2.sh", "")];
+    const parsed = RunActionsSchema.safeParse(actions);
+    expect(parsed.success && parsed.data).toEqual(actions);
+  });
+
+  it("refusé à la lecture du journal : hors ~/scripts, .., extension, trop gros, champs", () => {
+    for (const path of ["../x.sh", "/home/recrue/x.sh", "a/../x.sh", "x.py", "x", ".sh", "a//b.sh", "x".repeat(118) + ".sh"]) {
+      expect(ok([write(path, "echo")]), path).toBe(false);
+    }
+    expect(ok([write("a.sh", "x".repeat(MAX_FIX_CONTENT_BYTES))])).toBe(true);
+    expect(ok([write("a.sh", "x".repeat(MAX_FIX_CONTENT_BYTES + 1))])).toBe(false);
+    expect(ok([write("a.sh", "é".repeat(MAX_FIX_CONTENT_BYTES / 2 + 1))])).toBe(false);
+    expect(ok([{ type: "file-write", path: "a.sh" }])).toBe(false);
+    expect(ok([{ type: "file-write", path: 1, content: "" }])).toBe(false);
+  });
+
+  it("taille cumulée bornée par MAX_RUN_FILE_CHARS ; le pire corps tient dans son poids", () => {
+    const big = write("a.sh", "x".repeat(MAX_FIX_CONTENT_BYTES));
+    const n = Math.floor(MAX_RUN_FILE_CHARS / JSON.stringify(big).length);
+    expect(ok(Array.from({ length: n }, () => big))).toBe(true);
+    expect(ok(Array.from({ length: n + 1 }, () => big))).toBe(false);
+    const heavy = write("a.sh", "€".repeat(MAX_FIX_CONTENT_BYTES / 3));
+    const m = Math.floor(MAX_RUN_FILE_CHARS / JSON.stringify(heavy).length);
+    const actions = Array.from({ length: m }, () => heavy);
+    expect(ok(actions)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(actions))).toBeLessThanOrEqual(ACTION_MAX_BYTES["file-write"].perRun);
+  });
+
+  it("le serveur rejoue file-write : même monde, mêmes objectifs que la partie du navigateur", async () => {
+    const actions = RunActionsSchema.parse([write("verif.sh", VERIF), cmd("chmod +x scripts/verif.sh"), cmd("./scripts/verif.sh")]) as RunAction[];
+    const client = MissionRun.restore(def, actions, { startedAt: NOW });
+    expect(client.objectives().map((o) => o.done)).toEqual([true, true]);
+    const r = await saveRun(t.db, A, def.id, actions, NOW, { list, replay: replayInProcess(list) });
+    expect(r).toMatchObject({ done: 2, total: 2 });
+    // Sans l'écriture, le script n'existe pas : rien n'est validé.
+    const without = await saveRun(t.db, B, def.id, actions.slice(1), NOW, { list, replay: replayInProcess(list) });
+    expect(without).toMatchObject({ done: 0, total: 2 });
   });
 });
 

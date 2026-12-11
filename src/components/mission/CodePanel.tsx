@@ -8,6 +8,21 @@ import { SaveIndicator } from "@/components/atelier/SaveIndicator";
 import { SymbolBar } from "@/components/atelier/SymbolBar";
 import type { Library, OpenFile } from "@/components/atelier/useLibrary";
 import { Button } from "@/components/ui/Button";
+import type { WorldScriptState } from "./useWorldScripts";
+
+/** Copie du script bash affiché dans la machine de la mission (`~/scripts/<chemin>`). */
+export type WorldCopy = {
+  state: WorldScriptState;
+  /** Dernière copie refusée (droits, taille…). */
+  error: string | null;
+  onCopy: () => void;
+};
+
+const WORLD_TEXT: Record<WorldScriptState, string> = {
+  copied: "Copié dans ta machine",
+  absent: "Pas encore dans ta machine : enregistre ou exécute pour le copier",
+  different: "Ta machine a une autre version (modifiée dans le terminal, ou pas encore copiée)",
+};
 
 type Props = {
   lib: Library;
@@ -20,15 +35,19 @@ type Props = {
   onStop: () => void;
   /** Raison pour laquelle un script ne peut pas démarrer maintenant (programme interactif, session ssh). */
   blocked?: string | null;
+  /** Script bash affiché : état de sa copie dans la machine (`null` pour un fichier Python ou JavaScript). */
+  world?: WorldCopy | null;
   className?: string;
 };
 
 /**
  * Onglet Code d'une mission : la bibliothèque de scripts (la même que dans l'Atelier) et l'éditeur.
  * « Exécuter » lance le fichier contre le réseau simulé de la mission ; sa sortie s'affiche dans le terminal.
+ * Un script bash (.sh) est copié dans ~/scripts de la machine (bandeau « Copié dans ta machine ») et
+ * « Exécuter » le lance dans le terminal (`bash ~/scripts/…`).
  * Ordinateur : fichiers à gauche, éditeur à droite. Mobile : l'éditeur, ou la liste des fichiers (« Fichiers »).
  */
-export function CodePanel({ lib, supported, busy, onRun, onStop, blocked = null, className = "" }: Props) {
+export function CodePanel({ lib, supported, busy, onRun, onStop, blocked = null, world = null, className = "" }: Props) {
   const blockedId = useId();
   const editor = useRef<CodeEditorHandle>(null);
   const [showFiles, setShowFiles] = useState(false);
@@ -36,8 +55,10 @@ export function CodePanel({ lib, supported, busy, onRun, onStop, blocked = null,
   const file = lib.current;
   // Mobile : la liste remplace l'éditeur quand elle est demandée, ou tant qu'aucun fichier n'est ouvert.
   const filesShown = showFiles || creating || (file === null && lib.opening === null);
+  // Un script bash s'exécute dans le terminal (moteur) : pas besoin de l'isolation cross-origin.
+  const runtimeOk = file?.language === "bash" || supported === true;
   // Pas d'exécution pendant l'ouverture d'un fichier : ce serait l'ancien fichier qui s'exécuterait.
-  const canRun = supported === true && file !== null && lib.opening === null && !busy && blocked === null;
+  const canRun = runtimeOk && file !== null && lib.opening === null && !busy && blocked === null;
 
   function run() {
     const snapshot = lib.snapshot();
@@ -101,7 +122,25 @@ export function CodePanel({ lib, supported, busy, onRun, onStop, blocked = null,
         </p>
       ) : null}
 
-      {supported === false ? (
+      {file && world ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-trait/60 px-3 py-1">
+          <p className={`min-w-0 flex-1 text-base ${world.state === "copied" ? "text-signal" : "text-brume"}`} aria-live="polite">
+            {WORLD_TEXT[world.state]} : <span className="font-mono">~/scripts/{file.path}</span>
+          </p>
+          {world.state !== "copied" ? (
+            <Button variant="ghost" onClick={world.onCopy} disabled={busy}>
+              Copier dans la machine
+            </Button>
+          ) : null}
+          {world.error ? (
+            <p role="alert" className="w-full text-base text-alerte">
+              {world.error}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {supported === false && file?.language !== "bash" ? (
         <p className="shrink-0 border-b border-sodium px-3 py-2 text-base text-papier">
           Ce navigateur ne peut pas exécuter de code sur cette page (isolation cross-origin absente).
         </p>

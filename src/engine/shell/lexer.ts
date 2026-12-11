@@ -5,13 +5,19 @@ import { limitMessage } from "./limits";
 export type Operator = ";" | ";;" | "&" | "&&" | "|" | "||" | "|&" | "(" | ")" | "\n";
 export type RedirOperator = ">" | ">>" | ">|" | "<" | ">&" | "&>" | "&>>" | "<<" | "<<<" | "<&" | "<>";
 
-export type Token =
+/** `line` : numéro (à partir de 1) de la ligne du texte où commence le jeton. */
+export type Token = (
   | { kind: "word"; word: Word }
   | { kind: "op"; op: Operator }
   /** `fd` : numéro collé devant l'opérateur (`2>`), sinon `null`. */
-  | { kind: "redir"; op: RedirOperator; fd: number | null };
+  | { kind: "redir"; op: RedirOperator; fd: number | null }
+) & { line: number };
 
-export type LexResult = { ok: true; tokens: Token[] } | { ok: false; error: string };
+/**
+ * Échec : `tokens`, jetons complets qui précèdent le mot fautif (un script exécute les lignes d'avant),
+ * `line`, ligne où commence ce mot.
+ */
+export type LexResult = { ok: true; tokens: Token[] } | { ok: false; error: string; tokens: Token[]; line: number };
 
 const eof = (c: string) => `bash: unexpected EOF while looking for matching \`${c}'`;
 
@@ -198,19 +204,30 @@ function readDouble(text: string, i: number): { parts: DoubleQuotedPart[]; next:
 
 /** Découpe le texte en mots, opérateurs et redirections, comme bash (avant toute expansion). */
 export function lex(text: string): LexResult {
+  const progress = { tokens: [] as Token[], at: 0 };
   try {
-    return { ok: true, tokens: tokenize(text) };
+    return { ok: true, tokens: tokenize(text, progress) };
   } catch (e) {
-    if (e instanceof LexError) return { ok: false, error: e.message };
-    throw e;
+    if (!(e instanceof LexError)) throw e;
+    let line = 1;
+    for (let k = 0; k < progress.at; k++) if (text.charCodeAt(k) === 10) line++;
+    return { ok: false, error: e.message, tokens: progress.tokens, line };
   }
 }
 
-function tokenize(text: string): Token[] {
-  const tokens: Token[] = [];
+/** `progress` : jetons déjà lus et début du mot (ou du caractère) en cours, pour situer une erreur. */
+function tokenize(text: string, progress: { tokens: Token[]; at: number }): Token[] {
+  const tokens = progress.tokens;
   let segments: WordSegment[] = [];
   let lit = "";
   let start = -1;
+  // Numéro de ligne d'une position (positions demandées dans l'ordre croissant : une seule passe).
+  let lineNo = 1;
+  let scanned = 0;
+  const lineAt = (pos: number) => {
+    for (; scanned < pos; scanned++) if (text.charCodeAt(scanned) === 10) lineNo++;
+    return lineNo;
+  };
 
   const pushLit = () => {
     if (lit !== "") segments.push({ kind: "literal", text: lit });
@@ -221,14 +238,15 @@ function tokenize(text: string): Token[] {
   };
   const flush = (end: number) => {
     pushLit();
-    if (start !== -1) tokens.push({ kind: "word", word: { raw: text.slice(start, end), segments } });
+    if (start !== -1) tokens.push({ kind: "word", word: { raw: text.slice(start, end), segments }, line: lineAt(start) });
     segments = [];
     start = -1;
   };
-  const op = (o: Operator) => tokens.push({ kind: "op", op: o });
+  const op = (o: Operator, at: number) => tokens.push({ kind: "op", op: o, line: lineAt(at) });
 
   let i = 0;
   while (i < text.length) {
+    progress.at = start !== -1 ? start : i;
     const c = text[i];
     const n = text[i + 1];
     if (c === " " || c === "\t") {
@@ -236,7 +254,7 @@ function tokenize(text: string): Token[] {
       i++;
     } else if (c === "\n") {
       flush(i);
-      op("\n");
+      op("\n", i);
       i++;
     } else if (c === "#" && start === -1) {
       while (i < text.length && text[i] !== "\n") i++;
@@ -308,34 +326,34 @@ function tokenize(text: string): Token[] {
       if (three === "<<<") o = "<<<";
       else if (two === "<<" || two === "<&" || two === "<>" || two === ">>" || two === ">&" || two === ">|") o = two as RedirOperator;
       else o = c;
-      tokens.push({ kind: "redir", op: o, fd });
+      tokens.push({ kind: "redir", op: o, fd, line: lineAt(i) });
       i += o.length;
     } else if (c === "&") {
       flush(i);
       if (n === "&") {
-        op("&&");
+        op("&&", i);
         i += 2;
       } else if (n === ">") {
         const append = text[i + 2] === ">";
-        tokens.push({ kind: "redir", op: append ? "&>>" : "&>", fd: null });
+        tokens.push({ kind: "redir", op: append ? "&>>" : "&>", fd: null, line: lineAt(i) });
         i += append ? 3 : 2;
       } else {
-        op("&");
+        op("&", i);
         i++;
       }
     } else if (c === "|") {
       flush(i);
       const o = n === "|" ? "||" : n === "&" ? "|&" : "|";
-      op(o);
+      op(o, i);
       i += o.length;
     } else if (c === ";") {
       flush(i);
       const o = n === ";" ? ";;" : ";";
-      op(o);
+      op(o, i);
       i += o.length;
     } else if (c === "(" || c === ")") {
       flush(i);
-      op(c);
+      op(c, i);
       i++;
     } else {
       begin(i);

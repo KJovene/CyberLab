@@ -18,7 +18,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-type Lang = "python" | "js";
+type Lang = "python" | "js" | "bash";
 
 /** Le vrai éditeur de l'Atelier (mêmes extensions que pour le joueur), curseur en fin de `doc`. */
 function open(lang: Lang, doc: string): EditorView {
@@ -174,5 +174,16 @@ describe("Entrée en fin de ligne ne réécrit jamais un nom déjà tapé", () =
 
   it("« pri » + Entrée donne toujours print", async () => {
     expect(await typeThenEnter("python", "pri")).toBe("print");
+  });
+
+  it("bash : mots-clés de for et commandes du terminal ; rien dans une chaîne, un commentaire ou après $", async () => {
+    expect(await shown("bash", "pi")).toContain("ping");
+    expect(await shown("bash", "for h in a; do echo $h; don")).toEqual(["done"]);
+    expect(await shown("bash", "chm")).toEqual(["chmod"]);
+    expect(await shown("bash", "echo 'pi")).toEqual([]);
+    expect(await shown("bash", "# pi")).toEqual([]);
+    expect(await shown("bash", "echo $HO")).toEqual([]);
+    expect(await shown("bash", "ping")).toEqual([]);
+    expect(await typeThenEnter("bash", "curl -s http://10.10.0.10/ | gre")).toBe("curl -s http://10.10.0.10/ | grep");
   });
 });

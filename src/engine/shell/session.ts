@@ -262,6 +262,12 @@ export class ShellSession {
     return this.active.closed === true;
   }
 
+  /** Identité et dossier personnel du joueur sur sa machine (shell de connexion, jamais fermé). */
+  get login(): { cred: Cred; home: string } {
+    const f = this.frames[0];
+    return { cred: f.cred, home: f.home };
+  }
+
   /** Shell du dessus (repère d'une ligne : fermé, la ligne s'arrête). */
   get currentFrame(): HostFrame {
     return this.frame;

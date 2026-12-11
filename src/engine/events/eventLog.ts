@@ -75,6 +75,11 @@ export type GameEvent =
       action: "start" | "stop" | "restart" | "killed";
       state: "active" | "inactive" | "failed";
     }
+  /**
+   * Script exécuté (`bash f`, `sh f`, `./f`, `source f`, `. f`) : chemin absolu du fichier, utilisateur qui
+   * l'exécute, machine (IP).
+   */
+  | { type: "script_run"; host: string; path: string; user: string }
   | { type: "flag_submitted"; correct: boolean }
   | { type: "hint_used"; objectiveId: string; level: number };
 

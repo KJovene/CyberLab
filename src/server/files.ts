@@ -1,13 +1,13 @@
 import "server-only";
 import { and, asc, count, eq, sql } from "drizzle-orm";
-import { scriptPathLang, type ScriptLang } from "@/engine/game/runActions";
+import { filePathLang, type FileLang } from "@/engine/game/runActions";
 import { MAX_FILE_BYTES, MAX_FILES_PER_USER } from "@/lib/limits";
 import type { Db } from "./db/client";
 import { userFiles, userLibraryState } from "./db/schema";
 
 export { MAX_FILE_BYTES, MAX_FILES_PER_USER };
 
-export type FileLang = ScriptLang;
+export type { FileLang };
 export type FileInfo = { path: string; language: FileLang; updatedAt: string; size: number };
 export type FileData = { path: string; language: FileLang; content: string; updatedAt: string };
 
@@ -21,15 +21,15 @@ export type FileResult<T> = ({ ok: true } & T) | FileError;
 
 const err = (code: FileError["code"], error: string): FileError => ({ ok: false, code, error });
 
-/** Chemin d'un script : règles de `scriptPathLang` (≤ 120 caractères, sans `..` ni segment `.`, `.py` ou `.js`). */
+/** Chemin d'un script : règles de `filePathLang` (≤ 120 caractères, sans `..` ni segment `.`, `.py`, `.js` ou `.sh`). */
 export function validatePath(path: unknown): { ok: true; language: FileLang } | { ok: false; error: string } {
   if (typeof path !== "string" || path.length === 0) return { ok: false, error: "Le chemin du fichier est vide." };
-  const language = scriptPathLang(path);
+  const language = filePathLang(path);
   if (!language) {
     return {
       ok: false,
       error:
-        "Chemin invalide : 120 caractères au maximum (lettres, chiffres, _ . / -), sans « .. », sans « . » seul, sans « / » initial, et terminé par .py ou .js.",
+        "Chemin invalide : 120 caractères au maximum (lettres, chiffres, _ . / -), sans « .. », sans « . » seul, sans « / » initial, et terminé par .py, .js ou .sh.",
     };
   }
   return { ok: true, language };

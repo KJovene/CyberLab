@@ -1,10 +1,10 @@
 /**
  * Éditeur CodeMirror 6 de l'Atelier, chargé à la demande (import dynamique, navigateur seulement) :
  * thème aux couleurs CyberLab, police mono 16 px (pas de zoom iOS), numéros de ligne, indentation
- * de 4 espaces, coloration Python / JavaScript, et légère (analyseurs ligne à ligne) pour le HTML et les
- * fichiers de configuration ; texte brut sans coloration. Sous `lg` (téléphone, tablette), ou sur demande
+ * de 4 espaces, coloration Python / JavaScript, bash (mode shell de @codemirror/legacy-modes), et légère
+ * (analyseurs ligne à ligne) pour le HTML et les fichiers de configuration ; texte brut sans coloration. Sous `lg` (téléphone, tablette), ou sur demande
  * (`wrap`), les longues lignes sont renvoyées à la ligne : pas de défilement horizontal du code au doigt.
- * Autocomplétion en Python et JavaScript ; clavier virtuel ouvert, la ligne du curseur reste au-dessus de
+ * Autocomplétion en Python, JavaScript et bash ; clavier virtuel ouvert, la ligne du curseur reste au-dessus de
  * la barre de symboles.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -14,6 +14,7 @@ import { completionFor } from "./completion";
 import { keyboardBand, subscribeKeyboardBand } from "./keyboard";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
+import { shell } from "@codemirror/legacy-modes/mode/shell";
 import {
   bracketMatching,
   HighlightStyle,
@@ -34,12 +35,12 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { FixLanguage } from "@/engine/game/missionTypes";
-import type { ScriptLang } from "@/engine/game/runActions";
+import type { FileLang } from "@/engine/game/runActions";
 import { colors, tint } from "@/components/ui/tokens";
 import { DEFAULT_THEME, isThemeId, themes } from "@/lib/themes";
 
 /** Langage d'un fichier ouvert dans l'éditeur : script du joueur ou fichier de la cible (correction). */
-export type EditorLanguage = ScriptLang | FixLanguage;
+export type EditorLanguage = FileLang | FixLanguage;
 
 const SELECTION = tint("trait", 55);
 const ACTIVE_LINE = tint("trait", 16);
@@ -151,6 +152,7 @@ const iniParser: StreamParser<{ afterKey: boolean }> = {
 
 const html = StreamLanguage.define(htmlParser);
 const ini = StreamLanguage.define(iniParser);
+const bash = StreamLanguage.define(shell);
 
 function languageOf(lang: EditorLanguage): Extension {
   switch (lang) {
@@ -158,6 +160,8 @@ function languageOf(lang: EditorLanguage): Extension {
       return python();
     case "js":
       return javascript();
+    case "bash":
+      return bash;
     case "html":
       return html;
     case "ini":
@@ -204,7 +208,7 @@ const completionTheme = EditorView.theme({
   "@media (pointer: coarse)": { [OPTION]: { minHeight: "44px" } },
 });
 
-/** Coloration du langage et, pour Python et JavaScript, autocomplétion. */
+/** Coloration du langage et, pour Python, JavaScript et bash, autocomplétion. */
 const languageSupport = (lang: EditorLanguage): Extension => [languageOf(lang), completionFor(lang)];
 
 /**

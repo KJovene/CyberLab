@@ -40,6 +40,7 @@ describe("lex", () => {
     const [word] = tokens(`x"a b"'c'\\d`);
     expect(word).toEqual({
       kind: "word",
+      line: 1,
       word: {
         raw: `x"a b"'c'\\d`,
         segments: [
@@ -93,10 +94,29 @@ describe("lex", () => {
   });
 
   it("erreurs de fin de texte inattendue", () => {
-    expect(lex('echo "x')).toEqual({ ok: false, error: "bash: unexpected EOF while looking for matching `\"'" });
-    expect(lex("echo 'x")).toEqual({ ok: false, error: "bash: unexpected EOF while looking for matching `''" });
-    expect(lex("echo `x")).toEqual({ ok: false, error: "bash: unexpected EOF while looking for matching ``'" });
-    expect(lex("echo $(x")).toEqual({ ok: false, error: "bash: unexpected EOF while looking for matching `)'" });
-    expect(lex("echo ${x")).toEqual({ ok: false, error: "bash: unexpected EOF while looking for matching `}'" });
+    const fail = (error: string) => expect.objectContaining({ ok: false, error });
+    expect(lex('echo "x')).toEqual(fail("bash: unexpected EOF while looking for matching `\"'"));
+    expect(lex("echo 'x")).toEqual(fail("bash: unexpected EOF while looking for matching `''"));
+    expect(lex("echo `x")).toEqual(fail("bash: unexpected EOF while looking for matching ``'"));
+    expect(lex("echo $(x")).toEqual(fail("bash: unexpected EOF while looking for matching `)'"));
+    expect(lex("echo ${x")).toEqual(fail("bash: unexpected EOF while looking for matching `}'"));
+  });
+
+  it("numéros de ligne des jetons ; en cas d'erreur, jetons complets d'avant et ligne du mot fautif", () => {
+    const r = lex('a b\n# commentaire\nc \\\n d; e\n"x');
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.tokens.map((t) => `${t.kind === "word" ? t.word.raw : t.kind === "op" ? (t.op === "\n" ? "NL" : t.op) : t.op}@${t.line}`)).toEqual([
+      "a@1",
+      "b@1",
+      "NL@1",
+      "NL@2",
+      "c@3",
+      "d@4",
+      ";@4",
+      "e@4",
+      "NL@4",
+    ]);
+    expect(r.line).toBe(5);
   });
 });

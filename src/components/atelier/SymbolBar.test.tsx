@@ -60,6 +60,9 @@ describe("SymbolBar", () => {
     expect(labels()).toEqual(code);
     rerender(<SymbolBar language="python" onInsert={() => {}} />);
     expect(labels()).toEqual(code);
+    // Scripts bash : tubes, variables, redirections, listes, guillemets, commentaires, options, chemins.
+    rerender(<SymbolBar language="bash" onInsert={() => {}} />);
+    expect(labels()).toEqual(["Tab", "|", "$", ">", "&", ";", '"', "'", "#", "-", "~", "/"]);
   });
 
   it("chaque touche a un nom accessible", () => {

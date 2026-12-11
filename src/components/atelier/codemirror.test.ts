@@ -94,6 +94,17 @@ describe("autocomplétion dans l'éditeur", () => {
     }
   });
 
+  it("bash : coloration du mode shell (commentaire, chaîne, variable) et autocomplétion des commandes", async () => {
+    const view = open("bash", '# test\necho "$HOME" $1\n');
+    const classes = [...view.contentDOM.querySelectorAll("span")].map((s) => `${s.className}:${s.textContent}`);
+    expect(classes.some((c) => c.endsWith(":# test"))).toBe(true);
+    expect(classes.some((c) => c.includes('"'))).toBe(true);
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    typeText(view, "pin");
+    await completionOpen(view);
+    expect(currentCompletions(view.state).map((c) => c.label)).toContain("ping");
+  });
+
   it("changer de langage active ou retire l'autocomplétion", async () => {
     const view = open("text");
     handle!.setLanguage("python");

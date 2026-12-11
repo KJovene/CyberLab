@@ -12,9 +12,11 @@ import {
 import { ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import {
+  isBashScriptPath,
   MAX_FIX_CONTENT_BYTES,
   MAX_FIX_HOST_LENGTH,
   MAX_FIX_PATH_LENGTH,
+  MAX_RUN_FILE_CHARS,
   MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_SCRIPT_OUTPUT,
@@ -61,6 +63,15 @@ const ACTION_SCHEMAS = {
   hint: z.object({ type: z.literal("hint") }),
   // Ctrl+C pendant un programme interactif (ssh…), rejoué par `session.interrupt()`.
   interrupt: z.object({ type: z.literal("interrupt") }),
+  // Script bash de l'onglet Code écrit dans ~/scripts de la machine du joueur (même règle que le moteur).
+  "file-write": z
+    .object({
+      type: z.literal("file-write"),
+      path: z.string().max(MAX_SCRIPT_PATH_LENGTH),
+      content: z.string().max(MAX_FIX_CONTENT_BYTES),
+    })
+    .refine((a) => isBashScriptPath(a.path), "chemin de script invalide")
+    .refine((a) => utf8Bytes(a.content) <= MAX_FIX_CONTENT_BYTES, "fichier trop volumineux"),
   // Phase de correction : le moteur n'accepte que les fichiers déclarés par la mission (les autres sont
   // écartés au rejeu) ; la vérification rejoue des tests TypeScript, jamais de code du joueur.
   "fix-edit": z
@@ -102,6 +113,8 @@ export const ACTION_MAX_BYTES = {
   cmd: { perAction: MAX_COMMAND_LENGTH * 6 + 64 },
   hint: { perAction: 64 },
   interrupt: { perAction: 64 },
+  // JSON cumulé des actions `file-write` d'une partie : `MAX_RUN_FILE_CHARS` unités, 3 octets au plus chacune.
+  "file-write": { perRun: 3 * MAX_RUN_FILE_CHARS },
   // JSON cumulé des actions `fix-edit` d'une partie : `MAX_RUN_FIX_CHARS` unités, 3 octets au plus chacune.
   "fix-edit": { perRun: 3 * MAX_RUN_FIX_CHARS },
   "fix-check": { perAction: 64 },
@@ -150,7 +163,8 @@ const jsonChars = (actions: readonly SavedAction[], type: RunActionType) =>
 /**
  * Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur).
  * Pour toute la partie : au plus `MAX_RUN_SCRIPT_CALLS` appels réseau, `MAX_RUN_SCRIPT_CHARS`
- * caractères de JSON d'actions `script` et `MAX_RUN_FIX_CHARS` d'actions `fix-edit` (mêmes bornes que `MissionRun`).
+ * caractères de JSON d'actions `script`, `MAX_RUN_FIX_CHARS` d'actions `fix-edit` et `MAX_RUN_FILE_CHARS`
+ * d'actions `file-write` (mêmes bornes que `MissionRun`).
  */
 export const RunActionsSchema = z
   .array(z.union([RunActionSchema, ForeignActionSchema]))
@@ -160,7 +174,8 @@ export const RunActionsSchema = z
     `au plus ${MAX_RUN_SCRIPT_CALLS} appels réseau par partie`,
   )
   .refine((actions) => jsonChars(actions, "script") <= MAX_RUN_SCRIPT_CHARS, "journal des scripts trop volumineux")
-  .refine((actions) => jsonChars(actions, "fix-edit") <= MAX_RUN_FIX_CHARS, "journal des corrections trop volumineux") satisfies z.ZodType<
+  .refine((actions) => jsonChars(actions, "fix-edit") <= MAX_RUN_FIX_CHARS, "journal des corrections trop volumineux")
+  .refine((actions) => jsonChars(actions, "file-write") <= MAX_RUN_FILE_CHARS, "journal des fichiers trop volumineux") satisfies z.ZodType<
   SavedAction[]
 >;
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
-import { listScripts, notFound, parseScriptLine, wrongLanguage } from "./scriptCommand";
+import { listScripts, notFound, parseScriptLine, worldScripts, wrongLanguage } from "./scriptCommand";
 
 /** Date de début des parties de test (horloge simulée). */
 const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
@@ -79,6 +79,14 @@ describe("parseScriptLine : ls ~/scripts", () => {
     });
   });
 
+  it("avec une option, laissé au moteur dès que ~/scripts existe dans la machine (scripts bash copiés)", () => {
+    const run = new MissionRun(getMission("initiation")!, AT);
+    expect(parseScriptLine("ls -l ~/scripts", run.session)).toMatchObject({ kind: "ls", option: "-l" });
+    run.writeFile("verif.sh", "echo ok\n");
+    expect(parseScriptLine("ls -l ~/scripts", run.session)).toBeNull();
+    expect(parseScriptLine("ls ~/scripts", run.session)).toMatchObject({ kind: "ls" });
+  });
+
   it("ls ailleurs (ou mélangé) : laissé au moteur", () => {
     for (const line of ["ls", "ls ~", "ls scripts", "ls ~/scripts /etc", "ls ~/scripts | grep a", "ls ~/scriptsx"]) {
       // « ls scripts » depuis /tmp vise /tmp/scripts.
@@ -125,6 +133,39 @@ describe("listScripts", () => {
   });
 });
 
+describe("ls ~/scripts : union de la machine (scripts bash) et de la bibliothèque Python/JS", () => {
+  it("worldScripts liste ~/scripts de la machine (dossiers compris), vide s'il n'existe pas", () => {
+    const run = new MissionRun(getMission("initiation")!, AT);
+    const vfs = run.session.world.attacker.vfs;
+    const { cred, home } = run.session.login;
+    expect(worldScripts(vfs, `${home}/scripts`, cred)).toEqual([]);
+    run.writeFile("verif.sh", "echo ok\n");
+    run.writeFile("outils/scan.sh", "echo scan\n");
+    run.execute("mkdir scripts/vide");
+    expect(worldScripts(vfs, `${home}/scripts`, cred)).toEqual([
+      { path: "outils", dir: true },
+      { path: "outils/scan.sh", dir: false },
+      { path: "verif.sh", dir: false },
+      { path: "vide", dir: true },
+    ]);
+  });
+
+  it("listScripts fusionne les deux (dossier vide, fichier, dossier commun)", () => {
+    const entries = [
+      { path: "exemples/bonjour.py" },
+      { path: "outils/a.js" },
+      { path: "outils", dir: true },
+      { path: "outils/scan.sh", dir: false },
+      { path: "verif.sh", dir: false },
+      { path: "vide", dir: true },
+    ];
+    expect(listScripts(entries, { targets: [{ arg: "~/scripts", dir: "" }] }).stdout).toBe("exemples\noutils\nverif.sh\nvide\n");
+    expect(listScripts(entries, { targets: [{ arg: "~/scripts/outils", dir: "outils" }] }).stdout).toBe("a.js\nscan.sh\n");
+    expect(listScripts(entries, { targets: [{ arg: "~/scripts/vide", dir: "vide" }] })).toEqual({ stdout: "", stderr: "", exitCode: 0 });
+    expect(listScripts(entries, { targets: [{ arg: "scripts/verif.sh", dir: "verif.sh" }] }).stdout).toBe("scripts/verif.sh\n");
+  });
+});
+
 describe("messages d'erreur réalistes", () => {
   it("fichier introuvable : python (code 2), node (code 1)", () => {
     expect(notFound("python", "/home/recrue/scripts/x.py")).toEqual({
@@ -142,5 +183,8 @@ describe("messages d'erreur réalistes", () => {
     expect(wrongLanguage("python", "a.js").stderr).toContain("node a.js");
     expect(wrongLanguage("node", "a.py").stderr).toContain("python a.py");
     expect(wrongLanguage("node", "a.py").exitCode).toBe(2);
+    expect(wrongLanguage("python", "outils/verif.sh").stderr).toBe(
+      "(CyberLab) python exécute les fichiers .py : pour un script bash, tape « bash ~/scripts/outils/verif.sh ».",
+    );
   });
 });

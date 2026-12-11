@@ -1,4 +1,5 @@
 import { awkCommands } from "./awk/command";
+import { bashCommands } from "./bash";
 import { builtinCommands } from "./builtins";
 import { copyCommands } from "./copy";
 import { dateCommands } from "./date";
@@ -89,6 +90,7 @@ export function createDefaultRegistry(): CommandRegistry {
     ...scriptCommands,
     ...gameCommands,
     ...builtinCommands,
+    ...bashCommands,
   ]) {
     registry.register(c);
   }

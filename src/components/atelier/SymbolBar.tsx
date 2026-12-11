@@ -56,7 +56,23 @@ const CONF_KEYS: Key[] = [
   { label: "!", aria: "Point d'exclamation", text: "!" },
 ];
 
-const KEYS: Record<EditorLanguage, Key[]> = { python: CODE_KEYS, js: CODE_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };
+/** Scripts bash : tubes, variables, redirections, listes, guillemets, commentaires, options, chemins. */
+const BASH_KEYS: Key[] = [
+  TAB,
+  { label: "|", aria: "Barre verticale (tube)", text: "|" },
+  { label: "$", aria: "Dollar (variable)", text: "$" },
+  { label: ">", aria: "Chevron fermant (redirection)", text: ">" },
+  { label: "&", aria: "Esperluette", text: "&" },
+  { label: ";", aria: "Point-virgule", text: ";" },
+  { label: '"', aria: "Guillemet", text: '"' },
+  { label: "'", aria: "Apostrophe", text: "'" },
+  { label: "#", aria: "Dièse (commentaire)", text: "#" },
+  { label: "-", aria: "Tiret (option)", text: "-" },
+  { label: "~", aria: "Tilde (dossier personnel)", text: "~" },
+  { label: "/", aria: "Barre oblique", text: "/" },
+];
+
+const KEYS: Record<EditorLanguage, Key[]> = { python: CODE_KEYS, js: CODE_KEYS, bash: BASH_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };
 
 const KEY =
   "min-h-11 min-w-11 flex-auto whitespace-nowrap rounded-control border border-trait bg-encre px-2 font-mono text-base text-papier select-none touch-manipulation hover:border-brume hover:bg-trait/25 active:bg-trait/40 data-[pressed=true]:bg-trait/40";

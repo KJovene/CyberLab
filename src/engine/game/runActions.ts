@@ -1,8 +1,14 @@
 import { isNetCall, normalizeNetCall, type NetCall } from "../net/types";
 import type { ExecOutput } from "../shell/session";
 
-/** Langage d'un script du joueur. */
+/** Langage d'un script du joueur exécuté par l'interface (action `script`). */
 export type ScriptLang = "python" | "js";
+
+/**
+ * Langage d'un fichier de la bibliothèque du joueur : un script Python ou JavaScript (exécuté par
+ * l'interface), ou un script bash (copié dans le monde de la mission par `file-write`, exécuté par le shell).
+ */
+export type FileLang = ScriptLang | "bash";
 
 /**
  * Actions connues de cette version : seule entrée d'une partie, rejouée par le moteur.
@@ -15,6 +21,10 @@ export type ScriptLang = "python" | "js";
  * `interrupt` : Ctrl+C pendant qu'un programme interactif attend une saisie (`password:` de ssh…).
  * Les lignes lues par ce programme sont des actions `cmd` ordinaires (mot de passe compris, fictif).
  *
+ * `file-write` : fichier de l'onglet Code d'une mission écrit dans `~/scripts/<path>` de la machine du
+ * joueur (script bash `.sh`, même règle de chemin que la bibliothèque, ≤ `MAX_FIX_CONTENT_BYTES`), rejoué
+ * tel quel : le monde de la partie ne dépend jamais de la bibliothèque.
+ *
  * Phase de correction (après la capture) : `fix-edit` (nouveau contenu d'un fichier corrigeable de la
  * cible, ≤ `MAX_FIX_CONTENT_BYTES`), `fix-check` (vérification de la correction, rejouée par le serveur :
  * tests TypeScript déterministes, aucun code du joueur), `fix-reveal` (affichage du correctif de référence).
@@ -23,6 +33,7 @@ export type RunAction =
   | { type: "cmd"; line: string }
   | { type: "hint" }
   | { type: "interrupt" }
+  | { type: "file-write"; path: string; content: string }
   | { type: "fix-edit"; host: string; path: string; content: string }
   | { type: "fix-check" }
   | { type: "fix-reveal" }
@@ -70,6 +81,12 @@ export const MAX_FIX_PATH_LENGTH = 1024;
  */
 export const MAX_RUN_FIX_CHARS = 1_000_000;
 
+/**
+ * Taille cumulée des actions `file-write` d'une partie (longueur de leur JSON) : borne le corps d'une
+ * sauvegarde (`MAX_RUN_BODY_BYTES`). Au-delà, les écritures sont refusées.
+ */
+export const MAX_RUN_FILE_CHARS = 1_000_000;
+
 /** Taille en octets UTF-8 d'une chaîne (un substitut isolé compte 3 octets, comme U+FFFD). */
 export function utf8Bytes(s: string): number {
   return new TextEncoder().encode(s).length;
@@ -78,16 +95,31 @@ export function utf8Bytes(s: string): number {
 /** Chemin d'un fichier de script : ≤ 120 caractères `[A-Za-z0-9_./-]`, relatif, sans `..`, segment `.` ni segment vide. */
 export const MAX_SCRIPT_PATH_LENGTH = 120;
 const SCRIPT_PATH = /^[A-Za-z0-9_.\/-]+$/;
-const EXTENSIONS: Record<string, ScriptLang> = { py: "python", js: "js" };
+const EXTENSIONS: Record<string, FileLang> = { py: "python", js: "js", sh: "bash" };
 
-/** Langage d'un chemin de script valide (d'après son extension), sinon `null`. */
-export function scriptPathLang(path: string): ScriptLang | null {
+/**
+ * Langage d'un chemin valide de la bibliothèque (d'après son extension : `.py`, `.js`, `.sh`), sinon
+ * `null`. Le chemin est relatif à `~/scripts` : il ne peut pas en sortir.
+ */
+export function filePathLang(path: string): FileLang | null {
   if (path.length === 0 || path.length > MAX_SCRIPT_PATH_LENGTH || !SCRIPT_PATH.test(path)) return null;
   if (path.startsWith("/") || path.includes("..") || path.split("/").some((s) => s === "" || s === ".")) return null;
   // Un nom avant l'extension : « a.py », pas « .py ».
   const dot = path.lastIndexOf(".");
   if (dot <= path.lastIndexOf("/") + 1) return null;
-  return EXTENSIONS[path.slice(dot + 1)] ?? null;
+  const ext = path.slice(dot + 1);
+  return Object.hasOwn(EXTENSIONS, ext) ? EXTENSIONS[ext] : null;
+}
+
+/** Langage d'un chemin de script valide exécuté par l'interface (`.py`, `.js`), sinon `null`. */
+export function scriptPathLang(path: string): ScriptLang | null {
+  const lang = filePathLang(path);
+  return lang === "bash" ? null : lang;
+}
+
+/** Chemin valide d'un script bash de la bibliothèque (`file-write` : `~/scripts/<path>`). */
+export function isBashScriptPath(path: string): boolean {
+  return filePathLang(path) === "bash";
 }
 
 /** Commande affichée dans le transcript pour un script. */
@@ -102,6 +134,8 @@ const READERS: { [K in RunActionType]: (a: Record<string, unknown>) => Extract<R
   cmd: (a) => (typeof a.line === "string" ? { type: "cmd", line: a.line } : null),
   hint: () => ({ type: "hint" }),
   interrupt: () => ({ type: "interrupt" }),
+  // Chemin et taille vérifiés à l'exécution (`MissionRun.writeFile`) : une écriture refusée est écartée.
+  "file-write": (a) => (typeof a.path === "string" && typeof a.content === "string" ? { type: "file-write", path: a.path, content: a.content } : null),
   "fix-edit": (a) =>
     typeof a.host === "string" && typeof a.path === "string" && typeof a.content === "string"
       ? { type: "fix-edit", host: a.host, path: a.path, content: a.content }

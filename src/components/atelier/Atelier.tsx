@@ -115,13 +115,15 @@ export function Atelier() {
 
   const busy = status !== "idle";
   const file = lib.current;
+  // Un script bash s'exécute dans le terminal d'une mission (il y est copié dans ~/scripts), pas ici.
+  const bashFile = file?.language === "bash";
   // Pas d'exécution pendant l'ouverture d'un fichier : ce serait l'ancien fichier qui s'exécuterait.
-  const canRun = supported === true && file !== null && lib.opening === null && !busy;
+  const canRun = supported === true && file !== null && !bashFile && lib.opening === null && !busy;
 
   async function run() {
     const r = runner.current;
     const file = lib.snapshot();
-    if (!r || !file || !canRun) return;
+    if (!r || !file || file.language === "bash" || !canRun) return;
     // Enregistré à l'exécution (en parallèle : l'exécution utilise le contenu de l'éditeur).
     void lib.flush();
     pending.current = [];
@@ -211,6 +213,13 @@ export function Atelier() {
         <p className="shrink-0 border-b border-sodium bg-ardoise px-3 py-2 text-base text-papier">
           Ce navigateur ne peut pas exécuter de code sur cette page (isolation cross-origin absente). Tu peux quand
           même écrire et enregistrer tes scripts.
+        </p>
+      ) : null}
+
+      {bashFile ? (
+        <p className="shrink-0 border-b border-trait bg-ardoise px-3 py-2 text-base text-brume">
+          Un script bash s&apos;exécute dans le terminal d&apos;une mission : ouvre-le dans l&apos;onglet Code de la
+          mission, il y est copié dans ~/scripts (puis « bash scripts/{file.path} »).
         </p>
       ) : null}
 

@@ -7,6 +7,12 @@
 export const MAX_LOOP_ITERATIONS = 1000;
 /** Substitutions de commande `$(…)` imbriquées. */
 export const MAX_SUBSTITUTION_DEPTH = 8;
+/** Scripts imbriqués (`bash f`, `./f`, `source f` lancés par un script), Review Focus 4. */
+export const MAX_SCRIPT_DEPTH = 8;
+/** Commandes exécutées par les scripts d'une même ligne tapée (scripts imbriqués compris). */
+export const MAX_SCRIPT_COMMANDS = 10_000;
+/** Taille d'un script exécuté (caractères) : celle d'un fichier écrit depuis l'onglet Code. */
+export const MAX_SCRIPT_CHARS = 100_000;
 /** Mots produits par les accolades d'un mot (`{1..5}`, `{a,b}{c,d}`). */
 export const MAX_BRACE_ITEMS = 1000;
 /** Chemins trouvés par un motif (`*`, `?`, `[…]`). */
