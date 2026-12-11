@@ -5,7 +5,7 @@ import { CodeEditor, type CodeEditorHandle } from "@/components/atelier/CodeEdit
 import { ConflictBar } from "@/components/atelier/ConflictBar";
 import { FileTree } from "@/components/atelier/FileTree";
 import { SaveIndicator } from "@/components/atelier/SaveIndicator";
-import { SymbolBar } from "@/components/atelier/SymbolBar";
+import { SymbolBar } from "@/components/input/SymbolBar";
 import type { Library, OpenFile } from "@/components/atelier/useLibrary";
 import { Button } from "@/components/ui/Button";
 import type { WorldScriptState } from "./useWorldScripts";

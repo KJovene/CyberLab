@@ -6,7 +6,7 @@ import type { MissionRun } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { fixBonusXp } from "@/engine/game/scoring";
 import { CodeEditor, type CodeEditorHandle } from "@/components/atelier/CodeEditor";
-import { SymbolBar } from "@/components/atelier/SymbolBar";
+import { SymbolBar } from "@/components/input/SymbolBar";
 import { Button } from "@/components/ui/Button";
 import { ReferenceFix } from "./DebriefPanel";
 import { FixReportView } from "./FixReportView";

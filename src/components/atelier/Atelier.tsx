@@ -11,7 +11,7 @@ import { ConflictBar } from "./ConflictBar";
 import { FileTree } from "./FileTree";
 import { appendOutput, EMPTY_OUTPUT, MAX_OUTPUT_CHARS, OutputPanel, type OutputKind, type OutputState } from "./OutputPanel";
 import { SaveIndicator } from "./SaveIndicator";
-import { SymbolBar } from "./SymbolBar";
+import { SymbolBar } from "@/components/input/SymbolBar";
 import { useLibrary } from "./useLibrary";
 
 type Tab = "fichiers" | "code" | "sortie";

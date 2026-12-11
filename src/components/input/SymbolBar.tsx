@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { EditorLanguage } from "./codemirror";
+import type { EditorLanguage } from "@/components/atelier/codemirror";
 import { barTransform, keyboardPlacement, setKeyboardBand, type KeyboardPlacement } from "./keyboard";
 
 /** Indentation insérée par la touche Tab (4 espaces, comme l'éditeur). */
@@ -13,30 +13,29 @@ export const INDENT = "    ";
  * complétion, historique, Ctrl+C). Les libellés d'une même barre sont uniques.
  */
 export type SymbolKey = { label: string; aria: string } & ({ text: string } | { action: () => void });
-type Key = SymbolKey;
 
-const TAB: Key = { label: "Tab", aria: "Indenter (4 espaces)", text: INDENT };
+const TAB: SymbolKey = { label: "Tab", aria: "Indenter (4 espaces)", text: INDENT };
 
 /** Symboles du shell, partagés par les scripts bash de l'éditeur et la saisie du terminal. */
-const PIPE: Key = { label: "|", aria: "Barre verticale (tube)", text: "|" };
-const DOLLAR: Key = { label: "$", aria: "Dollar (variable)", text: "$" };
-const REDIRECT: Key = { label: ">", aria: "Chevron fermant (redirection)", text: ">" };
-const AMPERSAND: Key = { label: "&", aria: "Esperluette", text: "&" };
-const SEMICOLON: Key = { label: ";", aria: "Point-virgule", text: ";" };
-const DOUBLE_QUOTE: Key = { label: '"', aria: "Guillemet", text: '"' };
-const SINGLE_QUOTE: Key = { label: "'", aria: "Apostrophe", text: "'" };
-const DASH: Key = { label: "-", aria: "Tiret (option)", text: "-" };
-const TILDE: Key = { label: "~", aria: "Tilde (dossier personnel)", text: "~" };
-const SLASH: Key = { label: "/", aria: "Barre oblique", text: "/" };
+const PIPE: SymbolKey = { label: "|", aria: "Barre verticale (tube)", text: "|" };
+const DOLLAR: SymbolKey = { label: "$", aria: "Dollar (variable)", text: "$" };
+const REDIRECT: SymbolKey = { label: ">", aria: "Chevron fermant (redirection)", text: ">" };
+const AMPERSAND: SymbolKey = { label: "&", aria: "Esperluette", text: "&" };
+const SEMICOLON: SymbolKey = { label: ";", aria: "Point-virgule", text: ";" };
+const DOUBLE_QUOTE: SymbolKey = { label: '"', aria: "Guillemet", text: '"' };
+const SINGLE_QUOTE: SymbolKey = { label: "'", aria: "Apostrophe", text: "'" };
+const DASH: SymbolKey = { label: "-", aria: "Tiret (option)", text: "-" };
+const TILDE: SymbolKey = { label: "~", aria: "Tilde (dossier personnel)", text: "~" };
+const SLASH: SymbolKey = { label: "/", aria: "Barre oblique", text: "/" };
 
 /**
  * Symboles du shell pour la ligne de commande du terminal : tubes, variables, redirections, listes,
  * dossier personnel, chemins, options, guillemets (sans `#` : un commentaire ne sert à rien sur une ligne tapée).
  */
-export const SHELL_SYMBOLS: readonly Key[] = [PIPE, DOLLAR, REDIRECT, AMPERSAND, SEMICOLON, TILDE, SLASH, DASH, DOUBLE_QUOTE, SINGLE_QUOTE];
+export const SHELL_SYMBOLS: readonly SymbolKey[] = [PIPE, DOLLAR, REDIRECT, AMPERSAND, SEMICOLON, TILDE, SLASH, DASH, DOUBLE_QUOTE, SINGLE_QUOTE];
 
 /** Python et JavaScript. */
-const CODE_KEYS: Key[] = [
+const CODE_KEYS: SymbolKey[] = [
   TAB,
   { label: "(", aria: "Parenthèse ouvrante", text: "(" },
   { label: ")", aria: "Parenthèse fermante", text: ")" },
@@ -53,7 +52,7 @@ const CODE_KEYS: Key[] = [
 ];
 
 /** Pages HTML : balises, attributs et commentaires (`<!--`). */
-const HTML_KEYS: Key[] = [
+const HTML_KEYS: SymbolKey[] = [
   TAB,
   { label: "<", aria: "Chevron ouvrant", text: "<" },
   { label: ">", aria: "Chevron fermant", text: ">" },
@@ -67,7 +66,7 @@ const HTML_KEYS: Key[] = [
  * Fichiers de configuration (ini) et texte : comptes `utilisateur:mot de passe`, réglages, commentaires,
  * chemins, balises Apache (`<Directory>`), options (`-Indexes`) (P6-R4).
  */
-const CONF_KEYS: Key[] = [
+const CONF_KEYS: SymbolKey[] = [
   TAB,
   { label: ":", aria: "Deux-points", text: ":" },
   { label: "=", aria: "Égal", text: "=" },
@@ -80,7 +79,7 @@ const CONF_KEYS: Key[] = [
 ];
 
 /** Scripts bash : tubes, variables, redirections, listes, guillemets, commentaires, options, chemins. */
-const BASH_KEYS: Key[] = [
+const BASH_KEYS: SymbolKey[] = [
   TAB,
   PIPE,
   DOLLAR,
@@ -95,7 +94,7 @@ const BASH_KEYS: Key[] = [
   SLASH,
 ];
 
-const KEYS: Record<EditorLanguage, readonly Key[]> = { python: CODE_KEYS, js: CODE_KEYS, bash: BASH_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };
+const KEYS: Record<EditorLanguage, readonly SymbolKey[]> = { python: CODE_KEYS, js: CODE_KEYS, bash: BASH_KEYS, html: HTML_KEYS, ini: CONF_KEYS, text: CONF_KEYS };
 
 const KEY =
   "min-h-11 min-w-11 flex-auto whitespace-nowrap rounded-control border border-trait bg-encre px-2 font-mono text-base text-papier select-none touch-manipulation hover:border-brume hover:bg-trait/25 active:bg-trait/40 data-[pressed=true]:bg-trait/40";
@@ -118,13 +117,17 @@ const TAP_CLICK_WINDOW = 500;
 const COARSE = "(pointer: coarse)";
 
 /**
- * Le focus est-il dans le champ servi par la barre : `target` s'il est donné (saisie du terminal), sinon un
- * éditeur CodeMirror de `container` (le panneau de la barre) ?
+ * Champ servi par la barre, dont le focus la fait flotter au-dessus du clavier : un éditeur CodeMirror du
+ * panneau de la barre (`"panel-editor"`), ou un champ donné (saisie du terminal).
  */
-function targetFocused(container: Element | null | undefined, target: HTMLElement | null | undefined): boolean {
+export type SymbolBarTarget = "panel-editor" | RefObject<HTMLElement | null>;
+
+/** Le focus est-il dans le champ servi par la barre (`container` : le panneau de la barre) ? */
+function targetFocused(target: SymbolBarTarget, container: Element | null | undefined): boolean {
   const active = document.activeElement;
-  if (target !== undefined) return !!target && active === target;
-  return !!container && !!active && active.classList.contains("cm-content") && container.contains(active);
+  if (!active) return false;
+  if (target === "panel-editor") return !!container && active.classList.contains("cm-content") && container.contains(active);
+  return target.current !== null && active === target.current;
 }
 
 const nextFrame = (fn: () => void) =>
@@ -152,7 +155,7 @@ export function SymbolBar({
   language = "python",
   keys: ownKeys,
   label = "Symboles de code",
-  focusTarget,
+  focusTarget = "panel-editor",
 }: {
   onInsert: (text: string) => void;
   language?: EditorLanguage;
@@ -161,7 +164,7 @@ export function SymbolBar({
   /** Nom de la barre d'outils. */
   label?: string;
   /** Champ dont le focus fait flotter la barre au-dessus du clavier ; par défaut, un éditeur du même panneau. */
-  focusTarget?: RefObject<HTMLElement | null>;
+  focusTarget?: SymbolBarTarget;
 }) {
   const keys = ownKeys ?? KEYS[language];
   const anchor = useRef<HTMLDivElement>(null);
@@ -195,7 +198,7 @@ export function SymbolBar({
     const place = () => {
       const container = anchor.current?.parentElement;
       const p =
-        coarse?.matches && targetFocused(container, focusTarget ? focusTarget.current : undefined)
+        coarse?.matches && targetFocused(focusTarget, container)
           ? keyboardPlacement(window.visualViewport, document.documentElement.clientHeight)
           : null;
       const wasFloating = placement.current !== null;
@@ -235,7 +238,11 @@ export function SymbolBar({
     };
   }, [owner, applyPlacement, focusTarget]);
 
-  /** Barre montée (à sa place ou au-dessus du clavier) : écouteurs natifs non passifs. */
+  /**
+   * Barre montée (à sa place ou au-dessus du clavier) : écouteurs natifs non passifs. Flottante, sa hauteur
+   * est suivie : quand son jeu de touches change (terminal : invite de mot de passe, retour au shell), la
+   * bande publiée suit, sinon le champ servi resterait sous la barre ou trop loin d'elle.
+   */
   const attach = useCallback(
     (el: HTMLDivElement | null) => {
       bar.current = el;
@@ -244,17 +251,20 @@ export function SymbolBar({
       const keepFocus = (e: Event) => e.preventDefault();
       el.addEventListener("touchstart", keepFocus, { passive: false });
       el.addEventListener("mousedown", keepFocus);
+      const resized = floating && typeof ResizeObserver === "function" ? new ResizeObserver(() => applyPlacement()) : null;
+      resized?.observe(el);
       applyPlacement();
       return () => {
+        resized?.disconnect();
         el.removeEventListener("touchstart", keepFocus);
         el.removeEventListener("mousedown", keepFocus);
         if (bar.current === el) bar.current = null;
       };
     },
-    [applyPlacement],
+    [applyPlacement, floating],
   );
 
-  const press = (k: Key) => ("action" in k ? k.action() : onInsert(k.text));
+  const press = (k: SymbolKey) => ("action" in k ? k.action() : onInsert(k.text));
 
   const moveFocus = (e: KeyboardEvent<HTMLDivElement>) => {
     const last = keys.length - 1;

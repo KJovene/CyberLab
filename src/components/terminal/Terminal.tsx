@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { keyboardBand, subscribeKeyboardBand } from "@/components/atelier/keyboard";
-import { SHELL_SYMBOLS, SymbolBar, type SymbolKey } from "@/components/atelier/SymbolBar";
+import { keyboardBand, subscribeKeyboardBand } from "@/components/input/keyboard";
+import { SHELL_SYMBOLS, SymbolBar, type SymbolKey } from "@/components/input/SymbolBar";
 import type { MissionRun } from "@/engine/game/missionRun";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { useTerminal, type TerminalApi } from "./useTerminal";
@@ -188,7 +188,8 @@ export function TerminalView({
         ))}
       </div>
       {t.suggestions.length > 0 && (
-        <div role="group" aria-label="Suggestions" className="flex flex-wrap gap-1 border-t border-trait/40 px-2 py-1">
+        // Rétrécit (et défile) plutôt que de pousser la ligne de saisie hors de l'écran : écran court, clavier ouvert.
+        <div role="group" aria-label="Suggestions" className="flex min-h-0 flex-wrap gap-1 overflow-y-auto border-t border-trait/40 px-2 py-1">
           {t.suggestions.slice(0, MAX_CHIPS).map((s) => (
             <button
               key={s}

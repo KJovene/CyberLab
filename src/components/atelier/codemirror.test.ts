@@ -2,7 +2,7 @@ import { completionStatus, currentCompletions } from "@codemirror/autocomplete";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEditor, type EditorHandle, type EditorLanguage } from "./codemirror";
-import { setKeyboardBand } from "./keyboard";
+import { setKeyboardBand } from "@/components/input/keyboard";
 
 // jsdom ne mesure rien : CodeMirror a besoin de rectangles (vides) pour placer le curseur.
 beforeAll(() => {

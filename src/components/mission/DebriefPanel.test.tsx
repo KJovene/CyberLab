@@ -108,7 +108,7 @@ describe("DebriefPanel", () => {
     expect(screen.queryByText(/XP possibles/)).toBeNull();
   });
 
-  it("« Mission suivante » quand une mission est débloquée : action principale une fois la faille corrigée", () => {
+  it("« Mission suivante » quand une autre mission reste à réussir : action principale une fois la faille corrigée", () => {
     const next = { id: "boulangerie", title: "La boulangerie en ligne" };
     const { rerender } = render(
       <DebriefPanel def={def} xp={100} fixXp={60} next={next} pathsFound={[]} fixed={false} showReference={false} onOpenCorrection={() => {}} onReplay={() => {}} />,
@@ -127,7 +127,7 @@ describe("DebriefPanel", () => {
     // Mission sans phase de correction : en bas, action principale.
     rerender(<DebriefPanel def={def} xp={160} next={next} pathsFound={[]} fixed={false} showReference={false} onReplay={() => {}} />);
     expect(primary(screen.getByRole("link", { name: /Mission suivante/ }))).toBe(true);
-    // Aucune mission à débloquer : pas de bouton.
+    // Toutes les missions réussies : pas de bouton.
     rerender(<DebriefPanel def={def} xp={160} next={null} pathsFound={[]} fixed showReference onOpenCorrection={() => {}} onReplay={() => {}} />);
     expect(screen.queryByRole("link", { name: /Mission suivante/ })).toBeNull();
   });

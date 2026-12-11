@@ -2,9 +2,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
+import { CodeEditor, type CodeEditorHandle } from "@/components/atelier/CodeEditor";
 import { keyboardBand } from "./keyboard";
-import { SymbolBar } from "./SymbolBar";
+import { SymbolBar, type SymbolKey } from "./SymbolBar";
 
 afterEach(cleanup);
 
@@ -310,6 +310,65 @@ describe("SymbolBar : au-dessus du clavier virtuel", () => {
     act(() => screen.getByLabelText("Commande").focus());
     await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
     expect(keyboardBand()).toEqual({ visibleTop: 0, barTop: 500 });
+  });
+
+  it("flottante, son jeu de touches change (invite de mot de passe, retour au shell) : la bande est republiée", async () => {
+    // jsdom ne mesure rien : 7 touches par rangée de 48 px ; ResizeObserver simulé, déclenché à la main.
+    const observers: (() => void)[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private cb: () => void) {}
+        observe() {
+          observers.push(this.cb);
+        }
+        disconnect() {
+          observers.splice(observers.indexOf(this.cb), 1);
+        }
+        unobserve() {}
+      },
+    );
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.getAttribute("role") === "toolbar" ? Math.ceil(this.querySelectorAll("button").length / 7) * 48 : 0;
+      },
+    });
+    try {
+      const many: SymbolKey[] = Array.from({ length: 14 }, (_, i) => ({ label: `k${i}`, aria: `Touche ${i}`, text: String(i) }));
+      const one: SymbolKey[] = [{ label: "Ctrl+C", aria: "Interrompre", action: () => {} }];
+      function Field({ keys }: { keys: SymbolKey[] }) {
+        const target = useRef<HTMLInputElement>(null);
+        return (
+          <>
+            <input ref={target} aria-label="Commande" />
+            <SymbolBar onInsert={() => {}} keys={keys} label="Touches" focusTarget={target} />
+          </>
+        );
+      }
+      const bar = () => screen.getByRole("toolbar", { name: "Touches" });
+      const { rerender } = render(<Field keys={many} />);
+      act(() => screen.getByLabelText("Commande").focus());
+      openKeyboard(500);
+      await vi.waitFor(() => expect(bar().parentElement).toBe(document.body));
+      expect(keyboardBand()).toEqual({ visibleTop: 0, barTop: 404 });
+      const resized = () => act(() => observers.forEach((cb) => cb()));
+
+      rerender(<Field keys={one} />);
+      resized();
+      expect(keyboardBand()).toEqual({ visibleTop: 0, barTop: 452 });
+      rerender(<Field keys={many} />);
+      resized();
+      expect(keyboardBand()).toEqual({ visibleTop: 0, barTop: 404 });
+
+      // Revenue à sa place : plus observée.
+      openKeyboard(844);
+      await vi.waitFor(() => expect(bar().parentElement).not.toBe(document.body));
+      expect(observers).toHaveLength(0);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+    }
   });
 
   it("pointeur fin (souris) : jamais déplacée", async () => {

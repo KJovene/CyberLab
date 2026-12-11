@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keyboardBand } from "@/components/atelier/keyboard";
+import { keyboardBand } from "@/components/input/keyboard";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
 import { MAX_CHIPS, Terminal, TerminalView } from "./Terminal";
@@ -336,6 +336,13 @@ describe("Terminal", () => {
     const { user, input } = setup();
     await user.type(input, "c{Tab}");
     expect(screen.getByRole("group", { name: "Suggestions" })).toBeInTheDocument();
+  });
+
+  it("les suggestions rétrécissent et défilent plutôt que de pousser la ligne de saisie (écran court, clavier ouvert)", async () => {
+    const { user, input } = setup();
+    await user.type(input, "c{Tab}");
+    expect(screen.getByRole("group", { name: "Suggestions" })).toHaveClass("min-h-0", "overflow-y-auto");
+    expect(input.closest("label")).not.toHaveClass("shrink");
   });
 
   it("l'invite est un élément distinct, en Sodium", async () => {

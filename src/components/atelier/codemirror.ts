@@ -11,7 +11,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { StateEffect, StateField } from "@codemirror/state";
 import { tooltips, ViewPlugin } from "@codemirror/view";
 import { completionFor } from "./completion";
-import { keyboardBand, subscribeKeyboardBand } from "./keyboard";
+import { keyboardBand, subscribeKeyboardBand } from "@/components/input/keyboard";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { shell } from "@codemirror/legacy-modes/mode/shell";

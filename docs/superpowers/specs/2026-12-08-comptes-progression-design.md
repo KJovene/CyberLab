@@ -21,10 +21,10 @@ S'arrêter en cours de mission, reprendre une mission en cours, recommencer une 
 - **Le serveur rejoue lui-même les actions** pour calculer l'état (objectifs faits, flag capturé, chemins trouvés, indices utilisés). Il ne fait jamais confiance à un état envoyé par le navigateur : l'XP ne peut pas être falsifiée en modifiant une requête.
 - **Sauvegarde automatique** après chaque action, sans bouton. En cas d'échec réseau, un indicateur discret le signale et la sauvegarde est retentée à l'action suivante.
 - **Écran de mission** : « ← Missions » (s'arrêter), « Recommencer » (confirmation en deux temps), « Rejouer » dans le débrief.
-- **Accueil (tableau de bord)** : pseudo, rang, XP et progression vers le rang suivant ; missions dans l'ordre, chacune avec son état (verrouillée / jamais commencée / en cours x/y / terminée) et ses actions (Commencer, Reprendre, Recommencer, Revoir, Rejouer).
+- **Accueil (tableau de bord)** : pseudo, rang, XP et progression vers le rang suivant ; missions dans l'ordre, chacune avec son état (jamais commencée / en cours x/y / terminée) et ses actions (Commencer, Reprendre, Recommencer, Revoir, Rejouer).
 - **XP** (conception §7.8) : base de la mission × facteur d'indices (−10 % par indice utilisé, plancher 50 %), meilleure partie retenue ; +25 % de la base par chemin supplémentaire découvert (union de toutes les parties) ; bonus de correction (plan 5). Rejouer ne redonne jamais deux fois la même XP.
 - **Rangs** : Recrue (0), Apprenti (150), Analyste (400), Pentesteur (800), Expert (1500).
-- **Déblocage** : une mission peut exiger d'avoir réussi d'autres missions (`requires`).
+- **Déblocage** : supprimé — toutes les missions sont ouvertes dès l'inscription, sans en réussir d'autres d'abord (décision de l'utilisateur, 10 déc. 2026 ; plus de `requires`).
 
 ## Hors périmètre
 

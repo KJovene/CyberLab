@@ -85,6 +85,69 @@ test.describe("Terminal sur écran tactile", () => {
     await expect.poll(async () => (await row.boundingBox())?.y).toBe(rowAtRest.y);
   });
 
+  test("clavier ouvert, invite de mot de passe puis retour au shell : la ligne de saisie reste collée au-dessus de la barre", async ({ page }) => {
+    await fakeKeyboard(page);
+    const input = await focusedTerminal(page);
+    await setKeyboard(page, 320);
+    await expect(bar(page).getByRole("button")).toHaveCount(14);
+    const row = page.getByRole("log").locator("visible=true").locator("xpath=following-sibling::label");
+    /** Écart entre le bas de la ligne de saisie et le haut de la barre flottante (0 : collées). */
+    const gap = async () => (await bar(page).boundingBox())!.y - ((await row.boundingBox())!.y + (await row.boundingBox())!.height);
+    await expect.poll(gap).toBeGreaterThanOrEqual(-1);
+    await expect.poll(gap).toBeLessThanOrEqual(1);
+
+    // Invite de mot de passe : une seule touche, barre d'une rangée ; la ligne de saisie redescend sur elle.
+    await run(page, "ssh admin@10.10.0.10");
+    const answer = page.getByLabel(/^Réponse demandée : /).locator("visible=true");
+    await answer.fill("yes");
+    await answer.press("Enter");
+    await expect(page.getByLabel(/^Mot de passe demandé : /).locator("visible=true")).toBeFocused();
+    await expect(bar(page).getByRole("button")).toHaveCount(1);
+    await expect.poll(gap).toBeGreaterThanOrEqual(-1);
+    await expect.poll(gap).toBeLessThanOrEqual(1);
+
+    // Retour au shell : deux rangées, la barre ne couvre pas la ligne de saisie.
+    await bar(page).getByRole("button", { name: "Interrompre (Ctrl+C)" }).tap();
+    await expect(input).toBeFocused();
+    await expect(bar(page).getByRole("button")).toHaveCount(14);
+    await expect.poll(gap).toBeGreaterThanOrEqual(-1);
+    await expect.poll(gap).toBeLessThanOrEqual(1);
+    await expectNoPageScroll(page, "clavier ouvert");
+  });
+
+  test("écran court, clavier ouvert, beaucoup de suggestions : la ligne de saisie n'est jamais rognée, les suggestions défilent", async ({
+    page,
+  }) => {
+    await fakeKeyboard(page);
+    const input = await focusedTerminal(page);
+    await run(page, "mkdir gros");
+    await run(page, "cd gros");
+    await run(page, "touch f{001..060}");
+    await input.tap();
+    // Écran court : 344 px visibles au-dessus du clavier (iPhone 14, clavier de 320 px), sur tablette aussi.
+    // En dessous, l'en-tête de l'écran ne laisse plus la place : un vrai navigateur fait alors glisser la
+    // zone visible (le clavier simulé ne le fait pas).
+    await setKeyboard(page, (await page.evaluate(() => window.innerHeight)) - 344);
+    await expect.poll(async () => (await bar(page).boundingBox())?.y ?? 0).toBeGreaterThan(0);
+    await input.fill("cat f");
+    await input.press("Tab");
+    const chips = page.getByRole("group", { name: "Suggestions" }).locator("visible=true");
+    await expect(chips).toBeVisible();
+    const row = input.locator("xpath=..");
+    const floating = (await bar(page).boundingBox())!;
+    await expect.poll(async () => (await row.boundingBox())!.y + (await row.boundingBox())!.height).toBeLessThanOrEqual(floating.y + 1);
+    const box = (await row.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    // Ligne entière : sa hauteur naturelle (au moins celle du champ de 44 px).
+    expect(box.height).toBeGreaterThanOrEqual(40);
+    await expect(input).toBeInViewport({ ratio: 1 });
+    // Les suggestions, rognées par la place restante, défilent ; elles ne chevauchent pas la ligne.
+    const c = (await chips.boundingBox())!;
+    expect(c.y + c.height).toBeLessThanOrEqual(box.y + 1);
+    expect(await chips.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await expectNoPageScroll(page, "clavier ouvert, suggestions");
+  });
+
   test("invite de mot de passe (ssh) : pas de symboles, seulement Ctrl+C, qui abandonne l'invite", async ({ page }) => {
     const input = await focusedTerminal(page);
     await run(page, "ssh admin@10.10.0.10");
@@ -100,4 +163,14 @@ test.describe("Terminal sur écran tactile", () => {
     await expect(input).toBeFocused();
     await expect(bar(page).getByRole("button")).toHaveCount(14);
   });
+});
+
+test("ordinateur (pointeur fin) : la barre de touches du terminal n'est pas affichée", async ({ page, isMobile }) => {
+  test.skip(isMobile, "ordinateur seulement");
+  await page.goto("/");
+  await startMission(page, "Premier contact", "initiation");
+  await goTab(page, "Terminal");
+  await expect(command(page)).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "Touches du terminal" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Barre verticale (tube)" })).toBeHidden();
 });
