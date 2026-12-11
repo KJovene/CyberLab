@@ -660,6 +660,37 @@ export class ShellSession {
     }
   }
 
+  /** État d'écriture des fichiers surveillés par un test de script (`FileWatch.script`), au début d'un script. */
+  watchScriptStart(): Map<string, ReturnType<Vfs["writeState"]>> {
+    const start = new Map<string, ReturnType<Vfs["writeState"]>>();
+    for (const host of this.world.hosts) {
+      for (const watch of host.watches ?? []) if (watch.script !== undefined) start.set(`${host.ip}\n${watch.path}`, host.vfs.writeState(watch.path));
+    }
+    return start;
+  }
+
+  /**
+   * Fin d'un script lancé depuis l'invite (P7-R33) : pour chaque fichier surveillé par un test de script, ce que
+   * le script a écrit — tout le contenu s'il a recréé ou réécrit le fichier, sinon ce qu'il a ajouté à la fin —
+   * est testé ; vrai, `file_matched` (nom du test de script) est émis. Compté au travail de la ligne.
+   */
+  watchScriptEnd(start: Map<string, ReturnType<Vfs["writeState"]>>): void {
+    for (const host of this.world.hosts) {
+      for (const watch of host.watches ?? []) {
+        if (watch.script === undefined) continue;
+        const before = start.get(`${host.ip}\n${watch.path}`) ?? null;
+        const after = host.vfs.writeState(watch.path);
+        if (after === null) continue;
+        const rewritten = before === null || before.ino !== after.ino || before.rewrites !== after.rewrites;
+        const written = rewritten ? after.content : after.content.slice(before.content.length);
+        if (written === "") continue;
+        if (this.shouldStop?.()) throw new ReplayBudgetError();
+        this.work.left -= Math.floor(written.length / TEXT_BYTES_PER_WORK);
+        if (watch.test(written)) this.events.emit({ type: "file_matched", host: host.ip, path: watch.path, check: watch.script });
+      }
+    }
+  }
+
   private executeGuarded(line: string, opts: { history?: boolean }): { output: ExecOutput; line: string | null } {
     this.gameLineAtCap = false;
     const refused = (journaled: string) => {

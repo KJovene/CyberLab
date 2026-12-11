@@ -63,7 +63,9 @@ export function createScriptWorld(clock: () => Date): World {
     watches: [
       // Le script demandé, écrit pour de bon : il lance ping (un fichier vide ou créé par touch ne compte pas).
       { path: SCRIPT_PATH, check: "script", test: scriptPings },
-      { path: REPORT_PATH, check: "rapport", test: reportIsCorrect },
+      // « rapport » : le contenu en fin de ligne ; « rapport-script » : ce qu'un script lancé à l'invite y a écrit
+      // lui-même (P7-R33), testé à sa fin.
+      { path: REPORT_PATH, check: "rapport", test: reportIsCorrect, script: "rapport-script" },
     ],
   };
   return { hosts: [host, ...MACHINES.map(([name, ip]) => machine(name, ip))], attacker: host, clock };

@@ -384,6 +384,9 @@ describe("respawn : relance au pas d'horloge suivant", () => {
     expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
     expect(cronLineRuns("SHELL=/bin/bash\nX=sync.sh\n", "sync.sh")).toBe(false);
     expect(cronLineRuns("@hourly /usr/local/bin/sync.sh\n", "sync.sh")).toBe(true);
+    // @reboot : seulement au démarrage de la machine, jamais pendant la partie.
+    expect(cronLineRuns("@reboot /usr/local/bin/sync.sh\n", "sync.sh")).toBe(false);
+    expect(cronLineRuns("@reboot admin /usr/local/bin/sync.sh\n", "sync.sh", "admin")).toBe(false);
     // Crontab du système : le champ utilisateur compte, et le texte doit être dans la commande.
     expect(cronLineRuns("* * * * * admin /usr/local/bin/sync.sh\n", "sync.sh", "admin")).toBe(true);
     expect(cronLineRuns("* * * * * root /usr/local/bin/sync.sh\n", "sync.sh", "admin")).toBe(false);

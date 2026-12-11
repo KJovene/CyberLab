@@ -109,7 +109,11 @@ describe("Bases Linux 6 — automatiser", () => {
     save(tee, "liste.sh", echoes);
     tee.execute("chmod 755 scripts/liste.sh");
     tee.execute("./scripts/liste.sh machines.txt | tee rapport.txt");
-    expect(done(tee)).toEqual(["liste", "ping", "rapport"]);
+    // Écrit par tee, une fois le script fini : le rapport vient de l'invite (le ticket demande que le script
+    // l'écrive lui-même).
+    expect(done(tee)).toEqual(["liste", "ping"]);
+    tee.execute(`submit ${FLAG}`);
+    expect(tee.pathsAchieved()).toEqual(["boucle-invite"]);
 
     const sourced = play([]);
     save(sourced, "verif.sh", REFERENCE_SCRIPT);
@@ -207,6 +211,41 @@ describe("Bases Linux 6 — automatiser", () => {
     expect(guess.execute(`submit ${FLAG}`)).toEqual(gate);
     expect(guess.phase()).toBe("attack");
     expect(guess.events.all().some((e) => e.type === "flag_submitted")).toBe(false);
+  });
+
+  it("P7-R33 : un nom ajouté après le script, ou déjà là, n'est pas un rapport du script (quatre variantes de la revue)", () => {
+    const pinger = "#!/bin/bash\nfor m in $(cat $1); do ping -c 1 $m > /dev/null; done\n";
+    const variants: string[][] = [
+      // Fichier créé d'avance, script qui ne fait que pinguer, nom ajouté à la ligne suivante.
+      ["touch rapport.txt; bash scripts/p.sh machines.txt", `echo ${FLAG} >> rapport.txt`],
+      // Sortie (vide) du script redirigée, nom ajouté juste après sur la même ligne.
+      [`bash scripts/p.sh machines.txt > rapport.txt; echo ${FLAG} >> rapport.txt`],
+      // Nom écrit d'avance, puis sortie du script ajoutée par tee -a.
+      [`echo ${FLAG} > rapport.txt`, "bash scripts/p.sh machines.txt | tee -a rapport.txt"],
+      // Nom écrit d'avance, puis touch au bout du tube.
+      [`echo ${FLAG} > rapport.txt`, "bash scripts/p.sh machines.txt | touch rapport.txt"],
+    ];
+    for (const lines of variants) {
+      const run = play([]);
+      save(run, "p.sh", pinger);
+      for (const l of lines) run.execute(l);
+      expect(report(run), lines.join(" / ")).toContain(FLAG);
+      expect(done(run), lines.join(" / ")).not.toContain("rapport");
+      expect(run.events.some((e) => e.type === "file_matched" && e.check === "rapport-script"), lines.join(" / ")).toBe(false);
+      run.execute(`submit ${FLAG}`);
+      // Au mieux un rapport fait à l'invite (nom réécrit après les pings) ; jamais le chemin « script ».
+      expect(run.pathsAchieved(), lines.join(" / ")).not.toContain("script");
+    }
+    // Un script qui ajoute lui-même le bon nom à un fichier déjà commencé : c'est bien lui qui l'a écrit.
+    const append = play(["echo 'Rapport du matin :' > rapport.txt"]);
+    save(append, "a.sh", "#!/bin/bash\nfor m in $(cat $1); do ping -c 1 $m > /dev/null || echo $m >> ~/rapport.txt; done\n");
+    append.execute("bash scripts/a.sh machines.txt");
+    expect(done(append)).toContain("rapport");
+    // Mais un script qui pingue puis ajoute une ligne quelconque à un nom tapé d'avance, non.
+    const tail = play([`echo ${FLAG} > rapport.txt`]);
+    save(tail, "t.sh", `${pinger}echo fini >> ~/rapport.txt\ntouch ~/rapport.txt\n`);
+    tail.execute("bash scripts/t.sh machines.txt");
+    expect(done(tail)).not.toContain("rapport");
   });
 
   it("refuse les mauvaises réponses une fois le rapport fait", () => {

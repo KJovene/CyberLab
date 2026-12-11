@@ -78,12 +78,15 @@ describe("Bases Linux 5 — transformer des données", () => {
   });
 
   it("robustesse : tube et tee, cat > fichier, détour par /tmp, cut et grep pour la liste, vérification refaite après", () => {
-    // curl | tee, vérification enregistrée après la réparation (tout OK) : les deux objectifs comptent.
-    const tee = play([`cd ${DL}`, `curl -s ${URL}coupe-aa.pdf | tee coupe-aa.pdf > /dev/null`, "sha256sum -c SHA256SUMS 2>&1 | tee ~/verification.txt"]);
+    // Vérifié à l'écran, curl | tee, compte rendu enregistré après la réparation (tout OK) : tout compte.
+    const tee = play([`cd ${DL}`, "sha256sum -c SHA256SUMS | grep FAILED > /tmp/f", `curl -s ${URL}coupe-aa.pdf | tee coupe-aa.pdf > /dev/null`, "sha256sum -c SHA256SUMS 2>&1 | tee ~/verification.txt"]);
     expect(file(tee, "/home/recrue/verification.txt")).not.toContain("FAILED");
     expect(done(tee)).toEqual(["verifier", "reparer"]);
-    tee.execute(`submit ${FLAG}`);
-    expect(tee.pathsAchieved()).toEqual(["depot"]);
+    // Le compte rendu qui montre le fichier abîmé n'a pas été gardé : la réparation était « à l'aveugle » pour Sophie.
+    expect(tee.execute(`submit ${FLAG}`).stderr).toContain("remplacée avant d'avoir été vérifiée");
+    const kept = play([`cd ${DL}`, "sha256sum -c SHA256SUMS > ~/verification.txt", `curl -s ${URL}coupe-aa.pdf | tee coupe-aa.pdf > /dev/null`, "sha256sum -c SHA256SUMS 2>&1 | tee ~/verification.txt"]);
+    kept.execute(`submit ${FLAG}`);
+    expect(kept.pathsAchieved()).toEqual(["depot"]);
 
     // Copie du NAS par cat et redirection ; téléchargement par un fichier temporaire puis mv.
     const cat = play([CHECK, `cat ${NAS}/coupe-aa.pdf > ${DL}/coupe-aa.pdf`, `submit ${FLAG}`]);
@@ -181,6 +184,27 @@ describe("Bases Linux 5 — transformer des données", () => {
     // Réparé et vérifié sur la même ligne : les fichiers sont jugés avant le compte rendu.
     const same = play([`cd ${DL}; curl ${URL}coupe-aa.pdf > coupe-aa.pdf; sha256sum -c SHA256SUMS > ~/verification.txt`]);
     expect(done(same)).toEqual(["verifier", "reparer"]);
+  });
+
+  it("P7-R34 : réparée à l'aveugle (tout retéléchargé avant toute vérification), la réponse reste fermée", () => {
+    const blind = play([`cd ${DL}`]);
+    blind.execute(`awk '{print $2}' SHA256SUMS | xargs -I{} bash -c 'curl -s ${URL}{} > {}'`);
+    for (const name of ["lisez-moi.txt", "note-de-calcul.pdf", "plan-fondations.pdf", "plan-rdc.pdf", "plan-etage.pdf", "coupe-aa.pdf", "details-ferraillage.pdf", "maquette.ifc"]) {
+      blind.execute(`curl -s ${URL}${name} > ${name}`);
+    }
+    blind.execute("sha256sum -c SHA256SUMS > ~/verification.txt");
+    expect(file(blind, "/home/recrue/verification.txt")).not.toContain("FAILED");
+    expect(done(blind)).toEqual(["verifier", "reparer"]);
+    const refused = blind.execute(`submit ${FLAG}`);
+    expect(refused).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(refused.stderr).toContain("La livraison a été remplacée avant d'avoir été vérifiée");
+    for (const name of ["lisez-moi.txt", "plan-rdc.pdf", "maquette.ifc"]) expect(blind.execute(`submit ${name}`)).toEqual(refused);
+    blind.execute("ls | xargs -n1 submit");
+    expect(blind.phase()).toBe("attack");
+    expect(blind.events.all().some((e) => e.type === "flag_submitted")).toBe(false);
+    // Vérifié puis réparé sur la même ligne : le compte rendu montre le fichier abîmé, la réponse est recevable.
+    const same = play([`cd ${DL}; sha256sum -c SHA256SUMS > ~/verification.txt; curl -s ${URL}coupe-aa.pdf > coupe-aa.pdf`]);
+    expect(same.execute(`submit ${FLAG}`).exitCode).toBe(0);
   });
 
   it("déplacé puis remis tel quel sur la même ligne : la livraison reste réparée ; supprimé, elle ne l'est plus", () => {

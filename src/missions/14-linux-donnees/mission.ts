@@ -20,6 +20,7 @@ import {
   PATH_LABELS,
   REPORT_PATH,
   SUBMIT_GATE,
+  SUBMIT_GATE_BLIND,
   SUMMARY,
   TICKET_PATH,
   TITLE,
@@ -74,6 +75,36 @@ function verified(ev: readonly GameEvent[]): boolean {
   return false;
 }
 
+/**
+ * Le fichier abîmé a été identifié (Ruling P7-R34) : un compte rendu de `sha256sum -c` qui le montre « FAILED »
+ * existe avant que la livraison redevienne intacte pour la première fois, ou à la même fin de ligne (les
+ * surveillances d'une même ligne se suivent). Une livraison réparée à l'aveugle (tout retéléchargé, puis
+ * vérifié tout « OK ») ne dit plus quel fichier était abîmé.
+ */
+function identified(ev: readonly GameEvent[]): boolean {
+  const broken = new Set([CORRUPTED_PATH]);
+  let repairedAt = -1;
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.type !== "file_matched" || e.host !== HOST_IP) {
+      if (repairedAt >= 0) return false;
+      continue;
+    }
+    if (e.path === REPORT_PATH && e.check === "verification") return true;
+    if (repairedAt >= 0 || !FILES.has(e.path)) continue;
+    if (e.check === "intact") broken.delete(e.path);
+    else if (e.check === "abime") broken.add(e.path);
+    if (broken.size === 0) repairedAt = i;
+  }
+  return false;
+}
+
+/** Réponse de `submit` tant que la réponse n'est pas recevable (P7-R31, P7-R34), la même pour tout nom. */
+function gate(ev: readonly GameEvent[]): string | null {
+  if (!verified(ev) || damaged(ev, ev.length).size > 0) return SUBMIT_GATE;
+  return identified(ev) ? null : SUBMIT_GATE_BLIND;
+}
+
 type Origin = "depot" | "nas" | "autre";
 
 /** Le fichier abîmé téléchargé depuis le dépôt (réponse 200 du serveur du bureau d'études). */
@@ -119,8 +150,7 @@ export function repairOrigin(ev: readonly GameEvent[], end: number): Origin {
 
 /**
  * Source de la réparation : provenance du fichier abîmé la première fois que toute la livraison est intacte,
- * avant la première bonne réponse. Sans réparation avant la réponse (nom trouvé puis répondu tout de suite, ou
- * deviné), aucun chemin.
+ * avant la première bonne réponse (la réponse n'est recevable qu'une fois la livraison réparée, P7-R31).
  */
 function repairPath(ev: readonly GameEvent[]): "depot" | "nas" | null {
   const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
@@ -189,7 +219,8 @@ export const linuxDonnees: MissionDefinition = {
     { id: "sauvegarde", label: PATH_LABELS.sauvegarde, category: PATH_CATEGORIES.sauvegarde, achieved: (ev) => repairPath(ev) === "nas" },
   ],
   debrief: DEBRIEF,
-  // Un nom parmi huit se devinerait (boucle de submit) : réponse recevable une fois la livraison vérifiée et réparée.
-  submitGate: (ev) => (verified(ev) && damaged(ev, ev.length).size === 0 ? null : SUBMIT_GATE),
+  // Un nom parmi huit se devinerait (boucle de submit) : réponse recevable une fois le fichier abîmé identifié par
+  // sha256sum -c, puis la livraison réparée et vérifiée.
+  submitGate: gate,
   createWorld: createDonneesWorld,
 };

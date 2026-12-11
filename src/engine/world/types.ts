@@ -137,6 +137,13 @@ export interface FileWatch {
   test: (content: string) => boolean;
   /** Émettre aussi `file_matched` quand le fichier disparaît (supprimé, déplacé ailleurs) à la fin d'une ligne. */
   absent?: boolean;
+  /**
+   * Nom d'un second test (Ruling P7-R33) : à la fin d'un script lancé depuis l'invite (`bash f`, `./f`,
+   * `source f`), ce que le script a lui-même écrit dans le fichier — tout le contenu s'il l'a réécrit, sinon
+   * seulement ce qu'il y a ajouté — passe `test` ; s'il est vrai, `file_matched` avec ce nom est émis juste
+   * avant `script_ended`. Un contenu déjà là, ou écrit après la fin du script, ne compte pas.
+   */
+  script?: string;
 }
 
 export interface Host {

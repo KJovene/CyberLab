@@ -229,6 +229,47 @@ describe("fichiers surveillés par la mission (P7-R28)", () => {
     expect(matched(s)).toHaveLength(1);
   });
 
+  it("script: un script lancé à l'invite qui écrit lui-même un contenu juste émet file_matched (son test), juste avant script_ended", () => {
+    let now = new Date("2026-12-08T13:32:00Z").getTime();
+    const world = makeTestWorld(() => new Date(now));
+    world.attacker.watches = [{ path: "/home/recrue/r.txt", check: "r", test: (c) => c.includes("ok"), script: "r-script" }];
+    const s = makeSession(world);
+    const w = world.attacker.vfs;
+    w.write("/home/recrue/ecrit.sh", "echo ok > ~/r.txt\n", { cred: s.cred });
+    w.write("/home/recrue/sortie.sh", "echo ok\n", { cred: s.cred });
+    w.write("/home/recrue/rien.sh", "echo rien\n", { cred: s.cred });
+    w.write("/home/recrue/ajoute.sh", "echo fini >> ~/r.txt\n", { cred: s.cred });
+    const scriptMatches = () => s.events.all().filter((e) => e.type === "file_matched" && e.check === "r-script").length;
+    s.execute("bash ecrit.sh");
+    expect(scriptMatches()).toBe(1);
+    const all = s.events.all();
+    const at = all.findIndex((e) => e.type === "file_matched" && e.check === "r-script");
+    expect(all[at + 1]).toMatchObject({ type: "script_ended", path: "/home/recrue/ecrit.sh" });
+    // Le test ordinaire, lui, passe en fin de ligne.
+    expect(all.at(-1)).toMatchObject({ type: "file_matched", check: "r" });
+    // Relancé à une action suivante, même contenu réécrit : compté de nouveau.
+    now += 1000;
+    s.execute("bash ecrit.sh");
+    expect(scriptMatches()).toBe(2);
+    // La sortie du script redirigée par sa propre commande : le contenu vient du script.
+    now += 1000;
+    s.execute("rm r.txt; bash sortie.sh > r.txt");
+    expect(scriptMatches()).toBe(3);
+    // Contenu juste déjà là, puis script qui n'écrit rien d'utile : ni lancé seul, ni en ajoutant.
+    now += 1000;
+    s.execute("echo ok > r.txt");
+    now += 1000;
+    s.execute("bash rien.sh; bash ajoute.sh; bash rien.sh | tee -a r.txt; bash rien.sh | touch r.txt");
+    now += 1000;
+    s.execute("bash sortie.sh > /dev/null; echo ok >> r.txt");
+    expect(scriptMatches()).toBe(3);
+    // Un script imbriqué ne compte que pour le script lancé à l'invite (une seule fois).
+    w.write("/home/recrue/tout.sh", "bash ecrit.sh\n", { cred: s.cred });
+    now += 1000;
+    s.execute("rm r.txt; bash tout.sh");
+    expect(scriptMatches()).toBe(4);
+  });
+
   it("réécrit à une action suivante avec le même contenu : testé de nouveau (date de modification changée)", () => {
     let now = new Date("2026-12-08T13:32:00Z").getTime();
     const world = makeTestWorld(() => new Date(now));

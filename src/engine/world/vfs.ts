@@ -19,7 +19,14 @@ interface Meta {
 }
 
 /** `bytes` : taille UTF-8 du contenu, tenue à jour à chaque écriture (stat en temps constant). */
-type FileNode = Meta & { kind: "file"; content: string; bytes: number; device?: Device };
+type FileNode = Meta & {
+  kind: "file";
+  content: string;
+  bytes: number;
+  device?: Device;
+  /** Réécritures complètes (troncature, `>`, `cp`…) depuis sa création, sans les ajouts (`>>`). */
+  rewrites?: number;
+};
 /** `subdirs` : nombre de sous-dossiers (nombre de liens affiché par `ls -l`). */
 type DirNode = Meta & { kind: "dir"; children: Map<string, VNode>; subdirs: number };
 type LinkNode = Meta & { kind: "symlink"; target: string };
@@ -399,6 +406,24 @@ export class Vfs {
     return node.device ? "" : node.content;
   }
 
+  /**
+   * Version d'écriture d'un fichier (sans contrôle de droits) : numéro de nœud, réécritures complètes et
+   * contenu ; `null` s'il n'existe pas ou n'est pas un fichier ordinaire. Comparée avant et après une
+   * opération, elle dit ce qui a été écrit : tout le contenu (nœud ou réécritures changés), ou seulement ce qui
+   * a été ajouté à la fin.
+   */
+  writeState(abs: string): { ino: number; rewrites: number; content: string } | null {
+    let node: VNode | undefined;
+    try {
+      node = this.walk(abs, ROOT, false).node;
+    } catch (e) {
+      if (e instanceof VfsError) return null;
+      throw e;
+    }
+    if (node?.kind !== "file" || node.device) return null;
+    return { ino: node.ino, rewrites: node.rewrites ?? 0, content: node.content };
+  }
+
   /** Noms d'un dossier, triés ; il faut le droit de lecture du dossier. */
   list(abs: string, cred: Cred = ROOT): string[] {
     const { node } = this.walk(abs, cred, true);
@@ -425,6 +450,7 @@ export class Vfs {
     if (existing?.kind === "file") {
       existing.bytes = (opts.append ? existing.bytes : 0) + byteLength(content);
       existing.content = (opts.append ? existing.content : "") + content;
+      if (!opts.append) existing.rewrites = (existing.rewrites ?? 0) + 1;
       if (!opts.append || content !== "") existing.mtime = this.now();
       this.used += size - old;
     } else {

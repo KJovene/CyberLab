@@ -842,9 +842,15 @@ function scripted(ctx: Ctx, abs: string, run: () => Outcome): Outcome {
   const session = ctx.line.env.session;
   const at = { host: session.currentHost.ip, path: abs, user: session.cred.user };
   ctx.line.env.events.emit({ type: "script_run", ...at });
+  // Script lancé depuis l'invite : ce qu'il écrit lui-même dans un fichier surveillé est testé à sa fin (P7-R33).
+  const watched = ctx.scriptDepth === 0 ? session.watchScriptStart() : null;
+  let finished = false;
   try {
-    return run();
+    const out = run();
+    finished = true;
+    return out;
   } finally {
+    if (watched !== null && finished) session.watchScriptEnd(watched);
     ctx.line.env.events.emit({ type: "script_ended", ...at });
   }
 }

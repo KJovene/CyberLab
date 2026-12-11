@@ -77,6 +77,13 @@ Sophie
 export const SUBMIT_GATE =
   "(CyberLab) Sophie attend d'abord le compte rendu de la vérification (~/verification.txt) et la livraison remplacée par une copie intacte : réponds une fois les deux faits.";
 
+/**
+ * Réponse de `submit` quand la livraison a été remplacée avant d'avoir été vérifiée (Ruling P7-R34) : le fichier
+ * abîmé n'a jamais été identifié ; la même pour tout nom.
+ */
+export const SUBMIT_GATE_BLIND =
+  "(CyberLab) La livraison a été remplacée avant d'avoir été vérifiée : aucun compte rendu de sha256sum -c enregistré dans ~/verification.txt ne montre le fichier abîmé. Sophie veut le nom trouvé ainsi sur la livraison reçue : recommence la mission (« Recommencer ») et enregistre la vérification avant de remplacer.";
+
 export const TITLE = "Transformer des données";
 
 export const SUMMARY =
@@ -103,7 +110,7 @@ export const GUIDES = {
 
 Comparer 8 empreintes de 64 caractères à l'œil, c'est long et risqué. « sha256sum -c SHA256SUMS » le fait pour toi : il recalcule l'empreinte de chaque fichier de la liste et écrit « OK » ou « FAILED ». Les noms de la liste sont relatifs : lance-le depuis le dossier des fichiers (« cd ~/telechargements »).
 
-Sophie veut le compte rendu complet dans ~/verification.txt : « > ~/verification.txt » l'enregistre, ou « | tee ~/verification.txt » l'enregistre tout en l'affichant.`,
+Vérifie la livraison telle que tu l'as reçue, avant de remplacer quoi que ce soit : c'est ce compte rendu qui dit quel fichier était abîmé (la réponse au ticket). Sophie veut le compte rendu complet dans ~/verification.txt : « > ~/verification.txt » l'enregistre, ou « | tee ~/verification.txt » l'enregistre tout en l'affichant.`,
 
   reparer: `Un fichier dont l'empreinte ne correspond pas est abîmé (ou modifié) : il faut en retrouver une copie intacte, dont l'empreinte est celle de la liste. Deux sources :
 - le dépôt de Structura, d'où le fichier vient : « curl ${DEPOT_URL} » liste ses fichiers, et « curl adresse > fichier » enregistre ce qu'il télécharge ;
@@ -190,4 +197,4 @@ COMMANDES À RETENIR
   … | xargs -I{} cp source/{} .       une commande pour chaque élément d'une liste
 
 LA SUITE
-Deux façons de retrouver une copie intacte : la télécharger de nouveau depuis le dépôt, ou la restaurer depuis la sauvegarde du NAS après avoir vérifié son empreinte. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). Si tu as répondu avant de remplacer le fichier abîmé, aucun chemin n'est compté : rejoue la mission en le remplaçant d'abord.`;
+Deux façons de retrouver une copie intacte : la télécharger de nouveau depuis le dépôt, ou la restaurer depuis la sauvegarde du NAS après avoir vérifié son empreinte. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP).`;

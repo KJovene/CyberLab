@@ -489,9 +489,17 @@ export class MissionRun implements GameHooks {
     return run;
   }
 
+  /** Décision de la porte pour un journal de cette longueur (il ne fait que grandir) : une boucle de submit la relit une fois. */
+  private gateMemo: { length: number; result: string | null } | null = null;
+
   submitGate(): string | null {
-    if (this.phase() !== "attack" || !this.def.submitGate) return null;
-    return this.def.submitGate(this.events.all());
+    if (!this.def.submitGate) return null;
+    const all = this.events.all();
+    if (this.gateMemo?.length !== all.length) {
+      const open = !all.some((e) => e.type === "flag_submitted" && e.correct);
+      this.gateMemo = { length: all.length, result: open ? this.def.submitGate(all) : null };
+    }
+    return this.gateMemo.result;
   }
 
   submitFlag(flag: string): boolean {

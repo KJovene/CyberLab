@@ -527,7 +527,7 @@ function cronReader(host: Host, charge?: (chars: number) => void): (path: string
 
 /**
  * Une tâche de cette crontab lance une commande qui contient `text` : ni commentaire, ni ligne vide, ni réglage
- * (`NOM=valeur`, comme `SHELL=/bin/bash` : cron ne l'exécute pas). `user` : crontab du système (/etc/crontab,
+ * (`NOM=valeur`, comme `SHELL=/bin/bash` : cron ne l'exécute pas), ni `@reboot` (au démarrage seulement). `user` : crontab du système (/etc/crontab,
  * /etc/cron.d), dont le 6e champ (le 2e après `@hourly`…) est l'utilisateur, qui doit valoir `user` ; sans lui,
  * crontab d'un utilisateur (pas de champ utilisateur). Recherche par `indexOf` : seules les lignes qui
  * contiennent le texte sont examinées.
@@ -538,7 +538,8 @@ export function cronLineRuns(content: string, text: string, user?: string): bool
     const start = content.lastIndexOf("\n", at) + 1;
     const stop = content.indexOf("\n", at);
     const line = content.slice(start, stop === -1 ? content.length : stop).trim();
-    if (line === "" || line.startsWith("#") || /^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(line)) continue;
+    // @reboot : lancé une fois au démarrage de la machine, jamais pendant la partie.
+    if (line === "" || line.startsWith("#") || line.startsWith("@reboot") || /^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(line)) continue;
     const f = line.split(/\s+/);
     const schedule = line.startsWith("@") ? 1 : 5;
     if (user !== undefined && f[schedule] !== user) continue;

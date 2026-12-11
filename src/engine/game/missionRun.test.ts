@@ -83,6 +83,28 @@ describe("MissionRun", () => {
     expect(run.phase()).toBe("captured");
   });
 
+  it("submitGate (P7-R31) : même message pour toute valeur, rien d'enregistré ; jugé une fois par état du journal", () => {
+    let calls = 0;
+    const gated: MissionDefinition = {
+      ...def,
+      submitGate: (ev) => {
+        calls++;
+        return ev.some((e) => e.type === "file_read") ? null : "(CyberLab) pas encore";
+      },
+    };
+    const run = new MissionRun(gated, AT);
+    const before = run.events.all().length;
+    expect(run.execute("submit CYBERLAB{test}")).toMatchObject({ stdout: "", stderr: "(CyberLab) pas encore", exitCode: 1 });
+    expect(run.execute("submit faux")).toMatchObject({ stdout: "", stderr: "(CyberLab) pas encore", exitCode: 1 });
+    expect(run.events.all().slice(before).filter((e) => e.type === "flag_submitted")).toEqual([]);
+    // Une boucle de réponses ne relit pas le journal à chaque fois : il n'a pas changé.
+    calls = 0;
+    run.execute("for i in $(seq 1 200); do submit x$i; done");
+    expect(calls).toBeLessThanOrEqual(1);
+    run.execute("cat /etc/passwd");
+    expect(run.execute("submit CYBERLAB{test}").exitCode).toBe(0);
+  });
+
   it("submit sans argument affiche l'usage", () => {
     const run = new MissionRun(def, AT);
     const r = run.execute("submit");

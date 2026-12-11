@@ -23,11 +23,10 @@ import { createScriptWorld } from "./world";
 /** Adresses des 20 machines de la liste : un rapport fait le travail si chacune a reçu un ping. */
 const ALL = new Set(MACHINES.map(([, ip]) => ip));
 
-const reportWrite = (e: GameEvent | undefined) => (e?.type === "file_created" || e?.type === "file_modified") && e.host === HOST_IP && e.path === REPORT_PATH;
-const reportMatched = (e: GameEvent) => e.type === "file_matched" && e.host === HOST_IP && e.path === REPORT_PATH && e.check === "rapport";
+const reportMatched = (e: GameEvent, check: "rapport" | "rapport-script") => e.type === "file_matched" && e.host === HOST_IP && e.path === REPORT_PATH && e.check === check;
 const pinged = (e: GameEvent): e is Extract<GameEvent, { type: "ping_sent" }> => e.type === "ping_sent" && ALL.has(e.host);
 
-/** Rapport juste (vu par le monde en fin de ligne) et ce qui l'a écrit. */
+/** Rapport juste et ce qui l'a écrit. */
 interface Report {
   index: number;
   by: "script" | "invite";
@@ -36,57 +35,34 @@ interface Report {
 }
 
 /**
- * Rapports justes de la partie, avec leur auteur, d'après les événements :
- * - un script s'ouvre par `script_run` et se ferme par `script_ended` (les scripts s'imbriquent : on suit le
- *   plus extérieur) ; les machines qui reçoivent un ping (`ping_sent`, nmap n'en émet pas) pendant ce temps sont
- *   comptées ;
- * - le rapport vient de la dernière écriture du fichier (`>`, `>>`, `tee`, `cp`…) avant que le monde le voie
- *   juste (`file_matched`, en fin de ligne). Il est du script seulement s'il a été écrit pendant que le script
- *   était ouvert, par lui ou par la redirection de sa propre commande (`./verif.sh l > ~/rapport.txt` :
- *   écriture, `command_run`, lecture du script, `script_run`), ou par la commande qui reçoit sa sortie dans
- *   le même tube, aussitôt après sa fin (`./verif.sh l | tee ~/rapport.txt` : `script_ended`, `command_run`,
- *   écriture, rien d'autre entre). Toute autre écriture vient de l'invite : un nom tapé après le script, sur la
- *   même ligne ou la suivante (`echo nom > rapport.txt` : l'écriture précède sa commande), une copie d'un fichier
- *   écrit par le script, un `| sort > rapport.txt`.
+ * Rapports justes de la partie, avec leur auteur (Ruling P7-R33), d'après les événements :
+ * - écrit par un script : le monde émet `file_matched` « rapport-script » à la fin d'un script lancé depuis
+ *   l'invite quand ce que le script a lui-même écrit dans le fichier (tout, s'il l'a réécrit ; sinon ce qu'il a
+ *   ajouté) est un rapport juste. Sa propre redirection (`./verif.sh l > ~/rapport.txt`) compte : la sortie du
+ *   script y arrive pendant qu'il tourne. Un nom déjà là, ajouté après sa fin (`echo nom >> rapport.txt`,
+ *   `| tee -a`), ou écrit par une autre commande du tube (`| sort > rapport.txt`), non. Les machines qui
+ *   reçoivent un ping (`ping_sent`, nmap n'en émet pas) entre le `script_run` du script le plus extérieur et
+ *   cet événement sont comptées ;
+ * - écrit depuis l'invite : `file_matched` « rapport », contenu juste en fin de ligne, quel qu'en soit l'auteur ;
  * - un rapport « fait le travail » quand les 20 machines ont reçu un ping : pendant le script qui l'a écrit, ou
  *   n'importe quand avant à l'invite (boucle, pings un à un). Un nom deviné ne compte pas.
  */
 export function reports(ev: readonly GameEvent[], end = ev.length): Report[] {
-  // Premier passage : machines pinguées pendant chaque script le plus extérieur (indice de son script_run).
-  const during = new Map<number, Set<string>>();
-  const closes = new Map<number, number>();
+  const out: Report[] = [];
+  const atPrompt = new Set<string>();
   const stack: number[] = [];
+  let during = new Set<string>();
   for (let i = 0; i < end; i++) {
     const e = ev[i];
     if (e.type === "script_run") {
+      if (stack.length === 0) during = new Set();
       stack.push(i);
-      if (stack.length === 1) during.set(i, new Set());
-    } else if (e.type === "script_ended") {
-      const open = stack.pop();
-      if (open !== undefined && stack.length === 0) closes.set(i, open);
-    } else if (pinged(e) && stack.length > 0) during.get(stack[0])!.add(e.host);
-  }
-  const out: Report[] = [];
-  const atPrompt = new Set<string>();
-  const open: number[] = [];
-  let last: { by: "script"; start: number } | { by: "invite" } | null = null;
-  for (let i = 0; i < end; i++) {
-    const e = ev[i];
-    if (e.type === "script_run") open.push(i);
-    else if (e.type === "script_ended") open.pop();
-    else if (pinged(e)) atPrompt.add(e.host);
-    else if (reportWrite(e)) {
-      if (open.length > 0) last = { by: "script", start: open[0] };
-      else if (ev[i + 1]?.type === "command_run" && ev[i + 2]?.type === "file_read" && ev[i + 3]?.type === "script_run") last = { by: "script", start: i + 3 };
-      else if (ev[i - 1]?.type === "command_run" && ev[i - 2]?.type === "script_ended" && closes.has(i - 2)) last = { by: "script", start: closes.get(i - 2)! };
-      else last = { by: "invite" };
-    } else if (reportMatched(e) && last !== null) {
-      out.push({
-        index: i,
-        by: last.by,
-        pinged: last.by === "script" ? (during.get(last.start)?.size ?? 0) === ALL.size : atPrompt.size === ALL.size,
-      });
-    }
+    } else if (e.type === "script_ended") stack.pop();
+    else if (pinged(e)) {
+      atPrompt.add(e.host);
+      if (stack.length > 0) during.add(e.host);
+    } else if (reportMatched(e, "rapport-script")) out.push({ index: i, by: "script", pinged: during.size === ALL.size });
+    else if (reportMatched(e, "rapport")) out.push({ index: i, by: "invite", pinged: atPrompt.size === ALL.size });
   }
   return out;
 }

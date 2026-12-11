@@ -62,8 +62,8 @@ const rankingMatched = (e: GameEvent) => e.type === "file_matched" && e.host ===
  * Méthode du joueur, d'après la filiation de ~/classement.txt à la première fois que son contenu est juste
  * (avant la première bonne réponse) : tiré du journal en un seul tube (génération 1), ou d'un fichier
  * intermédiaire lui-même tiré du journal (génération 2 ou plus). Les deux s'excluent et ne changent plus
- * après la capture. Sans classement juste enregistré avant la réponse (tail puis submit, indice recopié,
- * fichier sans rapport), aucun chemin.
+ * après la capture. La réponse n'est recevable qu'une fois un classement juste enregistré (P7-R31) ; un
+ * classement dont la filiation est inconnue ne donne aucun chemin.
  */
 function approach(ev: readonly GameEvent[]): "tube" | "fichier" | null {
   const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
