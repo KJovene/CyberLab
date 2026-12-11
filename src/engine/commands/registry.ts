@@ -9,7 +9,8 @@ import { fileTypeCommands } from "./filetype";
 import { findCommands } from "./find";
 import { fsCommands } from "./fs";
 import { gameCommands } from "./game";
-import { helpCommands } from "./help";
+import { helpCommands, isShellBuiltin } from "./help";
+import { renderBuiltinHelp, renderShortHelp } from "./manpage";
 import { curlCommands } from "./net/curl";
 import { ftpCommands } from "./net/ftp";
 import { ncCommands } from "./net/nc";
@@ -27,11 +28,26 @@ import { textUtilCommands } from "./textutils";
 import { xargsCommands } from "./xargs";
 import type { Command } from "./types";
 
+/**
+ * Commandes dont le premier argument est une donnée, jamais une option : `echo --help` affiche « --help »,
+ * `test --help` vérifie une chaîne non vide (comme bash).
+ */
+export const NO_HELP_OPTION = new Set(["echo", "test", "[", "true", "false", ":"]);
+
 export class CommandRegistry {
   private commands = new Map<string, Command>();
 
+  /** Enregistre `c` ; `c --help` (premier argument) affiche son aide courte sans lancer la commande. */
   register(c: Command): void {
-    this.commands.set(c.name, c);
+    this.commands.set(c.name, {
+      ...c,
+      run: (ctx) => {
+        if (ctx.argv[1] !== "--help" || NO_HELP_OPTION.has(c.name)) return c.run(ctx);
+        // Commande interne : l'aide de `help nom`, comme bash ; programme : son synopsis.
+        const render = isShellBuiltin(this, c.name) ? renderBuiltinHelp : renderShortHelp;
+        return { stdout: render(c.name, c.summary, c.manual), exitCode: 0 };
+      },
+    });
   }
 
   get(name: string): Command | undefined {

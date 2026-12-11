@@ -1,6 +1,5 @@
 import { comm, ifaceOf, listeningServices, procTable, unitOfService, unitsOf, type Iface } from "../world/processes";
 import type { Host, Proc } from "../world/types";
-import { lines } from "./fileutil";
 import { unsupportedOption } from "./fs";
 import { spendWork } from "./limits";
 import { TEXT_BYTES_PER_WORK, TextOutput } from "./textio";
@@ -167,23 +166,26 @@ function ssRender(columns: SsColumn[], rows: string[][]): string {
 const ss: Command = {
   name: "ss",
   summary: "Liste les connexions et les ports en écoute (ss -tlnp).",
-  manual: lines([
-    "ss -t|-u [-l] [-a] [-n] [-p]",
-    "",
-    "À quoi ça sert : voir quels ports la machine écoute (services) et quelles connexions sont ouvertes.",
-    "C'est la vue de l'intérieur ; nmap donne la vue de l'extérieur.",
-    "",
-    "Options :",
-    "  -t    TCP          -u    UDP",
-    "  -l    seulement les ports en écoute (LISTEN)",
-    "  -a    écoutes et connexions établies",
-    "  -n    numéros de port (22) au lieu des noms (ssh)",
-    "  -p    processus de chaque socket (ceux des autres utilisateurs : root seulement)",
-    "",
-    "Exemple : ss -tlnp     ports TCP en écoute, en chiffres, avec leurs processus",
-    "",
-    "Non simulé dans CyberLab : les sockets Unix (ss sans -t ni -u) et les filtres (state, dport…).",
-  ]),
+  manual: {
+    synopsis: ["ss -t|-u [-l] [-a] [-n] [-p]"],
+    description: [
+      "ss montre quels ports la machine écoute (ses services) et quelles connexions sont ouvertes. C'est la vue de l'intérieur ; nmap donne la vue de l'extérieur.",
+    ],
+    options: [
+      ["-t", "TCP (aussi --tcp) ; -u : UDP (aussi --udp)."],
+      ["-l", "seulement les ports en écoute, LISTEN (aussi --listening)."],
+      ["-a", "écoutes et connexions établies (aussi --all)."],
+      ["-n", "numéros de port (22) au lieu des noms (ssh ; aussi --numeric)."],
+      ["-p", "processus de chaque socket, ceux des autres utilisateurs pour root seulement (aussi --processes)."],
+    ],
+    notSimulated: "les sockets Unix (ss sans -t ni -u), les filtres (state, dport…), -s, -e, -i.",
+    examples: [
+      ["ss -tlnp", "les ports TCP en écoute, en chiffres, avec leurs processus."],
+      ["sudo ss -tlnp", "idem, avec les processus de tous les utilisateurs."],
+      ["ss -tn", "les connexions TCP établies."],
+    ],
+    seeAlso: ["netstat", "nmap", "ps"],
+  },
   run(ctx) {
     const o = parseNetOptions("ss", ctx.argv.slice(1));
     if ("exitCode" in o) return o;
@@ -234,22 +236,25 @@ function progName(p: Proc): string {
 const netstat: Command = {
   name: "netstat",
   summary: "Liste les connexions et les ports en écoute (ancien outil, comme ss).",
-  manual: lines([
-    "netstat -t|-u [-l] [-a] [-n] [-p]",
-    "",
-    "À quoi ça sert : comme ss (outil plus ancien, encore très répandu) : ports en écoute et connexions.",
-    "",
-    "Options :",
-    "  -t    TCP          -u    UDP",
-    "  -l    seulement les ports en écoute",
-    "  -a    écoutes et connexions établies",
-    "  -n    adresses et ports en chiffres",
-    "  -p    PID et nom du programme (ceux des autres utilisateurs : root seulement)",
-    "",
-    "Exemple : sudo netstat -tlnp",
-    "",
-    "Non simulé dans CyberLab : les sockets Unix (netstat sans -t ni -u), -r, -i, -s.",
-  ]),
+  manual: {
+    synopsis: ["netstat -t|-u [-l] [-a] [-n] [-p]"],
+    description: [
+      "netstat, outil plus ancien que ss et encore très répandu, montre les ports en écoute et les connexions.",
+    ],
+    options: [
+      ["-t", "TCP (aussi --tcp) ; -u : UDP (aussi --udp)."],
+      ["-l", "seulement les ports en écoute (aussi --listening)."],
+      ["-a", "écoutes et connexions établies (aussi --all)."],
+      ["-n", "adresses et ports en chiffres (aussi --numeric)."],
+      ["-p", "PID et nom du programme, ceux des autres utilisateurs pour root seulement (aussi --programs)."],
+    ],
+    notSimulated: "les sockets Unix (netstat sans -t ni -u), -r, -i, -s.",
+    examples: [
+      ["netstat -tln", "les ports TCP en écoute."],
+      ["sudo netstat -tlnp", "idem, avec les programmes."],
+    ],
+    seeAlso: ["ss", "nmap"],
+  },
   run(ctx) {
     const o = parseNetOptions("netstat", ctx.argv.slice(1));
     if ("exitCode" in o) return o;
@@ -312,18 +317,24 @@ const OBJECTS: [RegExp, "addr" | "route" | "link"][] = [
 const ip: Command = {
   name: "ip",
   summary: "Affiche les adresses (ip a), les interfaces (ip link) et les routes (ip r) de la machine.",
-  manual: lines([
-    "ip [-4|-6|-br] addr|link|route [show [dev] INTERFACE]",
-    "",
-    "À quoi ça sert : connaître l'adresse IP de la machine (et son réseau) et la route par défaut (passerelle).",
-    "",
-    "Exemples :",
-    "  ip a            adresses de toutes les interfaces (lo, eth0)",
-    "  ip -br a        une ligne par interface",
-    "  ip r            routes : réseau local et passerelle par défaut",
-    "",
-    "Non simulé dans CyberLab : modifier la configuration (add, del), ip neigh, ip netns…",
-  ]),
+  manual: {
+    synopsis: ["ip [-4|-6] [-br] addr|link|route [show [dev] interface]"],
+    description: [
+      "ip montre l'adresse IP de la machine et son réseau (ip a), ses interfaces (ip link) et ses routes, dont la passerelle par défaut (ip r). Les objets s'abrègent : a pour addr, l pour link, r pour route.",
+    ],
+    options: [
+      ["-4", "seulement IPv4 ; -6 : seulement IPv6."],
+      ["-br", "une ligne par interface (aussi -brief)."],
+      ["-c", "couleurs : accepté, sans effet (aussi -color)."],
+    ],
+    notSimulated: "modifier la configuration (add, del, set), ip neigh, ip netns, ip -s.",
+    examples: [
+      ["ip a", "les adresses de toutes les interfaces (lo, eth0)."],
+      ["ip -br a", "une ligne par interface."],
+      ["ip r", "le réseau local et la passerelle par défaut."],
+    ],
+    seeAlso: ["ifconfig", "hostname", "ss"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1);
     let family: "4" | "6" | null = null;
@@ -422,18 +433,19 @@ function ifconfigBlock(i: Iface | null, host: Host): string {
 const ifconfig: Command = {
   name: "ifconfig",
   summary: "Affiche les interfaces réseau et leurs adresses (ancien outil, comme ip a).",
-  manual: lines([
-    "ifconfig [-a] [INTERFACE]",
-    "",
-    "À quoi ça sert : comme « ip a » (outil plus ancien) : adresse IP (inet), masque, adresse matérielle",
-    "(ether) et compteurs de paquets de chaque interface.",
-    "",
-    "Exemples :",
-    "  ifconfig          toutes les interfaces actives",
-    "  ifconfig eth0     seulement eth0",
-    "",
-    "Non simulé dans CyberLab : modifier une interface (ifconfig eth0 down, adresse…).",
-  ]),
+  manual: {
+    synopsis: ["ifconfig [-a] [interface]"],
+    description: [
+      "ifconfig, outil plus ancien que ip, montre pour chaque interface son adresse IP (inet), son masque, son adresse matérielle (ether) et ses compteurs de paquets.",
+    ],
+    options: [["-a", "toutes les interfaces, même inactives."]],
+    notSimulated: "modifier une interface (ifconfig eth0 down, une nouvelle adresse…).",
+    examples: [
+      ["ifconfig", "toutes les interfaces actives."],
+      ["ifconfig eth0", "seulement eth0."],
+    ],
+    seeAlso: ["ip", "hostname"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1).filter((a) => a !== "-a");
     const bad = args.find((a) => a.startsWith("-"));

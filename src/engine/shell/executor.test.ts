@@ -208,7 +208,7 @@ describe("ordre des sorties (chunks)", () => {
 
   it("erreurs bornées pour toute la ligne, comme la sortie", () => {
     const s = makeSession();
-    s.registry.register({ name: "bavard", summary: "", manual: "", run: () => ({ stdout: "", stderr: "e".repeat(MAX_OUTPUT - 10), exitCode: 1 }) });
+    s.registry.register({ name: "bavard", summary: "", manual: { synopsis: [], description: [], examples: [] }, run: () => ({ stdout: "", stderr: "e".repeat(MAX_OUTPUT - 10), exitCode: 1 }) });
     const r = s.execute("bavard; bavard; bavard");
     expect(r.stderr.length).toBeLessThanOrEqual(MAX_OUTPUT + 100);
     expect(r.stderr).toContain("(CyberLab) sortie tronquée à 1 Mio");
@@ -242,7 +242,7 @@ describe("redirections : cas particuliers", () => {
 
   it("erreur d'écriture (disque plein) envoyée vers la destination des erreurs", () => {
     const s = makeSession();
-    s.registry.register({ name: "gros", summary: "", manual: "", run: () => ({ stdout: "x".repeat(MAX_FILE_SIZE + 1), exitCode: 0 }) });
+    s.registry.register({ name: "gros", summary: "", manual: { synopsis: [], description: [], examples: [] }, run: () => ({ stdout: "x".repeat(MAX_FILE_SIZE + 1), exitCode: 0 }) });
     expect(s.execute("gros > f")).toMatchObject({ stderr: "gros: write error: No space left on device", exitCode: 1 });
     expect(s.execute("gros > f 2>/dev/null")).toMatchObject({ stderr: "", exitCode: 1 });
   });

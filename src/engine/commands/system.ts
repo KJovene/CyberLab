@@ -1,4 +1,5 @@
 import type { ShellSession } from "../shell/session";
+import type { ManPage } from "./manpage";
 import type { Cred } from "../world/perm";
 import {
   canSignal,
@@ -28,7 +29,6 @@ import { readText } from "../world/readText";
 import type { Host, Proc, UnitRuntime } from "../world/types";
 import { credFor, userDb } from "../world/users";
 import { VfsError, vfsMessage } from "../world/vfs";
-import { lines } from "./fileutil";
 import { fileEvent, unsupportedOption } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs, workNotice } from "./limits";
 import { SHELL_ONLY } from "./perm";
@@ -120,25 +120,30 @@ function runningNow(ctx: CommandContext, now: Date): Proc[] {
 const ps: Command = {
   name: "ps",
   summary: "Liste les processus de la machine (ps aux, ps -ef).",
-  manual: lines([
-    "ps [aux] | [-ef] | [-u utilisateur] | [-p numéros]",
-    "",
-    "À quoi ça sert : voir les programmes qui tournent (processus) : leur numéro (PID), leur propriétaire,",
-    "leur consommation (%CPU, %MEM), leur terminal et la commande qui les a lancés.",
-    "",
-    "Options :",
-    "  aux        tous les processus, avec l'utilisateur, %CPU, %MEM et la commande complète",
-    "  -ef        tous les processus, avec le numéro du parent (PPID)",
-    "  -e, -A     tous les processus (format court)",
-    "  -u user    les processus de cet utilisateur",
-    "  -p 1,42    ces processus-là",
-    "",
-    "Exemples :",
-    "  ps aux | grep cron | grep -v grep    trouver le démon cron (sans la ligne du grep lui-même)",
-    "  ps -ef | grep 4242                    voir le parent du processus 4242",
-    "",
-    "Non simulé dans CyberLab : -o (colonnes choisies), --sort, --forest, f.",
-  ]),
+  manual: {
+    synopsis: ["ps aux", "ps -ef", "ps [-e] [-f] [-u utilisateur] [-p numéros] [-C nom]"],
+    description: [
+      "ps liste les programmes qui tournent (processus) : leur numéro (PID), leur propriétaire, leur consommation (%CPU, %MEM), leur terminal et la commande qui les a lancés. Sans option, seulement ceux de ton terminal.",
+      "Pour chercher un processus, combine-le avec grep, ou utilise pgrep.",
+    ],
+    options: [
+      ["aux", "tous les processus, avec l'utilisateur, %CPU, %MEM et la commande complète."],
+      ["-ef", "tous les processus, avec le numéro du parent (PPID)."],
+      ["-e", "tous les processus, format court (aussi -A)."],
+      ["-f", "format complet (UID, PPID, heure de lancement)."],
+      ["-u nom", "les processus de cet utilisateur."],
+      ["-p 1,42", "ces processus-là."],
+      ["-C nom", "les processus qui portent ce nom."],
+    ],
+    notSimulated: "-o (colonnes choisies), --sort, --forest, f, -H, -L.",
+    examples: [
+      ["ps aux", "tous les processus de la machine."],
+      ["ps aux | grep cron", "le démon cron (et la ligne du grep lui-même)."],
+      ["ps -ef | grep sshd", "les sessions SSH et leur processus parent."],
+      ["ps -u www-data", "ce que fait le compte du serveur web."],
+    ],
+    seeAlso: ["pgrep", "kill", "top", "systemctl"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1);
     let all = false;
@@ -324,23 +329,26 @@ function closedMessage(ssh: boolean, label: string, role: string, sig: number): 
 const kill: Command = {
   name: "kill",
   summary: "Envoie un signal à un processus (par défaut : demande d'arrêt, TERM).",
-  manual: lines([
-    "kill [-SIGNAL] PID...   |   kill -l",
-    "",
-    "À quoi ça sert : arrêter un processus par son numéro (PID, donné par ps). Par défaut kill envoie",
-    "SIGTERM (15), une demande polie d'arrêt ; SIGKILL (-9) arrête de force.",
-    "Tu ne peux arrêter que tes propres processus ; root peut arrêter ceux de tout le monde.",
-    "",
-    "Exemples :",
-    "  kill 4242          demande au processus 4242 de s'arrêter",
-    "  kill -9 4242       l'arrête de force (aussi : kill -KILL 4242, kill -s KILL 4242)",
-    "  kill -l            liste des signaux",
-    "",
-    "Un shell ignore SIGTERM : « kill $$ » ne le ferme pas ; « kill -9 $$ » ferme la session ssh ou su",
-    "(comme exit), mais le terminal de ta machine (kali) reste ouvert. Tuer le sshd de ta session ferme",
-    "la connexion. Un processus relancé par cron revient tant que sa ligne est dans la crontab.",
-    "Non simulé dans CyberLab : les groupes de processus (kill 0, kill -- -PID) et les tâches (%1).",
-  ]),
+  manual: {
+    synopsis: ["kill [-signal] pid...", "kill -s signal pid...", "kill -l"],
+    description: [
+      "kill envoie un signal à un processus, désigné par son numéro (PID, donné par ps). Par défaut, c'est SIGTERM (15), une demande polie d'arrêt ; SIGKILL (-9) arrête de force. Tu ne peux viser que tes propres processus ; root peut viser tous ceux de la machine.",
+      "Un shell ignore SIGTERM : kill $$ ne le ferme pas, kill -9 $$ ferme la session ssh ou su (comme exit). Tuer le sshd de ta session ferme la connexion. Un processus relancé par cron revient tant que sa ligne est dans la crontab.",
+    ],
+    options: [
+      ["-9", "SIGKILL : arrêt forcé (aussi -KILL, -s KILL)."],
+      ["-15", "SIGTERM : demande d'arrêt, par défaut (aussi -TERM)."],
+      ["-s nom", "le signal à envoyer, par son nom."],
+      ["-l", "liste des signaux."],
+    ],
+    notSimulated: "les groupes de processus (kill 0, kill -- -PID) et les tâches (%1).",
+    examples: [
+      ["kill 4242", "demande au processus 4242 de s'arrêter."],
+      ["kill -9 4242", "l'arrête de force."],
+      ["kill -l", "la liste des signaux."],
+    ],
+    seeAlso: ["ps", "pkill", "pgrep"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1);
     if (args.length === 0) return fail(KILL_USAGE, 2);
@@ -417,26 +425,48 @@ function pgrepCommand(tool: "pgrep" | "pkill"): Command {
   return {
     name: tool,
     summary: tool === "pgrep" ? "Cherche des processus par leur nom (affiche leurs numéros)." : "Envoie un signal aux processus trouvés par leur nom.",
-    manual: lines([
-      `${tool} [-f] [-u utilisateur] [-x] [-i]${tool === "pgrep" ? " [-l|-a] [-c]" : " [-SIGNAL]"} motif`,
-      "",
-      tool === "pgrep"
-        ? "À quoi ça sert : trouver les numéros (PID) des processus dont le nom correspond au motif (expression régulière étendue)."
-        : "À quoi ça sert : arrêter (SIGTERM par défaut) les processus dont le nom correspond au motif, sans chercher leur numéro.",
-      "",
-      "Options :",
-      "  -f        cherche dans la ligne de commande complète (pas seulement le nom, 15 caractères)",
-      "  -u user   seulement les processus de cet utilisateur",
-      "  -x        le nom entier doit correspondre",
-      "  -i        sans distinguer majuscules et minuscules",
-      ...(tool === "pgrep"
-        ? ["  -l        affiche aussi le nom", "  -a        affiche aussi la ligne de commande", "  -c        affiche seulement le nombre"]
-        : ["  -9, -KILL signal à envoyer (TERM par défaut)", "  -e        affiche chaque processus arrêté"]),
-      "",
-      "Exemples :",
-      tool === "pgrep" ? "  pgrep -a cron          numéro et commande du démon cron" : "  pkill -f miner.sh      arrête les processus dont la commande contient miner.sh",
-      tool === "pgrep" ? "  pgrep -u www-data      processus de www-data" : "  pkill -9 -u bob        arrête de force tous les processus de bob (root seulement)",
-    ]),
+    manual: {
+      synopsis: [tool === "pgrep" ? "pgrep [-flaxicnov] [-u utilisateur] [-d sep] motif" : "pkill [-signal] [-fxinove] [-u utilisateur] motif"],
+      description: [
+        tool === "pgrep"
+          ? "pgrep trouve les numéros (PID) des processus dont le nom correspond au motif, une expression régulière étendue. Le nom d'un processus fait au plus 15 caractères : avec -f, pgrep cherche dans toute la ligne de commande."
+          : "pkill envoie un signal (SIGTERM par défaut, une demande d'arrêt) aux processus dont le nom correspond au motif, sans avoir à chercher leur numéro. Comme kill, il ne vise que tes processus, sauf pour root.",
+        "Code de retour : 0 si au moins un processus correspond, 1 sinon.",
+      ],
+      options: [
+        ["-f", "cherche dans la ligne de commande complète, pas seulement le nom."],
+        ["-u nom", "seulement les processus de cet utilisateur."],
+        ["-x", "le nom entier doit correspondre."],
+        ["-i", "sans distinguer majuscules et minuscules."],
+        ["-n", "seulement le plus récent ; -o : le plus ancien."],
+        ["-v", "inverse : les processus qui ne correspondent pas."],
+        ...((tool === "pgrep"
+          ? [
+              ["-l", "affiche aussi le nom."],
+              ["-a", "affiche aussi la ligne de commande."],
+              ["-c", "affiche seulement le nombre."],
+              ["-d sep", "séparateur entre les numéros (un retour à la ligne par défaut)."],
+            ]
+          : [
+              ["-9", "le signal à envoyer : -9 ou -KILL (arrêt forcé), -15 ou -TERM (aussi --signal)."],
+              ["-c", "affiche le nombre de processus visés."],
+              ["-e", "affiche chaque processus arrêté."],
+            ]) as [string, string][]),
+      ],
+      notSimulated: "-g, -s, -t, -P, --ns, -w.",
+      examples:
+        tool === "pgrep"
+          ? [
+              ["pgrep -a cron", "numéro et commande du démon cron."],
+              ["pgrep -u www-data", "les processus de www-data."],
+              ["pgrep -c sshd", "combien de processus sshd."],
+            ]
+          : [
+              ["pkill -f miner.sh", "arrête les processus dont la commande contient miner.sh."],
+              ["sudo pkill -9 -u www-data", "arrête de force tous les processus de www-data."],
+            ],
+      seeAlso: tool === "pgrep" ? ["pkill", "ps", "kill"] : ["pgrep", "kill", "ps"],
+    },
     run(ctx) {
       const args = ctx.argv.slice(1);
       let full = false;
@@ -676,22 +706,28 @@ const SYSTEMCTL_COMMANDS = new Set(["status", "is-active", "is-enabled", "is-fai
 const systemctl: Command = {
   name: "systemctl",
   summary: "Consulte et pilote les services (systemd) : status, start, stop, restart.",
-  manual: lines([
-    "systemctl status|is-active|is-enabled|start|stop|restart|reload SERVICE...",
-    "",
-    "À quoi ça sert : voir si un service (programme qui tourne en permanence : ssh, apache2, cron…) est",
-    "actif, depuis quand, avec quels processus ; et le démarrer, l'arrêter ou le redémarrer.",
-    "Démarrer, arrêter et redémarrer demandent les droits de root (sudo systemctl restart apache2).",
-    "Un service arrêté ne répond plus sur le réseau (nmap le voit fermé).",
-    "",
-    "Exemples :",
-    "  systemctl status ssh          état du serveur SSH, son processus principal, sa mémoire",
-    "  systemctl is-active cron      active ou inactive",
-    "  sudo systemctl restart nginx  redémarre le serveur web",
-    "",
-    "Non simulé dans CyberLab : la liste des unités (systemctl seul, list-units), enable/disable, et le",
-    "journal (journalctl) : les journaux sont des fichiers sous /var/log.",
-  ]),
+  manual: {
+    synopsis: ["systemctl status|is-active|is-enabled service...", "systemctl start|stop|restart|reload service..."],
+    description: [
+      "systemctl montre si un service (un programme qui tourne en permanence : ssh, apache2, cron…) est actif, depuis quand et avec quels processus ; il le démarre, l'arrête ou le redémarre.",
+      "Démarrer, arrêter et redémarrer demandent les droits de root (sudo systemctl restart apache2). Un service arrêté ne répond plus sur le réseau : nmap le voit fermé.",
+    ],
+    options: [
+      ["status", "état du service, son processus principal, sa mémoire."],
+      ["is-active", "affiche active ou inactive (code de retour 0 si actif)."],
+      ["is-enabled", "dit si le service démarre avec la machine."],
+      ["start", "démarre le service ; stop l'arrête."],
+      ["restart", "le redémarre ; reload lui fait relire sa configuration."],
+      ["--no-pager", "accepté, sans effet (aussi --full, -l, --no-legend)."],
+    ],
+    notSimulated: "systemctl seul, list-units, enable et disable, daemon-reload, et le journal (journalctl).",
+    examples: [
+      ["systemctl status ssh", "l'état du serveur SSH."],
+      ["systemctl is-active cron", "active ou inactive."],
+      ["sudo systemctl restart ssh", "redémarre le serveur SSH."],
+    ],
+    seeAlso: ["ps", "journalctl", "ss"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1);
     let quiet = false;
@@ -822,27 +858,27 @@ function crontabError(content: string, name: string): string | null {
 const crontab: Command = {
   name: "crontab",
   summary: "Affiche, installe ou supprime la table des tâches planifiées (cron) d'un utilisateur.",
-  manual: lines([
-    "crontab -l | -r | FICHIER   [-u utilisateur]",
-    "",
-    "À quoi ça sert : cron lance des commandes à heures fixes. Chaque utilisateur a sa table (crontab),",
-    "rangée dans /var/spool/cron/crontabs/<utilisateur> (illisible directement : passe par crontab).",
-    "Une ligne : minute heure jour-du-mois mois jour-de-la-semaine commande (* = toutes).",
-    "",
-    "Options :",
-    "  -l          affiche ta crontab",
-    "  -r          supprime ta crontab",
-    "  FICHIER     installe ce fichier comme ta crontab (- : l'entrée standard)",
-    "  -u user     la crontab d'un autre utilisateur (root seulement)",
-    "",
-    "Exemples :",
-    "  crontab -l                          ce que cron lance pour toi",
-    "  crontab -l | grep -v miner > c.txt ; crontab c.txt   retire une ligne",
-    "  sudo crontab -u www-data -l         la crontab de www-data",
-    "",
-    "Les tâches système sont aussi dans /etc/crontab et /etc/cron.d/.",
-    "Non simulé dans CyberLab : crontab -e (éditeur interactif).",
-  ]),
+  manual: {
+    synopsis: ["crontab -l | -r | fichier [-u utilisateur]"],
+    description: [
+      "cron lance des commandes à heures fixes. Chaque utilisateur a sa table (crontab), rangée dans /var/spool/cron/crontabs (illisible directement : passe par crontab). Les tâches du système sont aussi dans /etc/crontab et /etc/cron.d/.",
+      "Une ligne : minute heure jour-du-mois mois jour-de-la-semaine commande, avec * pour « toutes ». Une tâche suspecte qui relance un programme revient tant que sa ligne existe : retire la ligne avant de tuer le processus.",
+    ],
+    options: [
+      ["-l", "affiche ta crontab."],
+      ["-r", "supprime ta crontab."],
+      ["fichier", "installe ce fichier comme ta crontab (- : l'entrée standard)."],
+      ["-u nom", "la crontab d'un autre utilisateur (root seulement)."],
+    ],
+    notSimulated: "crontab -e (éditeur interactif), -i.",
+    examples: [
+      ["crontab -l", "ce que cron lance pour toi."],
+      ["sudo crontab -u www-data -l", "la crontab de www-data."],
+      ["crontab -l | grep -v miner > c.txt", "garde toutes les lignes sauf une…"],
+      ["crontab c.txt", "… puis installe la table nettoyée."],
+    ],
+    seeAlso: ["ps", "kill", "systemctl"],
+  },
   run(ctx) {
     const { host, session } = ctx;
     const args = ctx.argv.slice(1);
@@ -928,16 +964,21 @@ function uptimeText(host: Host, now: Date, users: number): string {
 const uptime: Command = {
   name: "uptime",
   summary: "Depuis quand la machine tourne, combien d'utilisateurs, et sa charge.",
-  manual: lines([
-    "uptime [-p] [-s]",
-    "",
-    "À quoi ça sert : l'heure, la durée depuis le démarrage, le nombre de sessions ouvertes et la charge",
-    "moyenne (processus qui veulent le processeur, sur 1, 5 et 15 minutes).",
-    "",
-    "Options :",
-    "  -p    durée en toutes lettres (up 2 days, 7 hours…)",
-    "  -s    date du démarrage",
-  ]),
+  manual: {
+    synopsis: ["uptime [-p | -s]"],
+    description: [
+      "uptime affiche l'heure, la durée depuis le démarrage, le nombre de sessions ouvertes et la charge moyenne (le nombre de processus qui veulent le processeur, sur 1, 5 et 15 minutes).",
+    ],
+    options: [
+      ["-p", "la durée en toutes lettres : up 2 days, 7 hours… (aussi --pretty)."],
+      ["-s", "la date du démarrage (aussi --since)."],
+    ],
+    examples: [
+      ["uptime", "depuis quand la machine tourne, et sa charge."],
+      ["uptime -s", "la date du dernier démarrage."],
+    ],
+    seeAlso: ["w", "who", "ps"],
+  },
   run(ctx) {
     const now = nowOf(ctx);
     const host = ctx.host;
@@ -975,13 +1016,17 @@ function wLogin(login: Date, now: Date): string {
 const w: Command = {
   name: "w",
   summary: "Qui est connecté et ce qu'il fait.",
-  manual: lines([
-    "w",
-    "",
-    "À quoi ça sert : la ligne d'uptime, puis une ligne par session ouverte : utilisateur, terminal, adresse",
-    "d'origine (FROM), heure de connexion et commande en cours (WHAT). Pratique pour repérer une connexion",
-    "inattendue sur un serveur.",
-  ]),
+  manual: {
+    synopsis: ["w"],
+    description: [
+      "w affiche la ligne d'uptime, puis une ligne par session ouverte : utilisateur, terminal, adresse d'origine (FROM), heure de connexion et commande en cours (WHAT). Pratique pour repérer une connexion inattendue sur un serveur.",
+    ],
+    examples: [
+      ["w", "qui est connecté, et ce qu'il fait."],
+    ],
+    notSimulated: "les options (-h, -s, -f, -i…) et le choix d'un utilisateur.",
+    seeAlso: ["who", "last", "uptime", "ps"],
+  },
   run(ctx) {
     if (ctx.argv.length > 1) return unsupportedOption("w", ctx.argv[1]);
     const now = nowOf(ctx);
@@ -1004,16 +1049,23 @@ const w: Command = {
 const who: Command = {
   name: "who",
   summary: "Liste les sessions ouvertes sur la machine.",
-  manual: lines([
-    "who [-b] [-H] [am i]",
-    "",
-    "À quoi ça sert : voir qui est connecté : utilisateur, terminal, heure de connexion et adresse d'origine.",
-    "",
-    "Options :",
-    "  -b      date du dernier démarrage",
-    "  -H      ajoute une ligne de titres",
-    "  am i    seulement ta session",
-  ]),
+  manual: {
+    synopsis: ["who [-bH] [am i]"],
+    description: [
+      "who montre les sessions ouvertes : utilisateur, terminal, heure de connexion et adresse d'origine.",
+    ],
+    options: [
+      ["-b", "date du dernier démarrage (aussi --boot)."],
+      ["-H", "ajoute une ligne de titres (aussi --heading)."],
+      ["am i", "seulement ta session."],
+    ],
+    examples: [
+      ["who", "qui est connecté en ce moment."],
+      ["who -b", "quand la machine a démarré."],
+    ],
+    notSimulated: "-a, -q, -r, -u, -l.",
+    seeAlso: ["w", "last", "uptime"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1);
     const now = nowOf(ctx);
@@ -1068,19 +1120,21 @@ const wtmpCache = new WeakMap<Host, { content: string; records: WtmpRecord[] }>(
 const last: Command = {
   name: "last",
   summary: "Historique des connexions et des démarrages (journal wtmp).",
-  manual: lines([
-    "last [-n N] [utilisateur...] [reboot]",
-    "",
-    "À quoi ça sert : lister les dernières connexions (qui, depuis où, quand, combien de temps) et les",
-    "redémarrages. Les plus récentes d'abord ; « still logged in » : session encore ouverte.",
-    "",
-    "Exemples :",
-    "  last              tout l'historique",
-    "  last -n 5 root    les 5 dernières connexions de root",
-    "  last reboot       les démarrages",
-    "",
-    "Dans CyberLab, /var/log/wtmp est un fichier texte (une connexion par ligne) au lieu d'un fichier binaire.",
-  ]),
+  manual: {
+    synopsis: ["last [-n n] [utilisateur...] [reboot]"],
+    description: [
+      "last liste les dernières connexions (qui, depuis où, quand, combien de temps) et les redémarrages, les plus récentes d'abord. « still logged in » : la session est encore ouverte.",
+      "Dans CyberLab, /var/log/wtmp est un fichier texte (une connexion par ligne) au lieu d'un fichier binaire.",
+    ],
+    options: [["-n n", "seulement les n dernières lignes (aussi -5 pour -n 5)."]],
+    examples: [
+      ["last", "tout l'historique des connexions."],
+      ["last -n 5 root", "les 5 dernières connexions de root."],
+      ["last reboot", "les démarrages de la machine."],
+    ],
+    notSimulated: "-f fichier, -a, -i, -x, -F, lastb.",
+    seeAlso: ["who", "w"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1);
     let limit = Infinity;
@@ -1151,20 +1205,26 @@ const last: Command = {
 const uname: Command = {
   name: "uname",
   summary: "Affiche le système : noyau, version, nom de la machine, architecture.",
-  manual: lines([
-    "uname [-a] [-s] [-n] [-r] [-v] [-m] [-o]",
-    "",
-    "À quoi ça sert : savoir quel noyau Linux tourne (sa version aide à chercher des failles connues).",
-    "",
-    "Options :",
-    "  -a    tout",
-    "  -s    nom du noyau (Linux)",
-    "  -n    nom de la machine",
-    "  -r    version du noyau",
-    "  -v    date de compilation du noyau",
-    "  -m    architecture (x86_64)",
-    "  -o    système (GNU/Linux)",
-  ]),
+  manual: {
+    synopsis: ["uname [-asnrvmo]"],
+    description: [
+      "uname décrit le système : nom et version du noyau Linux, nom de la machine, architecture. La version du noyau aide à chercher des failles connues.",
+    ],
+    options: [
+      ["-a", "tout, sur une ligne (aussi --all)."],
+      ["-s", "nom du noyau : Linux."],
+      ["-n", "nom de la machine."],
+      ["-r", "version du noyau."],
+      ["-v", "date de compilation du noyau."],
+      ["-m", "architecture : x86_64."],
+      ["-o", "système : GNU/Linux."],
+    ],
+    examples: [
+      ["uname -a", "tout sur le système."],
+      ["uname -r", "seulement la version du noyau."],
+    ],
+    seeAlso: ["hostname", "cat"],
+  },
   run(ctx) {
     const host = ctx.host;
     const k = kernelOf(host);
@@ -1211,18 +1271,25 @@ const uname: Command = {
 const hostname: Command = {
   name: "hostname",
   summary: "Affiche le nom de la machine (ou ses adresses avec -I).",
-  manual: lines([
-    "hostname [-s] [-f] [-d] [-I] [-i]",
-    "",
-    "À quoi ça sert : savoir sur quelle machine tu es (utile après plusieurs ssh).",
-    "",
-    "Options :",
-    "  -s    nom court (avant le premier point)",
-    "  -f    nom complet (avec le domaine)",
-    "  -d    domaine",
-    "  -I    toutes les adresses IP de la machine",
-    "  -i    adresse associée au nom (dans /etc/hosts)",
-  ]),
+  manual: {
+    synopsis: ["hostname [-s|-f|-d|-I|-i]"],
+    description: [
+      "hostname affiche le nom de la machine : utile pour savoir où tu es après plusieurs ssh. L'invite le montre aussi (recrue@kali).",
+    ],
+    options: [
+      ["-s", "nom court, avant le premier point (aussi --short)."],
+      ["-f", "nom complet, avec le domaine (aussi --fqdn, --long)."],
+      ["-d", "le domaine (aussi --domain)."],
+      ["-I", "toutes les adresses IP de la machine (aussi --all-ip-addresses)."],
+      ["-i", "l'adresse associée au nom dans /etc/hosts (aussi --ip-address)."],
+    ],
+    notSimulated: "changer le nom de la machine (hostname nom), -F, -y.",
+    examples: [
+      ["hostname", "le nom de la machine."],
+      ["hostname -I", "ses adresses IP."],
+    ],
+    seeAlso: ["uname", "ip"],
+  },
   run(ctx) {
     const host = ctx.host;
     const args = ctx.argv.slice(1);
@@ -1269,13 +1336,13 @@ const hostname: Command = {
 // ———————————————————————————————————————— which, type
 
 /** Commandes internes de bash 5.2. */
-const BASH_BUILTINS = new Set(
+export const BASH_BUILTINS = new Set(
   "alias bg bind break builtin caller cd command compgen complete compopt continue declare dirs disown echo enable eval exec exit export false fc fg getopts hash help history jobs kill let local logout mapfile popd printf pushd pwd read readarray readonly return set shift shopt source suspend test times trap true type typeset ulimit umask unalias unset wait . : [".split(
     " ",
   ),
 );
 /** Mots-clés de bash. */
-const BASH_KEYWORDS = new Set("if then else elif fi case esac for select while until do done in function time { } ! [[ ]] coproc".split(" "));
+export const BASH_KEYWORDS = new Set("if then else elif fi case esac for select while until do done in function time { } ! [[ ]] coproc".split(" "));
 /** Commandes internes qui existent aussi comme programmes (`/usr/bin/echo`). */
 const ALSO_PROGRAMS = new Set(["echo", "printf", "pwd", "test", "[", "true", "false", "kill"]);
 /** Programmes rangés dans /usr/sbin ; les commandes du jeu dans /usr/local/bin. */
@@ -1328,17 +1395,18 @@ class WorkStop extends Error {}
 const which: Command = {
   name: "which",
   summary: "Indique quel programme sera lancé pour une commande (chemin dans PATH).",
-  manual: lines([
-    "which [-a] commande...",
-    "",
-    "À quoi ça sert : savoir où se trouve le programme d'une commande, en cherchant dans les dossiers de",
-    "la variable PATH. Rien n'est affiché pour une commande interne du shell (cd) : utilise « type ».",
-    "",
-    "Options :",
-    "  -a    tous les emplacements, pas seulement le premier",
-    "",
-    "Exemple : which ifconfig     /usr/sbin/ifconfig",
-  ]),
+  manual: {
+    synopsis: ["which [-a] commande..."],
+    description: [
+      "which cherche le programme d'une commande dans les dossiers de la variable PATH et affiche son chemin. Rien n'est affiché pour une commande interne du shell (cd) : utilise type.",
+    ],
+    options: [["-a", "tous les emplacements, pas seulement le premier."]],
+    examples: [
+      ["which nmap", "affiche /usr/bin/nmap."],
+      ["which ifconfig", "affiche /usr/sbin/ifconfig."],
+    ],
+    seeAlso: ["type", "whereis"],
+  },
   run(ctx) {
     let all = false;
     let silent = false;
@@ -1372,21 +1440,25 @@ const which: Command = {
 const type: Command = {
   name: "type",
   summary: "Indique comment le shell comprend un nom : mot-clé, commande interne ou programme.",
-  manual: lines([
-    "type [-t] [-a] [-p] [-P] nom...",
-    "",
-    "À quoi ça sert : savoir si une commande est un mot-clé du shell (for), une commande interne (cd, echo)",
-    "ou un programme (avec son chemin).",
-    "",
-    "Options :",
-    "  -t    un seul mot : keyword, builtin ou file",
-    "  -a    toutes les possibilités (commande interne et programmes)",
-    "  -p    le chemin du programme seulement",
-    "",
-    "Exemples :",
-    "  type cd     cd is a shell builtin",
-    "  type ls     ls is /usr/bin/ls",
-  ]),
+  manual: {
+    synopsis: ["type [-tapP] nom..."],
+    description: [
+      "type dit comment le shell comprend un nom : un mot-clé (for), une commande interne (cd, echo) ou un programme, avec son chemin.",
+    ],
+    options: [
+      ["-t", "un seul mot : keyword, builtin ou file."],
+      ["-a", "toutes les possibilités : commande interne et programmes."],
+      ["-p", "le chemin du programme, s'il n'y a pas de commande interne du même nom."],
+      ["-P", "le chemin du programme, toujours."],
+    ],
+    notSimulated: "-f, les alias et les fonctions.",
+    examples: [
+      ["type cd", "cd is a shell builtin."],
+      ["type ls", "ls is /usr/bin/ls."],
+      ["type -a echo", "echo est à la fois interne et un programme."],
+    ],
+    seeAlso: ["which", "help"],
+  },
   run(ctx) {
     let terse = false;
     let all = false;
@@ -1443,24 +1515,61 @@ const type: Command = {
 
 // ———————————————————————————————————————— non simulés
 
-function notSimulatedCommand(name: string, summary: string, message: string): Command {
+function notSimulatedCommand(name: string, summary: string, message: string, page: Omit<ManPage, "synopsis" | "notSimulated">): Command {
   return {
     name,
     summary,
-    manual: lines([`${name}`, "", `Non simulé dans CyberLab : ${message}`]),
+    manual: { synopsis: [name], notSimulated: message, ...page },
     run: () => notSimulated(`${name} : ${message}`),
   };
 }
 
 const notSimulatedCommands: Command[] = [
-  notSimulatedCommand("top", "Processus en temps réel (non simulé : utilise ps aux).", "programme plein écran qui se rafraîchit en continu. Utilise « ps aux » (processus, %CPU, %MEM) à la place."),
-  notSimulatedCommand("htop", "Processus en temps réel (non simulé : utilise ps aux).", "programme plein écran interactif. Utilise « ps aux » à la place."),
-  notSimulatedCommand("watch", "Relance une commande en boucle (non simulé).", "relancer une commande en boucle à l'écran n'est pas simulé. Lance la commande toi-même quand tu veux la revoir."),
-  notSimulatedCommand("whereis", "Emplacements d'un programme et de son manuel (non simulé : utilise which).", "utilise « which » ou « type » pour trouver un programme."),
+  notSimulatedCommand("top", "Processus en temps réel (non simulé : utilise ps aux).", "programme plein écran qui se rafraîchit en continu. Utilise « ps aux » (processus, %CPU, %MEM) à la place.", {
+    description: ["Sur un vrai Linux, top affiche en continu les processus qui consomment le plus de processeur et de mémoire. Dans CyberLab, utilise ps aux, qui donne les mêmes colonnes (%CPU, %MEM) en une fois."],
+    examples: [
+      ["ps aux", "tous les processus, avec %CPU et %MEM."],
+      ["ps aux | sort -k3 -rn | head -5", "les 5 processus qui consomment le plus de processeur."],
+    ],
+    seeAlso: ["ps", "htop", "kill"],
+  }),
+  notSimulatedCommand("htop", "Processus en temps réel (non simulé : utilise ps aux).", "programme plein écran interactif. Utilise « ps aux » à la place.", {
+    description: ["Sur un vrai Linux, htop est une version interactive et colorée de top. Dans CyberLab, utilise ps aux."],
+    examples: [
+      ["ps aux", "tous les processus, avec %CPU et %MEM."],
+      ["ps -ef", "tous les processus, avec leur parent."],
+    ],
+    seeAlso: ["ps", "top", "kill"],
+  }),
+  notSimulatedCommand("watch", "Relance une commande en boucle (non simulé).", "relancer une commande en boucle à l'écran n'est pas simulé. Lance la commande toi-même quand tu veux la revoir.", {
+    description: ["Sur un vrai Linux, watch relance une commande toutes les deux secondes et affiche son résultat en plein écran. Dans CyberLab, relance la commande toi-même (flèche du haut, puis Entrée)."],
+    examples: [
+      ["ss -tn", "les connexions du moment : relance-la pour voir l'évolution."],
+      ["ps aux | grep miner", "relance cette recherche quand tu veux."],
+    ],
+    seeAlso: ["history", "ps"],
+  }),
+  notSimulatedCommand("whereis", "Emplacements d'un programme et de son manuel (non simulé : utilise which).", "utilise « which » ou « type » pour trouver un programme.", {
+    description: ["Sur un vrai Linux, whereis cherche le programme, les sources et la page de manuel d'une commande. Dans CyberLab, utilise which ou type."],
+    examples: [
+      ["which nmap", "le chemin du programme nmap."],
+      ["type -a echo", "toutes les formes d'echo."],
+    ],
+    seeAlso: ["which", "type"],
+  }),
   notSimulatedCommand(
     "journalctl",
     "Journal de systemd (non simulé : journaux dans /var/log).",
     "le journal de systemd n'est pas simulé : les journaux sont des fichiers sous /var/log (par exemple « less /var/log/auth.log »).",
+    {
+      description: ["Sur un vrai Linux, journalctl lit le journal de systemd (journalctl -u ssh : les messages du service ssh). Dans CyberLab, les journaux sont des fichiers texte sous /var/log : lis-les avec less, tail ou grep."],
+      examples: [
+        ["ls /var/log", "les journaux de la machine."],
+        ["tail -n 20 /var/log/auth.log", "les derniers événements d'authentification."],
+        ["grep sshd /var/log/auth.log", "les messages du serveur SSH."],
+      ],
+      seeAlso: ["systemctl", "less", "tail", "grep"],
+    },
   ),
 ];
 

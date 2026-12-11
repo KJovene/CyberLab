@@ -1,5 +1,5 @@
 import { VfsError, type NodeInfo } from "../world/vfs";
-import { baseName, fail, join, joinShown, lines, reason, tools } from "./fileutil";
+import { baseName, fail, join, joinShown, reason, tools } from "./fileutil";
 import { blocksOf, humanSize, missingOperand, parseOptions, q } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, MAX_OUTPUT, spendWork, tooManyArgs, workNotice } from "./limits";
 import type { Command } from "./types";
@@ -14,21 +14,26 @@ import type { Command } from "./types";
 const du: Command = {
   name: "du",
   summary: "Affiche la place occupée par des fichiers et des dossiers.",
-  manual: lines([
-    "du [-s] [-h] [-a] [-c] [-d n] [chemin...]",
-    "",
-    "À quoi ça sert : savoir combien de place prend un dossier (en Kio, blocs de 1024 octets).",
-    "Sans option, du affiche chaque sous-dossier puis le total du dossier demandé.",
-    "",
-    "Options :",
-    "  -s    seulement le total de chaque chemin       Exemple : du -sh /var/log",
-    "  -h    tailles lisibles (4.0K, 12M)",
-    "  -a    affiche aussi les fichiers",
-    "  -c    ajoute une ligne « total »",
-    "  -d n  ne détaille pas au-delà de n niveaux (aussi --max-depth=n)",
-    "",
-    "Un dossier illisible donne « cannot read directory » ; il compte seulement pour lui-même.",
-  ]),
+  manual: {
+    synopsis: ["du [-shac] [-d n] [chemin...]"],
+    description: [
+      "du montre la place occupée par des dossiers et des fichiers, en Kio (blocs de 1024 octets). Sans option, il affiche chaque sous-dossier puis le total du dossier demandé.",
+      "Un dossier illisible donne « cannot read directory » : il ne compte que pour lui-même.",
+    ],
+    options: [
+      ["-s", "seulement le total de chaque chemin (aussi --summarize)."],
+      ["-h", "tailles lisibles : 4.0K, 12M (aussi --human-readable)."],
+      ["-a", "affiche aussi les fichiers (aussi --all)."],
+      ["-c", "ajoute une ligne « total » (aussi --total)."],
+      ["-d n", "ne détaille pas au-delà de n niveaux (aussi --max-depth=n)."],
+    ],
+    examples: [
+      ["du -sh /var/log", "la taille totale des journaux."],
+      ["du -h -d 1 /home", "la place prise par chaque dossier personnel."],
+    ],
+    notSimulated: "--apparent-size, -b, -k, -m, --exclude, -x.",
+    seeAlso: ["df", "ls"],
+  },
   run(ctx) {
     const o = parseOptions("du", ctx.argv.slice(1), {
       flags: "shac",
@@ -132,18 +137,20 @@ interface Mount {
 const df: Command = {
   name: "df",
   summary: "Affiche l'espace libre des disques (disque simulé).",
-  manual: lines([
-    "df [-h] [chemin...]",
-    "",
-    "À quoi ça sert : voir la taille, l'espace utilisé et l'espace libre de chaque système de fichiers.",
-    "",
-    "Options :",
-    "  -h  tailles lisibles (20G, 392M)",
-    "      Exemple : df -h",
-    "",
-    "Avec un chemin, df n'affiche que le système de fichiers qui le contient (ici : /).",
-    "Dans CyberLab, le disque est simulé : sa taille est fixe, l'espace utilisé suit tes fichiers.",
-  ]),
+  manual: {
+    synopsis: ["df [-h] [chemin...]"],
+    description: [
+      "df montre la taille, l'espace utilisé et l'espace libre de chaque système de fichiers. Avec un chemin, il n'affiche que celui qui le contient.",
+      "Dans CyberLab, le disque est simulé : sa taille est fixe, l'espace utilisé suit tes fichiers.",
+    ],
+    options: [["-h", "tailles lisibles : 20G, 392M (aussi --human-readable)."]],
+    examples: [
+      ["df -h", "l'espace disque de la machine."],
+      ["df -h /var/log", "le système de fichiers qui contient /var/log."],
+    ],
+    notSimulated: "-i (inodes), -T, -t, -x, --output.",
+    seeAlso: ["du"],
+  },
   run(ctx) {
     const o = parseOptions("df", ctx.argv.slice(1), { flags: "h", long: { "--human-readable": "h" } });
     if ("exitCode" in o) return o;
@@ -190,19 +197,24 @@ const df: Command = {
 const tree: Command = {
   name: "tree",
   summary: "Affiche une arborescence de dossiers.",
-  manual: lines([
-    "tree [-a] [-d] [-L niveau] [dossier...]",
-    "",
-    "À quoi ça sert : voir d'un coup d'œil le contenu d'un dossier et de ses sous-dossiers.",
-    "",
-    "Options :",
-    "  -a        montre aussi les fichiers cachés",
-    "  -d        seulement les dossiers",
-    "  -L n      ne descend pas au-delà de n niveaux     Exemple : tree -L 2 /etc",
-    "",
-    "À la fin, tree compte les dossiers et les fichiers affichés.",
-    "Un dossier illisible est marqué [error opening dir].",
-  ]),
+  manual: {
+    synopsis: ["tree [-ad] [-L niveau] [dossier...]"],
+    description: [
+      "tree dessine l'arborescence d'un dossier et de ses sous-dossiers, puis compte les dossiers et les fichiers affichés. Un dossier illisible est marqué [error opening dir].",
+    ],
+    options: [
+      ["-a", "montre aussi les fichiers cachés."],
+      ["-d", "seulement les dossiers."],
+      ["-L n", "ne descend pas au-delà de n niveaux."],
+    ],
+    examples: [
+      ["tree", "le dossier courant et tout son contenu."],
+      ["tree -L 2 /etc", "les deux premiers niveaux de /etc."],
+      ["tree -a ~", "ton dossier personnel, fichiers cachés compris."],
+    ],
+    notSimulated: "-f, -p, -u, -h, -P, -I, les sorties HTML et JSON.",
+    seeAlso: ["ls", "find"],
+  },
   run(ctx) {
     const o = parseOptions("tree", ctx.argv.slice(1), { flags: "ad", valued: "L" });
     if ("exitCode" in o) return o;
@@ -291,16 +303,18 @@ const tree: Command = {
 const realpath: Command = {
   name: "realpath",
   summary: "Affiche le chemin absolu d'un fichier, liens résolus.",
-  manual: lines([
-    "realpath chemin...",
-    "",
-    "À quoi ça sert : obtenir le chemin complet et réel d'un fichier (sans .., ni liens symboliques).",
-    "Le dernier élément peut ne pas exister ; les dossiers avant lui, si.",
-    "",
-    "Exemples :",
-    "  realpath ../notes          /home/recrue/notes",
-    "  realpath /etc/alternatives/editor   où pointe vraiment ce lien ?",
-  ]),
+  manual: {
+    synopsis: ["realpath chemin..."],
+    description: [
+      "realpath affiche le chemin complet et réel d'un fichier : sans .., sans ., et avec les liens symboliques résolus. Le dernier élément peut ne pas exister ; les dossiers avant lui, si.",
+    ],
+    examples: [
+      ["realpath ..", "le chemin complet du dossier parent."],
+      ["realpath /etc/alternatives/editor", "où pointe vraiment ce lien ?"],
+    ],
+    notSimulated: "les options (-e, -m, -s, --relative-to…).",
+    seeAlso: ["basename", "dirname", "ln"],
+  },
   run(ctx) {
     const o = parseOptions("realpath", ctx.argv.slice(1), { flags: "" });
     if ("exitCode" in o) return o;
@@ -337,17 +351,23 @@ const realpath: Command = {
 const basename: Command = {
   name: "basename",
   summary: "Affiche le dernier élément d'un chemin (sans suffixe éventuel).",
-  manual: lines([
-    "basename chemin [suffixe]",
-    "basename -a chemin...   |   basename -s suffixe chemin...",
-    "",
-    "À quoi ça sert : garder seulement le nom d'un fichier, sans les dossiers (utile dans les scripts).",
-    "",
-    "Exemples :",
-    "  basename /var/log/auth.log        auth.log",
-    "  basename /var/log/auth.log .log   auth",
-    "  basename -s .txt a.txt b.txt      a puis b",
-  ]),
+  manual: {
+    synopsis: ["basename chemin [suffixe]", "basename -a [-s suffixe] chemin..."],
+    description: [
+      "basename garde seulement le dernier élément d'un chemin (le nom du fichier, sans les dossiers), et retire un suffixe si tu le donnes. Utile dans les boucles et les scripts.",
+    ],
+    options: [
+      ["-a", "traite plusieurs chemins (aussi --multiple)."],
+      ["-s suffixe", "retire ce suffixe de chaque nom ; implique -a (aussi --suffix=suffixe)."],
+    ],
+    examples: [
+      ["basename /var/log/auth.log", "affiche auth.log."],
+      ["basename /var/log/auth.log .log", "affiche auth."],
+      ["basename -s .txt a.txt b.txt", "affiche a puis b."],
+    ],
+    notSimulated: "-z.",
+    seeAlso: ["dirname", "realpath"],
+  },
   run(ctx) {
     const o = parseOptions("basename", ctx.argv.slice(1), { flags: "a", valued: "s", long: { "--multiple": "a", "--suffix=": "s" } });
     if ("exitCode" in o) return o;
@@ -375,15 +395,18 @@ function dirOf(path: string): string {
 const dirname: Command = {
   name: "dirname",
   summary: "Affiche le dossier d'un chemin (tout sauf le dernier élément).",
-  manual: lines([
-    "dirname chemin...",
-    "",
-    "À quoi ça sert : retirer le dernier élément d'un chemin (utile dans les scripts).",
-    "",
-    "Exemples :",
-    "  dirname /var/log/auth.log   /var/log",
-    "  dirname notes.txt           . (le dossier courant)",
-  ]),
+  manual: {
+    synopsis: ["dirname chemin..."],
+    description: [
+      "dirname retire le dernier élément d'un chemin et affiche le dossier qui le contient. Un nom sans / donne . (le dossier courant).",
+    ],
+    examples: [
+      ["dirname /var/log/auth.log", "affiche /var/log."],
+      ["dirname notes.txt", "affiche . (le dossier courant)."],
+    ],
+    notSimulated: "-z.",
+    seeAlso: ["basename", "realpath"],
+  },
   run(ctx) {
     const o = parseOptions("dirname", ctx.argv.slice(1), { flags: "" });
     if ("exitCode" in o) return o;

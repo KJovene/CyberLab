@@ -1,5 +1,5 @@
 import { VfsError, vfsMessage } from "../world/vfs";
-import { baseName, joinShown, lines, tools } from "./fileutil";
+import { baseName, joinShown, tools } from "./fileutil";
 import { parseOptions, q } from "./fs";
 import { checkBudget } from "./limits";
 import { chargeText, readFile, splitLines, TextOutput, textWorkNotice } from "./textio";
@@ -171,23 +171,25 @@ function unifiedFormat(a: Side, b: Side, blocks: Block[], context: number, zone:
 const diff: Command = {
   name: "diff",
   summary: "Compare deux fichiers ligne à ligne.",
-  manual: lines([
-    "diff [-u] [-q] fichier1 fichier2",
-    "",
-    "À quoi ça sert : voir ce qui a changé entre deux versions d'un fichier.",
-    "",
-    "Format normal : « 3c3 » (ligne 3 changée), « 5d4 » (supprimée), « 7a8 » (ajoutée) ;",
-    "« < » montre la ligne du premier fichier, « > » celle du second.",
-    "",
-    "Options :",
-    "  -u      format unifié : « - » ligne retirée, « + » ligne ajoutée, avec 3 lignes de contexte",
-    "          Exemple : diff -u config.bak config",
-    "  -U N    format unifié avec N lignes de contexte",
-    "  -q      dit seulement si les fichiers diffèrent ; -s : dit aussi s'ils sont identiques",
-    "",
-    "Code de retour : 0 identiques, 1 différents, 2 problème (fichier illisible…).",
-    "Non simulés : la comparaison de dossiers, -r, -i, -w, -c, -y.",
-  ]),
+  manual: {
+    synopsis: ["diff [-uqs] [-U n] fichier1 fichier2"],
+    description: [
+      "diff montre ce qui a changé entre deux versions d'un fichier. Format normal : « 3c3 » (ligne 3 changée), « 5d4 » (supprimée), « 7a8 » (ajoutée) ; « < » montre la ligne du premier fichier, « > » celle du second.",
+      "Code de retour : 0 identiques, 1 différents, 2 problème (fichier illisible…).",
+    ],
+    options: [
+      ["-u", "format unifié : « - » ligne retirée, « + » ligne ajoutée, avec 3 lignes de contexte (aussi --unified)."],
+      ["-U n", "format unifié avec n lignes de contexte (aussi --unified=n)."],
+      ["-q", "dit seulement si les fichiers diffèrent (aussi --brief)."],
+      ["-s", "dit aussi quand ils sont identiques (aussi --report-identical-files)."],
+    ],
+    notSimulated: "la comparaison de dossiers, -r, -i, -w, -b, -c, -y.",
+    examples: [
+      ["diff /etc/hosts hosts.bak", "les lignes qui ont changé."],
+      ["diff -u hosts.bak /etc/hosts", "les changements, avec du contexte."],
+    ],
+    seeAlso: ["comm", "md5sum"],
+  },
   run(ctx) {
     const o = parseOptions("diff", ctx.argv.slice(1), {
       flags: "uqs",

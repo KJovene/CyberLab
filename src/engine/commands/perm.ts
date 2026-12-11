@@ -184,25 +184,28 @@ function parseTreeFlags(tool: string, args: string[], modeLike: (a: string) => b
 const chmod: Command = {
   name: "chmod",
   summary: "Change les droits d'accès d'un fichier.",
-  manual: lines([
-    "chmod [-R] [-v] MODE fichier...",
-    "",
-    "À quoi ça sert : choisir qui peut lire (r), écrire (w) et exécuter (x) un fichier — ou, pour un",
-    "dossier, lister son contenu (r), y créer ou supprimer des fichiers (w) et y entrer (x).",
-    "Seul le propriétaire du fichier (ou root) peut changer ses droits.",
-    "",
-    "Mode en octal : un chiffre par classe (propriétaire, groupe, autres), r=4, w=2, x=1.",
-    "  chmod 640 secret.txt     rw- pour toi, r-- pour le groupe, rien pour les autres",
-    "  chmod 755 script.sh      rwx pour toi, r-x pour tous les autres",
-    "Mode symbolique : u (propriétaire), g (groupe), o (autres), a (tous), puis + - ou =.",
-    "  chmod u+x script.sh      ajoute l'exécution pour toi",
-    "  chmod g-w,o= notes.txt   retire l'écriture au groupe, tout aux autres",
-    "  chmod +t /partage        bit « sticky » : chacun ne supprime que ses fichiers",
-    "",
-    "Options :",
-    "  -R  applique aussi à tout le contenu d'un dossier",
-    "  -v  affiche chaque fichier traité ; -c seulement ceux qui changent ; -f se tait",
-  ]),
+  manual: {
+    synopsis: ["chmod [-Rvcf] mode fichier..."],
+    description: [
+      "chmod choisit qui peut lire (r), écrire (w) et exécuter (x) un fichier ; pour un dossier : lister son contenu (r), y créer ou supprimer des fichiers (w) et y entrer (x). Seul le propriétaire du fichier, ou root, peut changer ses droits.",
+      "Mode en octal : un chiffre par classe (propriétaire, groupe, autres), avec r=4, w=2, x=1 : 640 donne rw- au propriétaire, r-- au groupe, rien aux autres. Mode symbolique : u (propriétaire), g (groupe), o (autres), a (tous), puis +, - ou =, puis les lettres.",
+      "Bits spéciaux : u+s (setuid, 4000 : le programme tourne avec les droits de son propriétaire), g+s (setgid, 2000), +t (sticky, 1000 : dans un dossier, chacun ne supprime que ses fichiers).",
+    ],
+    options: [
+      ["-R", "applique aussi à tout le contenu d'un dossier."],
+      ["-v", "affiche chaque fichier traité."],
+      ["-c", "affiche seulement les fichiers qui changent."],
+      ["-f", "se tait sur les erreurs."],
+    ],
+    examples: [
+      ["chmod 600 notes.txt", "toi seul peux lire et modifier le fichier."],
+      ["chmod u+x script.sh", "rend le script exécutable pour toi."],
+      ["chmod g-w,o= notes.txt", "retire l'écriture au groupe et tout aux autres."],
+      ["chmod -R 750 projet", "tout le dossier : rwx pour toi, r-x pour le groupe."],
+    ],
+    notSimulated: "--reference, --preserve-root, les droits ACL.",
+    seeAlso: ["ls", "chown", "umask", "stat"],
+  },
   run(ctx) {
     const { host, session } = ctx;
     const parsed = parseTreeFlags("chmod", ctx.argv.slice(1), (a) => /^[-+=][rwxXstugo]*$/.test(a.split(",")[0]));
@@ -357,59 +360,71 @@ function ownership(tool: "chown" | "chgrp"): Command["run"] {
 const chown: Command = {
   name: "chown",
   summary: "Change le propriétaire (et le groupe) d'un fichier.",
-  manual: lines([
-    "chown [-R] [-v] PROPRIÉTAIRE[:GROUPE] fichier...",
-    "",
-    "À quoi ça sert : donner un fichier à un autre utilisateur (et/ou à un autre groupe).",
-    "Seul root peut changer le propriétaire : utilise sudo. Le propriétaire d'un fichier peut",
-    "seulement le donner à un de ses propres groupes (chown :groupe fichier, ou chgrp).",
-    "",
-    "Exemples :",
-    "  sudo chown admin rapport.txt          admin devient propriétaire",
-    "  sudo chown admin:equipe rapport.txt   propriétaire admin, groupe equipe",
-    "  sudo chown -R www-data /var/www/html  tout le dossier, récursivement",
-    "  chown :sudo notes.txt                 change seulement le groupe",
-    "",
-    "Options : -R récursif, -v affiche chaque fichier, -c seulement ceux qui changent, -f se tait,",
-    "-h modifie un lien symbolique lui-même.",
-  ]),
+  manual: {
+    synopsis: ["chown [-Rvcfh] propriétaire[:groupe] fichier...", "chown [-Rvcfh] :groupe fichier..."],
+    description: [
+      "chown donne un fichier à un autre utilisateur et/ou à un autre groupe. Seul root peut changer le propriétaire : passe par sudo. Le propriétaire d'un fichier peut seulement le donner à un de ses propres groupes (chown :groupe, ou chgrp).",
+    ],
+    options: [
+      ["-R", "récursif : tout le contenu d'un dossier."],
+      ["-v", "affiche chaque fichier traité ; -c : seulement ceux qui changent."],
+      ["-f", "se tait sur les erreurs."],
+      ["-h", "modifie un lien symbolique lui-même, pas sa cible."],
+    ],
+    examples: [
+      ["sudo chown admin rapport.txt", "admin devient propriétaire."],
+      ["sudo chown admin:admin rapport.txt", "propriétaire et groupe admin."],
+      ["sudo chown -R www-data /var/www/html", "tout le site appartient au serveur web."],
+      ["chown :sudo notes.txt", "change seulement le groupe."],
+    ],
+    notSimulated: "--reference, --from, --dereference.",
+    seeAlso: ["chgrp", "chmod", "sudo"],
+  },
   run: ownership("chown"),
 };
 
 const chgrp: Command = {
   name: "chgrp",
   summary: "Change le groupe d'un fichier.",
-  manual: lines([
-    "chgrp [-R] [-v] GROUPE fichier...",
-    "",
-    "À quoi ça sert : changer le groupe propriétaire d'un fichier, par exemple pour le partager",
-    "avec les membres d'une équipe (droits « g » de chmod).",
-    "Le propriétaire du fichier ne peut choisir qu'un groupe dont il est membre (tape « groups ») ;",
-    "root peut tout.",
-    "",
-    "Exemple : chgrp sudo notes.txt",
-    "Options : -R récursif, -v affiche chaque fichier, -c seulement ceux qui changent, -f se tait.",
-  ]),
+  manual: {
+    synopsis: ["chgrp [-Rvcfh] groupe fichier..."],
+    description: [
+      "chgrp change le groupe d'un fichier, par exemple pour le partager avec les membres d'une équipe (les droits « g » de chmod). Le propriétaire ne peut choisir qu'un groupe dont il est membre (tape groups) ; root peut tout.",
+    ],
+    options: [
+      ["-R", "récursif : tout le contenu d'un dossier."],
+      ["-v", "affiche chaque fichier traité ; -c : seulement ceux qui changent."],
+      ["-f", "se tait sur les erreurs."],
+      ["-h", "modifie un lien symbolique lui-même, pas sa cible."],
+    ],
+    examples: [
+      ["chgrp sudo notes.txt", "le groupe sudo devient celui du fichier."],
+      ["ls -l notes.txt", "vérifie le groupe (4e colonne)."],
+    ],
+    notSimulated: "--reference, --dereference.",
+    seeAlso: ["chown", "chmod", "groups"],
+  },
   run: ownership("chgrp"),
 };
 
 const umask: Command = {
   name: "umask",
   summary: "Affiche ou change le masque des droits des nouveaux fichiers.",
-  manual: lines([
-    "umask [-S] [masque]",
-    "",
-    "À quoi ça sert : les fichiers que tu crées (avec >, ftp get…) partent des droits 666 (et les",
-    "dossiers de 777), moins les bits du masque. Avec le masque par défaut 022, un nouveau fichier",
-    "a les droits 644 (rw-r--r--).",
-    "",
-    "Exemples :",
-    "  umask          affiche le masque (0022)",
-    "  umask -S       le montre en symbolique (u=rwx,g=rx,o=rx)",
-    "  umask 077      les prochains fichiers ne seront lisibles que par toi",
-    "",
-    "Le masque vaut pour le shell en cours (il revient à 022 dans une nouvelle session).",
-  ]),
+  manual: {
+    synopsis: ["umask [-S] [masque]"],
+    description: [
+      "Les fichiers que tu crées partent des droits 666 (et les dossiers de 777), moins les bits du masque. Avec le masque par défaut 022, un nouveau fichier a les droits 644 (rw-r--r--).",
+      "Le masque vaut pour le shell en cours : il revient à 022 dans une nouvelle session.",
+    ],
+    options: [["-S", "affiche le masque en symbolique (u=rwx,g=rx,o=rx)."]],
+    examples: [
+      ["umask", "affiche le masque, par exemple 0022."],
+      ["umask 077", "les prochains fichiers ne seront lisibles que par toi."],
+      ["umask -S", "le même masque, en lettres."],
+    ],
+    notSimulated: "-p.",
+    seeAlso: ["chmod", "mkdir"],
+  },
   run({ argv, session }) {
     let symbolic = false;
     let print = false;
@@ -530,21 +545,23 @@ function statDefault(host: Host, name: string, i: NodeInfo): string {
 const stat: Command = {
   name: "stat",
   summary: "Affiche les informations d'un fichier (droits, propriétaire, taille, dates).",
-  manual: lines([
-    "stat [-L] [-c FORMAT] fichier...",
-    "",
-    "À quoi ça sert : tout savoir d'un fichier : type, taille, droits en octal et en lettres,",
-    "propriétaire et groupe (numéro et nom), dates.",
-    "",
-    "Exemples :",
-    "  stat /etc/shadow",
-    "  stat -c '%a %U %G %n' *     droits en octal, propriétaire, groupe et nom de chaque fichier",
-    "",
-    "Options :",
-    "  -L         suit les liens symboliques",
-    "  -c FORMAT  n'affiche que FORMAT : %a droits (octal), %A droits (lettres), %U/%u propriétaire,",
-    "             %G/%g groupe, %s taille, %n nom, %F type, %y date de modification, %h liens",
-  ]),
+  manual: {
+    synopsis: ["stat [-L] [-c format] fichier..."],
+    description: [
+      "stat dit tout d'un fichier : type, taille, droits en octal et en lettres, propriétaire et groupe (numéro et nom), nombre de liens et dates.",
+      "Format de -c : %a droits en octal, %A en lettres, %U et %u propriétaire, %G et %g groupe, %s taille, %n nom, %F type, %y date de modification, %h liens.",
+    ],
+    options: [
+      ["-L", "suit les liens symboliques (aussi --dereference)."],
+      ["-c format", "n'affiche que le format choisi (aussi --format=format)."],
+    ],
+    examples: [
+      ["stat /etc/shadow", "tout sur le fichier des mots de passe."],
+      ["stat -c '%a %U %n' /etc/passwd /etc/shadow", "droits en octal, propriétaire et nom."],
+    ],
+    notSimulated: "-f (système de fichiers), --printf, -t.",
+    seeAlso: ["ls", "chmod", "file"],
+  },
   run(ctx) {
     const { host, session } = ctx;
     let follow = false;
@@ -589,18 +606,25 @@ const stat: Command = {
 const id: Command = {
   name: "id",
   summary: "Affiche ton identité (uid, gid, groupes).",
-  manual: lines([
-    "id [-u|-g|-G] [-n] [utilisateur]",
-    "",
-    "À quoi ça sert : afficher ton numéro d'utilisateur (uid), ton groupe principal (gid)",
-    "et les groupes auxquels tu appartiens. L'uid 0 est celui de root, l'administrateur.",
-    "Le groupe « sudo » permet de lancer des commandes en root avec sudo.",
-    "",
-    "Exemples :",
-    "  id          uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)",
-    "  id -un      seulement ton nom",
-    "  id admin    l'identité d'un autre compte",
-  ]),
+  manual: {
+    synopsis: ["id [-u|-g|-G] [-n] [utilisateur]"],
+    description: [
+      "id affiche ton numéro d'utilisateur (uid), ton groupe principal (gid) et tous tes groupes. L'uid 0 est celui de root, l'administrateur. Être dans le groupe sudo permet souvent de lancer des commandes en root.",
+    ],
+    options: [
+      ["-u", "seulement l'uid."],
+      ["-g", "seulement le gid du groupe principal."],
+      ["-G", "tous les numéros de groupes."],
+      ["-n", "avec -u, -g ou -G : les noms au lieu des numéros."],
+    ],
+    examples: [
+      ["id", "uid, gid et groupes, avec leurs noms."],
+      ["id -un", "seulement ton nom."],
+      ["id admin", "l'identité d'un autre compte."],
+    ],
+    notSimulated: "-r, -z, -Z (SELinux).",
+    seeAlso: ["whoami", "groups", "sudo"],
+  },
   run({ argv, host, session }) {
     let which: "u" | "g" | "G" | null = null;
     let names = false;
@@ -637,16 +661,17 @@ const id: Command = {
 const groups: Command = {
   name: "groups",
   summary: "Affiche les groupes d'un utilisateur.",
-  manual: lines([
-    "groups [utilisateur...]",
-    "",
-    "À quoi ça sert : lister les groupes dont tu fais partie (ou ceux d'un autre compte).",
-    "Un fichier dont le groupe est l'un des tiens t'applique les droits « groupe » (le milieu de rwxr-x---).",
-    "",
-    "Exemples :",
-    "  groups          recrue sudo",
-    "  groups admin    admin : admin",
-  ]),
+  manual: {
+    synopsis: ["groups [utilisateur...]"],
+    description: [
+      "groups liste les groupes dont tu fais partie, ou ceux d'un autre compte. Un fichier dont le groupe est l'un des tiens t'applique les droits « groupe » : le milieu de rwxr-x---.",
+    ],
+    examples: [
+      ["groups", "tes groupes, par exemple recrue sudo."],
+      ["groups admin", "les groupes du compte admin."],
+    ],
+    seeAlso: ["id", "chgrp"],
+  },
   run({ argv, host, session }) {
     const names = (c: Cred) => [c.gid, ...c.groups.filter((x) => x !== c.gid)].map((x) => groupName(host, x)).join(" ");
     const users = argv.slice(1);
@@ -703,21 +728,22 @@ function switchUser(session: ShellSession, host: Host, target: Cred, login: bool
 const su: Command = {
   name: "su",
   summary: "Ouvre un shell sous l'identité d'un autre utilisateur (mot de passe demandé).",
-  manual: lines([
-    "su [-] [utilisateur]",
-    "",
-    "À quoi ça sert : devenir un autre utilisateur (root par défaut) en tapant SON mot de passe.",
-    "Rien ne s'affiche pendant que tu tapes le mot de passe, c'est normal.",
-    "L'invite change (# pour root) ; « exit » referme ce shell et te rend ton identité.",
-    "",
-    "Exemples :",
-    "  su admin       devient admin (même dossier courant)",
-    "  su - admin     shell de connexion : dossier personnel et variables d'admin",
-    "  su             devient root (souvent verrouillé : on utilise plutôt sudo)",
-    "",
-    "Un mauvais mot de passe donne « su: Authentication failure ».",
-    "su se tape seul sur sa ligne. L'option -c n'est pas simulée.",
-  ]),
+  manual: {
+    synopsis: ["su [-] [utilisateur]"],
+    description: [
+      "su ouvre un shell sous l'identité d'un autre utilisateur (root par défaut) : il demande le mot de passe de ce compte. Rien ne s'affiche pendant que tu tapes le mot de passe, c'est normal. Un mauvais mot de passe donne « su: Authentication failure ».",
+      "L'invite change (# pour root) ; exit referme ce shell et te rend ton identité. su se tape seul sur sa ligne.",
+    ],
+    options: [["-", "shell de connexion : dossier personnel et variables du compte (aussi -l, --login)."]],
+    examples: [
+      ["su admin", "devient admin, en restant dans le même dossier."],
+      ["su - admin", "devient admin, dans son dossier personnel."],
+      ["sudo su", "devient root avec ton propre mot de passe, si sudo te l'autorise."],
+    ],
+    notSimulated: "-c commande, -s shell, -p.",
+    seeAlso: ["sudo", "exit", "whoami"],
+  },
+  opensShell: () => true,
   run(ctx) {
     const { host, session } = ctx;
     let login = false;
@@ -799,28 +825,49 @@ function toExec(r: CommandResult): ExecOutput {
   return { stdout: r.stdout, stderr: r.stderr ?? "", exitCode: r.exitCode, clear: r.clear === true };
 }
 
+/** `sudo -i` / `sudo -s` (options avant la commande) : ouvre un shell. */
+function sudoOpensShell(argv: string[]): boolean {
+  for (let k = 1; k < argv.length; k++) {
+    const a = argv[k];
+    if (a === "--" || !a.startsWith("-") || a === "-") return false;
+    if (a.startsWith("--")) continue;
+    for (let j = 1; j < a.length; j++) {
+      if (a[j] === "i" || a[j] === "s") return true;
+      if (a[j] === "u") {
+        if (j + 1 === a.length) k++;
+        break;
+      }
+    }
+  }
+  return false;
+}
+
 const sudo: Command = {
   name: "sudo",
   summary: "Exécute une commande en tant que root (ou un autre utilisateur), selon /etc/sudoers.",
-  manual: lines([
-    "sudo [-u utilisateur] commande [arguments...]",
-    "sudo -l | -i | -s | -k",
-    "",
-    "À quoi ça sert : lancer UNE commande avec les droits de root, si /etc/sudoers te l'autorise.",
-    "sudo demande TON mot de passe (pas celui de root), puis s'en souvient 15 minutes.",
-    "Une règle NOPASSWD dispense du mot de passe pour les commandes qu'elle liste.",
-    "",
-    "Exemples :",
-    "  sudo cat /etc/shadow        lit un fichier réservé à root",
-    "  sudo -l                     liste ce que tu as le droit de lancer avec sudo",
-    "  sudo -u admin id            lance id en tant qu'admin",
-    "  sudo -i                     ouvre un shell root (exit pour revenir)",
-    "  sudo -k                     oublie le mot de passe (il sera redemandé)",
-    "",
-    "Si tu n'es pas dans /etc/sudoers : « recrue is not in the sudoers file. »",
-    "Quand le mot de passe est demandé, tape sudo seul sur sa ligne (sans ;, &&, | ni >).",
-    "Les commandes internes du shell (cd, export…) ne passent pas par sudo.",
-  ]),
+  manual: {
+    synopsis: ["sudo [-u utilisateur] commande [argument...]", "sudo -l | -i | -s | -k"],
+    description: [
+      "sudo lance une commande avec les droits de root (ou d'un autre compte), si /etc/sudoers te l'autorise. Il demande ton propre mot de passe (pas celui de root), puis s'en souvient 15 minutes. Une règle NOPASSWD dispense du mot de passe pour les commandes qu'elle liste.",
+      "Si tu n'es pas dans /etc/sudoers : « recrue is not in the sudoers file. ». Quand le mot de passe est demandé, ou pour ouvrir un shell (-i, -s), tape sudo seul sur sa ligne (sans ;, &&, | ni >). Les commandes internes du shell (cd, export…) ne passent pas par sudo.",
+    ],
+    options: [
+      ["-u nom", "lance la commande en tant que cet utilisateur au lieu de root."],
+      ["-l", "liste ce que tu as le droit de lancer avec sudo."],
+      ["-i", "ouvre un shell de connexion root (exit pour revenir)."],
+      ["-s", "ouvre un shell root en restant dans le même dossier."],
+      ["-k", "oublie le mot de passe : il sera redemandé."],
+    ],
+    notSimulated: "-e (sudoedit), -b, -E, -H, -n, -v, -g, les options longues.",
+    examples: [
+      ["sudo -l", "ce que sudo te permet : la première chose à vérifier."],
+      ["sudo cat /etc/shadow", "lit un fichier réservé à root."],
+      ["sudo -u admin id", "lance id en tant qu'admin."],
+      ["sudo -i", "ouvre un shell root."],
+    ],
+    seeAlso: ["su", "id", "exit"],
+  },
+  opensShell: (argv) => sudoOpensShell(argv),
   run(ctx) {
     const { host, session, world } = ctx;
     let list = false;
@@ -909,10 +956,17 @@ const sudo: Command = {
       }
       const cmd = session.registry.get(argv[0]);
       if (!cmd || SHELL_ONLY.has(argv[0])) return fail(`sudo: ${argv[0]}: command not found`);
-      ctx.events.emit({ type: "user_switched", host: host.ip, from: me.user, to: targetCred.user, via: "sudo" });
+      // Un shell ouvert par un sudo lancé par sudo (`sudo sudo -i`) : refusé comme hors d'une ligne seule ;
+      // tape directement « sudo -i ».
+      const interactive = ctx.interactive === true && !(argv[0] === "sudo" && sudoOpensShell(argv));
+      // Une commande qui refusera d'ouvrir son shell hors d'une ligne seule ne démarre pas : l'identité
+      // ne change pas (`sudo su; whoami`, `sudo -u deploy sudo -i`).
+      if (interactive || cmd.opensShell?.(argv) !== true) {
+        ctx.events.emit({ type: "user_switched", host: host.ip, from: me.user, to: targetCred.user, via: "sudo" });
+      }
       ctx.events.emit({ type: "command_run", name: argv[0] });
       try {
-        return session.runAs(targetCred, () => cmd.run({ ...ctx, argv, asProgram: true }));
+        return session.runAs(targetCred, () => cmd.run({ ...ctx, argv, asProgram: true, interactive }));
       } catch (e) {
         if (e instanceof ReplayBudgetError || e instanceof ShellClosed || e instanceof UnboundShellError) throw e;
         console.error(e);

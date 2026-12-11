@@ -90,23 +90,25 @@ export function magic(content: string): string {
 const fileCmd: Command = {
   name: "file",
   summary: "Devine le type d'un fichier d'après son contenu.",
-  manual: lines([
-    "file [-b] [-L] fichier...",
-    "",
-    "À quoi ça sert : savoir ce que contient un fichier (texte, script, programme, image, JSON…)",
-    "sans se fier à son extension : file regarde les premiers octets.",
-    "",
-    "Options :",
-    "  -b  n'affiche pas le nom du fichier",
-    "  -L  suit les liens symboliques",
-    "",
-    "Exemples :",
-    "  file sauvegarde.bin     un « .bin » qui est en fait une archive ou une image ?",
-    "  file /usr/bin/*         quels programmes sont des scripts ?",
-    "",
-    "Dans CyberLab, les types reconnus sont des signatures fixes : texte (ASCII, UTF-8), scripts,",
-    "programmes ELF, JSON, PNG, GIF, JPEG, PDF, ZIP, gzip, clés SSH, HTML, XML.",
-  ]),
+  manual: {
+    synopsis: ["file [-bLh] fichier..."],
+    description: [
+      "file devine ce que contient un fichier (texte, script, programme, image, archive, JSON…) en regardant ses premiers octets, sans se fier à son extension.",
+      "Dans CyberLab, les types reconnus sont des signatures fixes : texte (ASCII, UTF-8), scripts, programmes ELF, JSON, PNG, GIF, JPEG, PDF, ZIP, gzip, clés SSH, HTML, XML.",
+    ],
+    options: [
+      ["-b", "n'affiche pas le nom du fichier (aussi --brief)."],
+      ["-L", "suit les liens symboliques (aussi --dereference)."],
+      ["-h", "décrit le lien lui-même (par défaut ; aussi --no-dereference)."],
+    ],
+    examples: [
+      ["file /etc/passwd", "un simple fichier texte."],
+      ["file /usr/bin/*", "quels programmes sont en fait des scripts ?"],
+      ["file -b /etc/hostname", "le type seul, sans le nom."],
+    ],
+    notSimulated: "-i (types MIME), -z, -f, les bases de signatures (magic).",
+    seeAlso: ["strings", "xxd", "stat"],
+  },
   run(ctx) {
     const o = parseOptions("file", ctx.argv.slice(1), { flags: "bLh", long: { "--brief": "b", "--dereference": "L", "--no-dereference": "h" } });
     if ("exitCode" in o) return o;

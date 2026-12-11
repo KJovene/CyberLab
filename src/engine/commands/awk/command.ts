@@ -1,5 +1,4 @@
 import { VfsError, vfsMessage } from "../../world/vfs";
-import { lines } from "../fileutil";
 import { unsupportedOption } from "../fs";
 import { RegexAbort } from "../regex";
 import { chargeText, readFile, textWorkNotice } from "../textio";
@@ -131,31 +130,28 @@ function runAwk(ctx: CommandContext): CommandResult {
 export const awk: Command = {
   name: "awk",
   summary: "Traite un texte colonne par colonne (extraire, filtrer, compter, additionner).",
-  manual: lines([
-    "awk [options] 'programme' [fichier...]",
-    "",
-    "À quoi ça sert : découper chaque ligne en colonnes ($1, $2… ; $0 = la ligne entière, NF = nombre",
-    "de colonnes, NR = numéro de ligne) et agir dessus. Un programme est une suite de « motif { action } ».",
-    "",
-    "Options :",
-    "  -F sep      séparateur de colonnes (défaut : espaces)   Exemple : awk -F: '{print $1}' /etc/passwd",
-    "  -v n=val    définit une variable avant de commencer      Exemple : awk -v seuil=100 '$2>seuil'",
-    "  -f fichier  lit le programme dans un fichier",
-    "",
-    "Motifs : /regex/, une condition ($3 >= 1000, NR%2==0), BEGIN (avant), END (après), a,b (plage).",
-    "Actions : print, printf, variables, tableaux (c[$1]++), if/else, while, for, for (k in tableau),",
-    "next, exit. Fonctions : length, substr, index, split, tolower, toupper, sprintf, sub, gsub, match, int.",
-    "",
-    "Exemples :",
-    "  awk -F: '$3 >= 1000 {print $1}' /etc/passwd            comptes « humains »",
-    "  awk '{c[$1]++} END {for (ip in c) print c[ip], ip}' access.log | sort -rn | head -3",
-    "  awk '{s += $5} END {print s}' fichier                   somme d'une colonne",
-    "  awk 'NR%2==0' fichier                                   une ligne sur deux",
-    "  awk '{printf \"%-15s %5d\\n\", $1, $2}' fichier           colonnes alignées",
-    "",
-    "Limites dans CyberLab : au plus 1 000 000 instructions par commande ; non simulés : getline, system(),",
-    "les fonctions définies (function), print > fichier ou | commande, rand().",
-  ]),
+  manual: {
+    synopsis: ["awk [-F sep] [-v nom=valeur] 'programme' [fichier...]", "awk [-F sep] -f fichier-programme [fichier...]"],
+    description: [
+      "awk découpe chaque ligne en colonnes et agit dessus : $1, $2… sont les colonnes, $0 la ligne entière, NF le nombre de colonnes, NR le numéro de ligne. Un programme est une suite de « motif { action } ».",
+      "Motifs : /regex/, une condition ($3 >= 1000, NR%2==0), BEGIN (avant la première ligne), END (après la dernière), a,b (plage). Actions : print, printf, variables, tableaux (c[$1]++), if/else, while, for, for (k in tableau), next, exit. Fonctions : length, substr, index, split, tolower, toupper, sprintf, sub, gsub, match, int.",
+      "Dans CyberLab, un programme fait au plus 1 000 000 instructions.",
+    ],
+    options: [
+      ["-F sep", "séparateur de colonnes (les blancs par défaut ; aussi --field-separator=sep)."],
+      ["-v nom=valeur", "définit une variable avant de commencer (aussi --assign)."],
+      ["-f fichier", "lit le programme dans un fichier (aussi --file)."],
+    ],
+    notSimulated: "getline, system(), les fonctions définies (function), print > fichier et print | commande, rand().",
+    examples: [
+      ["awk -F: '{print $1}' /etc/passwd", "le nom de chaque compte."],
+      ["awk -F: '$3 >= 1000 {print $1}' /etc/passwd", "les comptes des vrais utilisateurs."],
+      ["awk -F: '$7 ~ /bash/' /etc/passwd", "les comptes qui ont un shell bash."],
+      ["awk '{s += $2} END {print s}' notes.txt", "la somme de la 2e colonne."],
+      ["awk 'NR%2==0' /etc/passwd", "une ligne sur deux."],
+    ],
+    seeAlso: ["cut", "sed", "grep", "sort"],
+  },
   run: runAwk,
 };
 

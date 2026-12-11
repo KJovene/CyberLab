@@ -1,5 +1,4 @@
 import { VfsError, vfsMessage } from "../world/vfs";
-import { lines } from "./fileutil";
 import { parseOptions } from "./fs";
 import { checkBudget } from "./limits";
 import { digest, type HashName } from "./hash";
@@ -84,24 +83,28 @@ function sumCommand(algo: HashName): Command {
   return {
     name: tool,
     summary: `Calcule ou vérifie l'empreinte ${LABEL[algo]} d'un fichier.`,
-    manual: lines([
-      `${tool} [fichier...]        ${tool} -c liste.${algo}`,
-      "",
-      `À quoi ça sert : calculer l'empreinte (condensé) ${LABEL[algo]} d'un fichier. Un seul octet changé`,
-      "donne une empreinte complètement différente : on s'en sert pour vérifier qu'un fichier n'a pas",
-      "été modifié (intégrité), par exemple après un téléchargement.",
-      "",
-      `Exemple : echo -n abc | ${tool}`,
-      `          ${example}  -`,
-      "",
-      "Options :",
-      `  -c LISTE  vérifie les fichiers d'une liste « empreinte  nom » (comme celle que ${tool} affiche)`,
-      `            Exemple : ${tool} *.tar.gz > empreintes.txt   puis plus tard   ${tool} -c empreintes.txt`,
-      "            chaque fichier donne « OK » ou « FAILED »",
-      "  --quiet   avec -c, n'affiche que les échecs ; --status : rien, seulement le code de retour",
-      "",
-      algo === "sha256" ? "SHA-256 est l'empreinte recommandée aujourd'hui." : `Attention : ${LABEL[algo]} est cassé (on sait fabriquer des collisions) : préfère sha256sum.`,
-    ]),
+    manual: {
+      synopsis: [`${tool} [fichier...]`, `${tool} -c [--quiet|--status] liste`],
+      description: [
+        `${tool} calcule l'empreinte (le condensé) ${LABEL[algo]} d'un fichier. Un seul octet changé donne une empreinte complètement différente : on s'en sert pour vérifier qu'un fichier n'a pas été modifié (intégrité), par exemple après un téléchargement. Sans fichier, ${tool} lit ce qu'on lui envoie par un tube.`,
+        `Par exemple, echo -n abc | ${tool} affiche ${example}  -`,
+        algo === "sha256"
+          ? "SHA-256 est l'empreinte recommandée aujourd'hui."
+          : `Attention : ${LABEL[algo]} est cassé (on sait fabriquer des collisions) : préfère sha256sum.`,
+      ],
+      options: [
+        ["-c liste", `vérifie les fichiers d'une liste « empreinte  nom », comme celle que ${tool} affiche : chaque fichier donne OK ou FAILED (aussi --check).`],
+        ["--quiet", "avec -c, n'affiche que les échecs."],
+        ["--status", "avec -c, n'affiche rien : seulement le code de retour."],
+      ],
+      notSimulated: "--tag, -z, --strict, --ignore-missing.",
+      examples: [
+        [`${tool} /etc/passwd`, "l'empreinte du fichier des comptes."],
+        [`${tool} /etc/passwd > empreintes.txt`, "garde l'empreinte de référence…"],
+        [`${tool} -c empreintes.txt`, "… et vérifie plus tard que rien n'a changé."],
+      ],
+      seeAlso: [...["md5sum", "sha1sum", "sha256sum"].filter((n) => n !== tool), "diff"],
+    },
     run(ctx) {
       const o = parseOptions(tool, ctx.argv.slice(1), {
         flags: "cbt",

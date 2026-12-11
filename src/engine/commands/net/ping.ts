@@ -7,26 +7,20 @@ const MAX_COUNT = 100;
 const ping: Command = {
   name: "ping",
   summary: "Teste si une machine répond sur le réseau.",
-  manual: [
-    "ping [-c nombre] <cible>",
-    "",
-    "À quoi ça sert : vérifier qu'une machine est allumée et joignable sur le réseau. ping envoie de petits",
-    "messages (paquets ICMP « echo request ») et attend la réponse. Chaque ligne « 64 bytes from ... » est une",
-    "réponse ; « time » est le temps aller-retour en millisecondes.",
-    "",
-    "La cible peut être une adresse IP ou un nom de machine.",
-    "",
-    "Options :",
-    "  -c <nombre>  s'arrête après ce nombre de paquets (4 par défaut ici ; sous Linux, ping tourne",
-    "               sans fin tant qu'on n'appuie pas sur Ctrl+C)",
-    "",
-    "Exemples :",
-    "  ping 10.10.0.10               envoie 4 paquets à cette adresse",
-    "  ping -c 1 web01.test.local    un seul paquet, avec un nom de machine",
-    "",
-    "Attention : une machine qui ne répond pas au ping n'est pas forcément éteinte ; un pare-feu peut",
-    "bloquer ces messages. C'est pour cela que nmap propose l'option -Pn.",
-  ].join("\n"),
+  manual: {
+    synopsis: ["ping [-c nombre] cible"],
+    description: [
+      "ping vérifie qu'une machine est allumée et joignable : il envoie de petits messages (ICMP « echo request ») et attend la réponse. Chaque ligne « 64 bytes from … » est une réponse ; time est le temps aller-retour en millisecondes. La cible est une adresse IP ou un nom de machine.",
+      "Attention : une machine qui ne répond pas au ping n'est pas forcément éteinte, un pare-feu peut bloquer ces messages. C'est pour cela que nmap propose -Pn.",
+    ],
+    options: [["-c n", "s'arrête après n paquets (4 par défaut dans CyberLab ; sous Linux, ping tourne jusqu'à Ctrl+C)."]],
+    notSimulated: "-i, -W, -s, -t, -f, -b et ping6.",
+    examples: [
+      ["ping 10.10.0.10", "envoie 4 paquets à cette adresse."],
+      ["ping -c 1 10.10.0.10", "un seul paquet, pour un test rapide."],
+    ],
+    seeAlso: ["nmap", "ip"],
+  },
   run({ argv, world, events }) {
     let count = 4;
     let target: string | undefined;

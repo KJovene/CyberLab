@@ -179,32 +179,34 @@ const LS_FLAGS: Record<string, keyof LsOptions | null> = {
 const ls: Command = {
   name: "ls",
   summary: "Liste le contenu d'un répertoire.",
-  manual:
-    [
-      "ls [-lahRtSdrA1] [chemin...]",
-      "",
-      "À quoi ça sert : lister les fichiers et dossiers d'un répertoire, pour savoir ce qu'il contient.",
-      "",
-      "Options courantes :",
-      "  -l  format détaillé : type et droits, liens, propriétaire, groupe, taille, date, nom",
-      "      Exemple : ls -l notes",
-      "  -a  montre aussi les fichiers cachés (ceux qui commencent par un point), . et ..",
-      "      Exemple : ls -a",
-      "  -A  comme -a, sans . ni ..",
-      "  -h  avec -l, tailles lisibles (4.0K, 12M)",
-      "  -R  descend dans les sous-dossiers",
-      "  -t  trie par date de modification (le plus récent d'abord)",
-      "  -S  trie par taille (le plus gros d'abord)",
-      "  -r  inverse l'ordre du tri",
-      "  -d  montre le dossier lui-même, pas son contenu",
-      "      Exemple : ls -ld /tmp",
-      "  -la les options se combinent",
-      "      Exemple : ls -la /home/recrue",
-      "",
-      "Lire les droits (-l) : -rw-r--r-- = fichier (-), dossier (d) ou lien (l), puis rwx pour",
-      "le propriétaire, le groupe et les autres (r lire, w écrire, x exécuter ou traverser).",
-      "Sans chemin, ls liste le répertoire courant. L'option -i n'est pas simulée.",
-    ].join("\n"),
+  manual: {
+    synopsis: ["ls [-lahRtSdrA1] [chemin...]"],
+    description: [
+      "ls liste les fichiers et les dossiers d'un répertoire (le répertoire courant sans chemin). C'est la première commande à taper pour savoir où tu es et ce qu'il y a autour.",
+      "Avec -l, chaque ligne commence par le type et les droits : -rw-r--r-- est un fichier (-), d un dossier, l un lien ; puis rwx pour le propriétaire, le groupe et les autres (r lire, w écrire, x exécuter ou traverser). Viennent ensuite le nombre de liens, le propriétaire, le groupe, la taille, la date et le nom.",
+      "Les fichiers dont le nom commence par un point sont cachés : seuls -a et -A les montrent.",
+    ],
+    options: [
+      ["-l", "format détaillé : droits, liens, propriétaire, groupe, taille, date, nom."],
+      ["-a", "montre aussi les fichiers cachés, ainsi que . et .. (le dossier et son parent)."],
+      ["-A", "comme -a, sans . ni .."],
+      ["-h", "avec -l, tailles lisibles (4.0K, 12M)."],
+      ["-R", "descend dans tous les sous-dossiers."],
+      ["-t", "trie par date de modification, le plus récent d'abord."],
+      ["-S", "trie par taille, le plus gros d'abord."],
+      ["-r", "inverse l'ordre du tri."],
+      ["-d", "montre le dossier lui-même, pas son contenu."],
+      ["-1", "un nom par ligne."],
+    ],
+    notSimulated: "-i (numéros d'inode), les options longues (--color, --sort…).",
+    examples: [
+      ["ls -la", "tout le dossier courant, fichiers cachés compris, en détail."],
+      ["ls -l /etc/passwd /etc/shadow", "compare les droits de deux fichiers sensibles."],
+      ["ls -ld /tmp", "les droits du dossier /tmp lui-même (le t final : sticky)."],
+      ["ls -lt /var/log", "les journaux modifiés le plus récemment en premier."],
+    ],
+    seeAlso: ["cd", "tree", "stat", "find"],
+  },
   run(ctx) {
     const { argv, session, host, world } = ctx;
     const opts: LsOptions = { long: false, all: false, almostAll: false, human: false, recursive: false, byTime: false, bySize: false, dirOnly: false, reverse: false };
@@ -356,14 +358,18 @@ const ls: Command = {
 const pwd: Command = {
   name: "pwd",
   summary: "Affiche le répertoire courant.",
-  manual: [
-      "pwd",
-      "",
-      "À quoi ça sert : afficher le chemin complet du dossier dans lequel tu te trouves.",
-      "",
-      "Exemple : pwd   affiche /home/recrue si tu es dans ton dossier personnel.",
-      "pwd ne prend aucune option dans CyberLab.",
-    ].join("\n"),
+  manual: {
+    synopsis: ["pwd"],
+    description: [
+      "pwd affiche le chemin complet du dossier où tu te trouves (le répertoire courant). L'invite en montre souvent une version courte : ~ désigne ton dossier personnel.",
+    ],
+    examples: [
+      ["pwd", "affiche par exemple /home/recrue."],
+      ["cd /var/log && pwd", "vérifie où tu es après un déplacement."],
+    ],
+    notSimulated: "les options -L et -P.",
+    seeAlso: ["cd", "ls"],
+  },
   run({ session }) {
     return { stdout: session.cwd + "\n", exitCode: 0 };
   },
@@ -518,25 +524,29 @@ function cat(ctx: CommandContext): CommandResult {
 const catCommand: Command = {
   name: "cat",
   summary: "Affiche le contenu de fichiers.",
-  manual: [
-      "cat [fichier...]",
-      "",
-      "À quoi ça sert : afficher le contenu d'un ou plusieurs fichiers texte.",
-      "",
-      "Exemples :",
-      "  cat mission.txt            affiche le fichier",
-      "  cat a.txt b.txt            affiche les deux à la suite",
-      "  cat notes/todo.txt | grep scan   envoie le contenu à une autre commande",
-      "",
-      "Options :",
-      "  -n   numérote toutes les lignes        Exemple : cat -n script.sh",
-      "  -b   numérote seulement les lignes non vides",
-      "  -A   montre l'invisible : $ en fin de ligne, ^I pour une tabulation, ^M pour un retour",
-      "       chariot Windows (-E : seulement les $, -T : seulement les ^I, -v : les autres)",
-      "  -s   fusionne les lignes vides successives",
-      "",
-      "Sans argument (ou avec -), cat relit ce qu'on lui envoie par un pipe (|).",
-    ].join("\n"),
+  manual: {
+    synopsis: ["cat [-nbsAETv] [fichier...]"],
+    description: [
+      "cat affiche le contenu d'un ou plusieurs fichiers texte, les uns à la suite des autres. Sans fichier (ou avec -), il relit ce qu'on lui envoie par un tube (|).",
+      "Il faut le droit de lecture (r) sur le fichier : sinon, « Permission denied ».",
+    ],
+    options: [
+      ["-n", "numérote toutes les lignes."],
+      ["-b", "numérote seulement les lignes non vides."],
+      ["-s", "fusionne les lignes vides successives."],
+      ["-A", "montre l'invisible : $ en fin de ligne, ^I pour une tabulation, ^M pour un retour chariot Windows."],
+      ["-E", "seulement les $ de fin de ligne."],
+      ["-T", "seulement les tabulations (^I)."],
+      ["-v", "seulement les autres caractères invisibles."],
+    ],
+    examples: [
+      ["cat /etc/passwd", "la liste des comptes de la machine."],
+      ["cat -n /etc/hosts", "le fichier avec ses numéros de ligne."],
+      ["cat -A /etc/hosts", "repère les espaces et tabulations cachés."],
+      ["cat /etc/passwd | grep bash", "envoie le contenu à une autre commande."],
+    ],
+    seeAlso: ["less", "head", "tail", "grep"],
+  },
   run: cat,
 };
 
@@ -546,20 +556,21 @@ function pager(tool: "less" | "more"): Command {
   return {
     name: tool,
     summary: `Affiche un fichier (dans CyberLab : tout d'un coup, sans pagination).`,
-    manual: [
-      `${tool} [fichier...]`,
-      "",
-      tool === "less"
-        ? "À quoi ça sert : lire un long fichier page par page (flèches, espace, q pour quitter)."
-        : "À quoi ça sert : lire un long fichier écran par écran (espace pour avancer, q pour quitter).",
-      "Dans CyberLab, il affiche tout le texte d'un coup, comme cat : fais défiler le terminal.",
-      "",
-      "Exemples :",
-      `  ${tool} /var/log/auth.log        lit un journal`,
-      `  grep sshd /var/log/auth.log | ${tool}   lit ce qu'on lui envoie par un pipe`,
-      "",
-      `Les options de ${tool} (recherche, numéros de ligne…) ne sont pas simulées.`,
-    ].join("\n"),
+    manual: {
+      synopsis: [`${tool} [fichier...]`],
+      description: [
+        tool === "less"
+          ? "Sur un vrai Linux, less affiche un long fichier page par page : flèches pour avancer, / pour chercher, q pour quitter."
+          : "Sur un vrai Linux, more affiche un long fichier écran par écran : espace pour avancer, q pour quitter.",
+        `Dans CyberLab, ${tool} affiche tout le texte d'un coup, comme cat : fais défiler le terminal. Sans fichier, il lit ce qu'on lui envoie par un tube.`,
+      ],
+      notSimulated: `la pagination, la recherche et toutes les options de ${tool}.`,
+      examples: [
+        [`${tool} /var/log/auth.log`, "lit un journal."],
+        [`grep sshd /var/log/auth.log | ${tool}`, "lit ce qu'on lui envoie par un tube."],
+      ],
+      seeAlso: ["cat", "head", "tail", "grep"],
+    },
     run(ctx) {
       const { argv, session, host, events, stdin } = ctx;
       const args = argv.slice(1);

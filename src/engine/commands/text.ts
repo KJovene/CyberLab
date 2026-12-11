@@ -4,10 +4,6 @@ import { grep } from "./grep";
 import { fromBytes, readInputs, TextOutput, toBytes } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
 
-function lines(manual: string[]): string {
-  return manual.join("\n");
-}
-
 /** Message de l'outil GNU quand un fichier ne peut pas être lu. */
 function readError(tool: string) {
   return (name: string, e: VfsError): string => {
@@ -136,44 +132,50 @@ function headTail(tool: "head" | "tail"): Command["run"] {
 const head: Command = {
   name: "head",
   summary: "Affiche les premières lignes d'un fichier.",
-  manual: lines([
-    "head [-n N] [-c N] [fichier...]",
-    "",
-    "À quoi ça sert : lire le début d'un fichier sans l'afficher en entier.",
-    "Par défaut, head affiche les 10 premières lignes.",
-    "",
-    "Options courantes :",
-    "  -n N   affiche les N premières lignes        Exemple : head -n 3 notes/todo.txt",
-    "  -N     raccourci de -n N                     Exemple : head -5 notes/todo.txt",
-    "  -n -N  tout sauf les N dernières lignes",
-    "  -c N   affiche les N premiers octets         Exemple : head -c 16 fichier.bin | xxd",
-    "",
-    "Avec plusieurs fichiers, chacun est précédé de « ==> nom <== ».",
-    "Sans fichier, head lit ce qu'on lui envoie par un pipe.",
-    "Exemple : cat mission.txt | head -n 2",
-  ]),
+  manual: {
+    synopsis: ["head [-n n] [-c n] [-qv] [fichier...]"],
+    description: [
+      "head affiche le début d'un fichier : les 10 premières lignes par défaut. Avec plusieurs fichiers, chacun est précédé de « ==> nom <== ». Sans fichier, head lit ce qu'on lui envoie par un tube.",
+    ],
+    options: [
+      ["-n n", "les n premières lignes (aussi --lines=n ; -5 vaut -n 5) ; -n -n : tout sauf les n dernières."],
+      ["-c n", "les n premiers octets (aussi --bytes=n)."],
+      ["-q", "jamais de ligne « ==> nom <== » (aussi --quiet)."],
+      ["-v", "toujours la ligne « ==> nom <== » (aussi --verbose)."],
+    ],
+    examples: [
+      ["head -n 3 /etc/passwd", "les trois premiers comptes."],
+      ["head -5 /var/log/auth.log", "raccourci de -n 5."],
+      ["head -c 16 /bin/ls | xxd", "les 16 premiers octets d'un programme."],
+    ],
+    notSimulated: "-z.",
+    seeAlso: ["tail", "cat", "sed"],
+  },
   run: headTail("head"),
 };
 
 const tail: Command = {
   name: "tail",
   summary: "Affiche les dernières lignes d'un fichier.",
-  manual: lines([
-    "tail [-n N] [-c N] [fichier...]",
-    "",
-    "À quoi ça sert : lire la fin d'un fichier, par exemple les dernières lignes d'un journal.",
-    "Par défaut, tail affiche les 10 dernières lignes.",
-    "",
-    "Options courantes :",
-    "  -n N   affiche les N dernières lignes        Exemple : tail -n 1 notes/todo.txt",
-    "  -N     raccourci de -n N                     Exemple : tail -5 /var/log/auth.log",
-    "  -n +N  à partir de la ligne N (saute un en-tête : tail -n +2 fichier.csv)",
-    "  -c N   affiche les N derniers octets",
-    "",
-    "Sans fichier, tail lit ce qu'on lui envoie par un pipe.",
-    "Exemple : cat mission.txt | tail -n 2",
-    "Non simulé : -f (suivre un fichier qui grandit).",
-  ]),
+  manual: {
+    synopsis: ["tail [-n n] [-c n] [-qv] [fichier...]"],
+    description: [
+      "tail affiche la fin d'un fichier : les 10 dernières lignes par défaut. C'est la façon rapide de lire les événements les plus récents d'un journal. Sans fichier, tail lit ce qu'on lui envoie par un tube.",
+    ],
+    options: [
+      ["-n n", "les n dernières lignes (aussi --lines=n ; -5 vaut -n 5) ; -n +n : à partir de la ligne n."],
+      ["-c n", "les n derniers octets (aussi --bytes=n)."],
+      ["-q", "jamais de ligne « ==> nom <== » (aussi --quiet)."],
+      ["-v", "toujours la ligne « ==> nom <== » (aussi --verbose)."],
+    ],
+    examples: [
+      ["tail /var/log/auth.log", "les 10 dernières lignes du journal d'authentification."],
+      ["tail -n 3 /etc/passwd", "les derniers comptes créés."],
+      ["tail -n +2 /etc/hosts", "tout sauf la première ligne."],
+    ],
+    notSimulated: "-f et -F (suivre un fichier qui grandit), -s, --pid.",
+    seeAlso: ["head", "less"],
+  },
   run: headTail("tail"),
 };
 
@@ -198,21 +200,20 @@ function decodeBase64(b64: string): string {
 const base64: Command = {
   name: "base64",
   summary: "Encode ou décode du texte en base64.",
-  manual: lines([
-    "base64 [-d] [fichier]",
-    "",
-    "À quoi ça sert : transformer du texte en base64 (une écriture qui n'utilise que des lettres,",
-    "chiffres, + et /), très courante pour cacher un message ou transporter des données.",
-    "Attention : le base64 n'est PAS du chiffrement, n'importe qui peut le décoder.",
-    "",
-    "Options courantes :",
-    "  (aucune)  encode l'entrée en base64",
-    "            Exemple : echo -n bonjour | base64",
-    "  -d        décode du base64 vers le texte d'origine",
-    "            Exemple : echo Ym9uam91cg== | base64 -d",
-    "",
-    "Sans fichier, base64 lit ce qu'on lui envoie par un pipe.",
-  ]),
+  manual: {
+    synopsis: ["base64 [-d] [fichier]"],
+    description: [
+      "base64 transforme du texte en base64, une écriture qui n'utilise que des lettres, des chiffres, + et /. On la croise souvent pour transporter des données ou cacher un message.",
+      "Attention : le base64 n'est pas du chiffrement ; n'importe qui peut le décoder. Sans fichier, base64 lit ce qu'on lui envoie par un tube.",
+    ],
+    options: [["-d", "décode du base64 vers le texte d'origine (aussi --decode)."]],
+    notSimulated: "-w (largeur des lignes), -i.",
+    examples: [
+      ["echo -n bonjour | base64", "affiche Ym9uam91cg==."],
+      ["echo Ym9uam91cg== | base64 -d", "décode : bonjour."],
+    ],
+    seeAlso: ["xxd", "md5sum"],
+  },
   run(ctx) {
     let decode = false;
     const files: string[] = [];
@@ -245,13 +246,17 @@ const base64: Command = {
 const whoami: Command = {
   name: "whoami",
   summary: "Affiche ton nom d'utilisateur.",
-  manual: lines([
-    "whoami",
-    "",
-    "À quoi ça sert : savoir sous quel compte tu es connecté.",
-    "Exemple : whoami   affiche recrue.",
-    "whoami ne prend aucune option dans CyberLab.",
-  ]),
+  manual: {
+    synopsis: ["whoami"],
+    description: [
+      "whoami affiche le nom du compte sous lequel tu travailles. Après su, sudo -i ou ssh, c'est la façon la plus rapide de vérifier qui tu es devenu.",
+    ],
+    examples: [
+      ["whoami", "affiche par exemple recrue."],
+      ["sudo whoami", "affiche root si sudo t'y autorise."],
+    ],
+    seeAlso: ["id", "groups", "su", "sudo"],
+  },
   run({ session }) {
     return { stdout: session.cred.user + "\n", exitCode: 0 };
   },
@@ -263,12 +268,15 @@ export const CLEAR_SEQUENCE = "\x1b[H\x1b[2J\x1b[3J";
 const clear: Command = {
   name: "clear",
   summary: "Efface l'écran du terminal.",
-  manual: lines([
-    "clear",
-    "",
-    "À quoi ça sert : vider l'écran pour repartir sur une page propre.",
-    "Ton historique de commandes (« history ») n'est pas effacé.",
-  ]),
+  manual: {
+    synopsis: ["clear"],
+    description: [
+      "clear vide l'écran du terminal pour repartir sur une page propre. Ton historique de commandes (history) n'est pas effacé.",
+    ],
+    notSimulated: "-x, -T.",
+    examples: [["clear", "efface l'écran."]],
+    seeAlso: ["history"],
+  },
   run() {
     // Le shell efface l'écran quand la sortie va au terminal ; sinon la séquence est écrite (fichier, tube).
     return { stdout: CLEAR_SEQUENCE, exitCode: 0, clear: true };
@@ -278,13 +286,19 @@ const clear: Command = {
 const history: Command = {
   name: "history",
   summary: "Affiche les commandes déjà tapées.",
-  manual: lines([
-    "history",
-    "",
-    "À quoi ça sert : revoir la liste numérotée des commandes tapées pendant cette session.",
-    "Astuce : la flèche du haut du clavier rappelle aussi les commandes précédentes.",
-    "Exemple : history | grep nmap   retrouve tes anciens scans.",
-  ]),
+  manual: {
+    synopsis: ["history"],
+    description: [
+      "history affiche la liste numérotée des commandes tapées pendant cette session. La flèche du haut du clavier rappelle aussi les commandes précédentes.",
+      "Le shell sait les relancer : !! répète la dernière commande (sudo !! la relance avec sudo) et !n relance la commande numéro n.",
+    ],
+    notSimulated: "les options (-c, -d, -w…), un nombre de lignes en argument, et !mot.",
+    examples: [
+      ["history", "toutes tes commandes de la session."],
+      ["history | grep nmap", "retrouve tes anciens scans."],
+    ],
+    seeAlso: ["clear"],
+  },
   run({ session }): CommandResult {
     const stdout = session.history.map((l, i) => `${String(i + 1).padStart(5, " ")}  ${l}\n`).join("");
     return { stdout, exitCode: 0 };

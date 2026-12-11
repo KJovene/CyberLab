@@ -276,31 +276,21 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
 const ftp: Command = {
   name: "ftp",
   summary: "Se connecte à un serveur FTP pour lister et télécharger des fichiers.",
-  manual: [
-    "ftp <hôte> [port]",
-    "",
-    "À quoi ça sert : transférer des fichiers avec un serveur FTP. Les mots de passe y circulent en clair,",
-    "et certains serveurs acceptent les connexions « anonymes » : compte anonymous (ou ftp), avec",
-    "n'importe quel mot de passe. C'est une configuration à surveiller sur un serveur réel.",
-    "",
-    "Après la connexion, ftp te pose des questions : « Name » (ton nom d'utilisateur ; Entrée pour",
-    "garder le tien) puis « Password: » (rien ne s'affiche pendant que tu le tapes). L'invite devient",
-    "« ftp> » ; Ctrl+C pendant cette connexion initiale quitte ftp (retour à ton terminal) ; après « user », il ramène à « ftp> ». « bye » ferme ftp.",
-    "",
-    "Commandes disponibles à l'invite ftp> :",
-    "  ls [-a] [dossier]   liste le dossier distant (dir est identique)",
-    "  cd <dossier>        change de dossier distant",
-    "  pwd                 affiche le dossier distant",
-    "  get <fichier> [nom] télécharge le fichier dans ton dossier actuel (là où tu as lancé ftp)",
-    "  put <fichier>       envoie un fichier (les serveurs de CyberLab refusent l'écriture)",
-    "  user [nom]          retente une connexion après un échec",
-    "  binary | ascii      mode de transfert",
-    "  help                liste des commandes",
-    "  bye | quit | exit   ferme la connexion et revient à ton terminal",
-    "",
-    "Exemple : ftp 10.10.0.10   puis   anonymous   puis (n'importe quel mot de passe)   puis   ls",
-    "Les autres options et commandes du client ne sont pas simulées.",
-  ].join("\n"),
+  manual: {
+    synopsis: ["ftp hôte [port]"],
+    description: [
+      "ftp transfère des fichiers avec un serveur FTP. Les mots de passe y circulent en clair, et certains serveurs acceptent les connexions « anonymes » (compte anonymous ou ftp, n'importe quel mot de passe) : une configuration à surveiller sur un vrai serveur.",
+      "Après la connexion, ftp demande Name (Entrée garde ton nom) puis Password (rien ne s'affiche). L'invite devient ftp> ; Ctrl+C pendant la connexion quitte ftp. ftp se tape seul sur sa ligne.",
+      "À l'invite ftp> : ls [-a] [dossier] (ou dir) liste le dossier distant ; cd dossier change de dossier ; pwd l'affiche ; get fichier [nom] télécharge dans ton dossier actuel ; put fichier envoie (les serveurs de CyberLab refusent l'écriture) ; user [nom] retente une connexion ; binary et ascii choisissent le mode ; help liste ces commandes ; bye, quit ou exit referment.",
+    ],
+    notSimulated: "les options du client (-p, -n, -i…), mget, mput, delete, rename, mkdir.",
+    examples: [
+      ["ftp 10.10.0.10", "se connecte ; essaie le compte anonymous."],
+      ["ftp 10.10.0.10 2121", "un serveur FTP sur un autre port."],
+    ],
+    seeAlso: ["ssh", "nmap", "nc"],
+  },
+  opensShell: () => true,
   run(ctx) {
     const { session, host, world } = ctx;
     const args = ctx.argv.slice(1);

@@ -331,3 +331,34 @@ describe("revue, tour 1", () => {
     expect(garbled.execute("sudo id").stderr).toBe(refused(2, "syntaxe non reconnue"));
   });
 });
+
+describe("sudo : changement d'identité seulement quand la commande démarre", () => {
+  const switches = (s: ShellSession) => s.events.all().filter((e) => e.type === "user_switched");
+  const NOPASSWD = "recrue ALL=(ALL:ALL) NOPASSWD: ALL\n";
+
+  it("un shell refusé hors d'une ligne seule (sudo su; …, sudo -u admin sudo -i) ne journalise aucun changement", () => {
+    const s = session(NOPASSWD);
+    expect(s.execute("sudo su; whoami")).toMatchObject({ stdout: "recrue\n", stderr: expect.stringContaining("(CyberLab) tape « su » seule sur sa ligne") });
+    expect(s.execute("echo a; sudo -u admin sudo -i").stderr).toContain("(CyberLab) tape « sudo » seule sur sa ligne");
+    expect(s.execute("true && sudo ssh admin@10.10.0.10").stderr).toContain("(CyberLab) tape « ssh » seule sur sa ligne");
+    expect(switches(s)).toEqual([]);
+    expect(s.prompt()).toBe("recrue@kali:~$ ");
+    // Une commande qui démarre vraiment sous root, elle, change d'identité.
+    expect(out(s, "sudo whoami; echo fin")).toBe("root\nfin\n");
+    expect(switches(s)).toEqual([{ type: "user_switched", host: "10.10.0.2", from: "recrue", to: "root", via: "sudo" }]);
+  });
+
+  it("sudo sudo -i (même seul sur sa ligne) : refus « seul sur sa ligne », pas « not allowed to execute /bin/bash »", () => {
+    const s = session(NOPASSWD);
+    const r = s.execute("sudo sudo -i");
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr).toBe("(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo -i ».");
+    expect(s.execute("sudo -u admin sudo -s").stderr).toContain("par exemple « sudo -s »");
+    expect(switches(s)).toEqual([]);
+    expect(s.prompt()).toBe("recrue@kali:~$ ");
+    // sudo su seul sur sa ligne reste possible : root, journalisé.
+    s.execute("sudo su");
+    expect(s.prompt()).toBe("root@kali:/home/recrue# ");
+    expect(switches(s)[0]).toEqual({ type: "user_switched", host: "10.10.0.2", from: "recrue", to: "root", via: "sudo" });
+  });
+});

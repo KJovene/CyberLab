@@ -3,14 +3,16 @@ import type { Command } from "./types";
 const submit: Command = {
   name: "submit",
   summary: "Soumet le flag trouvé pour valider la mission.",
-  manual: [
-    "submit <flag>",
-    "",
-    "À quoi ça sert : valider la mission en donnant le flag que tu as trouvé.",
-    "Un flag ressemble à CYBERLAB{...}. Copie-le en entier.",
-    "",
-    "Exemple : submit CYBERLAB{exemple}",
-  ].join("\n"),
+  manual: {
+    synopsis: ["submit flag"],
+    description: [
+      "submit valide la mission avec le flag que tu as trouvé. Un flag ressemble à CYBERLAB{...} : copie-le en entier, accolades comprises. Un flag incorrect est refusé : vérifie ce que tu as copié et recommence.",
+    ],
+    examples: [
+      ["submit CYBERLAB{exemple}", "soumet ce flag."],
+    ],
+    seeAlso: ["hint"],
+  },
   run({ argv, game }) {
     if (!game) {
       return { stdout: "", stderr: "submit: disponible uniquement pendant une mission", exitCode: 1 };
@@ -25,14 +27,16 @@ const submit: Command = {
 const hint: Command = {
   name: "hint",
   summary: "Donne un indice sur l'objectif en cours.",
-  manual: [
-    "hint",
-    "",
-    "À quoi ça sert : obtenir un indice quand tu es bloqué.",
-    "Chaque appel donne un indice plus précis (3 niveaux) pour l'objectif en cours.",
-    "",
-    "Exemple : hint",
-  ].join("\n"),
+  manual: {
+    synopsis: ["hint"],
+    description: [
+      "hint donne un indice sur l'objectif en cours quand tu es bloqué. Chaque appel donne un indice plus précis, sur trois niveaux. Chaque indice utilisé réduit un peu l'expérience gagnée pour la mission.",
+    ],
+    examples: [
+      ["hint", "un indice pour l'objectif en cours."],
+    ],
+    seeAlso: ["submit", "help"],
+  },
   run({ game }) {
     if (!game) {
       return { stdout: "", stderr: "hint: disponible uniquement pendant une mission", exitCode: 1 };

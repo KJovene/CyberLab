@@ -1,4 +1,3 @@
-import { lines } from "./fileutil";
 import { q, unsupportedOption } from "./fs";
 import { MAX_OUTPUT } from "./limits";
 import { TextOutput } from "./textio";
@@ -290,21 +289,28 @@ const ISO_FORMATS: Record<string, string> = {
 const date: Command = {
   name: "date",
   summary: "Affiche la date et l'heure (du monde simulé).",
-  manual: lines([
-    "date [-u] [-d DATE] [+FORMAT]",
-    "",
-    "À quoi ça sert : afficher la date et l'heure. Dans CyberLab, c'est l'heure du monde simulé :",
-    "elle avance d'une seconde à chaque commande.",
-    "",
-    "Options :",
-    "  +FORMAT  choisit l'affichage : %Y année, %m mois, %d jour, %H:%M:%S heure, %s secondes depuis 1970",
-    "           Exemple : date +%Y-%m-%d        Exemple : touch log-$(date +%s)",
-    "  -d DATE  affiche une autre date : -d '2026-01-01', -d '@1700000000', -d '2 days ago', -d tomorrow",
-    "  -u       en temps universel (UTC) ; -I : format ISO 8601 (-Iseconds avec l'heure) ; -R : format des e-mails",
-    "",
-    "Fuseau : UTC par défaut. TZ=UTC-1 date affiche l'heure d'UTC+01:00 (attention, le signe est inversé).",
-    "Non simulés : les fuseaux nommés (TZ=Europe/Paris) et le réglage de l'heure (-s).",
-  ]),
+  manual: {
+    synopsis: ["date [-u] [-d date] [+format]", "date [-I[précision] | -R]"],
+    description: [
+      "date affiche la date et l'heure. Dans CyberLab, c'est l'heure du monde simulé : elle avance d'une seconde à chaque commande.",
+      "Format : %Y année, %m mois, %d jour, %H:%M:%S heure, %s secondes depuis 1970, %F date ISO, %T heure. Fuseau : UTC par défaut ; TZ=UTC-1 date affiche l'heure d'UTC+01:00 (le signe est inversé).",
+    ],
+    options: [
+      ["+format", "choisit l'affichage."],
+      ["-d date", "affiche une autre date : '2026-01-01', '@1700000000', '2 days ago', tomorrow (aussi --date=date)."],
+      ["-u", "en temps universel, UTC (aussi --utc)."],
+      ["-I", "format ISO 8601 ; -Iseconds avec l'heure (aussi --iso-8601=)."],
+      ["-R", "format des e-mails (aussi --rfc-email)."],
+    ],
+    notSimulated: "les fuseaux nommés (TZ=Europe/Paris), le réglage de l'heure (-s), -r, -f.",
+    examples: [
+      ["date", "la date et l'heure du monde simulé."],
+      ["date +%Y-%m-%d", "la date du jour, par exemple 2026-12-10."],
+      ["date -d @1700000000", "convertit un horodatage Unix en date."],
+      ["touch log-$(date +%s)", "un nom de fichier qui contient la date."],
+    ],
+    seeAlso: ["uptime", "touch"],
+  },
   run(ctx: CommandContext): CommandResult {
     let utc = false;
     let dateStr: string | undefined;

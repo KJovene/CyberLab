@@ -216,28 +216,26 @@ function parseArgs(args: string[]): Args {
 const ssh: Command = {
   name: "ssh",
   summary: "Se connecte à une machine distante (shell sécurisé).",
-  manual: [
-    "ssh [-p port] [-i clé] [-l utilisateur] [utilisateur@]hôte",
-    "",
-    "À quoi ça sert : ouvrir un terminal sur une autre machine, à travers une connexion chiffrée.",
-    "Une fois connecté, tes commandes (ls, cat, whoami...) s'exécutent sur la machine distante ;",
-    "l'invite le montre (ex. admin@web01:~$). « exit » ferme la session et te ramène chez toi.",
-    "",
-    "À la première connexion, ssh affiche l'empreinte de la clé de la machine et demande si tu lui fais",
-    "confiance : réponds « yes ». Puis il demande le mot de passe : rien ne s'affiche pendant que tu le",
-    "tapes, c'est normal. Trois essais au maximum. Ctrl+C abandonne la connexion.",
-    "",
-    "Options :",
-    "  -p <port>  port du serveur SSH (22 par défaut)",
-    "  -i <clé>   s'authentifie avec une clé privée (fichier) au lieu d'un mot de passe",
-    "  -l <nom>   nom d'utilisateur (comme utilisateur@hôte)",
-    "",
-    "Exemples :",
-    "  ssh admin@10.10.0.10            se connecte en tant qu'admin",
-    "  ssh -i id_ed25519 deploy@10.10.0.10   se connecte avec une clé privée",
-    "",
-    "Sans utilisateur, ssh utilise ton nom actuel. Les autres options ne sont pas simulées.",
-  ].join("\n"),
+  manual: {
+    synopsis: ["ssh [-p port] [-i clé] [-l utilisateur] [utilisateur@]hôte"],
+    description: [
+      "ssh ouvre un terminal sur une autre machine, à travers une connexion chiffrée. Une fois connecté, tes commandes s'exécutent sur la machine distante, et l'invite le montre (admin@web01:~$). exit ferme la session et te ramène chez toi.",
+      "À la première connexion, ssh montre l'empreinte de la clé de la machine et demande si tu lui fais confiance : réponds yes. Puis il demande le mot de passe : rien ne s'affiche pendant que tu le tapes, c'est normal. Trois essais au plus ; Ctrl+C abandonne. Sans utilisateur, ssh utilise ton nom actuel. ssh se tape seul sur sa ligne.",
+    ],
+    options: [
+      ["-p port", "port du serveur SSH (22 par défaut)."],
+      ["-i clé", "s'authentifie avec une clé privée (un fichier) au lieu d'un mot de passe."],
+      ["-l nom", "nom d'utilisateur (comme utilisateur@hôte)."],
+    ],
+    notSimulated: "ssh hôte commande (commande distante), -L, -R, -D (tunnels), -X, -v, scp et sftp.",
+    examples: [
+      ["ssh admin@10.10.0.10", "se connecte en tant qu'admin."],
+      ["ssh -p 2222 admin@10.10.0.10", "sur un port non standard."],
+      ["ssh -i id_ed25519 deploy@10.10.0.10", "avec une clé privée trouvée sur le serveur."],
+    ],
+    seeAlso: ["exit", "nmap", "ftp"],
+  },
+  opensShell: () => true,
   run(ctx) {
     const { session, host: origin, world } = ctx;
     const parsed = parseArgs(ctx.argv.slice(1));
@@ -302,16 +300,18 @@ const ssh: Command = {
 const exit: Command = {
   name: "exit",
   summary: "Ferme le shell courant (session ssh, su) et revient au précédent.",
-  manual: [
-    "exit [code]",
-    "",
-    "À quoi ça sert : quitter le shell courant. Après une connexion ssh, exit ferme la session sur la",
-    "machine distante et te ramène sur la machine d'où tu t'étais connecté (l'invite change).",
-    "Après su (ou sudo -i), exit te rend ton identité d'avant.",
-    "Sur ta propre machine (kali), exit ne ferme rien dans CyberLab.",
-    "",
-    "Exemple : exit",
-  ].join("\n"),
+  manual: {
+    synopsis: ["exit [code]"],
+    description: [
+      "exit quitte le shell courant. Après une connexion ssh, il ferme la session sur la machine distante et te ramène sur la machine d'où tu t'étais connecté (l'invite change). Après su ou sudo -i, il te rend ton identité d'avant.",
+      "Sur ta propre machine (kali), exit ne ferme rien dans CyberLab. Le code donné devient le code de retour du shell ; sans code, c'est celui de la dernière commande.",
+    ],
+    examples: [
+      ["exit", "ferme la session ssh ou su en cours."],
+      ["exit 1", "quitte avec le code de retour 1."],
+    ],
+    seeAlso: ["ssh", "su", "sudo"],
+  },
   run({ argv, session, subshell }) {
     if (argv.length > 2) return { stdout: "", stderr: "bash: exit: too many arguments", exitCode: 1 };
     // Sans argument : le code de la dernière commande, comme bash.

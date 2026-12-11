@@ -1,5 +1,5 @@
 import { VfsError, vfsMessage } from "../world/vfs";
-import { lines, tools } from "./fileutil";
+import { tools } from "./fileutil";
 import { missingOperand, parseOptions, q, unsupportedOption } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs } from "./limits";
 import {
@@ -87,22 +87,25 @@ function wcCount(s: string, ctx: CommandContext): WcCounts {
 const wc: Command = {
   name: "wc",
   summary: "Compte les lignes, les mots et les octets.",
-  manual: lines([
-    "wc [-l] [-w] [-c] [-m] [fichier...]",
-    "",
-    "À quoi ça sert : compter. Sans option : lignes, mots, octets.",
-    "",
-    "Options :",
-    "  -l  nombre de lignes          Exemple : wc -l /etc/passwd",
-    "  -w  nombre de mots",
-    "  -c  nombre d'octets ; -m : nombre de caractères (un accent compte 2 octets mais 1 caractère)",
-    "",
-    "Avec plusieurs fichiers, une dernière ligne « total » fait la somme.",
-    "Exemples :",
-    "  wc -l *.log                  lignes de chaque journal, et le total",
-    "  grep -c ERROR app.log        (grep -c compte aussi les lignes trouvées)",
-    "  cat access.log | wc -l       compte les lignes reçues par un pipe",
-  ]),
+  manual: {
+    synopsis: ["wc [-lwcm] [fichier...]"],
+    description: [
+      "wc compte. Sans option : lignes, mots et octets. Avec plusieurs fichiers, une dernière ligne « total » fait la somme. Sans fichier, wc compte ce qu'il reçoit par un tube.",
+    ],
+    options: [
+      ["-l", "nombre de lignes (aussi --lines)."],
+      ["-w", "nombre de mots (aussi --words)."],
+      ["-c", "nombre d'octets (aussi --bytes)."],
+      ["-m", "nombre de caractères : un accent compte 2 octets mais 1 caractère (aussi --chars)."],
+    ],
+    examples: [
+      ["wc -l /etc/passwd", "combien de comptes sur la machine."],
+      ["grep Failed /var/log/auth.log | wc -l", "combien de tentatives ratées."],
+      ["wc -l /var/log/*.log", "les lignes de chaque journal, et le total."],
+    ],
+    notSimulated: "-L, --files0-from.",
+    seeAlso: ["grep", "sort", "uniq"],
+  },
   run(ctx) {
     const o = parseOptions("wc", ctx.argv.slice(1), { flags: "lwcm", long: { "--lines": "l", "--words": "w", "--bytes": "c", "--chars": "m" } });
     if ("exitCode" in o) return o;
@@ -337,24 +340,29 @@ function mergeSort(n: number, cmp: (x: number, y: number) => number, ctx: Comman
 const sort: Command = {
   name: "sort",
   summary: "Trie les lignes d'un texte.",
-  manual: lines([
-    "sort [options] [fichier...]",
-    "",
-    "À quoi ça sert : trier des lignes (ordre des caractères par défaut).",
-    "",
-    "Options :",
-    "  -n        tri numérique (10 après 9)           Exemple : sort -n tailles.txt",
-    "  -r        ordre inverse                        Exemple : sort -rn compte.txt",
-    "  -u        une seule fois chaque ligne (ou clé) identique",
-    "  -k N      trie sur le champ N (-k 2,2 : seulement le champ 2 ; -k 3n : numérique)",
-    "  -t c      séparateur de champs (défaut : les blancs)   Exemple : sort -t: -k3 -n /etc/passwd",
-    "  -h        tailles lisibles (2K < 1M < 3G), comme du -h",
-    "  -f        ignore la casse ; -b : ignore les blancs en tête ; -s : tri stable",
-    "",
-    "Recette classique pour compter : sort | uniq -c | sort -rn",
-    "Exemple : cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -3",
-    "Non simulés : -V (versions), -o (fichier de sortie : utilise > fichier), -M, -R.",
-  ]),
+  manual: {
+    synopsis: ["sort [-nrufhbs] [-k clé] [-t sep] [fichier...]"],
+    description: [
+      "sort trie des lignes, dans l'ordre des caractères par défaut. Avec uniq, il sert à compter : sort | uniq -c | sort -rn donne les lignes les plus fréquentes en premier.",
+    ],
+    options: [
+      ["-n", "tri numérique : 10 après 9 (aussi --numeric-sort)."],
+      ["-r", "ordre inverse (aussi --reverse)."],
+      ["-u", "une seule fois chaque ligne (ou clé) identique (aussi --unique)."],
+      ["-k n", "trie sur le champ n (-k 2,2 : seulement le champ 2 ; -k 3n : numérique)."],
+      ["-t c", "séparateur de champs (les blancs par défaut)."],
+      ["-h", "tailles lisibles : 2K < 1M < 3G, comme du -h."],
+      ["-f", "ignore la casse ; -b : ignore les blancs en tête ; -s : tri stable."],
+    ],
+    notSimulated: "-V (versions), -o (utilise plutôt > fichier), -M, -R, -c.",
+    examples: [
+      ["sort /etc/passwd", "les comptes par ordre alphabétique."],
+      ["sort -t: -k3 -n /etc/passwd", "les comptes triés par uid."],
+      ["du -h /var/log | sort -h", "les dossiers du plus petit au plus gros."],
+      ["cut -d' ' -f1 acces.log | sort | uniq -c | sort -rn", "les adresses qui reviennent le plus souvent."],
+    ],
+    seeAlso: ["uniq", "cut", "wc"],
+  },
   run(ctx) {
     const g: KeyOpts = { numeric: false, human: false, reverse: false, fold: false, blanks: false };
     let unique = false;
@@ -501,21 +509,24 @@ const sort: Command = {
 const uniq: Command = {
   name: "uniq",
   summary: "Fusionne les lignes identiques qui se suivent (souvent après sort).",
-  manual: lines([
-    "uniq [-c] [-d] [-u] [-i] [fichier]",
-    "",
-    "À quoi ça sert : garder une seule fois les lignes identiques QUI SE SUIVENT.",
-    "C'est pourquoi on trie d'abord : sort | uniq.",
-    "",
-    "Options :",
-    "  -c  préfixe chaque ligne par son nombre d'apparitions   Exemple : sort ips.txt | uniq -c",
-    "  -d  seulement les lignes répétées",
-    "  -u  seulement les lignes jamais répétées",
-    "  -i  ignore la casse",
-    "",
-    "Recette : sort access.log | uniq -c | sort -rn  (les lignes les plus fréquentes en premier)",
-    "Non simulés : -f, -s, -w, et le fichier de sortie en second argument (utilise > fichier).",
-  ]),
+  manual: {
+    synopsis: ["uniq [-cdui] [fichier]"],
+    description: [
+      "uniq garde une seule fois les lignes identiques qui se suivent. C'est pourquoi on trie d'abord : sort | uniq.",
+    ],
+    options: [
+      ["-c", "préfixe chaque ligne par son nombre d'apparitions (aussi --count)."],
+      ["-d", "seulement les lignes répétées (aussi --repeated)."],
+      ["-u", "seulement les lignes jamais répétées (aussi --unique)."],
+      ["-i", "ignore la casse (aussi --ignore-case)."],
+    ],
+    notSimulated: "-f, -s, -w, et le fichier de sortie en second argument (utilise > fichier).",
+    examples: [
+      ["cut -d: -f7 /etc/passwd | sort | uniq -c", "combien de comptes par shell."],
+      ["sort noms.txt | uniq -d", "les noms en double."],
+    ],
+    seeAlso: ["sort", "wc"],
+  },
   run(ctx) {
     const o = parseOptions("uniq", ctx.argv.slice(1), {
       flags: "cdui",
@@ -610,23 +621,29 @@ function runsFor(ranges: Range[], n: number, complement: boolean): Range[] {
 const cut: Command = {
   name: "cut",
   summary: "Extrait des colonnes (champs, caractères) de chaque ligne.",
-  manual: lines([
-    "cut -d SÉP -f LISTE [fichier...]   ou   cut -c LISTE [fichier...]",
-    "",
-    "À quoi ça sert : garder seulement certaines colonnes de chaque ligne.",
-    "",
-    "Options :",
-    "  -d c      séparateur des champs (une tabulation par défaut)",
-    "  -f LISTE  champs à garder : 1   1,7   2-4   3-  (du 3e à la fin)",
-    "            Exemple : cut -d: -f1,7 /etc/passwd   (nom et shell de chaque compte)",
-    "  -c LISTE  caractères à garder (dans coreutils, -c compte des octets, comme -b)",
-    "            Exemple : cut -c1-8 fichier",
-    "  -s        ignore les lignes sans séparateur",
-    "  --complement            garde tout SAUF la liste",
-    "  --output-delimiter=STR  séparateur des champs affichés",
-    "",
-    "Attention : cut ne fusionne pas les espaces successifs (pour des colonnes alignées, préfère awk).",
-  ]),
+  manual: {
+    synopsis: ["cut -d sep -f liste [fichier...]", "cut -c liste [fichier...]"],
+    description: [
+      "cut garde seulement certaines colonnes de chaque ligne. Une liste s'écrit 1, 1,7, 2-4 ou 3- (du 3e à la fin).",
+      "Attention : cut ne fusionne pas les espaces successifs ; pour des colonnes alignées par des espaces, préfère awk.",
+    ],
+    options: [
+      ["-d c", "séparateur des champs (une tabulation par défaut)."],
+      ["-f liste", "champs à garder (aussi --fields=liste)."],
+      ["-c liste", "caractères à garder (comme -b : des octets dans coreutils)."],
+      ["-b liste", "octets à garder (aussi --bytes=liste)."],
+      ["-s", "ignore les lignes sans séparateur (aussi --only-delimited)."],
+      ["--complement", "garde tout sauf la liste."],
+      ["--output-delimiter=texte", "séparateur des champs affichés."],
+    ],
+    examples: [
+      ["cut -d: -f1,7 /etc/passwd", "le nom et le shell de chaque compte."],
+      ["cut -c1-8 /etc/hostname", "les 8 premiers caractères."],
+      ["cut -d: -f1 --complement /etc/group", "tout sauf le nom du groupe."],
+    ],
+    notSimulated: "-z.",
+    seeAlso: ["awk", "paste", "column"],
+  },
   run(ctx) {
     const o = parseOptions("cut", ctx.argv.slice(1), {
       flags: "sn",
@@ -829,23 +846,26 @@ function parseSet(spec: string, isSet2: boolean): TrSet {
 const tr: Command = {
   name: "tr",
   summary: "Remplace ou supprime des caractères (entrée par un pipe).",
-  manual: lines([
-    "tr [-c] [-d] [-s] ENSEMBLE1 [ENSEMBLE2]",
-    "",
-    "À quoi ça sert : transformer des caractères un par un. tr lit seulement ce qu'on lui envoie",
-    "par un pipe (ou < fichier), jamais un nom de fichier.",
-    "",
-    "Exemples :",
-    "  echo bonjour | tr 'a-z' 'A-Z'               met en majuscules",
-    "  tr '[:lower:]' '[:upper:]' < notes.txt      pareil, avec les classes",
-    "  tr -d '\\r' < windows.txt > unix.txt         supprime les retours chariot",
-    "  tr -s ' ' < colonnes.txt                    fusionne les espaces successifs",
-    "  echo 'Uryyb' | tr 'A-Za-z' 'N-ZA-Mn-za-m'    ROT13 (décale chaque lettre de 13)",
-    "",
-    "Options : -d supprime, -s fusionne les répétitions, -c prend le complément de ENSEMBLE1.",
-    "Classes : [:lower:] [:upper:] [:digit:] [:alpha:] [:alnum:] [:space:] [:punct:]…",
-    "Échappements : \\n (fin de ligne), \\t (tabulation), \\\\ ; plages : a-z, 0-9.",
-  ]),
+  manual: {
+    synopsis: ["tr [-cdst] ensemble1 [ensemble2]"],
+    description: [
+      "tr transforme des caractères un par un : chaque caractère de ensemble1 devient celui de même rang dans ensemble2. tr lit seulement ce qu'on lui envoie par un tube (ou avec < fichier), jamais un nom de fichier.",
+      "Plages : a-z, 0-9. Classes : [:lower:] [:upper:] [:digit:] [:alpha:] [:alnum:] [:space:] [:punct:]. Séquences : \\n (fin de ligne), \\t (tabulation), \\\\.",
+    ],
+    options: [
+      ["-d", "supprime les caractères de ensemble1 (aussi --delete)."],
+      ["-s", "fusionne les répétitions d'un même caractère (aussi --squeeze-repeats)."],
+      ["-c", "prend le complément de ensemble1 : tous les autres caractères (aussi -C, --complement)."],
+      ["-t", "raccourcit ensemble1 à la longueur de ensemble2 (aussi --truncate-set1)."],
+    ],
+    examples: [
+      ["echo bonjour | tr a-z A-Z", "met en majuscules."],
+      ["tr -d '\\r' < windows.txt > unix.txt", "supprime les retours chariot Windows."],
+      ["tr -s ' ' < colonnes.txt", "fusionne les espaces successifs."],
+      ["echo 'Uryyb' | tr 'A-Za-z' 'N-ZA-Mn-za-m'", "ROT13 : décale chaque lettre de 13."],
+    ],
+    seeAlso: ["sed", "cut"],
+  },
   run(ctx) {
     const o = parseOptions("tr", ctx.argv.slice(1), {
       flags: "cCdst",
@@ -919,21 +939,23 @@ const tr: Command = {
 
 const tee: Command = {
   name: "tee",
-  summary: "Recopie son entrée à l'écran ET dans des fichiers.",
-  manual: lines([
-    "tee [-a] fichier...",
-    "",
-    "À quoi ça sert : garder une copie de ce qui passe dans un pipe, tout en le laissant continuer.",
-    "",
-    "Options :",
-    "  -a  ajoute à la fin des fichiers au lieu de les remplacer",
-    "",
-    "Exemples :",
-    "  nmap 10.10.0.0/24 | tee scan.txt          affiche le scan et l'enregistre",
-    "  grep ERROR app.log | tee -a erreurs.txt | wc -l",
-    "",
-    "Il faut le droit d'écriture sur le fichier (ou sur le dossier pour le créer).",
-  ]),
+  summary: "Recopie son entrée à l'écran et dans des fichiers.",
+  manual: {
+    synopsis: ["tee [-ai] fichier..."],
+    description: [
+      "tee recopie ce qu'il reçoit par un tube à l'écran et dans des fichiers : tu gardes une trace de la sortie tout en la laissant continuer. Il faut le droit d'écriture sur le fichier (ou sur son dossier pour le créer).",
+    ],
+    options: [
+      ["-a", "ajoute à la fin des fichiers au lieu de les remplacer (aussi --append)."],
+      ["-i", "ignore Ctrl+C (aussi --ignore-interrupts)."],
+    ],
+    examples: [
+      ["nmap 10.10.0.10 | tee scan.txt", "affiche le scan et l'enregistre."],
+      ["grep Failed /var/log/auth.log | tee -a echecs.txt", "ajoute les échecs au fichier."],
+    ],
+    notSimulated: "-p, --output-error.",
+    seeAlso: ["cat"],
+  },
   run(ctx) {
     const o = parseOptions("tee", ctx.argv.slice(1), { flags: "ai", long: { "--append": "a", "--ignore-interrupts": "i" } });
     if ("exitCode" in o) return o;
@@ -975,15 +997,16 @@ const tee: Command = {
 const rev: Command = {
   name: "rev",
   summary: "Écrit chaque ligne à l'envers.",
-  manual: lines([
-    "rev [fichier...]",
-    "",
-    "À quoi ça sert : inverser les caractères de chaque ligne.",
-    "Exemples :",
-    "  echo bonjour | rev                    ruojnob",
-    "  rev indice.txt                        lit un message écrit à l'envers",
-    "  echo a.b.example.com | rev | cut -d. -f1-2 | rev   les deux derniers morceaux d'un nom",
-  ]),
+  manual: {
+    synopsis: ["rev [fichier...]"],
+    description: ["rev écrit chaque ligne à l'envers, caractère par caractère. Sans fichier, il lit ce qu'on lui envoie par un tube."],
+    examples: [
+      ["echo bonjour | rev", "affiche ruojnob."],
+      ["rev indice.txt", "lit un message écrit à l'envers."],
+      ["echo a.b.example.com | rev | cut -d. -f1-2 | rev", "les deux derniers morceaux d'un nom de domaine."],
+    ],
+    seeAlso: ["tr", "cut"],
+  },
   run(ctx) {
     for (const a of ctx.argv.slice(1)) if (a.startsWith("-") && a !== "-") return unsupportedOption("rev", a);
     const read = readInputs("rev", ctx, ctx.argv.slice(1), { error: (name, e) => `rev: cannot open ${name}: ${vfsMessage(e.code)}` });
@@ -1004,19 +1027,26 @@ const rev: Command = {
 const nl: Command = {
   name: "nl",
   summary: "Numérote les lignes d'un fichier.",
-  manual: lines([
-    "nl [-b a|t|n] [-n ln|rn|rz] [-w N] [-s SÉP] [-v DÉBUT] [-i PAS] [fichier...]",
-    "",
-    "À quoi ça sert : numéroter les lignes (par défaut, seulement les lignes non vides).",
-    "",
-    "Options :",
-    "  -b a      numérote toutes les lignes (t : non vides, par défaut ; n : aucune)",
-    "  -n rz     numéros complétés par des zéros (ln : à gauche, rn : à droite)",
-    "  -w N      largeur du numéro (6 par défaut) ; -s SÉP : séparateur (tabulation par défaut)",
-    "  -v N      premier numéro ; -i N : pas entre deux numéros",
-    "",
-    "Exemple : nl -b a script.sh   (cat -n fait presque pareil)",
-  ]),
+  manual: {
+    synopsis: ["nl [-b a|t|n] [-n ln|rn|rz] [-w n] [-s sep] [-v début] [-i pas] [fichier...]"],
+    description: [
+      "nl numérote les lignes d'un fichier ; par défaut, seulement les lignes non vides. cat -n fait presque pareil.",
+    ],
+    options: [
+      ["-b a", "numérote toutes les lignes (t : non vides, par défaut ; n : aucune ; aussi --body-numbering=)."],
+      ["-n rz", "numéros complétés par des zéros (ln : alignés à gauche, rn : à droite ; aussi --number-format=)."],
+      ["-w n", "largeur du numéro, 6 par défaut (aussi --number-width=n)."],
+      ["-s sep", "texte entre le numéro et la ligne, une tabulation par défaut (aussi --number-separator=sep)."],
+      ["-v n", "premier numéro (aussi --starting-line-number=n)."],
+      ["-i n", "pas entre deux numéros (aussi --line-increment=n)."],
+    ],
+    examples: [
+      ["nl /etc/hosts", "numérote les lignes non vides."],
+      ["nl -b a -w 3 /etc/passwd", "toutes les lignes, numéros sur 3 caractères."],
+    ],
+    notSimulated: "les sections (en-tête, pied : -h, -f, -d), -l, -p.",
+    seeAlso: ["cat"],
+  },
   run(ctx) {
     const o = parseOptions("nl", ctx.argv.slice(1), {
       flags: "",
@@ -1077,19 +1107,23 @@ const nl: Command = {
 const column: Command = {
   name: "column",
   summary: "Aligne un texte en tableau (column -t).",
-  manual: lines([
-    "column -t [-s SÉPARATEURS] [-o SÉP] [fichier...]",
-    "",
-    "À quoi ça sert : aligner des colonnes pour les rendre lisibles.",
-    "",
-    "Options :",
-    "  -t      tableau : chaque ligne est découpée en colonnes, alignées",
-    "  -s SÉP  caractères qui séparent les colonnes à l'entrée (les blancs par défaut)",
-    "  -o SÉP  séparateur des colonnes à la sortie (deux espaces par défaut)",
-    "",
-    "Exemple : cut -d: -f1,3,7 /etc/passwd | column -t -s:",
-    "Non simulé : column sans -t (remplissage selon la largeur de l'écran).",
-  ]),
+  manual: {
+    synopsis: ["column -t [-s séparateurs] [-o sep] [fichier...]"],
+    description: [
+      "column -t découpe chaque ligne en colonnes et les aligne en tableau : c'est plus lisible pour /etc/passwd ou la sortie de cut.",
+    ],
+    options: [
+      ["-t", "tableau : chaque ligne est découpée en colonnes, alignées (aussi --table)."],
+      ["-s sep", "caractères qui séparent les colonnes à l'entrée, les blancs par défaut (aussi --separator=sep)."],
+      ["-o sep", "séparateur des colonnes à la sortie, deux espaces par défaut (aussi --output-separator=sep)."],
+    ],
+    notSimulated: "column sans -t (remplissage selon la largeur de l'écran), -x, -c, -N, -J.",
+    examples: [
+      ["column -t -s: /etc/passwd", "les comptes en tableau."],
+      ["cut -d: -f1,3,7 /etc/passwd | column -t -s:", "nom, uid et shell, alignés."],
+    ],
+    seeAlso: ["cut", "paste"],
+  },
   run(ctx) {
     const o = parseOptions("column", ctx.argv.slice(1), {
       flags: "t",
@@ -1162,19 +1196,24 @@ export const MAX_SEQ_DIGITS = 64;
 const seq: Command = {
   name: "seq",
   summary: "Affiche une suite de nombres.",
-  manual: lines([
-    "seq [-s SÉP] [-w] [PREMIER [PAS]] DERNIER",
-    "",
-    "À quoi ça sert : produire une suite de nombres, une par ligne.",
-    "",
-    "Exemples :",
-    "  seq 5                    1 2 3 4 5 (un par ligne)",
-    "  seq 0 5 20               0 5 10 15 20",
-    "  seq -w 1 10              01 02 … 10 (même largeur)",
-    "  seq -s, 3                1,2,3",
-    "  for i in $(seq 1 3); do echo serveur$i; done",
-    "Non simulé : -f (format printf).",
-  ]),
+  manual: {
+    synopsis: ["seq [-w] [-s sep] [premier [pas]] dernier"],
+    description: [
+      "seq affiche une suite de nombres, un par ligne : de 1 (ou premier) à dernier, en avançant de 1 (ou pas). Pratique dans une boucle for.",
+    ],
+    options: [
+      ["-w", "même largeur pour tous les nombres, avec des zéros devant (aussi --equal-width)."],
+      ["-s sep", "séparateur entre les nombres, un retour à la ligne par défaut (aussi --separator=sep)."],
+    ],
+    notSimulated: "-f (format printf).",
+    examples: [
+      ["seq 5", "1 2 3 4 5, un par ligne."],
+      ["seq 0 5 20", "0 5 10 15 20."],
+      ["seq -w 1 10", "01 02 … 10."],
+      ["for i in $(seq 1 3); do echo serveur$i; done", "serveur1, serveur2, serveur3."],
+    ],
+    seeAlso: ["for", "printf"],
+  },
   run(ctx) {
     let sep = "\n";
     let equal = false;
@@ -1241,20 +1280,23 @@ const seq: Command = {
 const paste: Command = {
   name: "paste",
   summary: "Colle les lignes de plusieurs fichiers côte à côte.",
-  manual: lines([
-    "paste [-d SÉPARATEURS] [-s] [fichier...]",
-    "",
-    "À quoi ça sert : réunir les lignes de même rang de plusieurs fichiers, séparées par une tabulation.",
-    "",
-    "Options :",
-    "  -d LISTE  séparateurs à utiliser (à tour de rôle) au lieu de la tabulation",
-    "  -s        met toutes les lignes d'un fichier sur une seule ligne",
-    "",
-    "Exemples :",
-    "  paste noms.txt mots_de_passe.txt       noms et mots de passe côte à côte",
-    "  paste -sd, liste.txt                   a,b,c sur une ligne",
-    "  cat liste.txt | paste - -              deux lignes par ligne",
-  ]),
+  manual: {
+    synopsis: ["paste [-s] [-d séparateurs] [fichier...]"],
+    description: [
+      "paste réunit les lignes de même rang de plusieurs fichiers, séparées par une tabulation. Avec - à la place d'un nom, il lit l'entrée standard.",
+    ],
+    options: [
+      ["-d liste", "séparateurs à utiliser, à tour de rôle, au lieu de la tabulation (aussi --delimiters=liste)."],
+      ["-s", "met toutes les lignes d'un fichier sur une seule ligne (aussi --serial)."],
+    ],
+    examples: [
+      ["paste noms.txt mots_de_passe.txt", "noms et mots de passe côte à côte."],
+      ["cut -d: -f1 /etc/passwd | paste -sd,", "tous les comptes sur une ligne, séparés par des virgules."],
+      ["cat /etc/hosts | paste - -", "deux lignes par ligne."],
+    ],
+    notSimulated: "-z.",
+    seeAlso: ["cut", "column"],
+  },
   run(ctx) {
     const o = parseOptions("paste", ctx.argv.slice(1), { flags: "s", valued: "d", long: { "--serial": "s", "--delimiters=": "d" } });
     if ("exitCode" in o) return o;
@@ -1315,17 +1357,23 @@ const paste: Command = {
 const comm: Command = {
   name: "comm",
   summary: "Compare deux fichiers triés ligne à ligne.",
-  manual: lines([
-    "comm [-1] [-2] [-3] fichier1 fichier2",
-    "",
-    "À quoi ça sert : comparer deux listes TRIÉES (sort d'abord). Trois colonnes :",
-    "les lignes seulement dans fichier1, seulement dans fichier2, et dans les deux.",
-    "",
-    "Options : -1, -2, -3 cachent la colonne correspondante.",
-    "Exemples :",
-    "  comm -12 avant.txt apres.txt     lignes communes aux deux",
-    "  comm -13 avant.txt apres.txt     lignes nouvelles dans apres.txt",
-  ]),
+  manual: {
+    synopsis: ["comm [-123] fichier1 fichier2"],
+    description: [
+      "comm compare deux listes triées (passe-les d'abord par sort) et affiche trois colonnes : les lignes seulement dans fichier1, seulement dans fichier2, et dans les deux.",
+    ],
+    options: [
+      ["-1", "cache la colonne 1 (lignes seulement dans fichier1)."],
+      ["-2", "cache la colonne 2 (lignes seulement dans fichier2)."],
+      ["-3", "cache la colonne 3 (lignes communes)."],
+    ],
+    examples: [
+      ["comm -12 avant.txt apres.txt", "les lignes communes aux deux listes."],
+      ["comm -13 avant.txt apres.txt", "les lignes nouvelles dans apres.txt."],
+    ],
+    notSimulated: "--check-order, --output-delimiter, -z.",
+    seeAlso: ["diff", "sort", "uniq"],
+  },
   run(ctx) {
     const o = parseOptions("comm", ctx.argv.slice(1), { flags: "123", long: {} });
     if ("exitCode" in o) return o;
@@ -1379,18 +1427,22 @@ const comm: Command = {
 const strings: Command = {
   name: "strings",
   summary: "Affiche les suites de caractères lisibles d'un fichier (binaire).",
-  manual: lines([
-    "strings [-n N] [fichier...]",
-    "",
-    "À quoi ça sert : trouver le texte lisible caché dans un fichier binaire (programme, image…) :",
-    "mots de passe en dur, adresses, messages.",
-    "",
-    "Options :",
-    "  -n N  longueur minimale d'une suite (4 par défaut)    Exemple : strings -n 8 programme",
-    "",
-    "Exemple : strings sauvegarde.bin | grep -i pass",
-    "Non simulés : -t (position), -e (encodage).",
-  ]),
+  manual: {
+    synopsis: ["strings [-a] [-n n] [fichier...]"],
+    description: [
+      "strings cherche le texte lisible caché dans un fichier binaire (programme, image…) : mots de passe écrits en dur, adresses, messages. Il affiche chaque suite d'au moins 4 caractères lisibles.",
+    ],
+    options: [
+      ["-n n", "longueur minimale d'une suite, 4 par défaut (aussi --bytes=n)."],
+      ["-a", "lit tout le fichier (c'est déjà le cas ; aussi --all)."],
+    ],
+    notSimulated: "-t (position), -e (encodage), -f.",
+    examples: [
+      ["strings /usr/bin/ls | head", "les premiers textes d'un programme."],
+      ["strings -n 8 sauvegarde.bin | grep -i pass", "un mot de passe caché dans un binaire ?"],
+    ],
+    seeAlso: ["file", "xxd", "grep"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1).map((a) => (/^-\d+$/.test(a) ? `-n${a.slice(1)}` : a));
     const o = parseOptions("strings", args, { flags: "a", valued: "n", long: { "--all": "a", "--bytes=": "n" } });
@@ -1431,22 +1483,26 @@ function xxdNumber(s: string): number | null {
 const xxd: Command = {
   name: "xxd",
   summary: "Affiche un fichier en hexadécimal (octet par octet).",
-  manual: lines([
-    "xxd [-l N] [-s N] [-c N] [-g N] [-p] [-u] [fichier]",
-    "",
-    "À quoi ça sert : voir les octets exacts d'un fichier : à gauche la position, au milieu les octets",
-    "en hexadécimal, à droite les caractères lisibles (un point pour les autres).",
-    "",
-    "Options :",
-    "  -l N  seulement les N premiers octets        Exemple : xxd -l 16 image.png",
-    "  -s N  commence à l'octet N",
-    "  -c N  N octets par ligne (16 par défaut) ; -g N : octets par groupe (2 par défaut)",
-    "  -p    hexadécimal brut, sans position ni texte",
-    "  -u    lettres hexadécimales en majuscules",
-    "",
-    "Exemple : echo -n 'CyberLab' | xxd",
-    "Non simulé : -r (reconstruire un fichier depuis un dump hexadécimal).",
-  ]),
+  manual: {
+    synopsis: ["xxd [-pu] [-l n] [-s n] [-c n] [-g n] [fichier]"],
+    description: [
+      "xxd montre les octets exacts d'un fichier : à gauche la position, au milieu les octets en hexadécimal, à droite les caractères lisibles (un point pour les autres). Les premiers octets révèlent souvent le vrai type d'un fichier.",
+    ],
+    options: [
+      ["-l n", "seulement les n premiers octets."],
+      ["-s n", "commence à l'octet n."],
+      ["-c n", "n octets par ligne (16 par défaut)."],
+      ["-g n", "octets par groupe (2 par défaut)."],
+      ["-p", "hexadécimal brut, sans position ni texte (aussi --plain, --ps)."],
+      ["-u", "lettres hexadécimales en majuscules."],
+    ],
+    notSimulated: "-r (reconstruire un fichier depuis l'hexadécimal), -i, -b, -e.",
+    examples: [
+      ["echo -n CyberLab | xxd", "les 8 octets du mot."],
+      ["xxd -l 16 /bin/ls", "l'en-tête d'un programme (7f 45 4c 46 : ELF)."],
+    ],
+    seeAlso: ["file", "strings", "base64"],
+  },
   run(ctx) {
     const args = ctx.argv.slice(1);
     if (args.includes("-r") || args.includes("-revert")) {
@@ -1522,13 +1578,18 @@ const xxd: Command = {
 const split: Command = {
   name: "split",
   summary: "Découpe un fichier en morceaux (non simulé dans CyberLab).",
-  manual: lines([
-    "split [options] fichier [préfixe]",
-    "",
-    "À quoi ça sert (sur un vrai Linux) : découper un gros fichier en morceaux (xaa, xab…).",
-    "Dans CyberLab, split n'est pas simulé : pour prendre une partie d'un fichier, utilise",
-    "head -n N, tail -n +N ou sed -n 'A,Bp'.",
-  ]),
+  manual: {
+    synopsis: ["split [options] fichier [préfixe]"],
+    description: [
+      "Sur un vrai Linux, split découpe un gros fichier en morceaux (xaa, xab…). Dans CyberLab, split n'est pas simulé : pour prendre une partie d'un fichier, utilise head, tail ou sed.",
+    ],
+    notSimulated: "split et toutes ses options.",
+    examples: [
+      ["head -n 100 /var/log/auth.log > debut.txt", "les 100 premières lignes dans un fichier."],
+      ["sed -n '101,200p' /var/log/auth.log", "les lignes 101 à 200."],
+    ],
+    seeAlso: ["head", "tail", "sed"],
+  },
   run() {
     return { stdout: "", stderr: "split: (CyberLab) split n'est pas simulé : utilise head -n N ou tail -n +N pour prendre une partie d'un fichier.", exitCode: 1 };
   },

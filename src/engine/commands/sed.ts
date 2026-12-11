@@ -1,5 +1,5 @@
 import { VfsError, vfsMessage } from "../world/vfs";
-import { lines, parentOf } from "./fileutil";
+import { parentOf } from "./fileutil";
 import { fileEvent, unsupportedOption } from "./fs";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, spendWork, tooManyArgs } from "./limits";
 import { compileTool, RegexAbort, RegexError, RegexMeter, type GrepRegex, type RegexMatch } from "./regex";
@@ -876,38 +876,29 @@ function runSed(ctx: CommandContext): CommandResult {
 const sed: Command = {
   name: "sed",
   summary: "Modifie un texte ligne par ligne (remplacer, supprimer, extraire des lignes).",
-  manual: lines([
-    "sed [options] 'script' [fichier...]",
-    "",
-    "À quoi ça sert : transformer un texte au passage, ligne par ligne : remplacer un mot, supprimer des",
-    "lignes, n'afficher que certaines lignes. Sans fichier, sed lit ce qu'on lui envoie par un pipe.",
-    "",
-    "Commandes :",
-    "  s/motif/remplacement/drapeaux   remplace (g : partout sur la ligne, i : sans la casse,",
-    "                                   p : affiche la ligne modifiée, 2 : seulement la 2e occurrence)",
-    "                                   & = le texte trouvé ; \\1 \\2 = les groupes \\( \\)",
-    "  p   affiche la ligne        d   supprime la ligne       q   s'arrête",
-    "  y/abc/xyz/   remplace caractère par caractère",
-    "  a texte / i texte / c texte    ajoute après / insère avant / remplace la ligne",
-    "",
-    "Adresses (devant la commande) : 3 (ligne 3), $ (dernière), /motif/, 2,5 (plage), 3,/fin/ ;",
-    "! inverse : '/^#/!p' affiche les lignes qui ne commencent pas par #.",
-    "",
-    "Options :",
-    "  -n       n'affiche que ce que demande p      Exemple : sed -n '/ERROR/p' app.log",
-    "  -E       expressions étendues (+ ? | ( ) sans \\)",
-    "  -e       ajoute un morceau de script          Exemple : sed -e 's/a/b/' -e '/^$/d' f",
-    "  -i       modifie le fichier lui-même (il faut le droit d'écrire dans son dossier)",
-    "           Exemple : sed -i 's/PermitRootLogin yes/PermitRootLogin no/' sshd_config",
-    "",
-    "Exemples :",
-    "  sed 's/http/https/g' liens.txt            remplace partout",
-    "  sed -n '2,4p' fichier                     affiche les lignes 2 à 4",
-    "  sed 's/\\(user\\)=\\(.*\\)/\\2@\\1/' f           échange deux morceaux",
-    "",
-    "Non simulés : { }, n, N, h, G, x, b, t, w (écrire un fichier), -i.bak, \\U \\L, les références",
-    "arrière dans le motif (\\1 à gauche).",
-  ]),
+  manual: {
+    synopsis: ["sed [-nEi] [-e script] 'script' [fichier...]"],
+    description: [
+      "sed transforme un texte au passage, ligne par ligne : remplacer un mot, supprimer des lignes, n'afficher que certaines lignes. Sans fichier, sed lit ce qu'on lui envoie par un tube.",
+      "Commandes : s/motif/remplacement/drapeaux remplace (g : partout sur la ligne, i : sans la casse, p : affiche, 2 : seulement la 2e occurrence ; & vaut le texte trouvé, \\1 \\2 les groupes) ; p affiche la ligne ; d la supprime ; q arrête ; y/abc/xyz/ remplace caractère par caractère ; a, i et c ajoutent après, insèrent avant ou remplacent la ligne.",
+      "Adresses (devant la commande) : 3 (ligne 3), $ (dernière), /motif/, 2,5 (plage), 3,/fin/ ; ! inverse : '/^#/!p' affiche les lignes qui ne commencent pas par #.",
+    ],
+    options: [
+      ["-n", "n'affiche que ce que demande p (aussi --quiet)."],
+      ["-E", "expressions étendues : + ? | ( ) sans \\ (aussi -r)."],
+      ["-e script", "ajoute un morceau de script (aussi --expression=script)."],
+      ["-i", "modifie le fichier lui-même (il faut le droit d'écrire dans son dossier ; aussi --in-place)."],
+    ],
+    notSimulated: "les blocs { }, n, N, h, G, x, b, t, w (écrire un fichier), -i.bak, \\U et \\L, les références arrière dans le motif.",
+    examples: [
+      ["sed -n '/Failed/p' /var/log/auth.log", "comme grep : les lignes avec Failed."],
+      ["sed -n '2,4p' /etc/passwd", "les lignes 2 à 4."],
+      ["sed 's/http:/https:/g' liens.txt", "remplace partout sur chaque ligne."],
+      ["sed '/^#/d' /etc/ssh/sshd_config", "supprime les lignes de commentaire."],
+      ["sed -i 's/yes/no/' config.txt", "modifie le fichier sur place."],
+    ],
+    seeAlso: ["grep", "awk", "tr"],
+  },
   run: runSed,
 };
 

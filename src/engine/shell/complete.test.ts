@@ -5,7 +5,7 @@ import { applyCompletion, complete } from "./complete";
 function session() {
   const s = makeSession();
   for (const name of ["nmap", "curl"]) {
-    s.registry.register({ name, summary: "x", manual: "x", run: () => ({ stdout: "", exitCode: 0 }) });
+    s.registry.register({ name, summary: "x", manual: { synopsis: [], description: [], examples: [] }, run: () => ({ stdout: "", exitCode: 0 }) });
   }
   return s;
 }
@@ -47,6 +47,58 @@ describe("complete", () => {
     expect(complete(s, "cd ${MAV").replacement).toBe("cd ${MAVAR} ");
   });
   it("aucun résultat", () => expect(complete(session(), "cat zz")).toEqual({ replacement: "cat zz", suggestions: [] }));
+});
+
+describe("complétion étendue (Task 9)", () => {
+  it("commandes du registre et mot-clé for", () => {
+    const s = makeSession();
+    expect(complete(s, "syst").replacement).toBe("systemctl ");
+    expect(complete(s, "sha").suggestions).toEqual(["sha1sum", "sha256sum"]);
+    expect(complete(s, "fo").replacement).toBe("for ");
+  });
+
+  it("variables : $HO propose $HOME, $HOM le complète", () => {
+    const s = makeSession();
+    expect(complete(s, "echo $HO").suggestions).toContain("$HOME");
+    expect(complete(s, "echo $HOM").replacement).toBe("echo $HOME ");
+    expect(complete(s, "cd $HOM").replacement).toBe("cd $HOME ");
+  });
+
+  it("nom de commande après sudo, man, help, which, type, xargs", () => {
+    const s = makeSession();
+    expect(complete(s, "sudo syst").replacement).toBe("sudo systemctl ");
+    expect(complete(s, "man nma").replacement).toBe("man nmap ");
+    expect(complete(s, "help hist").replacement).toBe("help history ");
+    expect(complete(s, "which ifc").replacement).toBe("which ifconfig ");
+    expect(complete(s, "find . | xargs gre").replacement).toBe("find . | xargs grep ");
+    // Un chemin reste un chemin, un deuxième argument aussi.
+    expect(complete(s, "sudo ./mi").replacement).toBe("sudo ./mission.txt ");
+    expect(complete(s, "sudo cat mi").replacement).toBe("sudo cat mission.txt ");
+  });
+
+  it("options longues prises en charge, d'après la page de manuel ; pas celles qui ne sont pas simulées", () => {
+    const s = makeSession();
+    expect(complete(s, "grep -r --inc").replacement).toBe("grep -r --include=");
+    expect(complete(s, "grep --ex").suggestions).toEqual(["--exclude-dir=", "--exclude="]);
+    expect(complete(s, "grep --col")).toEqual({ replacement: "grep --col", suggestions: [] });
+    expect(complete(s, "du --max").replacement).toBe("du --max-depth=");
+    expect(complete(s, "cut -d: --comp").replacement).toBe("cut -d: --complement ");
+    expect(complete(s, "ls --").replacement).toBe("ls --help ");
+    expect(complete(s, "sudo -u admin grep --inc").replacement).toBe("sudo -u admin grep --include=");
+    expect(complete(s, "cat f | sort --nu").replacement).toBe("cat f | sort --numeric-sort ");
+    // echo n'a pas d'options longues : --help y est un texte comme un autre.
+    expect(complete(s, "echo --h").suggestions).toEqual([]);
+    expect(complete(s, "inconnu --h").suggestions).toEqual([]);
+  });
+
+  it("chemins : rien d'un dossier illisible, même pour son propriétaire", () => {
+    const s = makeSession();
+    s.execute("mkdir prive; touch prive/secret; chmod 311 prive");
+    expect(complete(s, "cat prive/se")).toEqual({ replacement: "cat prive/se", suggestions: [] });
+    expect(complete(s, "ls prive/").suggestions).toEqual([]);
+    s.execute("chmod 700 prive");
+    expect(complete(s, "cat prive/se").replacement).toBe("cat prive/secret ");
+  });
 });
 
 describe("applyCompletion (puces) = règle de Tab", () => {

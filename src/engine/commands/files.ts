@@ -1,6 +1,6 @@
 import { canWrite } from "../world/perm";
 import { VfsError, type NodeInfo } from "../world/vfs";
-import { baseName, fail, finish, join, joinShown, lines, reason, tools } from "./fileutil";
+import { baseName, fail, finish, join, joinShown, reason, tools } from "./fileutil";
 import { fileEvent, missingOperand, parseOptions, q } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs, workNotice } from "./limits";
 import { applyMode } from "./perm";
@@ -28,20 +28,24 @@ function prefixes(path: string): string[] {
 const mkdir: Command = {
   name: "mkdir",
   summary: "Crée des dossiers.",
-  manual: lines([
-    "mkdir [-p] [-m mode] dossier...",
-    "",
-    "À quoi ça sert : créer un ou plusieurs dossiers.",
-    "",
-    "Options :",
-    "  -p        crée aussi les dossiers parents manquants, sans erreur si le dossier existe déjà",
-    "            Exemple : mkdir -p projet/src/tests",
-    "  -m mode   droits du dossier créé (comme chmod), au lieu de 777 moins l'umask",
-    "            Exemple : mkdir -m 700 secret",
-    "",
-    "Erreur fréquente : « File exists » (le nom est déjà pris) ou « No such file or directory »",
-    "(le dossier parent n'existe pas : ajoute -p).",
-  ]),
+  manual: {
+    synopsis: ["mkdir [-p] [-m mode] dossier..."],
+    description: [
+      "mkdir crée un ou plusieurs dossiers. Il faut le droit d'écriture sur le dossier parent.",
+      "Erreurs fréquentes : « File exists » (le nom est déjà pris) ou « No such file or directory » (le dossier parent n'existe pas : ajoute -p).",
+    ],
+    options: [
+      ["-p", "crée aussi les dossiers parents manquants, sans erreur si le dossier existe déjà (aussi --parents)."],
+      ["-m mode", "droits du dossier créé (comme chmod), au lieu de 777 moins l'umask (aussi --mode=mode)."],
+    ],
+    examples: [
+      ["mkdir rapports", "crée le dossier rapports."],
+      ["mkdir -p projet/src/tests", "crée les trois niveaux d'un coup."],
+      ["mkdir -m 700 secret", "un dossier que toi seul peux ouvrir."],
+    ],
+    notSimulated: "-v.",
+    seeAlso: ["rmdir", "chmod", "umask"],
+  },
   run(ctx) {
     const o = parseOptions("mkdir", ctx.argv.slice(1), { flags: "p", valued: "m", long: { "--parents": "p", "--mode=": "m" } });
     if ("exitCode" in o) return o;
@@ -97,21 +101,21 @@ const mkdir: Command = {
 const touch: Command = {
   name: "touch",
   summary: "Crée un fichier vide ou met à jour sa date de modification.",
-  manual: lines([
-    "touch [-c] fichier...",
-    "",
-    "À quoi ça sert : créer un fichier vide s'il n'existe pas, sinon mettre sa date de modification",
-    "à maintenant (l'heure du monde simulé).",
-    "",
-    "Options :",
-    "  -c  ne crée pas le fichier s'il n'existe pas",
-    "",
-    "Exemples :",
-    "  touch notes.txt            crée notes.txt (vide)",
-    "  touch log-$(date +%s)      crée un fichier dont le nom contient la date",
-    "",
-    "Il faut le droit d'écriture sur le dossier pour créer un fichier (sinon « Permission denied »).",
-  ]),
+  manual: {
+    synopsis: ["touch [-c] fichier..."],
+    description: [
+      "touch crée un fichier vide s'il n'existe pas ; sinon, il met sa date de modification à maintenant (l'heure du monde simulé).",
+      "Il faut le droit d'écriture sur le dossier pour créer un fichier, sinon « Permission denied ». C'est une façon simple de tester si tu peux écrire quelque part.",
+    ],
+    options: [["-c", "ne crée pas le fichier s'il n'existe pas (aussi --no-create)."]],
+    examples: [
+      ["touch notes.txt", "crée notes.txt, vide."],
+      ["touch /tmp/test", "vérifie que tu peux écrire dans /tmp."],
+      ["touch log-$(date +%s)", "un fichier dont le nom contient la date."],
+    ],
+    notSimulated: "-d, -t, -r (choisir la date) et -a, -m.",
+    seeAlso: ["ls", "stat", "date"],
+  },
   run(ctx) {
     const o = parseOptions("touch", ctx.argv.slice(1), { flags: "c", long: { "--no-create": "c" } });
     if ("exitCode" in o) return o;
@@ -240,20 +244,25 @@ function removeTree(ctx: CommandContext, rootAbs: string, rootShown: string, for
 const rm: Command = {
   name: "rm",
   summary: "Supprime des fichiers (et des dossiers avec -r).",
-  manual: lines([
-    "rm [-rf] [-d] fichier...",
-    "",
-    "À quoi ça sert : supprimer des fichiers. Attention : il n'y a pas de corbeille.",
-    "",
-    "Options :",
-    "  -r  supprime un dossier et tout son contenu (aussi -R)",
-    "      Exemple : rm -r vieux-projet",
-    "  -f  ne signale pas les fichiers absents et ne demande rien",
-    "  -d  supprime un dossier vide",
-    "",
-    "Sans -r, rm refuse un dossier : « Is a directory ». Dans /tmp (dossier « sticky »), tu ne peux",
-    "supprimer que tes propres fichiers. L'option -i (confirmation) n'est pas simulée.",
-  ]),
+  manual: {
+    synopsis: ["rm [-rfd] fichier..."],
+    description: [
+      "rm supprime des fichiers. Attention : il n'y a pas de corbeille, un fichier supprimé est perdu.",
+      "Sans -r, rm refuse un dossier (« Is a directory »). Supprimer un fichier demande le droit d'écriture sur son dossier ; dans un dossier « sticky » comme /tmp, tu ne peux supprimer que tes propres fichiers.",
+    ],
+    options: [
+      ["-r", "supprime un dossier et tout son contenu (aussi -R, --recursive)."],
+      ["-f", "ne signale pas les fichiers absents et ne demande rien (aussi --force)."],
+      ["-d", "supprime un dossier vide (aussi --dir)."],
+    ],
+    examples: [
+      ["rm brouillon.txt", "supprime un fichier."],
+      ["rm -r vieux-projet", "supprime un dossier et tout ce qu'il contient."],
+      ["rm -f /tmp/test", "supprime sans erreur, même si le fichier n'existe pas."],
+    ],
+    notSimulated: "-i et -I (confirmation), -v.",
+    seeAlso: ["rmdir", "mv", "find"],
+  },
   run(ctx) {
     const o = parseOptions("rm", ctx.argv.slice(1), {
       flags: "rRfd",
@@ -315,15 +324,19 @@ const rm: Command = {
 const rmdir: Command = {
   name: "rmdir",
   summary: "Supprime des dossiers vides.",
-  manual: lines([
-    "rmdir [-p] dossier...",
-    "",
-    "À quoi ça sert : supprimer un dossier VIDE (sinon : « Directory not empty » ; utilise alors rm -r).",
-    "",
-    "Options :",
-    "  -p  supprime aussi les dossiers parents devenus vides",
-    "      Exemple : rmdir -p a/b/c   supprime a/b/c, puis a/b, puis a",
-  ]),
+  manual: {
+    synopsis: ["rmdir [-p] dossier..."],
+    description: [
+      "rmdir supprime un dossier vide. S'il contient encore quelque chose, tu obtiens « Directory not empty » : vide-le d'abord, ou utilise rm -r.",
+    ],
+    options: [["-p", "supprime aussi les dossiers parents devenus vides (aussi --parents)."]],
+    examples: [
+      ["rmdir rapports", "supprime le dossier rapports s'il est vide."],
+      ["rmdir -p a/b/c", "supprime a/b/c, puis a/b, puis a."],
+    ],
+    notSimulated: "--ignore-fail-on-non-empty, -v.",
+    seeAlso: ["rm", "mkdir"],
+  },
   run(ctx) {
     const o = parseOptions("rmdir", ctx.argv.slice(1), { flags: "p", long: { "--parents": "p" } });
     if ("exitCode" in o) return o;

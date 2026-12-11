@@ -1,5 +1,4 @@
 import { deepNotice, runChild } from "./exec";
-import { lines } from "./fileutil";
 import { unsupportedOption } from "./fs";
 import { MAX_FILE_ARGS, MAX_OUTPUT, workNotice } from "./limits";
 import { chargeText, TextOutput, textWorkNotice } from "./textio";
@@ -292,27 +291,26 @@ function runXargs(ctx: CommandContext): CommandResult {
 const xargs: Command = {
   name: "xargs",
   summary: "Lance une commande avec, comme arguments, les éléments lus sur l'entrée (find … | xargs rm).",
-  manual: lines([
-    "commande | xargs [options] [commande [arguments...]]",
-    "",
-    "À quoi ça sert : transformer une liste (une sortie de find, ls, cat…) en arguments d'une autre",
-    "commande. Sans commande, xargs utilise echo.",
-    "",
-    "Options :",
-    "  -n N       N éléments au plus par commande      Exemple : cat ips.txt | xargs -n 1 ping -c 1",
-    "  -I {}      une commande par ligne ; {} est remplacé par la ligne",
-    "             Exemple : cat hosts | xargs -I {} ping -c1 {}",
-    "  -d delim   séparateur exact (par exemple -d '\\n' : une ligne = un élément, espaces compris)",
-    "  -r         ne lance rien si l'entrée est vide",
-    "",
-    "Exemples :",
-    "  find . -name '*.tmp' | xargs rm               supprime les fichiers trouvés",
-    "  find /var/log -name '*.log' | xargs grep -l ERROR",
-    "",
-    "Les éléments sont séparés par des espaces ou des retours à la ligne ; '…' et \"…\" les protègent.",
-    "La commande s'exécute avec tes droits ; les commandes interactives (ssh, su…) y sont refusées.",
-    "Non simulés : -0 (et find -print0), -P, -p, -L, -s, -t, -a.",
-  ]),
+  manual: {
+    synopsis: ["commande | xargs [-r] [-n n] [-I {}] [-d sep] [commande [argument...]]"],
+    description: [
+      "xargs transforme une liste (la sortie de find, ls, cat…) en arguments d'une autre commande. Sans commande, xargs utilise echo.",
+      "Les éléments sont séparés par des espaces ou des retours à la ligne ; '…' et \"…\" les protègent. La commande s'exécute avec tes droits ; les commandes interactives (ssh, su…) y sont refusées.",
+    ],
+    options: [
+      ["-n n", "n éléments au plus par commande (aussi --max-args=n)."],
+      ["-I {}", "une commande par ligne ; {} y est remplacé par la ligne (aussi --replace)."],
+      ["-d sep", "séparateur exact, par exemple -d '\\n' : une ligne est un élément, espaces compris (aussi --delimiter=sep)."],
+      ["-r", "ne lance rien si l'entrée est vide (aussi --no-run-if-empty)."],
+    ],
+    notSimulated: "-0 (et find -print0), -P, -p, -L, -s, -t, -a.",
+    examples: [
+      ["find /tmp -name '*.tmp' | xargs rm -f", "supprime les fichiers trouvés."],
+      ["find /var/log -name '*.log' | xargs grep -l Failed", "les journaux qui contiennent Failed."],
+      ["cat ips.txt | xargs -n 1 ping -c 1", "un ping par adresse de la liste."],
+    ],
+    seeAlso: ["find", "for"],
+  },
   run: runXargs,
 };
 

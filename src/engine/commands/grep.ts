@@ -1,5 +1,5 @@
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
-import { baseName, joinShown, lines } from "./fileutil";
+import { baseName, joinShown } from "./fileutil";
 import { unsupportedOption } from "./fs";
 import { checkBudget, INPUT_LIMIT_NOTICE, MAX_FILE_ARGS, MAX_INPUT, MAX_OUTPUT, spendWork, tooManyArgs, workNotice } from "./limits";
 import {
@@ -507,32 +507,41 @@ function walk(s: Search, abs: string, shown: string, info: NodeInfo, implicit: b
 export const grep: Command = {
   name: "grep",
   summary: "Cherche un motif dans des fichiers ou dans une sortie.",
-  manual: lines([
-    "grep [options] motif [fichier...]",
-    "",
-    "À quoi ça sert : filtrer les lignes qui contiennent un motif (un mot ou une expression régulière).",
-    "Par défaut, le motif est une expression régulière « de base » : . * ^ $ [ ] ont un sens spécial.",
-    "",
-    "Options courantes :",
-    "  -i       ignore la casse (majuscules/minuscules)    Exemple : grep -i erreur app.log",
-    "  -v       inverse : garde les lignes SANS le motif    Exemple : grep -v '^#' config.conf",
-    "  -n       préfixe chaque ligne par son numéro",
-    "  -c       affiche seulement le nombre de lignes trouvées",
-    "  -l / -L  affiche seulement les fichiers qui contiennent (ou pas) le motif",
-    "  -o       affiche seulement les morceaux trouvés      Exemple : grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+' access.log",
-    "  -w / -x  mot entier / ligne entière",
-    "  -E       expression étendue (+ ? | ( ) { } sans \\)  Exemple : grep -E 'error|fail' app.log",
-    "  -F       motif pris tel quel (aucun caractère spécial)",
-    "  -r       cherche dans tout un dossier                Exemple : grep -rn Listen /etc",
-    "  --include='*.conf'   avec -r, seulement ces fichiers (--exclude, --exclude-dir pour écarter)",
-    "  -A n / -B n / -C n   n lignes de contexte après / avant / autour",
-    "  -q       silencieux : seulement le code de retour (pratique dans un if)",
-    "  -m n     s'arrête après n lignes trouvées ; -e motif : plusieurs motifs ; -h/-H : sans/avec nom",
-    "",
-    "Sans fichier, grep lit ce qu'on lui envoie par un pipe.  Exemple : cat notes/todo.txt | grep vis",
-    "Code de retour : 0 si une ligne correspond, 1 sinon, 2 en cas d'erreur (fichier illisible…).",
-    "Non simulés : les couleurs (--color), les références arrière (\\1), -P, -z.",
-  ]),
+  manual: {
+    synopsis: ["grep [options] motif [fichier...]", "grep -r [options] motif [dossier...]"],
+    description: [
+      "grep garde les lignes qui contiennent un motif : un mot, ou une expression régulière. Par défaut, le motif est une expression « de base » : . * ^ $ [ ] y ont un sens spécial ; avec -E, aussi + ? | ( ) { }.",
+      "Sans fichier, grep lit ce qu'on lui envoie par un tube. Code de retour : 0 si une ligne correspond, 1 sinon, 2 en cas d'erreur (fichier illisible…).",
+    ],
+    options: [
+      ["-i", "ignore la casse (majuscules et minuscules) ; aussi --ignore-case."],
+      ["-v", "inverse : garde les lignes sans le motif."],
+      ["-n", "numéro de chaque ligne trouvée."],
+      ["-c", "seulement le nombre de lignes trouvées."],
+      ["-l", "seulement le nom des fichiers qui contiennent le motif ; -L : ceux qui ne le contiennent pas."],
+      ["-o", "seulement les morceaux trouvés, un par ligne."],
+      ["-w", "mot entier ; -x : ligne entière."],
+      ["-E", "expression étendue ; -F : motif pris tel quel ; -G : expression de base."],
+      ["-e motif", "un motif de plus (plusieurs -e possibles) ; -f fichier : les motifs d'un fichier."],
+      ["-r", "cherche dans tout un dossier (-R suit aussi les liens)."],
+      ["--include=motif", "avec -r, seulement les fichiers dont le nom correspond."],
+      ["--exclude=motif", "avec -r, écarte ces fichiers."],
+      ["--exclude-dir=motif", "avec -r, écarte ces dossiers."],
+      ["-A n", "n lignes de contexte après ; -B n : avant ; -C n : autour."],
+      ["-m n", "s'arrête après n lignes trouvées."],
+      ["-h", "sans nom de fichier ; -H : avec."],
+      ["-q", "silencieux : seulement le code de retour ; -s : sans messages d'erreur."],
+    ],
+    notSimulated: "les couleurs (--color), les références arrière (\\1), -P (expressions Perl), -z.",
+    examples: [
+      ["grep Failed /var/log/auth.log", "les connexions SSH ratées."],
+      ["grep -c Failed /var/log/auth.log", "combien de tentatives ratées."],
+      ["grep -v '^#' /etc/ssh/sshd_config", "la configuration sans les commentaires."],
+      ["grep -rn --include='*.conf' Listen /etc", "dans quels fichiers .conf est réglé un port d'écoute."],
+      ["grep -oE '[0-9]+(\\.[0-9]+){3}' /var/log/auth.log", "extrait les adresses IP."],
+    ],
+    seeAlso: ["find", "sed", "awk", "sort"],
+  },
   run(ctx) {
     const parsed = parseGrep(ctx.argv.slice(1));
     if ("exitCode" in parsed) return parsed;

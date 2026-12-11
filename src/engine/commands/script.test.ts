@@ -16,7 +16,7 @@ describe("python / python3 / node (aide et formes non simulées)", () => {
   it("man python explique en français comment écrire et lancer un script", () => {
     const { stdout, exitCode } = run("man python");
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("python <fichier>");
+    expect(stdout).toContain("python fichier");
     expect(stdout).toContain("onglet Code");
     expect(stdout).toContain("~/scripts");
     expect(stdout).toContain("Ctrl+C");
@@ -26,10 +26,10 @@ describe("python / python3 / node (aide et formes non simulées)", () => {
 
   it("man node explique le Node simulé (console et fetch)", () => {
     const { stdout } = run("man node");
-    expect(stdout).toContain("node <fichier>");
+    expect(stdout).toContain("node fichier");
     expect(stdout).toContain("console.log");
     expect(stdout).toContain("fetch");
-    expect(run("man python3").stdout).toContain("python3 <fichier>");
+    expect(run("man python3").stdout).toContain("python3 fichier");
   });
 
   it("sans fichier : l'interpréteur interactif n'est pas simulé", () => {

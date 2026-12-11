@@ -1,7 +1,7 @@
 import { checkBudget, MAX_OUTPUT, spendWork, workNotice } from "./limits";
 import { canExec, canRead } from "../world/perm";
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
-import { joinShown, lines } from "./fileutil";
+import { joinShown } from "./fileutil";
 import { addError, evaluate, flush, FindError, parseExpression, type Expr, type Parsed, type Run, type Visit } from "./findExpr";
 import { q } from "./fs";
 import type { Command } from "./types";
@@ -82,40 +82,39 @@ function walk(run: Run, start: Visit, parsed: Parsed, expr: Expr): void {
 const find: Command = {
   name: "find",
   summary: "Cherche des fichiers dans une arborescence (nom, type, droits, taille, date…).",
-  manual: lines([
-    "find [chemin...] [expression]",
-    "",
-    "À quoi ça sert : parcourir des dossiers et lister les fichiers qui vérifient des critères.",
-    "Sans chemin, find part du dossier courant (.) ; sans action, il affiche les chemins trouvés.",
-    "",
-    "Tests courants :",
-    "  -name motif     nom (motif entre apostrophes : -name '*.conf') ; -iname sans la casse",
-    "  -path motif     chemin complet (-ipath sans la casse)",
-    "  -type f|d|l     fichier, dossier, lien symbolique",
-    "  -user nom       propriétaire ; -group nom : groupe",
-    "  -perm mode      droits exacts ; -perm -4000 : au moins ces bits (setuid) ; -perm /6000 : l'un d'eux",
-    "  -size n[ckMG]   taille (+n : plus de, -n : moins de) ; sans unité, en blocs de 512 octets",
-    "  -mtime n        modifié il y a n jours (-1 : moins d'un jour, +7 : plus de 7) ; -mmin : en minutes",
-    "  -newer f        modifié après le fichier f",
-    "  -empty          fichier ou dossier vide",
-    "  -maxdepth n     ne descend pas plus de n niveaux ; -mindepth n : ignore les n premiers",
-    "",
-    "Opérateurs : ! (non), -o (ou), -a (et, implicite), \\( … \\) pour grouper.",
-    "Actions :",
-    "  -print                 affiche le chemin",
-    "  -exec cmd {} \\;        lance cmd pour chaque fichier ({} = le chemin)",
-    "  -exec cmd {} +         lance cmd une fois avec beaucoup de fichiers",
-    "  -delete                supprime (fichiers puis dossiers vidés)",
-    "  -prune                 ne descend pas dans ce dossier",
-    "",
-    "Exemples :",
-    "  find / -name '*.conf' 2>/dev/null       fichiers .conf, sans les erreurs d'accès",
-    "  find / -type f -perm -4000 2>/dev/null  programmes setuid",
-    "  find . -name '*.log' -exec grep -l ERROR {} \\;",
-    "",
-    "Un dossier que tu ne peux pas lire donne « Permission denied » et n'est pas parcouru.",
-    "Non simulés : -regex, -printf, -ls, -execdir, -ok…",
-  ]),
+  manual: {
+    synopsis: ["find [chemin...] [expression]"],
+    description: [
+      "find parcourt des dossiers et liste les fichiers qui vérifient des critères (nom, type, propriétaire, droits, taille, date). Sans chemin, il part du dossier courant ; sans action, il affiche les chemins trouvés.",
+      "Les critères se suivent (et implicite) ; ! inverse, -o veut dire ou, \\( … \\) regroupe. Mets les motifs entre apostrophes (-name '*.conf') pour que le shell ne les développe pas.",
+      "Un dossier que tu ne peux pas lire donne « Permission denied » et n'est pas parcouru : ajoute 2>/dev/null pour masquer ces messages.",
+    ],
+    options: [
+      ["-name motif", "nom du fichier ; -iname sans tenir compte de la casse."],
+      ["-path motif", "chemin complet ; -ipath sans tenir compte de la casse."],
+      ["-type f|d|l", "fichier, dossier ou lien symbolique."],
+      ["-user nom", "propriétaire ; -group nom : groupe."],
+      ["-perm mode", "droits exacts ; -perm -4000 : au moins ces bits (setuid) ; -perm /6000 : l'un d'eux."],
+      ["-size n[ckMG]", "taille (+n : plus de, -n : moins de) ; sans unité, en blocs de 512 octets."],
+      ["-mtime n", "modifié il y a n jours (-1 : moins d'un jour, +7 : plus de 7) ; -mmin n : en minutes."],
+      ["-newer fichier", "modifié après ce fichier."],
+      ["-empty", "fichier ou dossier vide."],
+      ["-maxdepth n", "ne descend pas plus de n niveaux ; -mindepth n : ignore les n premiers."],
+      ["-print", "affiche le chemin (action par défaut)."],
+      ["-exec cmd {} \\;", "lance cmd pour chaque fichier ({} est remplacé par le chemin)."],
+      ["-exec cmd {} +", "lance cmd une seule fois avec beaucoup de fichiers."],
+      ["-delete", "supprime ce qui est trouvé."],
+      ["-prune", "ne descend pas dans ce dossier."],
+    ],
+    notSimulated: "-regex, -printf, -ls, -fprint, -execdir, -ok, -print0.",
+    examples: [
+      ["find / -name '*.conf' 2>/dev/null", "les fichiers .conf, sans les erreurs d'accès."],
+      ["find / -perm -4000 -type f 2>/dev/null", "les programmes setuid, une piste classique d'escalade de privilèges."],
+      ["find /home -user recrue -type f", "les fichiers qui t'appartiennent sous /home."],
+      ["find /var/log -name '*.log' -exec grep -l Failed {} +", "les journaux qui contiennent « Failed »."],
+    ],
+    seeAlso: ["ls", "xargs", "grep", "stat"],
+  },
   run(ctx) {
     const { session, host } = ctx;
     const args = ctx.argv.slice(1);

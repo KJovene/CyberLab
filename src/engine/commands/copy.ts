@@ -1,6 +1,6 @@
 import { S_ISGID, S_ISUID } from "../world/perm";
 import { MAX_NODES, VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
-import { baseName, fail, finish, isDevice, join, joinShown, lines, parentOf, reason, slashError, tools } from "./fileutil";
+import { baseName, fail, finish, isDevice, join, joinShown, parentOf, reason, slashError, tools } from "./fileutil";
 import { fileEvent, missingOperand, parseOptions, q } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs, workNotice } from "./limits";
 import type { Command, CommandContext, CommandResult } from "./types";
@@ -182,22 +182,26 @@ function sourceSlash(tool: "cp" | "mv", ctx: CommandContext, src: string, srcAbs
 const cp: Command = {
   name: "cp",
   summary: "Copie des fichiers et des dossiers.",
-  manual: lines([
-    "cp [-r] [-p] source destination",
-    "cp [-r] [-p] source... dossier",
-    "",
-    "À quoi ça sert : copier un fichier (ou un dossier avec -r) vers un nouveau nom ou dans un dossier.",
-    "",
-    "Options :",
-    "  -r  copie un dossier et tout son contenu (aussi -R)",
-    "      Exemple : cp -r notes sauvegarde",
-    "  -p  garde les droits et la date de modification de la source",
-    "  -a  archive : comme -r et -p",
-    "",
-    "Il faut pouvoir lire la source : un fichier protégé donne « cannot open … for reading ».",
-    "Sans -p, la copie t'appartient et prend les droits de la source moins ton umask.",
-    "Une destination terminée par / doit être un dossier existant.",
-  ]),
+  manual: {
+    synopsis: ["cp [-rpaf] source destination", "cp [-rpaf] source... dossier"],
+    description: [
+      "cp copie un fichier vers un nouveau nom, ou plusieurs fichiers dans un dossier. Avec -r, il copie aussi un dossier et tout son contenu.",
+      "Il faut pouvoir lire la source : un fichier protégé donne « cannot open … for reading ». Sans -p, la copie t'appartient et prend les droits de la source moins ton umask. Une destination terminée par / doit être un dossier existant.",
+    ],
+    options: [
+      ["-r", "copie un dossier et son contenu (aussi -R, --recursive)."],
+      ["-p", "garde les droits et la date de modification de la source (aussi --preserve)."],
+      ["-a", "archive : comme -r et -p (aussi --archive)."],
+      ["-f", "remplace une destination qu'on ne peut pas ouvrir (aussi --force)."],
+    ],
+    examples: [
+      ["cp /etc/hosts hosts.bak", "garde une copie avant de modifier."],
+      ["cp -r notes sauvegarde", "copie tout le dossier notes."],
+      ["cp -p /etc/passwd /tmp/", "copie dans /tmp en gardant droits et date."],
+    ],
+    notSimulated: "-i (confirmation), -u, -v, -l, -s, --backup.",
+    seeAlso: ["mv", "ln", "umask"],
+  },
   run(ctx) {
     const o = parseOptions("cp", ctx.argv.slice(1), {
       flags: "rRpaf",
@@ -258,20 +262,20 @@ const cp: Command = {
 const mv: Command = {
   name: "mv",
   summary: "Déplace ou renomme des fichiers et des dossiers.",
-  manual: lines([
-    "mv source destination",
-    "mv source... dossier",
-    "",
-    "À quoi ça sert : renommer un fichier ou un dossier, ou le déplacer dans un autre dossier.",
-    "",
-    "Exemples :",
-    "  mv brouillon.txt rapport.txt    renomme",
-    "  mv rapport.txt archives/        déplace dans le dossier archives",
-    "",
-    "Il faut le droit d'écriture sur le dossier de départ et sur celui d'arrivée.",
-    "Un dossier ne peut pas aller dans un de ses propres sous-dossiers.",
-    "L'option -f est acceptée ; -i (confirmation) n'est pas simulée.",
-  ]),
+  manual: {
+    synopsis: ["mv [-f] source destination", "mv [-f] source... dossier"],
+    description: [
+      "mv renomme un fichier ou un dossier, ou le déplace dans un autre dossier. Il faut le droit d'écriture sur le dossier de départ et sur celui d'arrivée.",
+      "Un dossier ne peut pas aller dans un de ses propres sous-dossiers.",
+    ],
+    options: [["-f", "remplace la destination sans rien demander (aussi --force)."]],
+    examples: [
+      ["mv brouillon.txt rapport.txt", "renomme le fichier."],
+      ["mv rapport.txt archives/", "le déplace dans le dossier archives."],
+    ],
+    notSimulated: "-i (confirmation), -n, -u, -v, --backup.",
+    seeAlso: ["cp", "rm"],
+  },
   run(ctx) {
     const o = parseOptions("mv", ctx.argv.slice(1), { flags: "f", long: { "--force": "f" } });
     if ("exitCode" in o) return o;
@@ -339,23 +343,23 @@ const mv: Command = {
 const ln: Command = {
   name: "ln",
   summary: "Crée des liens symboliques (ln -s).",
-  manual: lines([
-    "ln -s cible [nom-du-lien]",
-    "ln -s cible... dossier",
-    "",
-    "À quoi ça sert : créer un lien symbolique, un raccourci vers un autre fichier ou dossier.",
-    "Le lien contient seulement le chemin de la cible ; ls -l l'affiche « lien -> cible ».",
-    "",
-    "Options :",
-    "  -s  lien symbolique (obligatoire dans CyberLab)",
-    "  -f  remplace un fichier ou un lien qui porte déjà ce nom",
-    "",
-    "Exemples :",
-    "  ln -s /var/log/auth.log journal   crée journal -> /var/log/auth.log",
-    "  ln -sf config.v2 config            remplace le lien config (s'il ne pointe pas vers un dossier)",
-    "",
-    "Les liens physiques (ln sans -s) ne sont pas simulés.",
-  ]),
+  manual: {
+    synopsis: ["ln -s [-f] cible [nom-du-lien]", "ln -s [-f] cible... dossier"],
+    description: [
+      "ln -s crée un lien symbolique : un raccourci qui contient seulement le chemin d'un autre fichier ou dossier. ls -l l'affiche sous la forme « lien -> cible ».",
+      "Le lien ne donne aucun droit en plus : ouvrir le lien, c'est ouvrir la cible, avec ses propres droits.",
+    ],
+    options: [
+      ["-s", "lien symbolique (obligatoire dans CyberLab ; aussi --symbolic)."],
+      ["-f", "remplace un fichier ou un lien qui porte déjà ce nom (aussi --force)."],
+    ],
+    examples: [
+      ["ln -s /var/log/auth.log journal", "crée journal -> /var/log/auth.log."],
+      ["ln -sf /etc/hosts lien", "remplace le lien lien s'il existe déjà."],
+    ],
+    notSimulated: "les liens physiques (ln sans -s), -n, -r, -v.",
+    seeAlso: ["ls", "realpath"],
+  },
   run(ctx) {
     const o = parseOptions("ln", ctx.argv.slice(1), { flags: "sf", long: { "--symbolic": "s", "--force": "f" } });
     if ("exitCode" in o) return o;

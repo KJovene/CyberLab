@@ -65,7 +65,7 @@ describe("ShellSession", () => {
     s.registry.register({
       name: "boom",
       summary: "",
-      manual: "",
+      manual: { synopsis: [], description: [], examples: [] },
       run() {
         throw new RangeError("trop gros");
       },

@@ -1,5 +1,6 @@
 import { unsupportedOption } from "./fs";
 import { aloneOnLine } from "./limits";
+import type { ManPage } from "./manpage";
 import type { Command, CommandResult } from "./types";
 
 /**
@@ -13,12 +14,14 @@ import type { Command, CommandResult } from "./types";
 
 const fail = (stderr: string): CommandResult => ({ stdout: "", stderr, exitCode: 2 });
 
-function scriptCommand(name: string, lang: "python" | "js", summary: string, manual: string): Command {
+function scriptCommand(name: string, lang: "python" | "js", summary: string, manual: ManPage): Command {
   const ext = lang === "python" ? "py" : "js";
   return {
     name,
     summary,
     manual,
+    // `python fichier` seul sur sa ligne est lancé par l'interface ; ici, toujours refusé (rien ne démarre).
+    opensShell: () => true,
     run({ argv, host, world }) {
       const args = argv.slice(1);
       if (host !== world.attacker) {
@@ -44,44 +47,35 @@ function scriptCommand(name: string, lang: "python" | "js", summary: string, man
   };
 }
 
-const PYTHON_MANUAL = (name: string) =>
-  [
-    `${name} <fichier>`,
-    "",
-    "À quoi ça sert : exécuter un script Python de ta bibliothèque pendant la mission.",
-    "",
-    "Écrire un script : ouvre l'onglet Code, choisis un fichier ou crée-en un (« Nouveau fichier »,",
-    "par exemple outils/scan.py). Il est enregistré automatiquement dans ta bibliothèque.",
-    "Le lancer : bouton « Exécuter » de l'onglet Code, ou dans ce terminal :",
-    `  ${name} exemples/bonjour.py          chemin dans ta bibliothèque`,
-    `  ${name} ~/scripts/exemples/bonjour.py  la même chose (ta bibliothèque est dans ~/scripts)`,
-    "« ls ~/scripts » liste ta bibliothèque. La sortie du script s'affiche ici ; Ctrl+C l'arrête.",
-    "",
-    "Limites dans CyberLab :",
-    "  - pas de réseau en Python pour l'instant : pour envoyer des requêtes au réseau de la mission,",
-    "    écris le script en JavaScript avec fetch (voir « man node »).",
-    "  - pas d'options ni d'arguments, pas de | ni de > : la commande se lance seule.",
-    "  - la saisie (input()) se tape dans le terminal quand le script la demande.",
-  ].join("\n");
+const PYTHON_MANUAL = (name: string): ManPage => ({
+  synopsis: [`${name} fichier`],
+  description: [
+    `${name} exécute un script Python de ta bibliothèque pendant la mission. Pour l'écrire, ouvre l'onglet Code, choisis un fichier ou crée-en un (par exemple outils/scan.py) : il est enregistré automatiquement dans ta bibliothèque, rangée dans ~/scripts.`,
+    "Pour le lancer : bouton « Exécuter » de l'onglet Code, ou ce terminal. La sortie du script s'affiche ici ; Ctrl+C l'arrête ; la saisie (input()) se tape dans le terminal quand le script la demande. ls ~/scripts liste ta bibliothèque.",
+    "Pas de réseau en Python pour l'instant : pour envoyer des requêtes au réseau de la mission, écris le script en JavaScript avec fetch (man node).",
+  ],
+  notSimulated: "l'interpréteur interactif (python seul), les options, les arguments passés au script, | et > (la commande se lance seule sur sa ligne).",
+  examples: [
+    [`${name} exemples/bonjour.py`, "lance un script de ta bibliothèque."],
+    [`${name} ~/scripts/exemples/bonjour.py`, "la même chose, avec le chemin complet."],
+  ],
+  seeAlso: [name === "python" ? "python3" : "python", "node"],
+});
 
-const NODE_MANUAL = [
-  "node <fichier>",
-  "",
-  "À quoi ça sert : exécuter un script JavaScript de ta bibliothèque pendant la mission.",
-  "C'est un Node simulé par CyberLab : il connaît console.log (affichage) et fetch (requêtes HTTP",
-  "vers le réseau simulé de la mission, jamais vers Internet). Pas de require ni de modules Node.",
-  "",
-  "Écrire un script : ouvre l'onglet Code, choisis un fichier .js ou crée-en un. Exemple :",
-  "  const reponse = await fetch(\"http://10.10.0.10/\");",
-  "  console.log(\"Statut :\", reponse.status);",
-  "",
-  "Le lancer : bouton « Exécuter » de l'onglet Code, ou dans ce terminal :",
-  "  node exemples/requete_http.js",
-  "  node ~/scripts/exemples/requete_http.js",
-  "« ls ~/scripts » liste ta bibliothèque. Ctrl+C arrête le script.",
-  "Chaque requête du script compte comme si tu l'avais faite toi-même : elle peut valider un objectif.",
-  "Pas d'options ni d'arguments, pas de | ni de > : la commande se lance seule.",
-].join("\n");
+const NODE_MANUAL: ManPage = {
+  synopsis: ["node fichier"],
+  description: [
+    "node exécute un script JavaScript de ta bibliothèque pendant la mission. C'est un Node simulé par CyberLab : il connaît console.log (affichage) et fetch (requêtes HTTP vers le réseau simulé de la mission, jamais vers Internet).",
+    "Pour l'écrire, ouvre l'onglet Code et choisis un fichier .js ou crée-en un, par exemple : const r = await fetch(\"http://10.10.0.10/\"); console.log(r.status); Pour le lancer : bouton « Exécuter » de l'onglet Code, ou ce terminal. Ctrl+C arrête le script.",
+    "Chaque requête du script compte comme si tu l'avais faite toi-même : elle peut valider un objectif.",
+  ],
+  notSimulated: "require et les modules de Node, l'interpréteur interactif, les options, les arguments, | et > (la commande se lance seule sur sa ligne).",
+  examples: [
+    ["node exemples/requete_http.js", "lance un script de ta bibliothèque."],
+    ["ls ~/scripts", "liste ta bibliothèque de scripts."],
+  ],
+  seeAlso: ["python", "curl"],
+};
 
 export const scriptCommands: Command[] = [
   scriptCommand("python", "python", "Exécute un script Python de ta bibliothèque (onglet Code).", PYTHON_MANUAL("python")),

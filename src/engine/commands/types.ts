@@ -1,6 +1,7 @@
 import type { EventLog } from "../events/eventLog";
 import type { ShellSession } from "../shell/session";
 import type { Host, World } from "../world/types";
+import type { ManPage } from "./manpage";
 
 export interface GameHooks {
   submitFlag(flag: string): boolean;
@@ -52,7 +53,12 @@ export interface Command {
   name: string;
   /** Une ligne, en français. */
   summary: string;
-  /** Aide détaillée, en français. */
-  manual: string;
+  /** Page de manuel, en français (`man`, `--help`). */
+  manual: ManPage;
   run(ctx: CommandContext): CommandResult;
+  /**
+   * Vrai quand cette invocation ouvre un shell ou un mode interactif (`su`, `ssh`, `sudo -i`…) : elle ne
+   * se lance que seule sur sa ligne (P7-R19) et, sinon, refuse sans rien démarrer.
+   */
+  opensShell?(argv: string[]): boolean;
 }

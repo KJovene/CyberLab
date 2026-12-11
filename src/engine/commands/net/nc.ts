@@ -52,27 +52,26 @@ function parsePorts(spec: string): [number, number] | null {
 const nc: Command = {
   name: "nc",
   summary: "Ouvre une connexion TCP brute vers un port (netcat).",
-  manual: [
-    "nc [-n] [-v] [-z] <hôte> <port>",
-    "",
-    "À quoi ça sert : se connecter « à la main » à un port TCP et voir ce que le service répond.",
-    "Beaucoup de services se présentent dès la connexion par une bannière (nom et version du logiciel) :",
-    "c'est une façon simple d'identifier ce qui tourne sur un port (« banner grabbing »).",
-    "",
-    "Options :",
-    "  -v  verbeux : indique si le port est ouvert (open) ou fermé (Connection refused)",
-    "  -n  pas de résolution DNS : l'hôte doit être une adresse IP (affichée « (UNKNOWN) »)",
-    "  -z  balayage : teste les ports sans rien envoyer (souvent avec -v et une plage, ex. 20-25)",
-    "  -w <s>  délai d'attente (accepté, sans effet dans CyberLab)",
-    "",
-    "Exemples :",
-    "  nc -nv 10.10.0.10 22        affiche la bannière du serveur SSH",
-    "  nc -zv 10.10.0.10 20-25     quels ports entre 20 et 25 sont ouverts ? (ordre décroissant)",
-    "  echo 'texte' | nc 10.10.0.10 80   envoie du texte au service",
-    "",
-    "Limites dans CyberLab : pas de mode écoute (-l), pas d'exécution (-e), pas de saisie interactive",
-    "après la connexion. Les messages verbeux s'affichent comme des erreurs (stderr), comme avec le vrai nc.",
-  ].join("\n"),
+  manual: {
+    synopsis: ["nc [-nvz] [-w s] hôte port..."],
+    description: [
+      "nc (netcat) se connecte « à la main » à un port TCP et montre ce que le service répond. Beaucoup de services se présentent dès la connexion par une bannière (nom et version du logiciel) : c'est une façon simple d'identifier ce qui tourne sur un port.",
+      "Les messages de -v s'affichent comme des erreurs (stderr), comme avec le vrai nc.",
+    ],
+    options: [
+      ["-v", "verbeux : dit si le port est ouvert (open) ou fermé (Connection refused)."],
+      ["-n", "pas de résolution de nom : l'hôte doit être une adresse IP."],
+      ["-z", "balayage : teste les ports sans rien envoyer (souvent avec -v et une plage, 20-25)."],
+      ["-w s", "délai d'attente en secondes (accepté, sans effet dans CyberLab)."],
+    ],
+    notSimulated: "le mode écoute (-l), l'exécution (-e, -c), UDP (-u), la saisie interactive après la connexion.",
+    examples: [
+      ["nc -nv 10.10.0.10 22", "la bannière du serveur SSH."],
+      ["nc -zv 10.10.0.10 20-25", "quels ports entre 20 et 25 sont ouverts ?"],
+      ["echo 'GET / HTTP/1.0' | nc 10.10.0.10 80", "une requête web écrite à la main."],
+    ],
+    seeAlso: ["nmap", "curl", "ssh"],
+  },
   run(ctx) {
     const { argv, world, events, stdin } = ctx;
     let numeric = false;

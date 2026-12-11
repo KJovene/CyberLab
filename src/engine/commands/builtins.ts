@@ -4,6 +4,7 @@ import { canExec, canRead, canWrite, S_ISGID, S_ISUID, S_ISVTX } from "../world/
 import { VfsError, vfsMessage, type NodeInfo } from "../world/vfs";
 import { unsupportedOption } from "./fs";
 import { MAX_OUTPUT } from "./limits";
+import type { ManPage } from "./manpage";
 import { formatFloat, formatInteger } from "./printfmt";
 import type { Command, CommandContext, CommandResult } from "./types";
 
@@ -12,7 +13,6 @@ import type { Command, CommandContext, CommandResult } from "./types";
  * un programme du système.
  */
 
-const lines = (manual: string[]) => manual.join("\n");
 const INT64_MAX = BigInt("9223372036854775807");
 const INT64_MIN = -INT64_MAX - BigInt(1);
 const UINT64_MAX = BigInt("18446744073709551615");
@@ -23,38 +23,51 @@ const err = (stderr: string, exitCode = 1): CommandResult => ({ stdout: "", stde
 const trueCommand: Command = {
   name: "true",
   summary: "Ne fait rien et réussit (code de sortie 0).",
-  manual: lines([
-    "true",
-    "",
-    "À quoi ça sert : ne rien faire, avec succès (code de sortie 0). Utile pour tester && et || :",
-    "  true && echo oui     affiche oui",
-    "  true || echo non     n'affiche rien",
-  ]),
+  manual: {
+    synopsis: ["true"],
+    description: [
+      "true ne fait rien, avec succès (code de sortie 0). Utile pour comprendre && (lance la suite si la commande réussit) et || (lance la suite si elle échoue).",
+    ],
+    examples: [
+      ["true && echo oui", "affiche oui."],
+      ["true || echo non", "n'affiche rien."],
+    ],
+    seeAlso: ["false", "test"],
+  },
   run: () => ok(),
 };
 
 const falseCommand: Command = {
   name: "false",
   summary: "Ne fait rien et échoue (code de sortie 1).",
-  manual: lines([
-    "false",
-    "",
-    "À quoi ça sert : ne rien faire, en échouant (code de sortie 1). Utile pour tester && et || :",
-    "  false && echo oui    n'affiche rien",
-    "  false || echo non    affiche non",
-  ]),
+  manual: {
+    synopsis: ["false"],
+    description: [
+      "false ne fait rien, en échouant (code de sortie 1). Utile pour comprendre && et ||.",
+    ],
+    examples: [
+      ["false && echo oui", "n'affiche rien."],
+      ["false || echo non", "affiche non."],
+    ],
+    seeAlso: ["true", "test"],
+  },
   run: () => ({ stdout: "", exitCode: 1 }),
 };
 
 const colon: Command = {
   name: ":",
   summary: "Ne fait rien et réussit (comme true).",
-  manual: lines([
-    ": [arguments]",
-    "",
-    "À quoi ça sert : une commande qui ne fait rien (ses arguments sont développés puis ignorés).",
-    "Exemple : for i in 1 2 3; do :; done   une boucle qui ne fait rien.",
-  ]),
+  manual: {
+    synopsis: [": [argument...]"],
+    description: [
+      ": ne fait rien et réussit, comme true ; ses arguments sont développés puis ignorés.",
+    ],
+    examples: [
+      ["for i in 1 2 3; do :; done", "une boucle qui ne fait rien."],
+      [": > vide.txt", "crée (ou vide) un fichier."],
+    ],
+    seeAlso: ["true"],
+  },
   run: () => ok(),
 };
 
@@ -63,20 +76,21 @@ const colon: Command = {
 const cd: Command = {
   name: "cd",
   summary: "Change de répertoire courant.",
-  manual: lines([
-    "cd [chemin]",
-    "",
-    "À quoi ça sert : se déplacer dans l'arborescence de fichiers.",
-    "",
-    "Exemples :",
-    "  cd notes   entre dans le dossier « notes »",
-    "  cd ..      remonte d'un dossier",
-    "  cd /etc    va à un chemin absolu",
-    "  cd         sans argument, retourne dans ton dossier personnel (~, la variable $HOME)",
-    "  cd -       revient au dossier précédent (la variable $OLDPWD) et l'affiche",
-    "",
-    "Tape « pwd » pour savoir où tu es.",
-  ]),
+  manual: {
+    synopsis: ["cd [chemin]", "cd -"],
+    description: [
+      "cd change le répertoire courant : le dossier où tes commandes travaillent. Un chemin qui commence par / part de la racine ; sinon, il part du dossier courant. .. désigne le dossier parent et ~ ton dossier personnel.",
+      "Sans argument, cd revient dans ton dossier personnel ($HOME) ; cd - revient au dossier précédent ($OLDPWD) et l'affiche. Il faut le droit x (traverser) sur un dossier pour y entrer.",
+    ],
+    notSimulated: "-L, -P, -e, -@ et CDPATH.",
+    examples: [
+      ["cd /var/log", "va dans le dossier des journaux."],
+      ["cd ..", "remonte d'un dossier."],
+      ["cd", "retourne dans ton dossier personnel."],
+      ["cd -", "revient au dossier précédent."],
+    ],
+    seeAlso: ["pwd", "ls"],
+  },
   run({ argv, session, host }) {
     let args = argv.slice(1);
     if (args[0] === "--") args = args.slice(1);
@@ -132,17 +146,20 @@ const declareQuote = (v: string) => `"${v.replace(/[\\"$`]/g, (c) => `\\${c}`)}"
 const exportCommand: Command = {
   name: "export",
   summary: "Exporte des variables (visibles par env et les programmes lancés).",
-  manual: lines([
-    "export NOM[=valeur]...",
-    "",
-    "À quoi ça sert : rendre une variable visible par les programmes lancés depuis le shell (env la montre).",
-    "Une variable créée par NOM=valeur reste propre au shell tant qu'elle n'est pas exportée.",
-    "",
-    "Exemples :",
-    "  export CIBLE=10.10.0.10   crée et exporte la variable",
-    "  export CIBLE              exporte une variable existante",
-    "  export                    liste les variables exportées (format declare -x)",
-  ]),
+  manual: {
+    synopsis: ["export nom[=valeur]...", "export [-p]"],
+    description: [
+      "export rend une variable visible par les programmes lancés depuis le shell (env la montre). Une variable créée par NOM=valeur reste propre au shell tant qu'elle n'est pas exportée. Sans argument, export liste les variables exportées (au format declare -x).",
+    ],
+    options: [["-p", "liste les variables exportées (comme export seul)."]],
+    notSimulated: "-n, -f.",
+    examples: [
+      ["export CIBLE=10.10.0.10", "crée la variable et l'exporte."],
+      ["nmap $CIBLE", "utilise la variable dans une commande."],
+      ["export", "liste les variables exportées."],
+    ],
+    seeAlso: ["env", "unset"],
+  },
   run({ argv, session }) {
     let args = argv.slice(1);
     if (args[0] === "-p") args = args.slice(1);
@@ -176,12 +193,18 @@ const exportCommand: Command = {
 const unset: Command = {
   name: "unset",
   summary: "Supprime des variables.",
-  manual: lines([
-    "unset NOM...",
-    "",
-    "À quoi ça sert : supprimer une variable du shell (et de l'environnement si elle était exportée).",
-    "Exemple : unset CIBLE",
-  ]),
+  manual: {
+    synopsis: ["unset [-v] nom..."],
+    description: [
+      "unset supprime une variable du shell, et de l'environnement si elle était exportée.",
+    ],
+    options: [["-v", "des variables (par défaut)."]],
+    notSimulated: "-f (fonctions), -n.",
+    examples: [
+      ["unset CIBLE", "supprime la variable CIBLE."],
+    ],
+    seeAlso: ["export", "env"],
+  },
   run({ argv, session }) {
     let args = argv.slice(1);
     if (args[0] === "-v" || args[0] === "--") args = args.slice(1);
@@ -202,18 +225,19 @@ const unset: Command = {
 const env: Command = {
   name: "env",
   summary: "Affiche les variables d'environnement (exportées).",
-  manual: lines([
-    "env",
-    "",
-    "À quoi ça sert : lister les variables d'environnement, une par ligne (NOM=valeur) : celles que",
-    "les programmes lancés depuis le shell reçoivent (créées avec export, ou présentes dès la connexion).",
-    "",
-    "Exemples :",
-    "  env | grep PATH   retrouve une variable",
-    "  A=1 env           env voit A seulement pendant cette commande",
-    "",
-    "Les options et « env NOM=valeur commande » ne sont pas simulés : écris « NOM=valeur commande ».",
-  ]),
+  manual: {
+    synopsis: ["env"],
+    description: [
+      "env liste les variables d'environnement, une par ligne (NOM=valeur) : celles que reçoivent les programmes lancés depuis le shell. Elles sont créées avec export, ou présentes dès la connexion (HOME, USER, PATH…).",
+    ],
+    notSimulated: "les options (-i, -u…) et la forme env NOM=valeur commande : écris NOM=valeur commande.",
+    examples: [
+      ["env", "toutes les variables exportées."],
+      ["env | grep PATH", "retrouve une variable."],
+      ["A=1 env", "env voit A seulement pendant cette commande."],
+    ],
+    seeAlso: ["export", "unset", "echo"],
+  },
   run({ argv, session }) {
     const args = argv.slice(1);
     if (args.length > 0) {
@@ -229,13 +253,18 @@ const env: Command = {
 const set: Command = {
   name: "set",
   summary: "Options du shell (non simulé).",
-  manual: lines([
-    "set",
-    "",
-    "Dans bash, set liste toutes les variables ou change les options du shell (set -e, set -x…).",
-    "Ce n'est pas simulé dans CyberLab : tape « env » pour voir les variables exportées,",
-    "ou « echo $NOM » pour une variable.",
-  ]),
+  manual: {
+    synopsis: ["set"],
+    description: [
+      "Dans bash, set liste toutes les variables ou change les options du shell (set -e, set -x…). Ce n'est pas simulé dans CyberLab : tape env pour voir les variables exportées, ou echo $NOM pour une variable.",
+    ],
+    notSimulated: "set et toutes ses options.",
+    examples: [
+      ["env", "les variables exportées."],
+      ["echo $HOME", "la valeur d'une variable."],
+    ],
+    seeAlso: ["env", "export"],
+  },
   run: () => err("(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM ».", 2),
 };
 
@@ -439,38 +468,44 @@ function runTest(ctx: CommandContext, tool: "test" | "["): CommandResult {
   }
 }
 
-const TEST_MANUAL = (name: string) =>
-  lines([
-    name === "[" ? "[ expression ]" : "test expression",
-    "",
-    "À quoi ça sert : vérifier une condition ; le code de sortie vaut 0 si elle est vraie, 1 sinon.",
-    "On l'utilise avec && et || (et plus tard dans des scripts).",
-    "",
-    "Fichiers :  -e existe   -f fichier ordinaire   -d dossier   -s non vide",
-    "            -r lisible  -w modifiable          -x exécutable (ou dossier traversable)",
-    "Chaînes :   -z vide     -n non vide            a = b   a != b",
-    "Entiers :   -eq  -ne  -lt  -le  -gt  -ge       (égal, différent, <, ≤, >, ≥)",
-    "Logique :   ! négation   -a et   -o ou   \\( … \\) parenthèses",
-    "",
-    "Exemples :",
-    "  [ -f /etc/passwd ] && echo oui",
-    "  test 3 -gt 2 && echo plus grand",
-    "  [ \"$USER\" = root ] || echo pas root",
-    "",
-    "Avec [, le dernier argument doit être ] (entouré d'espaces).",
-  ]);
+const TEST_PAGE = (name: "test" | "["): ManPage => ({
+  synopsis: [name === "[" ? "[ expression ]" : "test expression"],
+  description: [
+    "test vérifie une condition : son code de sortie vaut 0 si elle est vraie, 1 sinon. On l'enchaîne avec && (si vrai) et || (si faux). [ expression ] est la même commande ; son dernier argument doit être ], entouré d'espaces.",
+    "Mets les variables entre guillemets (\"$USER\") : une variable vide ou qui contient des espaces fausserait le test.",
+  ],
+  options: [
+    ["-e f", "f existe ; -f : fichier ordinaire ; -d : dossier ; -L (ou -h) : lien symbolique ; -p, -S, -b, -c : tube, socket, périphérique."],
+    ["-s f", "f existe et n'est pas vide."],
+    ["-r f", "tu peux lire f ; -w : y écrire ; -x : l'exécuter (ou traverser le dossier)."],
+    ["-u f", "bit setuid ; -g : setgid ; -k : sticky ; -O : f t'appartient ; -G : à ton groupe."],
+    ["-z s", "la chaîne s est vide ; -n s : elle ne l'est pas."],
+    ["a = b", "chaînes égales (aussi ==) ; a != b : différentes."],
+    ["a -eq b", "entiers égaux ; -ne différents, -lt <, -le ≤, -gt >, -ge ≥."],
+    ["a -nt b", "le fichier a est plus récent que b ; -ot : plus ancien ; -ef : le même fichier."],
+    ["!", "négation ; -a : et ; -o : ou ; \\( … \\) : parenthèses."],
+  ],
+  notSimulated: "[[ … ]], -t (terminal), -N, -v (variable définie).",
+  examples: [
+    [name === "[" ? "[ -f /etc/passwd ] && echo oui" : "test -f /etc/passwd && echo oui", "oui : le fichier existe."],
+    [name === "[" ? "[ -w /etc/passwd ] || echo non" : "test -w /etc/passwd || echo non", "peux-tu modifier ce fichier ?"],
+    [name === "[" ? "[ \"$USER\" = root ] || echo pas root" : "test \"$USER\" = root || echo pas root", "compare deux chaînes."],
+    [name === "[" ? "[ 3 -gt 2 ] && echo plus grand" : "test 3 -gt 2 && echo plus grand", "compare deux entiers."],
+  ],
+  seeAlso: name === "[" ? ["test", "true", "false"] : ["[", "true", "false"],
+});
 
 const testCommand: Command = {
   name: "test",
   summary: "Vérifie une condition (fichier, chaîne, entier).",
-  manual: TEST_MANUAL("test"),
+  manual: TEST_PAGE("test"),
   run: (ctx) => runTest(ctx, "test"),
 };
 
 const bracket: Command = {
   name: "[",
   summary: "Vérifie une condition : [ expression ] (comme test).",
-  manual: TEST_MANUAL("["),
+  manual: TEST_PAGE("["),
   run: (ctx) => runTest(ctx, "["),
 };
 
@@ -479,19 +514,25 @@ const bracket: Command = {
 const echo: Command = {
   name: "echo",
   summary: "Affiche du texte.",
-  manual: lines([
-    "echo [-n] [-e] [texte...]",
-    "",
-    "À quoi ça sert : afficher du texte, ou en envoyer à une autre commande avec un pipe (|).",
-    "",
-    "Options courantes :",
-    "  -n  n'ajoute pas de retour à la ligne final",
-    "      Exemple : echo -n bonjour | base64",
-    "  -e  interprète les séquences \\n (retour à la ligne), \\t (tabulation), \\\\ …",
-    "      Exemple : echo -e 'nom\\tvaleur'",
-    "",
-    "Exemple : echo Salut le monde",
-  ]),
+  manual: {
+    synopsis: ["echo [-neE] [texte...]"],
+    description: [
+      "echo affiche ses arguments, séparés par une espace, suivis d'un retour à la ligne. On s'en sert pour afficher une variable ($HOME), écrire dans un fichier (avec >) ou envoyer du texte à une autre commande (avec |).",
+      "Mets le texte entre apostrophes '…' pour qu'aucun caractère ($, *, !) ne soit interprété par le shell.",
+    ],
+    options: [
+      ["-n", "n'ajoute pas de retour à la ligne final."],
+      ["-e", "interprète les séquences \\n (retour à la ligne), \\t (tabulation), \\\\ (barre oblique)…"],
+      ["-E", "n'interprète pas ces séquences (par défaut)."],
+    ],
+    examples: [
+      ["echo Salut le monde", "affiche Salut le monde."],
+      ["echo $HOME", "affiche le chemin de ton dossier personnel."],
+      ["echo -n bonjour | base64", "encode le mot sans le retour à la ligne."],
+      ["echo 'nouvelle ligne' >> notes.txt", "ajoute une ligne à la fin d'un fichier."],
+    ],
+    seeAlso: ["printf", "cat"],
+  },
   run({ argv }) {
     let args = argv.slice(1);
     let newline = true;
@@ -550,21 +591,21 @@ function printfFloat(arg: string, errors: string[]): number {
 const printf: Command = {
   name: "printf",
   summary: "Affiche du texte mis en forme (%s, %d, %x…).",
-  manual: lines([
-    "printf FORMAT [arguments...]",
-    "",
-    "À quoi ça sert : afficher du texte selon un modèle. Chaque % du FORMAT est remplacé par un argument ;",
-    "le format est réutilisé tant qu'il reste des arguments. Pas de retour à la ligne automatique : ajoute \\n.",
-    "",
-    "Conversions : %s texte, %d entier, %x / %X hexadécimal, %o octal, %c caractère,",
-    "              %f nombre à virgule, %b texte avec séquences \\n, %% un signe %.",
-    "Largeur et précision : %5s (aligné à droite), %-5s (à gauche), %03d (zéros), %.2f (2 décimales).",
-    "",
-    "Exemples :",
-    "  printf '%s-%d\\n' port 80         affiche port-80",
-    "  printf '%s\\n' a b c              une ligne par argument",
-    "  printf '%x\\n' 255                affiche ff",
-  ]),
+  manual: {
+    synopsis: ["printf format [argument...]"],
+    description: [
+      "printf affiche du texte selon un modèle. Chaque % du format est remplacé par l'argument suivant ; le format est réutilisé tant qu'il reste des arguments. Il n'ajoute pas de retour à la ligne : écris \\n dans le format.",
+      "Conversions : %s texte, %d entier, %x et %X hexadécimal, %o octal, %c caractère, %f nombre à virgule, %b texte avec séquences \\n, %% un signe %. Largeur et précision : %5s (aligné à droite), %-5s (à gauche), %03d (zéros devant), %.2f (deux décimales).",
+    ],
+    examples: [
+      ["printf '%s-%d\\n' port 80", "affiche port-80."],
+      ["printf '%s\\n' a b c", "une ligne par argument."],
+      ["printf '%x\\n' 255", "255 en hexadécimal : ff."],
+      ["printf '%-10s %5s\\n' service port", "des colonnes alignées."],
+    ],
+    notSimulated: "-v variable (résultat dans une variable), %q, %(…)T.",
+    seeAlso: ["echo", "awk"],
+  },
   run({ argv }) {
     const args = argv.slice(1);
     if (args[0] === "--") args.shift();

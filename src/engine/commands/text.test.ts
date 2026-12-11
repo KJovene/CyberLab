@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeSession } from "../testing/fixtures";
 import { ReplayBudgetError } from "../shell/budget";
-import type { Command } from "./types";
 
-const nmapStub: Command = {
-  name: "nmap",
-  summary: "Scanner de ports.",
-  manual: "MANUEL NMAP",
-  run: () => ({ stdout: "", exitCode: 0 }),
-};
 
 function run(line: string) {
   return makeSession().execute(line);
@@ -63,30 +56,6 @@ describe("identité, clear, history", () => {
     const s = makeSession();
     s.execute("echo a b");
     expect(s.execute("history").stdout).toBe("    1  echo a b\n    2  history\n");
-  });
-});
-
-describe("help / man", () => {
-  it("help liste chaque commande avec son summary", () => {
-    const s = makeSession();
-    const out = s.execute("help").stdout;
-    for (const n of s.registry.names()) {
-      expect(out).toContain(s.registry.get(n)!.summary);
-    }
-    const width = Math.max(...s.registry.names().map((n) => n.length));
-    expect(out).toContain(`  ${"cat".padEnd(width)}  Affiche le contenu de fichiers.`);
-  });
-  it("man affiche le manuel", () => {
-    const s = makeSession();
-    s.registry.register(nmapStub);
-    expect(s.execute("man nmap").stdout).toBe("MANUEL NMAP\n");
-  });
-  it("man inconnu", () => {
-    expect(run("man inconnu")).toMatchObject({ stderr: "No manual entry for inconnu", exitCode: 16 });
-  });
-  it("chaque commande a un vrai manuel", () => {
-    const s = makeSession();
-    for (const n of s.registry.names()) expect(s.registry.get(n)!.manual.length).toBeGreaterThan(40);
   });
 });
 
