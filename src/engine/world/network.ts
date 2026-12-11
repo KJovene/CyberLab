@@ -7,8 +7,18 @@ export function isIpv4(s: string): boolean {
   return m !== null && m.slice(1).every((o) => Number(o) <= 255);
 }
 
-/** Résout une IP ou un nom d'hôte sur `world.hosts`. */
-export function resolveHost(world: World, target: string): Host | undefined {
+/** Adresse de bouclage : `localhost`, `127.x.y.z` (la machine elle-même). */
+export function isLoopback(target: string): boolean {
+  const t = target.toLowerCase();
+  return t === "localhost" || t === "localhost.localdomain" || (isIpv4(t) && t.startsWith("127."));
+}
+
+/**
+ * Résout une IP ou un nom d'hôte sur `world.hosts`. Avec `from` (la machine qui se connecte), une adresse
+ * de bouclage désigne `from` elle-même, comme sur un vrai système.
+ */
+export function resolveHost(world: World, target: string, from?: Host): Host | undefined {
+  if (from !== undefined && isLoopback(target)) return from;
   const t = target.toLowerCase();
   return world.hosts.find((h) => h.ip === target || h.hostname.toLowerCase() === t);
 }

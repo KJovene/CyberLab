@@ -506,7 +506,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
           </div>
         </aside>
       </main>
-      <MobileTabs tab={activeTab} onChange={changeTab} captured={correcting} />
+      <MobileTabs tab={activeTab} onChange={changeTab} correcting={correcting} />
     </div>
   );
 }

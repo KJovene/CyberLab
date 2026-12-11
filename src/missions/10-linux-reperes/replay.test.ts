@@ -34,7 +34,7 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       expect(s.vfs["10.10.10.10"][`${HOME}/archives/2023/exports/export-complet-2023.csv`]).toBeUndefined();
     },
   },
-  "par le nom : cd, find -name -exec cat, rm, puis grep -r (les deux chemins)": {
+  "par le nom : cd, find -name -exec cat, rm, puis grep -r (le premier fichier lu compte)": {
     actions: [
       cmd("cd archives"),
       cmd('find . -name "*passation*" -exec cat {} \\;'),
@@ -43,10 +43,10 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       cmd(`submit ${FLAG}`),
     ],
     check: (s) => {
-      expect(s.paths).toEqual(["par-nom", "par-date"]);
+      expect(s.paths).toEqual(["par-nom"]);
       // grep -r ~ lit tout le dossier personnel, mot de bienvenue et consignes compris.
       expect(s.objectives.every((o) => o.done)).toBe(true);
-      expect(s.prompt).toBe("recrue@poste-admin:/home/recrue/archives$ ");
+      expect(s.prompt).toBe("recrue@poste-admin:~/archives$ ");
     },
   },
 };
@@ -62,7 +62,7 @@ describe("premiers pas sur le poste : rejeu indépendant de l'horloge", () => {
 
   it("restore redonne la même partie que le jeu en direct", () => {
     const live = new MissionRun(def, { clock: REPLAY_CLOCKS[1] });
-    for (const a of SCENARIOS["par le nom : cd, find -name -exec cat, rm, puis grep -r (les deux chemins)"].actions) {
+    for (const a of SCENARIOS["par le nom : cd, find -name -exec cat, rm, puis grep -r (le premier fichier lu compte)"].actions) {
       if (a.type === "cmd") live.execute(a.line);
     }
     const restored = MissionRun.restore(def, live.actions(), { clock: REPLAY_CLOCKS[1] });

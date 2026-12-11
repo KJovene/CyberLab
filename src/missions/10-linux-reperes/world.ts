@@ -51,7 +51,7 @@ function homeFiles(): Record<string, string> {
   const files: Record<string, string> = {
     [WELCOME_PATH]: WELCOME_TXT,
     [CONSIGNES_PATH]: CONSIGNES_TXT,
-    [`${HOME}/.bashrc`]: "# ~/.bashrc: executed by bash(1) for non-login shells.\n\nalias ll='ls -alF'\nalias la='ls -A'\n",
+    [`${HOME}/.bashrc`]: "# ~/.bashrc: executed by bash(1) for non-login shells.\n\nHISTCONTROL=ignoreboth\nHISTSIZE=1000\nHISTFILESIZE=2000\n",
     [`${HOME}/.profile`]: "# ~/.profile: executed by the command interpreter for login shells.\nif [ -n \"$BASH_VERSION\" ]; then\n    . \"$HOME/.bashrc\"\nfi\n",
     [`${HOME}/Documents/contacts.txt`]: "Sophie Marchand (gérante) : poste 201\nLéa Fontaine (comptabilité) : poste 204\nHébergeur du site : support, ticket en ligne\n",
     [`${HOME}/Documents/procedures/nouvel-arrivant.txt`]: "Arrivée d'un salarié : créer son compte, lui remettre son badge, l'ajouter au groupe « equipe ».\n",

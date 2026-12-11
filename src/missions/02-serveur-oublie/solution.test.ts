@@ -41,24 +41,8 @@ describe("mission 2 — le serveur oublié", () => {
     }
   });
 
-  it("les commandes des derniers indices, dans l'ordre, valident chaque objectif : chemin « mot de passe deviné »", () => {
-    // Réponses aux questions des programmes interactifs, données par le texte de l'indice (après « — »).
-    const before: Record<string, string[]> = { connexion: ["bye"] };
-    const after: Record<string, string[]> = { "ftp-anonyme": ["anonymous", "anonymous"], connexion: ["yes", "Deploy2023!"] };
-    const run = new MissionRun(def, { clock });
-    def.objectives.forEach((o, i) => {
-      const line = o.hints[2].replace(/^Tape exactement : /, "").split(" — ")[0];
-      for (const l of before[o.id] ?? []) run.execute(l);
-      expect(run.execute(line).exitCode, line).toBe(0);
-      for (const a of after[o.id] ?? []) {
-        expect(o.hints[2], a).toContain(a);
-        run.execute(a);
-      }
-      expect(done(run), line).toEqual(def.objectives.slice(0, i + 1).map((x) => x.id));
-    });
-    expect(run.phase()).toBe("captured");
-    expect(run.pathsAchieved()).toEqual(["mot-de-passe-devine"]);
-  });
+  // Les commandes des indices 3, tapées telles quelles, valident chaque objectif (chemin « mot de passe
+  // deviné ») : src/missions/missions.test.ts.
 
   it("chemin « clé FTP » : FTP anonyme, notes et clé téléchargées, ssh -i sans mot de passe, flag", () => {
     const run = new MissionRun(def, { clock });

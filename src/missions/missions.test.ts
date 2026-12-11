@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkFix, fixOriginals } from "../engine/game/fix";
+import { MissionRun } from "../engine/game/missionRun";
 import { getMission, missions, nextMission } from "./index";
 
 describe("registre des missions", () => {
@@ -68,6 +69,46 @@ describe("registre des missions", () => {
       expect(r.validated).toBe(false);
       for (const a of r.attacks) expect(a.passed, a.id).toBe(false);
     }
+  });
+
+  /**
+   * Indices 3 joués tels quels : `before` (quitter un programme), `after` (réponses aux questions d'un
+   * programme interactif : nom, mot de passe), toutes données par les indices 1–2 ou le guide de l'objectif.
+   */
+  const HINT_RUNS: Record<string, { before?: Record<string, string[]>; after?: Record<string, string[]>; path: string }> = {
+    initiation: { path: "commentaire-html" },
+    boulangerie: { path: "identifiants-par-defaut" },
+    "serveur-oublie": {
+      before: { connexion: ["bye"] },
+      after: { "ftp-anonyme": ["anonymous", "anonymous"], connexion: ["yes", "Deploy2023!"] },
+      path: "mot-de-passe-devine",
+    },
+    "linux-reperes": { path: "par-nom" },
+    "linux-journaux": { path: "tube-direct" },
+    "linux-droits": { after: { confier: ["recrue"] }, path: "proprietaire" },
+  };
+
+  it.each(missions.map((m) => [m.id, m] as const))("%s : chaque indice 3 est une seule ligne qui, tapée telle quelle, valide son objectif", (_id, m) => {
+    const plan = HINT_RUNS[m.id];
+    expect(plan, `${m.id} : ajoute la mission à HINT_RUNS`).toBeDefined();
+    const run = new MissionRun(m, { clock: () => new Date("2026-12-10T09:00:00Z") });
+    m.objectives.forEach((o, i) => {
+      expect(o.hints[2]).toMatch(/^Tape exactement : [^\n]+$/);
+      const line = o.hints[2].replace(/^Tape exactement : /, "");
+      const told = [o.guide ?? "", o.hints[0], o.hints[1]].join("\n");
+      for (const l of plan.before?.[o.id] ?? []) {
+        expect(told, l).toContain(l);
+        run.execute(l);
+      }
+      expect(run.execute(line), line).toMatchObject({ exitCode: 0 });
+      for (const a of plan.after?.[o.id] ?? []) {
+        expect(told, a).toContain(a);
+        expect(run.execute(a).exitCode, a).toBe(0);
+      }
+      expect(run.objectives().filter((x) => x.done).map((x) => x.id), line).toEqual(m.objectives.slice(0, i + 1).map((x) => x.id));
+    });
+    expect(run.phase()).toBe("captured");
+    expect(run.pathsAchieved()).toEqual([plan.path]);
   });
 
   it("nextMission : la suivante dans l'ordre pas encore réussie (sans aucun verrou), une fois la mission courante réussie", () => {

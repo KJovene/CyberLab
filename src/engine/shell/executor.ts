@@ -22,6 +22,7 @@ import {
 } from "./limits";
 import { parseScript, ScriptReader } from "./parser";
 import { interactiveShell } from "../commands/bash";
+import { programAt } from "../commands/programs";
 import type { HostFrame } from "./modes";
 import type { ExecOutput, OutputChunk, ShellSession } from "./session";
 
@@ -661,6 +662,9 @@ function loopBody(ctx: Ctx, loop: ForLoop, items: readonly string[], body: Ctx, 
 
 function invoke(ctx: Ctx, argv: string[], stdin: string, stdinTerminal: boolean, stdinFile: { size: number } | null = null): CommandResult {
   const env = ctx.line.env;
+  // Chemin d'un programme simulé (`/usr/bin/cat f`, `/bin/ls`) : la commande elle-même, comme `which` la situe.
+  const program = programAt(env.registry, env.session.currentHost.vfs, env.session.cwd, env.session.home, argv[0]);
+  if (program !== null) argv = [program, ...argv.slice(1)];
   const name = argv[0];
   const cmd = env.registry.get(name);
   // `./f/` (fichier) : « Not a directory » ; `./dd/` (dossier) : « Is a directory », code 126 comme bash.
@@ -730,6 +734,10 @@ type ScriptLaunch = (fds: Fds, stdin: string) => Outcome;
  * du registre : `bash` seul, `bash --help`, options non simulées).
  */
 function scriptLaunch(ctx: Ctx, argv: string[]): ScriptLaunch | null {
+  const env = ctx.line.env;
+  // `/bin/bash f`, `/usr/bin/sh -c …` : le chemin d'un programme simulé désigne la commande.
+  const program = programAt(env.registry, env.session.currentHost.vfs, env.session.cwd, env.session.home, argv[0]);
+  if (program !== null) argv = [program, ...argv.slice(1)];
   const name = argv[0];
   if (name === "bash" || name === "sh") {
     let k = 1;
@@ -762,7 +770,7 @@ function scriptLaunch(ctx: Ctx, argv: string[]): ScriptLaunch | null {
     if (argv[1] === "--help") return null;
     return (fds, stdin) => sourceFile(ctx, argv, fds, stdin);
   }
-  if (name.includes("/") && !name.endsWith("/") && !ctx.line.env.registry.get(name)) {
+  if (name.includes("/") && !name.endsWith("/") && !env.registry.get(name)) {
     return (fds, stdin) => runFile(ctx, fds, stdin, { path: name, args: argv.slice(1), prog: "bash", exec: true });
   }
   return null;

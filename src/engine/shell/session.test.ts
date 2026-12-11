@@ -10,6 +10,13 @@ describe("ShellSession", () => {
     expect(s.prompt()).toBe("recrue@kali:~$ ");
     s.execute("cd /etc");
     expect(s.prompt()).toBe("recrue@kali:/etc$ ");
+    // Sous le dossier personnel : « ~ » en tête, comme \w de bash ; un nom qui commence pareil n'est pas abrégé.
+    s.execute("mkdir -p ~/a/b");
+    s.world.attacker.vfs.mkdirp("/home/recrue2");
+    s.execute("cd ~/a/b");
+    expect(s.prompt()).toBe("recrue@kali:~/a/b$ ");
+    s.execute("cd /home/recrue2");
+    expect(s.prompt()).toBe("recrue@kali:/home/recrue2$ ");
   });
 
   it("commande inconnue", () => {

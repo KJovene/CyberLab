@@ -8,6 +8,8 @@ export const HOME = "/home/recrue";
 export const FLAG = "198.51.100.73";
 
 export const TICKET_PATH = `${HOME}/ticket.txt`;
+/** Classement demandé par Sophie (joint au signalement envoyé à l'hébergeur). */
+export const RANKING_PATH = `${HOME}/classement.txt`;
 export const INVENTORY_PATH = `${HOME}/inventaire.txt`;
 export const AUTH_LOG = "/var/log/auth.log";
 export const SYSLOG = "/var/log/syslog";
@@ -24,7 +26,10 @@ L'hébergeur de notre serveur web (srv-web) nous signale une avalanche de
 connexions SSH ratées ces dernières 24 heures. Il peut bloquer une
 adresse IP pour nous, mais il veut savoir laquelle.
 
-J'ai besoin de connaître l'adresse IP qui a RATÉ LE PLUS de connexions.
+J'ai besoin de deux choses :
+  1. le classement des adresses par nombre de connexions ratées, dans
+     un fichier ~/classement.txt (je le joindrai au signalement) ;
+  2. l'adresse IP qui a RATÉ LE PLUS de connexions.
 
 Ce que je sais :
   - les journaux du serveur sont dans /var/log ;
@@ -86,7 +91,8 @@ Commence par lire le ticket, dans ton dossier personnel. Tu peux demander un ind
 export const OBJECTIVE_LABELS = {
   lireTicket: "Lire le ticket de Sophie",
   ouvrirJournal: "Ouvrir le journal des connexions",
-  inventaire: "Vérifier que l'adresse ne fait pas partie de l'atelier",
+  classement: "Classer les adresses par nombre d'échecs dans ~/classement.txt",
+  inventaire: "Vérifier que l'adresse en tête ne fait pas partie de l'atelier",
   flag: "Répondre au ticket avec l'adresse",
 };
 
@@ -97,18 +103,17 @@ export const GUIDES = {
 
 Un journal est long. « wc -l » compte ses lignes ; « head » en montre le début, « tail » la fin (tail -n 20 : les 20 dernières) ; « less » permet de le parcourir. Regarde à quoi ressemble une ligne « Failed password ».`,
 
-  inventaire: `Il faut maintenant compter les échecs par adresse. Aucune commande ne le fait seule, mais on peut en enchaîner plusieurs avec un tube « | » : la sortie de l'une devient l'entrée de la suivante.
+  classement: `Il faut maintenant compter les échecs par adresse. Aucune commande ne le fait seule, mais on peut en enchaîner plusieurs avec un tube « | » : la sortie de l'une devient l'entrée de la suivante.
 
 1. grep "Failed password" /var/log/auth.log : ne garde que les lignes d'échec.
 2. awk '{print $(NF-3)}' : ne garde que l'adresse. awk découpe chaque ligne en champs séparés par des espaces ; NF est le nombre de champs, et l'adresse est toujours le 4e en partant de la fin (« from ADRESSE port NUMÉRO ssh2 »). Autre façon : grep -o "from [0-9.]*" puis cut -d" " -f2.
 3. sort : trie les adresses, pour que les identiques se suivent.
 4. uniq -c : fusionne les lignes identiques qui se suivent, en les comptant.
 5. sort -rn : trie par nombre (-n), du plus grand au plus petit (-r).
-6. head -5 : les cinq premières.
 
-Construis le tube pas à pas, en ajoutant une commande à la fois pour voir ce qu'elle change. Tu peux aussi passer par un fichier : « > echecs.txt » enregistre une sortie, que tu traites ensuite.
+Construis le tube pas à pas, en ajoutant une commande à la fois (et « | head » pour ne voir que le début). Quand le classement te convient, « > classement.txt » l'enregistre dans le fichier que Sophie attend. Tu peux aussi travailler par étapes : « > echecs.txt » enregistre les lignes d'échec, que tu comptes ensuite depuis ce fichier.`,
 
-Avant de répondre, vérifie dans ~/inventaire.txt que l'adresse en tête n'est pas une machine de l'atelier (grep cherche aussi dans un fichier).`,
+  inventaire: `Ton classement est prêt : « head -3 classement.txt » montre les trois adresses les plus insistantes, avec leur nombre d'échecs. Avant de répondre, un enquêteur vérifie que l'adresse en tête n'est pas une machine de l'atelier : la liste est dans ~/inventaire.txt (grep cherche une adresse dans un fichier).`,
 
   flag: `L'adresse en tête de ton classement n'est pas une machine de l'atelier : c'est elle que l'hébergeur doit bloquer. Réponds au ticket avec « submit » suivi de l'adresse seule (quatre nombres séparés par des points).`,
 };
@@ -124,20 +129,25 @@ export const HINTS = {
     "« tail -n 20 fichier » affiche les 20 dernières lignes ; « grep motif fichier » ne garde que les lignes qui contiennent le motif.",
     "Tape exactement : tail -n 20 /var/log/auth.log",
   ] as [string, string, string],
+  classement: [
+    "Il faut garder les lignes « Failed password », en extraire l'adresse, puis compter combien de fois chaque adresse revient. sort, uniq -c et sort -rn savent trier et compter ; « > fichier » enregistre le résultat.",
+    `Le classement s'obtient en un seul tube : grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn — ajoute « > classement.txt » à la fin pour l'enregistrer.`,
+    `Tape exactement : grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > classement.txt`,
+  ] as [string, string, string],
   inventaire: [
-    "Il faut garder les lignes « Failed password », en extraire l'adresse, puis compter combien de fois chaque adresse revient. sort, uniq -c et sort -rn savent trier et compter.",
-    `Le classement s'obtient en un seul tube : grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | head -5`,
-    "Tape exactement : cat inventaire.txt — puis cherche si l'adresse en tête de ton classement y figure.",
+    "La liste des machines de l'atelier est dans ton dossier personnel : inventaire.txt.",
+    "« head -1 classement.txt » donne l'adresse en tête ; « cat inventaire.txt » affiche la liste des machines de l'atelier : l'adresse y figure-t-elle ?",
+    "Tape exactement : cat inventaire.txt",
   ] as [string, string, string],
   flag: [
     "La réponse est l'adresse IP en tête de ton classement, celle qui a le plus d'échecs.",
-    "Dans la sortie de uniq -c, chaque ligne donne le nombre d'échecs puis l'adresse. Réponds avec « submit » suivi de l'adresse seule.",
+    "Chaque ligne du classement donne le nombre d'échecs puis l'adresse (« head -1 classement.txt »). Réponds avec « submit » suivi de l'adresse seule.",
     `Tape exactement : submit ${FLAG}`,
   ] as [string, string, string],
 };
 
 export const PATH_LABELS = {
-  tube: "Le classement lu à la sortie d'un seul tube",
+  tube: "Le classement tiré du journal en un seul tube",
   fichier: "Les échecs extraits dans un fichier, puis comptés",
 };
 
@@ -153,7 +163,7 @@ CE QUE TU AS APPRIS
 - Filtrer : grep garde les lignes qui contiennent un motif (-c les compte, -v garde les autres, -o n'affiche que la partie trouvée).
 - Découper : awk '{print $N}' ou cut -d" " -fN extraient un champ ; awk sait compter depuis la fin ($NF, $(NF-3)), utile quand les lignes n'ont pas toutes le même nombre de champs (« for root » contre « for invalid user admin »).
 - Compter : sort | uniq -c | sort -rn est le classement le plus utilisé de l'administration Linux.
-- Enchaîner : le tube « | » relie des petites commandes qui font chacune une seule chose. Passer par un fichier intermédiaire (> echecs.txt) permet de vérifier chaque étape.
+- Enchaîner : le tube « | » relie des petites commandes qui font chacune une seule chose ; « > fichier » enregistre le résultat. Passer par un fichier intermédiaire (> echecs.txt) permet de vérifier chaque étape.
 
 SUR UN VRAI SYSTÈME
 Ce que tu as vu est une attaque par force brute : des robots essaient des noms de comptes courants (root, admin, test…) et des mots de passe fréquents, sur toutes les adresses d'Internet, sans relâche. Les vrais serveurs en reçoivent tous les jours. Les parades : SSH par clé seulement (PasswordAuthentication no), pas de connexion directe de root, et fail2ban, un service qui lit ce même auth.log et bloque automatiquement une adresse après quelques échecs. Sur les systèmes récents, « journalctl -u ssh » lit les mêmes informations dans le journal de systemd.

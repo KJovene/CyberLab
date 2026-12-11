@@ -17,11 +17,11 @@ export type Connection =
   | { ok: false; error: "unresolved" | "unreachable" | "refused" };
 
 /**
- * Connexion TCP : nom inconnu → `unresolved` ; IP sans hôte ou hôte éteint → `unreachable` ; port fermé
- * (ou service arrêté) → `refused`.
+ * Connexion TCP depuis `from` (bouclage : `localhost`, `127.0.0.1` désignent `from`) : nom inconnu →
+ * `unresolved` ; IP sans hôte ou hôte éteint → `unreachable` ; port fermé (ou service arrêté) → `refused`.
  */
-export function connect(world: World, host: string, port: number): Connection {
-  const target = resolveHost(world, host);
+export function connect(world: World, host: string, port: number, from?: Host): Connection {
+  const target = resolveHost(world, host, from);
   if (!target) return { ok: false, error: isIpv4(host) ? "unreachable" : "unresolved" };
   if (!target.up) return { ok: false, error: "unreachable" };
   // Un service arrêté (`systemctl stop`, processus tué) ne répond plus : port fermé.

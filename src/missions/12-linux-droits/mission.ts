@@ -25,6 +25,8 @@ const permOf = (path: string) => (e: GameEvent): e is PermChanged => e.type === 
 const isSecrets = permOf(SECRETS_PATH);
 /** Plus aucun droit pour les autres comptes (chmod 600, 640, o-r, o=…). */
 const secretsClosed = (e: GameEvent) => isSecrets(e) && (e.mode & 0o007) === 0;
+/** Fichier confié au service : appli propriétaire, ou appli groupe d'un fichier de root. */
+const entrusted = (e: PermChanged) => e.owner === SERVICE_USER || (e.owner === "root" && e.group === SERVICE_USER);
 
 /**
  * Lecture des secrets avec l'identité du service : `sudo -u appli cat …` émet le changement d'utilisateur
@@ -55,8 +57,9 @@ function serviceReadAfterClosing(ev: readonly GameEvent[]): boolean {
 
 /**
  * Façon dont les secrets ont été rendus au service, d'après le dernier changement de droits du fichier
- * avant la première bonne réponse (le code n'est affiché que lorsque la supervision est au vert) : appli
- * propriétaire, ou appli groupe d'un fichier qui ne lui appartient pas. Les deux s'excluent.
+ * avant la première bonne réponse (le code n'est affiché que lorsque la supervision est au vert, ce qui
+ * exige un propriétaire root ou appli) : appli propriétaire, ou root propriétaire et appli groupe. Les deux
+ * s'excluent.
  */
 function secretsOwnership(ev: readonly GameEvent[]): "proprietaire" | "groupe" | null {
   const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
@@ -64,7 +67,7 @@ function secretsOwnership(ev: readonly GameEvent[]): "proprietaire" | "groupe" |
   const last = ev.slice(0, captured).filter(isSecrets).at(-1);
   if (!last || (last.mode & 0o007) !== 0) return null;
   if (last.owner === SERVICE_USER) return "proprietaire";
-  return last.group === SERVICE_USER ? "groupe" : null;
+  return last.owner === "root" && last.group === SERVICE_USER ? "groupe" : null;
 }
 
 export const linuxDroits: MissionDefinition = {
@@ -84,6 +87,13 @@ export const linuxDroits: MissionDefinition = {
       guide: GUIDES.supervision,
       isDone: (ev) => ev.some((e) => e.type === "http_request" && e.host === HOST_IP && e.port === SUPERVISION_PORT && e.status === 200),
       hints: HINTS.supervision,
+    },
+    {
+      id: "confier",
+      label: OBJECTIVE_LABELS.confier,
+      guide: GUIDES.confier,
+      isDone: (ev) => ev.some((e) => isSecrets(e) && entrusted(e)),
+      hints: HINTS.confier,
     },
     {
       id: "secrets",

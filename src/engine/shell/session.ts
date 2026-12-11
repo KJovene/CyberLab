@@ -543,7 +543,8 @@ export class ShellSession {
     const mode = this.mode;
     if (mode) return mode.prompt();
     const { host, user, home, cwd, cred } = this.frame;
-    const shown = cwd === home ? "~" : cwd;
+    // Comme \w de bash : le dossier personnel en tête du chemin s'abrège en « ~ » (Ruling P7-R26).
+    const shown = cwd === home ? "~" : home !== "/" && cwd.startsWith(`${home}/`) ? `~${cwd.slice(home.length)}` : cwd;
     return `${user}@${host.hostname.split(".")[0]}:${shown}${cred.uid === 0 ? "#" : "$"} `;
   }
 

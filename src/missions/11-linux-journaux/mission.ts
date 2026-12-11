@@ -12,6 +12,7 @@ import {
   OBJECTIVE_LABELS,
   PATH_CATEGORIES,
   PATH_LABELS,
+  RANKING_PATH,
   SUMMARY,
   TICKET_PATH,
   TITLE,
@@ -22,27 +23,66 @@ import { createJournauxWorld } from "./world";
 const read = (path: string) => (e: GameEvent) => e.type === "file_read" && e.host === HOST_IP && e.path === path;
 
 /**
- * Comment le joueur a obtenu sa réponse, d'après les événements qui précèdent sa première bonne réponse.
- * Compter avec awk, avec cut ou avec grep -c ne laisse aucune trace différente dans le monde (tous lisent
- * auth.log) : les chemins se distinguent donc par les fichiers produits. « Par étapes » : un fichier écrit
- * par le joueur (> echecs.txt, tee, cp…) puis relu, après une lecture du journal. « Un seul tube » : la
- * réponse lue directement dans le terminal, sans fichier intermédiaire relu. Les deux s'excluent et ne
- * changent plus après la capture.
+ * Filiation des fichiers écrits par le joueur à partir du journal : génération 1 pour un fichier tiré
+ * directement d'auth.log (`grep … auth.log | … > f`, `cp auth.log f`), 2 pour un fichier tiré d'un fichier
+ * de génération 1, etc. Une écriture vient de la dernière lecture de fichier qui la précède (dans un tube, la
+ * lecture du premier maillon) ; une redirection `> f` crée son fichier juste avant le `command_run` de sa
+ * commande, dont la lecture suit (`awk … echecs.txt > f`) et l'emporte si elle vient du journal. Une écriture sans lecture d'un fichier du
+ * journal (echo x > f) efface la filiation ; une suppression aussi. Heuristique assumée : un fichier écrit
+ * juste après une lecture du journal, sur une autre ligne, passe pour en être tiré.
+ *
+ * `onWrite` reçoit chaque écriture avec sa génération (`undefined` : sans lien avec le journal).
+ */
+function lineage(ev: readonly GameEvent[], onWrite: (path: string, gen: number | undefined, index: number) => void): void {
+  const gen = new Map<string, number>([[AUTH_LOG, 0]]);
+  let lastRead: string | undefined;
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.type === "file_read" && e.host === HOST_IP) lastRead = e.path;
+    else if (e.type === "file_deleted" && e.host === HOST_IP) gen.delete(e.path);
+    else if ((e.type === "file_created" || e.type === "file_modified") && e.host === HOST_IP && e.path !== AUTH_LOG) {
+      // Redirection ouverte avant sa commande : la lecture qui suit le command_run est sa source, si elle vient
+      // du journal (sinon, deux command_run identiques fusionnés peuvent masquer la frontière de commande :
+      // on garde la lecture précédente, celle du premier maillon du tube).
+      const after = ev[i + 2];
+      const next = ev[i + 1]?.type === "command_run" && after?.type === "file_read" && after.host === HOST_IP && after.path !== e.path ? gen.get(after.path) : undefined;
+      const g = next ?? (lastRead === undefined ? undefined : gen.get(lastRead));
+      if (g === undefined) gen.delete(e.path);
+      else gen.set(e.path, g + 1);
+      onWrite(e.path, g === undefined ? undefined : g + 1, i);
+    }
+  }
+}
+
+/** Le classement demandé a été tiré du journal (directement ou par étapes). */
+function rankingWritten(ev: readonly GameEvent[]): boolean {
+  let written = false;
+  lineage(ev, (path, gen) => {
+    if (path === RANKING_PATH && gen !== undefined) written = true;
+  });
+  return written;
+}
+
+/**
+ * Méthode du joueur, d'après la dernière écriture de ~/classement.txt avant sa première bonne réponse :
+ * tiré du journal en un seul tube (génération 1), ou d'un fichier intermédiaire lui-même tiré du journal
+ * (génération 2 ou plus). Les deux s'excluent et ne changent plus après la capture. Sans classement tiré
+ * du journal (réponse recopiée d'un indice, tail puis submit), aucun chemin.
  */
 function approach(ev: readonly GameEvent[]): "tube" | "fichier" | null {
   const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
   if (captured < 0) return null;
-  const before = ev.slice(0, captured);
-  const logRead = before.findIndex(read(AUTH_LOG));
-  if (logRead < 0) return null;
-  const written = new Set<string>();
-  for (let i = 0; i < before.length; i++) {
-    const e = before[i];
-    if (e.type === "file_created" || e.type === "file_modified") {
-      if (e.host === HOST_IP && e.path !== AUTH_LOG) written.add(e.path);
-    } else if (e.type === "file_read" && e.host === HOST_IP && written.has(e.path) && i > logRead) return "fichier";
-  }
-  return "tube";
+  let last: number | undefined;
+  lineage(ev.slice(0, captured), (path, gen) => {
+    if (path === RANKING_PATH) last = gen;
+  });
+  return last === undefined ? null : last === 1 ? "tube" : "fichier";
+}
+
+/** L'inventaire consulté après le journal : la vérification de l'adresse trouvée. */
+function inventoryChecked(ev: readonly GameEvent[]): boolean {
+  const log = ev.findIndex(read(AUTH_LOG));
+  return log >= 0 && ev.slice(log + 1).some(read(INVENTORY_PATH));
 }
 
 export const linuxJournaux: MissionDefinition = {
@@ -71,10 +111,17 @@ export const linuxJournaux: MissionDefinition = {
       hints: HINTS.ouvrirJournal,
     },
     {
+      id: "classement",
+      label: OBJECTIVE_LABELS.classement,
+      guide: GUIDES.classement,
+      isDone: rankingWritten,
+      hints: HINTS.classement,
+    },
+    {
       id: "inventaire",
       label: OBJECTIVE_LABELS.inventaire,
       guide: GUIDES.inventaire,
-      isDone: (ev) => ev.some(read(INVENTORY_PATH)),
+      isDone: inventoryChecked,
       hints: HINTS.inventaire,
     },
     {

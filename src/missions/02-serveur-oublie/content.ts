@@ -239,8 +239,8 @@ export const HINTS = {
   ] as [string, string, string],
   ftpAnonyme: [
     "Le port 21 est un serveur FTP. Beaucoup de serveurs FTP acceptent un compte invité, sans vrai mot de passe.",
-    "Connecte-toi avec ftp 10.10.3.10. À la question Name, réponds anonymous ; au mot de passe, n'importe quoi (une adresse e-mail, par convention).",
-    "Tape exactement : ftp 10.10.3.10 — puis anonymous comme Name, et anonymous comme mot de passe",
+    "Connecte-toi avec ftp 10.10.3.10. À la question Name, réponds anonymous ; au mot de passe, n'importe quoi (anonymous, ou une adresse e-mail, par convention).",
+    "Tape exactement : ftp 10.10.3.10",
   ] as [string, string, string],
   notes: [
     "À l'invite ftp>, ls liste le dossier distant et cd change de dossier. Regarde ce que contient pub/.",
@@ -249,8 +249,8 @@ export const HINTS = {
   ] as [string, string, string],
   connexion: [
     "Quitte ftp (bye) et lis les notes avec cat : elles citent un compte, la règle de son mot de passe et une vieille clé SSH rangée dans pub/old/.",
-    "Deux chemins : applique la règle (Deploy + l'année de la migration + !), ou télécharge la clé (get pub/old/deploy_id_ed25519) et utilise-la avec ssh -i. À la première connexion, réponds yes.",
-    "Tape exactement : ssh deploy@10.10.3.10 — puis yes, puis le mot de passe Deploy2023!",
+    "Deux chemins : applique la règle (Deploy + l'année de la migration + !, soit Deploy2023!), ou télécharge la clé (get pub/old/deploy_id_ed25519) et utilise-la avec ssh -i. À la première connexion, réponds yes.",
+    "Tape exactement : ssh deploy@10.10.3.10",
   ] as [string, string, string],
   lireFlag: [
     "Une fois connecté, tes commandes s'exécutent sur le serveur. Liste le dossier personnel de deploy avec ls.",

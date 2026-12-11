@@ -1,7 +1,7 @@
 import { createHttpService } from "../../engine/services/http";
 import { canExec, canRead, canWrite, modeString, type Cred } from "../../engine/world/perm";
 import type { Host, Service, World } from "../../engine/world/types";
-import { credFor, groupName, userDb, userName } from "../../engine/world/users";
+import { credFor, prepareHost, userDb } from "../../engine/world/users";
 import { Vfs, type NodeInfo } from "../../engine/world/vfs";
 import {
   APP_CONF,
@@ -9,6 +9,7 @@ import {
   APP_DIR,
   BACKUP_SCRIPT,
   CRONTAB,
+  DB_PASSWORD_LINE,
   FLAG,
   HOST_IP,
   HOSTNAME,
@@ -19,13 +20,47 @@ import {
   SECRETS_PATH,
   SERVICE_USER,
   SUDOERS,
+  SUPERVISION_BIN,
+  SUPERVISION_BIN_PATH,
   SUPERVISION_PORT,
+  SUPERVISION_UNIT,
+  SUPERVISION_UNIT_PATH,
   TICKET_PATH,
   TICKET_TXT,
 } from "./content";
 
 /** Comptes du serveur (uid imposés : le monde les fixe avant la préparation). */
 const UID = { recrue: 1000, lea: 1001, marc: 1002, appli: 997 };
+
+/** Fichiers de comptes et de délégation surveillés : ils doivent rester ceux de l'installation. */
+const ACCOUNT_FILES = ["/etc/passwd", "/etc/group", "/etc/sudoers"];
+
+/**
+ * Base de comptes d'origine, relevée à la préparation du serveur : la supervision juge les droits avec elle,
+ * pas avec un /etc/passwd que la délégation aurait permis de réécrire.
+ */
+interface Reference {
+  /** Comptes autres que root, avec leurs groupes. */
+  accounts: Cred[];
+  users: Map<number, string>;
+  groups: Map<number, string>;
+  files: Map<string, { content: string; mode: number; owner: number; group: number }>;
+}
+
+function snapshot(host: Host): Reference {
+  const db = userDb(host);
+  const files = new Map<string, { content: string; mode: number; owner: number; group: number }>();
+  for (const path of ACCOUNT_FILES) {
+    const info = host.vfs.stat(path)!;
+    files.set(path, { content: host.vfs.read(path), mode: info.mode, owner: info.owner, group: info.group });
+  }
+  return {
+    accounts: db.users.filter((u) => u.uid !== 0).map((u) => credFor(host, u.name)).filter((c): c is Cred => c !== null),
+    users: new Map(db.users.map((u) => [u.uid, u.name])),
+    groups: new Map(db.groups.map((g) => [g.gid, g.name])),
+    files,
+  };
+}
 
 /** Dossiers parents de `path` (sans lui), de la racine au plus proche. */
 function parents(path: string): string[] {
@@ -43,20 +78,12 @@ function reaches(host: Host, path: string, cred: Cred, test: (info: NodeInfo, cr
   return info !== null && test(info, cred);
 }
 
-/** Comptes du serveur (root excepté), d'après /etc/passwd, avec leur identité. */
-function accounts(host: Host): Cred[] {
-  return userDb(host)
-    .users.filter((u) => u.uid !== 0)
-    .map((u) => credFor(host, u.name))
-    .filter((c): c is Cred => c !== null);
-}
-
-/** Description d'un nœud comme ls -l : « -rw-r--r-- lea lea ». */
-function lsLike(host: Host, path: string): string {
+/** Description d'un nœud comme ls -l, avec les noms d'origine : « -rw-r--r-- lea lea ». */
+function lsLike(host: Host, ref: Reference, path: string): string {
   const info = host.vfs.lstat(path);
   if (!info) return "introuvable";
   const type = info.kind === "dir" ? "d" : info.kind === "symlink" ? "l" : "-";
-  return `${modeString(type, info.mode)} ${userName(host, info.owner)} ${groupName(host, info.group)}`;
+  return `${modeString(type, info.mode)} ${ref.users.get(info.owner) ?? info.owner} ${ref.groups.get(info.group) ?? info.group}`;
 }
 
 /** Noms des comptes concernés, ou « tous les comptes » quand les autres ont le droit. */
@@ -66,32 +93,65 @@ function who(names: string[], all: number): string {
 
 type Check = { ok: boolean; title: string; detail: string[] };
 
+/** Fichiers autres que les secrets qui contiennent le mot de passe de la base (copies, sauvegardes). */
+function secretCopies(host: Host): string[] {
+  return host.vfs.tree("/").filter((p) => {
+    if (p === SECRETS_PATH) return false;
+    const info = host.vfs.lstat(p);
+    return info?.kind === "file" && info.device === undefined && host.vfs.read(p).includes(DB_PASSWORD_LINE);
+  });
+}
+
 /**
- * Contrôles de la supervision, relus à chaque visite de la page (état réel du serveur) : le fichier de
- * secrets n'est lisible que par appli (et root), appli le lit toujours ; le script de sauvegarde
- * appartient à root, personne d'autre ne peut le modifier (ni le remplacer dans son dossier), et il reste
- * exécutable.
+ * Contrôles de la supervision, relus à chaque visite de la page (état réel du serveur, comptes d'origine) :
+ * - les fichiers de comptes et la délégation sudo sont ceux de l'installation ;
+ * - le fichier de secrets lui-même (pas seulement son dossier) n'a plus aucun droit pour les autres, il
+ *   appartient à root ou à appli, seul appli (et root) peut le lire, et appli le lit toujours ;
+ * - aucune copie lisible du mot de passe ne traîne ailleurs ;
+ * - le script de sauvegarde appartient à root, personne d'autre ne peut le modifier (ni le remplacer dans
+ *   son dossier), et il reste exécutable.
  */
-export function supervisionChecks(host: Host): Check[] {
-  const users = accounts(host);
+export function supervisionChecks(host: Host, ref: Reference): Check[] {
+  const users = ref.accounts;
   const service = users.find((c) => c.user === SERVICE_USER);
+  const others = users.filter((c) => c.user !== SERVICE_USER);
   const checks: Check[] = [];
 
-  if (host.vfs.stat(SECRETS_PATH)?.kind !== "file") {
+  const tampered = ACCOUNT_FILES.filter((path) => {
+    const now = host.vfs.stat(path);
+    const was = ref.files.get(path)!;
+    return now?.kind !== "file" || now.mode !== was.mode || now.owner !== was.owner || now.group !== was.group || host.vfs.read(path) !== was.content;
+  });
+  if (tampered.length > 0) {
+    checks.push({
+      ok: false,
+      title: "comptes et délégations",
+      detail: [`${tampered.join(", ")} : modifié depuis l'installation (contenu ou droits)`, "les comptes et les droits sudo ne se changent pas pour faire passer un contrôle"],
+    });
+  }
+
+  const secrets = host.vfs.stat(SECRETS_PATH);
+  if (secrets?.kind !== "file") {
     checks.push({ ok: false, title: SECRETS_PATH, detail: ["fichier introuvable : la facturation ne peut plus démarrer"] });
   } else {
-    const readers = users.filter((c) => c.user !== SERVICE_USER && reaches(host, SECRETS_PATH, c, canRead)).map((c) => c.user);
+    const problems: string[] = [];
+    const owner = ref.users.get(secrets.owner) ?? String(secrets.owner);
+    if ((secrets.mode & 0o007) !== 0) {
+      const closedDir = others.every((c) => !reaches(host, SECRETS_PATH, c, canRead));
+      problems.push(
+        closedDir
+          ? `le fichier lui-même reste ouvert à tous (${lsLike(host, ref, SECRETS_PATH)}) : seul son dossier bloque l'accès, une copie ou un déplacement le rouvrirait`
+          : `lisible par ${who(others.filter((c) => reaches(host, SECRETS_PATH, c, canRead)).map((c) => c.user), others.length)} (${lsLike(host, ref, SECRETS_PATH)})`,
+      );
+    } else {
+      const readers = others.filter((c) => reaches(host, SECRETS_PATH, c, canRead)).map((c) => c.user);
+      if (readers.length > 0) problems.push(`lisible par ${who(readers, others.length)} (${lsLike(host, ref, SECRETS_PATH)})`);
+    }
+    if (secrets.owner !== 0 && owner !== SERVICE_USER) problems.push(`appartient à ${owner} : son propriétaire peut en rouvrir les droits à tout moment (attendu : root ou ${SERVICE_USER})`);
     checks.push(
-      readers.length === 0
-        ? { ok: true, title: SECRETS_PATH, detail: [`lisible par le service ${SERVICE_USER} seulement (${lsLike(host, SECRETS_PATH)})`] }
-        : {
-            ok: false,
-            title: SECRETS_PATH,
-            detail: [
-              `lisible par ${who(readers, users.length - 1)} (${lsLike(host, SECRETS_PATH)})`,
-              `attendu : lisible par le compte du service « ${SERVICE_USER} » seulement`,
-            ],
-          },
+      problems.length === 0
+        ? { ok: true, title: SECRETS_PATH, detail: [`lisible par le service ${SERVICE_USER} seulement (${lsLike(host, ref, SECRETS_PATH)})`] }
+        : { ok: false, title: SECRETS_PATH, detail: [...problems, `attendu : lisible par le compte du service « ${SERVICE_USER} » seulement`] },
     );
     const serviceReads = service !== undefined && reaches(host, SECRETS_PATH, service, canRead);
     checks.push(
@@ -101,20 +161,31 @@ export function supervisionChecks(host: Host): Check[] {
     );
   }
 
+  const leaks = secretCopies(host)
+    .map((path) => ({ path, readers: others.filter((c) => reaches(host, path, c, canRead)).map((c) => c.user) }))
+    .filter((l) => l.readers.length > 0);
+  if (leaks.length > 0) {
+    checks.push({
+      ok: false,
+      title: "copies du mot de passe",
+      detail: [...leaks.map((l) => `${l.path} : lisible par ${who(l.readers, others.length)} (${lsLike(host, ref, l.path)})`), "une copie lisible fait fuir le secret autant que l'original : supprime-la"],
+    });
+  }
+
   const script = host.vfs.stat(SCRIPT_PATH);
   if (script?.kind !== "file") {
     checks.push({ ok: false, title: SCRIPT_PATH, detail: ["fichier introuvable : la sauvegarde de cette nuit échouera"] });
   } else {
     const problems: string[] = [];
-    if (script.owner !== 0) problems.push(`appartient à ${userName(host, script.owner)} au lieu de root`);
+    if (script.owner !== 0) problems.push(`appartient à ${ref.users.get(script.owner) ?? script.owner} au lieu de root`);
     const writers = users.filter((c) => reaches(host, SCRIPT_PATH, c, canWrite)).map((c) => c.user);
-    if (writers.length > 0) problems.push(`modifiable par ${who(writers, users.length)} (${lsLike(host, SCRIPT_PATH)})`);
+    if (writers.length > 0) problems.push(`modifiable par ${who(writers, users.length)} (${lsLike(host, ref, SCRIPT_PATH)})`);
     const replacers = users.filter((c) => reaches(host, SCRIPT_DIR, c, canWrite)).map((c) => c.user);
-    if (replacers.length > 0) problems.push(`son dossier ${SCRIPT_DIR} est modifiable par ${who(replacers, users.length)} (${lsLike(host, SCRIPT_DIR)})`);
+    if (replacers.length > 0) problems.push(`son dossier ${SCRIPT_DIR} est modifiable par ${who(replacers, users.length)} (${lsLike(host, ref, SCRIPT_DIR)})`);
     if ((script.mode & 0o111) === 0) problems.push("n'est plus exécutable : la sauvegarde de cette nuit échouera");
     checks.push(
       problems.length === 0
-        ? { ok: true, title: SCRIPT_PATH, detail: [`modifiable par root seulement, exécutable (${lsLike(host, SCRIPT_PATH)})`] }
+        ? { ok: true, title: SCRIPT_PATH, detail: [`modifiable par root seulement, exécutable (${lsLike(host, ref, SCRIPT_PATH)})`] }
         : { ok: false, title: SCRIPT_PATH, detail: [...problems, "ce script est lancé chaque nuit par root (/etc/crontab)"] },
     );
   }
@@ -122,8 +193,8 @@ export function supervisionChecks(host: Host): Check[] {
 }
 
 /** Page d'état (texte brut) : les contrôles, puis le code de clôture quand tout est au vert. */
-export function supervisionPage(host: Host): string {
-  const checks = supervisionChecks(host);
+export function supervisionPage(host: Host, ref: Reference): string {
+  const checks = supervisionChecks(host, ref);
   const alerts = checks.filter((c) => !c.ok).length;
   const lines = [`Supervision Atelier Lumen - ${HOSTNAME}`, "========================================", "Contrôle des fichiers sensibles", ""];
   for (const c of checks) {
@@ -142,7 +213,7 @@ export function supervisionPage(host: Host): string {
   return `${lines.join("\n")}\n`;
 }
 
-function supervisionService(): Service {
+function supervisionService(ref: Reference): Service {
   const http = createHttpService({
     port: SUPERVISION_PORT,
     version: "supervision-lumen 1.4",
@@ -151,7 +222,7 @@ function supervisionService(): Service {
       {
         method: "GET",
         path: "/",
-        handle: (_req, ctx) => ({ status: 200, headers: { "Content-Type": "text/plain; charset=UTF-8" }, body: supervisionPage(ctx.host) }),
+        handle: (_req, ctx) => ({ status: 200, headers: { "Content-Type": "text/plain; charset=UTF-8" }, body: supervisionPage(ctx.host, ref) }),
       },
     ],
   });
@@ -177,6 +248,8 @@ export function createDroitsWorld(clock: () => Date): World {
       "/srv/partage/plans/maison-dupont.txt": "Plans de la maison Dupont, version 3.\n",
       "/srv/partage/administratif/planning.txt": "Planning des chantiers de décembre.\n",
       "/home/lea/notes.txt": "Installation de la facturation : fait, il ne reste qu'à la tester.\n",
+      [SUPERVISION_UNIT_PATH]: SUPERVISION_UNIT,
+      [SUPERVISION_BIN_PATH]: SUPERVISION_BIN,
     },
     ["/home/marc", "/var/backups"],
   );
@@ -189,6 +262,8 @@ export function createDroitsWorld(clock: () => Date): World {
   vfs.setAttrs(SECRETS_PATH, { owner: UID.lea, group: UID.lea, mode: 0o644, mtime: new Date(now - 14 * 3_600_000) });
   vfs.setAttrs(SCRIPT_PATH, { mode: 0o777, mtime: new Date(now - 200 * DAY) });
   vfs.setAttrs("/srv/partage", { mode: 0o2775 });
+  vfs.setAttrs(SUPERVISION_BIN_PATH, { mode: 0o755, mtime: new Date(now - 200 * DAY) });
+  vfs.setAttrs(SUPERVISION_UNIT_PATH, { mtime: new Date(now - 200 * DAY) });
 
   const host: Host = {
     ip: HOST_IP,
@@ -196,7 +271,7 @@ export function createDroitsWorld(clock: () => Date): World {
     os: "Debian GNU/Linux 12 (bookworm)",
     up: true,
     vfs,
-    services: [{ port: 22, protocol: "tcp", name: "ssh", version: "OpenSSH 9.2p1 Debian 2+deb12u3 (protocol 2.0)" }, supervisionService()],
+    services: [{ port: 22, protocol: "tcp", name: "ssh", version: "OpenSSH 9.2p1 Debian 2+deb12u3 (protocol 2.0)" }],
     accounts: [
       { user: "recrue", password: PLAYER_PASSWORD, uid: UID.recrue, gid: UID.recrue, groups: ["equipe"] },
       { user: "lea", password: "Lea-Compta-Fontaine-7", uid: UID.lea, gid: UID.lea, groups: ["equipe"] },
@@ -204,5 +279,9 @@ export function createDroitsWorld(clock: () => Date): World {
       { user: SERVICE_USER, password: "", uid: UID.appli, gid: UID.appli, home: APP_DIR, shell: "/usr/sbin/nologin" },
     ],
   };
+  // Comptes générés dès maintenant (/etc/passwd, /etc/group, /etc/shadow) : la supervision relève la base
+  // d'origine avant toute commande du joueur.
+  prepareHost(host, { player: true });
+  host.services.push(supervisionService(snapshot(host)));
   return { hosts: [host], attacker: host, clock };
 }

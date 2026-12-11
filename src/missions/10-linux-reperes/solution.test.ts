@@ -39,16 +39,7 @@ describe("Bases Linux 1 — premiers pas sur le poste", () => {
     }
   });
 
-  it("les commandes des derniers indices, dans l'ordre, valident chaque objectif : chemin « par le nom »", () => {
-    const run = new MissionRun(def, { clock });
-    def.objectives.forEach((o, i) => {
-      const line = o.hints[2].replace(/^Tape exactement : /, "");
-      expect(run.execute(line).exitCode, line).toBe(0);
-      expect(done(run), line).toEqual(def.objectives.slice(0, i + 1).map((x) => x.id));
-    });
-    expect(run.phase()).toBe("captured");
-    expect(run.pathsAchieved()).toEqual(["par-nom"]);
-  });
+  // Les commandes des indices 3, tapées telles quelles, valident chaque objectif : src/missions/missions.test.ts.
 
   it("solution de référence : ls -la, find par taille, find par nom (le fichier caché et un modèle sans code)", () => {
     const run = new MissionRun(def, { clock });
@@ -104,19 +95,45 @@ describe("Bases Linux 1 — premiers pas sur le poste", () => {
       "find . -size +100k -exec rm {} \\;",
     ]);
     expect(done(run)).toEqual(["lire-bienvenue", "consignes", "gros-fichier"]);
-    // Une fouille par le contenu lit tous les fichiers : les deux fichiers du code, donc les deux chemins.
+    // Une fouille par le contenu lit les deux fichiers du code : le premier lu donne le chemin (un seul).
     const grep = out(run, 'grep -r "CYBERLAB" .');
     expect(grep.lines.sort()).toEqual([`./2024/clients/divers/.code-passation:${FLAG}`, `./2025/reunions/compte-rendu-12.txt:- Code de passation, à donner à Sophie par le remplaçant : ${FLAG}`].sort());
     expect(run.execute(`submit ${FLAG}`).exitCode).toBe(0);
-    expect(run.pathsAchieved()).toEqual(["par-nom", "par-date"]);
-
-    // Déplacer l'export hors des archives libère aussi l'arborescence (mv émet file_deleted à l'ancien chemin).
-    const mv = play([`mv ${BIG} /tmp/`]);
-    expect(done(mv)).toEqual(["gros-fichier"]);
+    expect(run.pathsAchieved()).toEqual(["par-nom"]);
+    // Ouvrir ensuite l'autre fichier ne change plus le chemin.
+    run.execute(`cat ${NOTE}`);
+    expect(run.pathsAchieved()).toEqual(["par-nom"]);
     // Exploration à la main : ls -laR montre le fichier caché.
     const ls = play(["ls -laR archives/2024/clients"]);
     expect(ls.session.world.attacker.vfs.kind(HIDDEN)).toBe("file");
     expect(ls.execute("ls -laR archives/2024/clients").stdout).toContain(".code-passation");
+  });
+
+  it("déplacer ou copier l'export ne le supprime pas : il ne doit en rester aucune copie", () => {
+    const moved = play([`mv ${BIG} /tmp/`]);
+    expect(done(moved)).toEqual([]);
+    moved.execute("rm /tmp/export-complet-2023.csv");
+    expect(done(moved)).toEqual(["gros-fichier"]);
+
+    // Renommé sur place, puis le dossier entier déplacé, puis copié (cp -r) : suivi à chaque étape.
+    const run = play([`mv ${BIG} archives/2023/exports/vieux.csv`, "mv archives/2023 /tmp/old", "cp -r /tmp/old ~/back", "cat /tmp/old/exports/vieux.csv > /tmp/b.csv"]);
+    expect(out(run, "find / -size +100k 2>/dev/null").lines.sort()).toEqual(["/home/recrue/back/exports/vieux.csv", "/tmp/b.csv", "/tmp/old/exports/vieux.csv"]);
+    expect(done(run)).toEqual([]);
+    run.execute("rm -r /tmp/old ~/back");
+    expect(done(run)).toEqual([]);
+    run.execute("rm /tmp/b.csv");
+    expect(done(run)).toEqual(["gros-fichier"]);
+
+    // Copie puis suppression de l'original : la copie reste ; un extrait passé par un tube n'est pas suivi.
+    const copy = play([`cp ${BIG} /tmp/x.csv`, `rm ${BIG}`, "head -n 3 /tmp/x.csv | sort > /tmp/extrait.csv"]);
+    expect(done(copy)).toEqual([]);
+    copy.execute("rm /tmp/x.csv");
+    expect(done(copy)).toEqual(["gros-fichier"]);
+    // Plusieurs sources dans un même mv : suivi par le nom.
+    const many = play([`mv ${BIG} archives/2023/exports/export-clients-2023.csv /tmp`]);
+    expect(done(many)).toEqual([]);
+    many.execute("find /tmp -name 'export-complet*' -delete");
+    expect(done(many)).toEqual(["gros-fichier"]);
   });
 
   it("supprimer un autre fichier, ou seulement lire le modèle, ne valide rien", () => {
@@ -139,8 +156,7 @@ describe("Bases Linux 1 — premiers pas sur le poste", () => {
   });
 
   it("progress() suit la solution et restore la rejoue", () => {
-    const lines = def.objectives.map((o) => o.hints[2].replace(/^Tape exactement : /, ""));
-    const run = play(lines);
+    const run = play(["cat bienvenue.txt", "cat .consignes", `rm ${BIG}`, `cat ${NOTE}`, `submit ${FLAG}`]);
     expect(run.progress()).toEqual({ done: 5, total: 5, captured: true });
     expect(MissionRun.restore(def, run.actions(), { clock }).progress()).toEqual({ done: 5, total: 5, captured: true });
   });

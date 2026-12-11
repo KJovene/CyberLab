@@ -51,12 +51,36 @@ PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 30 2    * * *   root    /opt/sauvegarde/sauvegarde.sh
 `;
 
-/** Délégation de l'administrateur junior : les droits des fichiers, et rien d'autre. */
+/** Ligne de secret que la supervision cherche aussi dans les copies. */
+export const DB_PASSWORD_LINE = "DB_PASSWORD=Ardoise-Velours-4821";
+
+/** Délégation de l'administrateur junior : les droits des deux fichiers signalés, et rien d'autre. */
 export const SUDOERS = `${DEFAULT_SUDOERS}
-# Administration déléguée (ticket ADM-114) : droits des fichiers seulement.
-recrue  ALL=(root) /usr/bin/chmod, /usr/bin/chown, /usr/bin/chgrp
-# Vérifier qu'un service lit toujours ses fichiers, avec son identité.
-recrue  ALL=(appli) /usr/bin/cat
+# Administration déléguée (ticket ADM-114) : droits des deux fichiers signalés seulement.
+recrue  ALL=(root) /usr/bin/chmod * ${SECRETS_PATH}, /usr/bin/chown * ${SECRETS_PATH}, /usr/bin/chgrp * ${SECRETS_PATH}, /usr/bin/chmod * ${SCRIPT_PATH}
+# Vérifier que le service lit toujours ses secrets, avec son identité.
+recrue  ALL=(appli) /usr/bin/cat ${SECRETS_PATH}
+`;
+
+/** Unité systemd et programme du service de supervision (cités par systemctl status supervision). */
+export const SUPERVISION_UNIT_PATH = "/etc/systemd/system/supervision.service";
+export const SUPERVISION_BIN_PATH = "/usr/local/bin/supervision";
+export const SUPERVISION_UNIT = `[Unit]
+After=network.target
+
+[Service]
+ExecStart=${SUPERVISION_BIN_PATH}
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
+`;
+export const SUPERVISION_BIN = `#!/bin/bash
+# Agent de supervision d'Atelier Lumen : lancé par systemd (supervision.service),
+# il publie l'état des fichiers sensibles sur le port ${SUPERVISION_PORT}.
+echo "supervision : ce programme est lancé par systemd (systemctl status supervision)." >&2
+echo "Page d'état : curl http://localhost:${SUPERVISION_PORT}/" >&2
+exit 1
 `;
 
 export const TICKET_TXT = `TICKET #2431 - srv-partage : 2 alertes de la supervision
@@ -72,10 +96,11 @@ facturation par Léa. Je n'y comprends rien, mais elle parle de droits.
 Sa page d'état :  ${SUPERVISION_URL}
 (« curl » l'affiche dans le terminal)
 
-Je t'ai donné, avec sudo, le droit de changer les droits et les
-propriétaires des fichiers (chmod, chown, chgrp). Ton mot de passe est
-celui de ton compte : ${PLAYER_PASSWORD}. « sudo -l » te rappelle ce que
-tu peux faire.
+Je t'ai donné, avec sudo, le droit de changer les droits et le
+propriétaire des deux fichiers signalés (chmod, chown, chgrp), et rien
+d'autre. sudo compare la commande entière à ses règles : écris le chemin
+complet du fichier. Ton mot de passe est celui de ton compte :
+${PLAYER_PASSWORD}. « sudo -l » te rappelle ce que tu peux faire.
 
 Quand tout est au vert, la supervision affiche un code de clôture :
 réponds au ticket avec  submit CYBERLAB{...}
@@ -100,6 +125,7 @@ Tu n'es pas root : pour certaines commandes, tu passes par sudo, qui te les acco
 
 export const OBJECTIVE_LABELS = {
   supervision: "Consulter la page d'état de la supervision",
+  confier: "Confier le fichier de secrets au service appli",
   secrets: "Retirer aux autres comptes la lecture du fichier de secrets",
   script: "Interdire aux autres comptes de modifier le script de sauvegarde",
   verifier: "Vérifier que le service appli lit toujours ses secrets",
@@ -109,17 +135,21 @@ export const OBJECTIVE_LABELS = {
 export const GUIDES = {
   supervision: `Commence par le ticket de Sophie (« cat ticket.txt »). Il donne l'adresse de la page d'état de la supervision : un petit service qui tourne sur le serveur (« systemctl status supervision ») et vérifie les fichiers sensibles.
 
-« curl » affiche une page web dans le terminal. La page te dira quels fichiers posent problème, et pourquoi.`,
+« curl » affiche une page web dans le terminal : curl ${SUPERVISION_URL} (ou curl http://localhost:${SUPERVISION_PORT}/, « localhost » désignant la machine elle-même). La page te dira quels fichiers posent problème, et pourquoi.`,
 
-  secrets: `Regarde le fichier de secrets en détail : « ls -l /srv/appli/config ». La première colonne, par exemple -rw-r--r--, se lit en trois groupes de trois lettres : le propriétaire (rw-), le groupe (r--), et tous les autres (r--). Viennent ensuite le nom du propriétaire et celui du groupe.
+  confier: `Regarde le fichier de secrets en détail : « ls -l /srv/appli/config ». La première colonne, par exemple -rw-r--r--, se lit en trois groupes de trois lettres : le propriétaire (rw-), le groupe (r--), et tous les autres (r--). Viennent ensuite le nom du propriétaire et celui du groupe.
 
-Ici, « tous les autres » peuvent lire : n'importe quel compte du serveur lit le mot de passe de la base de données. Mais attention : le service appli doit continuer à le lire. Qui en est le propriétaire ? Est-ce appli ?
+Ici, le fichier appartient à lea, et « tous les autres » peuvent le lire : n'importe quel compte du serveur lit le mot de passe de la base de données. Le service appli ne le lit que grâce à ce droit des autres : avant de le retirer, il faut confier le fichier au service. Deux façons :
+- le donner au compte appli : sudo chown appli ${SECRETS_PATH} ;
+- le confier au groupe appli, avec root comme propriétaire : sudo chown root:appli ${SECRETS_PATH}.
 
-Deux façons de faire :
-- donner le fichier à appli (sudo chown appli ...) et le réserver à son propriétaire (sudo chmod 600 ..., « rw------- ») ;
-- le confier au groupe appli (sudo chown root:appli ...) et le rendre lisible par ce groupe seulement (sudo chmod 640 ..., « rw-r----- »).
+Ces commandes demandent sudo : le fichier n'est pas à toi. sudo compare la commande entière à ses règles (« sudo -l ») : écris le chemin complet du fichier. Ton mot de passe : ${PLAYER_PASSWORD}.`,
 
-En chiffres, chaque groupe de trois lettres devient un chiffre : r vaut 4, w vaut 2, x vaut 1, et on additionne (rw- = 6, r-- = 4, --- = 0). Tu peux aussi écrire les droits en lettres : chmod o-r retire (-) la lecture (r) aux autres (o). Ces commandes demandent sudo : le fichier n'est pas à toi. « sudo -l » liste ce que sudo t'autorise.`,
+  secrets: `Il reste à retirer la lecture à tous les autres comptes. En chiffres, chaque groupe de trois lettres devient un chiffre : r vaut 4, w vaut 2, x vaut 1, et on additionne (rw- = 6, r-- = 4, --- = 0).
+- Fichier donné à appli : sudo chmod 600 (« rw------- », réservé au propriétaire).
+- Fichier confié au groupe appli : sudo chmod 640 (« rw-r----- », lisible par le groupe).
+
+Tu peux aussi écrire les droits en lettres : chmod o-r retire (-) la lecture (r) aux autres (o). Attention : fermer le dossier au lieu du fichier ne suffit pas, la supervision regarde le fichier lui-même.`,
 
   script: `Le script /opt/sauvegarde/sauvegarde.sh est lancé chaque nuit par root (regarde /etc/crontab). Ses droits, -rwxrwxrwx, permettent à n'importe quel compte de le modifier : il suffirait d'y ajouter une ligne pour qu'elle s'exécute en root la nuit suivante. C'est un chemin classique pour devenir root sur un serveur mal réglé.
 
@@ -127,7 +157,7 @@ Retire le droit d'écriture au groupe et aux autres : sudo chmod 755 (rwxr-xr-x)
 
   verifier: `Avant de fermer un ticket, un administrateur vérifie qu'il n'a rien cassé. Le service de facturation tourne sous le compte appli : peut-il encore lire ses secrets ?
 
-« sudo -u appli commande » lance une commande avec l'identité d'appli (et non celle de root). Le ticket t'y autorise pour cat. Si cat affiche le fichier, le service peut le lire ; s'il répond « Permission denied », il faut revoir le propriétaire ou le groupe. Et toi, sans sudo, tu ne dois plus pouvoir le lire.`,
+« sudo -u appli commande » lance une commande avec l'identité d'appli (et non celle de root). La délégation t'y autorise pour cat du fichier de secrets, avec son chemin complet. Si cat affiche le fichier, le service peut le lire ; s'il répond « Permission denied », il faut revoir le propriétaire ou le groupe. Et toi, sans sudo, tu ne dois plus pouvoir le lire.`,
 
   flag: `Recharge la page de la supervision : si toutes les vérifications sont au vert, elle affiche un code de clôture de la forme CYBERLAB{...}. Sinon, elle te dit ce qui ne va pas encore. Clore le ticket : « submit » suivi du code entier.`,
 };
@@ -138,10 +168,15 @@ export const HINTS = {
     `« curl » suivi d'une adresse affiche la page. L'adresse est ${SUPERVISION_URL}`,
     `Tape exactement : curl ${SUPERVISION_URL}`,
   ] as [string, string, string],
+  confier: [
+    "« ls -l /srv/appli/config » : le fichier de secrets appartient à lea, et le service appli ne le lit que parce que tout le monde peut le lire. Il faut d'abord le confier au service.",
+    `chown change le propriétaire (chown appli fichier) ou le propriétaire et le groupe (chown root:appli fichier). Le fichier n'est pas à toi : passe par sudo, avec le chemin complet (mot de passe : ${PLAYER_PASSWORD}).`,
+    `Tape exactement : sudo chown appli ${SECRETS_PATH}`,
+  ] as [string, string, string],
   secrets: [
-    "« ls -l /srv/appli/config » montre les droits du fichier : le dernier groupe de trois lettres concerne tous les autres comptes. Il ne doit plus contenir de r.",
-    "Le fichier n'est pas à toi : passe par sudo. Le service appli doit garder la lecture : donne-lui le fichier (chown appli) avant de le réserver à son propriétaire (chmod 600).",
-    `Tape exactement : sudo chown appli ${SECRETS_PATH} — puis sudo chmod 600 ${SECRETS_PATH} (mot de passe : ${PLAYER_PASSWORD})`,
+    "Le dernier groupe de trois lettres de « ls -l » concerne tous les autres comptes : il ne doit plus contenir de r.",
+    "chmod 600 réserve le fichier à son propriétaire (appli) ; chmod 640 le laisse lisible par son groupe (si tu l'as confié au groupe appli). Passe par sudo, avec le chemin complet.",
+    `Tape exactement : sudo chmod 600 ${SECRETS_PATH}`,
   ] as [string, string, string],
   script: [
     "« ls -l /opt/sauvegarde » : -rwxrwxrwx veut dire que tout le monde peut modifier ce script, que root lance chaque nuit.",
@@ -150,7 +185,7 @@ export const HINTS = {
   ] as [string, string, string],
   verifier: [
     "Le service tourne sous le compte appli. sudo sait lancer une commande avec l'identité d'un autre compte que root.",
-    "« sudo -u appli cat fichier » affiche le fichier tel que le voit appli. « sudo -l » te montre que cette commande t'est permise.",
+    `« sudo -u appli cat ${SECRETS_PATH} » affiche le fichier tel que le voit appli. « sudo -l » te montre que cette commande t'est permise.`,
     `Tape exactement : sudo -u appli cat ${SECRETS_PATH}`,
   ] as [string, string, string],
   flag: [
@@ -181,7 +216,7 @@ CE QUE TU AS APPRIS
 SUR UN VRAI SYSTÈME
 Ces deux erreurs sont parmi les plus fréquentes. Un fichier de configuration lisible par tous (mots de passe, clés d'API) est la première chose qu'un intrus cherche après être entré avec un compte sans privilèges. Un script lancé par root mais modifiable par d'autres (cron, sauvegardes, démarrage) est un chemin classique vers root. Pour les retrouver sur un serveur : « find / -perm -o+w -type f » (modifiables par tous) et « find /srv /etc -perm -o+r -name "*.env" ».
 
-Une remarque : ta délégation sudo (chmod, chown et chgrp sur n'importe quel fichier) suffirait à devenir root, par exemple en t'appropriant /etc/sudoers. En vrai, on limite une délégation à des chemins précis, ou on la confie à un outil de gestion de configuration. Moins de droits, moins de risques : c'est le principe du moindre privilège.
+Une remarque sur ta délégation sudo : chmod, chown et chgrp sur n'importe quel fichier auraient suffi à devenir root (en s'appropriant /etc/sudoers, par exemple) ; c'est pourquoi elle est limitée aux deux fichiers signalés. Même ainsi, l'étoile de sudoers (« /usr/bin/chmod * /srv/… ») accepte plusieurs fichiers d'un coup : « sudo chmod 666 /etc/passwd /srv/appli/config/secrets.env » passerait. En vrai, on évite les jokers dans sudoers, ou on confie ces changements à un outil de gestion de configuration. Moins de droits, moins de risques : c'est le principe du moindre privilège.
 
 COMMANDES À RETENIR
   ls -l fichier                       lire les droits, le propriétaire et le groupe
@@ -191,6 +226,7 @@ COMMANDES À RETENIR
   sudo chown appli:appli fichier      changer de propriétaire et de groupe
   sudo -l                             ce que sudo t'autorise
   sudo -u appli cat fichier           tester avec l'identité d'un service
+  curl http://localhost:8080/         une page servie par la machine elle-même
 
 LA SUITE
 Deux façons de rendre ses secrets au service : par le propriétaire (appli, 600) ou par le groupe (root:appli, 640). Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP).`;

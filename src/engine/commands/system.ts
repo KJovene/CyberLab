@@ -1,4 +1,3 @@
-import type { ShellSession } from "../shell/session";
 import type { ManPage } from "./manpage";
 import type { Cred } from "../world/perm";
 import {
@@ -31,7 +30,7 @@ import { credFor, userDb } from "../world/users";
 import { VfsError, vfsMessage } from "../world/vfs";
 import { fileEvent, unsupportedOption } from "./fs";
 import { checkBudget, MAX_FILE_ARGS, spendWork, tooManyArgs, workNotice } from "./limits";
-import { SHELL_ONLY } from "./perm";
+import { BASH_BUILTINS, installDir, mergedDir } from "./programs";
 import { compileGrep, RegexAbort, RegexError, RegexMeter } from "./regex";
 import { chargeText, TEXT_BYTES_PER_WORK, TextOutput, textWorkNotice } from "./textio";
 import type { Command, CommandContext, CommandResult } from "./types";
@@ -1335,28 +1334,10 @@ const hostname: Command = {
 
 // ———————————————————————————————————————— which, type
 
-/** Commandes internes de bash 5.2. */
-export const BASH_BUILTINS = new Set(
-  "alias bg bind break builtin caller cd command compgen complete compopt continue declare dirs disown echo enable eval exec exit export false fc fg getopts hash help history jobs kill let local logout mapfile popd printf pushd pwd read readarray readonly return set shift shopt source suspend test times trap true type typeset ulimit umask unalias unset wait . : [".split(
-    " ",
-  ),
-);
+export { BASH_BUILTINS } from "./programs";
+
 /** Mots-clés de bash. */
 const BASH_KEYWORDS = new Set("if then else elif fi case esac for select while until do done in function time { } ! [[ ]] coproc".split(" "));
-/** Commandes internes qui existent aussi comme programmes (`/usr/bin/echo`). */
-const ALSO_PROGRAMS = new Set(["echo", "printf", "pwd", "test", "[", "true", "false", "kill"]);
-/** Programmes rangés dans /usr/sbin ; les commandes du jeu dans /usr/local/bin. */
-const SBIN = new Set(["ifconfig"]);
-const LOCAL = new Set(["submit", "hint"]);
-
-/** Dossier d'installation d'une commande simulée (`null` : commande interne seulement, ou inconnue). */
-function installDir(session: ShellSession, name: string): string | null {
-  if (!session.registry.get(name) || SHELL_ONLY.has(name) || (BASH_BUILTINS.has(name) && !ALSO_PROGRAMS.has(name))) return null;
-  return SBIN.has(name) ? "/usr/sbin" : LOCAL.has(name) ? "/usr/local/bin" : "/usr/bin";
-}
-
-/** Fusion de /usr (Debian 12) : /bin et /sbin sont /usr/bin et /usr/sbin. */
-const merged = (dir: string) => (dir === "/bin" ? "/usr/bin" : dir === "/sbin" ? "/usr/sbin" : dir);
 
 /**
  * Emplacements de `name` dans PATH, dans l'ordre (commandes simulées et fichiers exécutables). Chaque
@@ -1373,7 +1354,7 @@ function pathLookup(ctx: CommandContext, name: string): string[] {
     const abs = host.vfs.resolve(session.cwd, name, session.home);
     const dir = abs.slice(0, abs.lastIndexOf("/")) || "/";
     const base = abs.slice(abs.lastIndexOf("/") + 1);
-    return installDir(session, base) === merged(dir) || executable(abs) ? [name] : [];
+    return installDir(session.registry, base) === mergedDir(dir) || executable(abs) ? [name] : [];
   }
   const found: string[] = [];
   const path = session.env.get("PATH") ?? "";
@@ -1382,7 +1363,7 @@ function pathLookup(ctx: CommandContext, name: string): string[] {
     const dir = raw === "" ? "." : raw.replace(/\/+$/, "") || "/";
     const abs = dir.startsWith("/") ? `${dir}/${name}` : host.vfs.resolve(session.cwd, `${dir}/${name}`, session.home);
     const full = dir.startsWith("/") ? `${dir === "/" ? "" : dir}/${name}` : `${dir}/${name}`;
-    if (installDir(session, name) === merged(dir) || executable(abs)) {
+    if (installDir(session.registry, name) === mergedDir(dir) || executable(abs)) {
       if (!found.includes(full)) found.push(full);
     }
   }

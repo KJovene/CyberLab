@@ -39,7 +39,7 @@ describe("Bases Linux 2 — les journaux du serveur", () => {
   });
 
   it("donne un guide et 3 indices non vides par objectif, le dernier étant une commande exacte", () => {
-    expect(def.objectives.map((o) => o.id)).toEqual(["lire-ticket", "ouvrir-journal", "inventaire", "flag"]);
+    expect(def.objectives.map((o) => o.id)).toEqual(["lire-ticket", "ouvrir-journal", "classement", "inventaire", "flag"]);
     for (const o of def.objectives) {
       expect(o.guide?.trim()).toBeTruthy();
       expect(o.hints).toHaveLength(3);
@@ -91,33 +91,38 @@ describe("Bases Linux 2 — les journaux du serveur", () => {
     expect(run.execute(`grep ${IP} inventaire.txt`).exitCode).toBe(1);
   });
 
-  it("les commandes des derniers indices, dans l'ordre, valident chaque objectif : chemin « un seul tube »", () => {
-    const run = new MissionRun(def, { clock });
-    def.objectives.forEach((o, i) => {
-      const line = o.hints[2].replace(/^Tape exactement : /, "").split(" — ")[0];
-      expect(run.execute(line).exitCode, line).toBe(0);
-      expect(done(run), line).toEqual(def.objectives.slice(0, i + 1).map((x) => x.id));
-    });
-    expect(run.phase()).toBe("captured");
-    // Réponse donnée sans même lire le journal en entier (tail) : le journal a été lu, aucun fichier relu.
-    expect(run.pathsAchieved()).toEqual(["tube-direct"]);
+  // Les commandes des indices 3, tapées telles quelles, valident chaque objectif : src/missions/missions.test.ts.
+
+  it("ordre naturel (ticket, inventaire, puis le journal) : l'étape suivante enseigne le comptage", () => {
+    const run = play(["cat ticket.txt", "cat inventaire.txt", "tail -n 20 /var/log/auth.log"]);
+    // L'inventaire lu avant le journal ne vérifie rien : il faut d'abord une adresse à vérifier.
+    expect(done(run)).toEqual(["lire-ticket", "ouvrir-journal"]);
+    const current = run.objectives().find((o) => o.current)!;
+    expect(current.id).toBe("classement");
+    expect(current.guide).toContain("uniq -c");
+    expect(current.guide).toContain("> classement.txt");
   });
 
   it("solution de référence en un seul tube (et les autres commandes de l'enquête)", () => {
     const run = new MissionRun(def, { clock });
-    expect(run.execute("cat ticket.txt").stdout).toContain("Failed password");
+    expect(run.execute("cat ticket.txt").stdout).toContain("~/classement.txt");
     expect(lines(run, "ls /var/log")).toEqual(expect.arrayContaining(["auth.log", "nginx", "syslog"]));
     expect(run.execute(`head -n 3 ${LOG}`).exitCode).toBe(0);
     expect(done(run)).toEqual(["lire-ticket", "ouvrir-journal"]);
     expect(lines(run, `grep -c "Failed password" ${LOG}`)).toEqual(["427"]);
     expect(lines(run, RANKING)[0].trim()).toBe(`112 ${IP}`);
+    // Afficher le classement ne suffit pas : Sophie attend le fichier.
+    expect(done(run)).toEqual(["lire-ticket", "ouvrir-journal"]);
+    run.execute(`${RANKING} > classement.txt`);
+    expect(done(run)).toEqual(["lire-ticket", "ouvrir-journal", "classement"]);
+    expect(lines(run, "head -1 classement.txt")[0].trim()).toBe(`112 ${IP}`);
     expect(run.execute("cat inventaire.txt").stdout).not.toContain(IP);
     expect(run.execute(`submit ${IP}`).exitCode).toBe(0);
     expect(done(run)).toEqual(def.objectives.map((o) => o.id));
     expect(run.pathsAchieved()).toEqual(["tube-direct"]);
-    // Après la capture, un fichier écrit puis relu ne change plus le chemin.
-    run.execute(`${RANKING} > classement.txt`);
-    run.execute("cat classement.txt");
+    // Après la capture, le chemin ne change plus.
+    run.execute(`grep "Failed password" ${LOG} > echecs.txt`);
+    run.execute("cut -d' ' -f1 echecs.txt > classement.txt");
     expect(run.pathsAchieved()).toEqual(["tube-direct"]);
   });
 
@@ -130,24 +135,31 @@ describe("Bases Linux 2 — les journaux du serveur", () => {
       "head -3 classement.txt",
       "grep 198.51.100.73 inventaire.txt",
     ]);
-    expect(done(run)).toEqual(["lire-ticket", "ouvrir-journal", "inventaire"]);
+    expect(done(run)).toEqual(["lire-ticket", "ouvrir-journal", "classement", "inventaire"]);
     expect(run.execute(`submit ${IP}`).exitCode).toBe(0);
     expect(run.pathsAchieved()).toEqual(["fichier-intermediaire"]);
-    // Une copie du journal, analysée ensuite, est aussi un fichier intermédiaire.
-    const copy = play([`cp ${LOG} /tmp/auth.copie`, "awk '/Failed password/ {print $(NF-3)}' /tmp/auth.copie | sort | uniq -c | sort -rn | head -1", `submit ${IP}`]);
+    // Une copie du journal, analysée ensuite (redirection en tête de commande), est aussi un intermédiaire.
+    const copy = play([`cp ${LOG} /tmp/auth.copie`, "awk '/Failed password/ {print $(NF-3)}' /tmp/auth.copie | sort | uniq -c | sort -rn > classement.txt", `submit ${IP}`]);
     expect(copy.pathsAchieved()).toEqual(["fichier-intermediaire"]);
+    const redirect = play([`grep "Failed password" ${LOG} > /tmp/e.txt`, "awk '{print $(NF-3)}' /tmp/e.txt > /tmp/ips.txt", "sort /tmp/ips.txt | uniq -c | sort -rn > classement.txt", `submit ${IP}`]);
+    expect(redirect.pathsAchieved()).toEqual(["fichier-intermediaire"]);
   });
 
-  it("robustesse : less, grep -c par adresse, tail ; un fichier écrit mais jamais relu reste « un seul tube »", () => {
+  it("robustesse : tee, cd et chemins relatifs ; un fichier sans rapport ne compte pas", () => {
     const run = play([
       "less ticket.txt",
       `cd /var/log && grep -c "Failed password for root from ${IP}" auth.log`,
-      `grep "Failed password" auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > ~/classement.txt`,
+      `grep "Failed password" auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | tee ~/classement.txt | head -1`,
       "cd && grep -n 203.0.113 inventaire.txt",
       `submit ${IP}`,
     ]);
     expect(done(run)).toEqual(def.objectives.map((o) => o.id));
     expect(run.pathsAchieved()).toEqual(["tube-direct"]);
+
+    // Un fichier sans lien avec le journal, écrit puis relu, n'est ni un classement ni un intermédiaire.
+    const unrelated = play(["tail /var/log/auth.log", "cat ticket.txt", "echo note > n.txt", "cat n.txt", "echo 112 198.51.100.73 > classement.txt", `submit ${IP}`]);
+    expect(done(unrelated)).not.toContain("classement");
+    expect(unrelated.pathsAchieved()).toEqual([]);
   });
 
   it("refuse les mauvaises réponses (deuxième du classement, poste de l'atelier, autre format)", () => {
@@ -157,7 +169,8 @@ describe("Bases Linux 2 — les journaux du serveur", () => {
     }
     expect(run.phase()).toBe("attack");
     expect(run.pathsAchieved()).toEqual([]);
-    // Une réponse juste sans avoir ouvert le journal (indice 3 recopié) ne donne aucun chemin.
+    // Une réponse juste sans classement tiré du journal (indice 3 recopié, ou tail puis submit) : aucun chemin.
+    run.execute("tail /var/log/auth.log");
     expect(run.execute(`submit ${IP}`).exitCode).toBe(0);
     expect(run.phase()).toBe("captured");
     expect(run.pathsAchieved()).toEqual([]);

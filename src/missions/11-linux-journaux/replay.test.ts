@@ -21,11 +21,12 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       cmd("tail -n 20 /var/log/auth.log"),
       { type: "interrupt" },
       cmd(`grep "Failed password" /var/log/auth.log | ${IP_FIELD} | sort | uniq -c | sort -rn | head -5`),
+      cmd(`grep "Failed password" /var/log/auth.log | ${IP_FIELD} | sort | uniq -c | sort -rn > classement.txt`),
       cmd(`grep -n ${IP} inventaire.txt`),
       cmd(`submit ${IP}`),
     ],
     check: (s) => {
-      expect(s.progress).toEqual({ done: 4, total: 4, captured: true });
+      expect(s.progress).toEqual({ done: 5, total: 5, captured: true });
       expect(s.paths).toEqual(["tube-direct"]);
       expect(s.hintsUsed).toBe(1);
     },

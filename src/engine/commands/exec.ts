@@ -1,7 +1,7 @@
 import { ReplayBudgetError, ShellClosed, UnboundShellError } from "../shell/budget";
 import { LimitExceeded } from "../shell/limits";
 import { checkBudget, spendWork } from "./limits";
-import { SHELL_ONLY } from "./perm";
+import { programAt, SHELL_ONLY } from "./programs";
 import type { CommandContext, CommandResult } from "./types";
 
 /**
@@ -34,6 +34,10 @@ export function runChild(ctx: CommandContext, argv: string[]): ChildOutcome {
   const depth = ctx.execDepth ?? 0;
   if (depth >= MAX_EXEC_DEPTH) return { kind: "deep" };
   if (!spendWork(ctx)) return { kind: "stopped" };
+  // `find -exec /usr/bin/rm {} \;`, `xargs /bin/echo` : le chemin d'un programme simulé désigne la commande.
+  const session0 = ctx.session;
+  const program = programAt(session0.registry, ctx.host.vfs, session0.cwd, session0.home, argv[0]);
+  if (program !== null) argv = [program, ...argv.slice(1)];
   const name = argv[0];
   const cmd = ctx.session.registry.get(name);
   if (!cmd || SHELL_ONLY.has(name)) return { kind: "missing" };

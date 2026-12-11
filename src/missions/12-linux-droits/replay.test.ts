@@ -31,7 +31,7 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       cmd(`submit ${FLAG}`),
     ],
     check: (s) => {
-      expect(s.progress).toEqual({ done: 5, total: 5, captured: true });
+      expect(s.progress).toEqual({ done: 6, total: 6, captured: true });
       expect(s.paths).toEqual(["proprietaire"]);
       const files = s.vfs["10.10.12.10"];
       expect(files["/home/recrue/avant.txt"]).toContain("État : 2 alertes critiques.");
@@ -43,22 +43,24 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       ]);
     },
   },
-  "groupe : sudo -l, Ctrl+C à l'invite du mot de passe, chemins relatifs": {
+  "groupe : sudo -l, Ctrl+C à l'invite du mot de passe, chemin relatif refusé puis chemin complet": {
     actions: [
       cmd("sudo -l"),
       { type: "interrupt" },
       cmd("cd /srv/appli/config"),
       cmd("sudo chown root:appli secrets.env"),
       cmd("recrue"),
-      cmd("sudo chmod 640 secrets.env"),
+      cmd(`sudo chown root:appli ${SECRETS}`),
+      cmd(`sudo chmod 640 ${SECRETS}`),
       cmd(`sudo chmod go-w ${SCRIPT}`),
-      cmd(PAGE),
+      cmd("curl localhost:8080"),
       cmd(`submit ${FLAG}`),
     ],
     check: (s) => {
       expect(s.paths).toEqual(["groupe"]);
       expect(s.objectives.filter((o) => !o.done).map((o) => o.id)).toEqual(["verifier"]);
       expect(s.prompt).toBe("recrue@srv-partage:/srv/appli/config$ ");
+      expect(s.events).toContainEqual({ type: "http_request", host: "10.10.12.10", port: 8080, method: "GET", path: "/", status: 200 });
     },
   },
 };
@@ -80,6 +82,6 @@ describe("droits et comptes : rejeu indépendant de l'horloge", () => {
     }
     const restored = MissionRun.restore(def, live.actions(), { clock: REPLAY_CLOCKS[1] });
     expect(restored.events.all()).toEqual(live.events.all());
-    expect(restored.progress()).toEqual({ done: 5, total: 5, captured: true });
+    expect(restored.progress()).toEqual({ done: 6, total: 6, captured: true });
   });
 });

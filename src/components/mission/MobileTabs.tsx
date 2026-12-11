@@ -4,26 +4,26 @@ export type TabId = "mission" | "terminal" | "code" | "objectifs" | "correction"
 
 /**
  * Quatre onglets : après la capture, « Objectifs » (tous faits, rappelés en tête du panneau) devient
- * « Correction ». `captured` : partie capturée d'une mission qui a une phase de correction (une mission du
- * parcours Bases Linux garde « Objectifs »).
+ * « Correction ». `correcting` : partie capturée d'une mission qui a une phase de correction (une mission
+ * du parcours Bases Linux garde « Objectifs »).
  */
-function tabsFor(captured: boolean): { id: TabId; label: string }[] {
+function tabsFor(correcting: boolean): { id: TabId; label: string }[] {
   return [
     { id: "mission", label: "Mission" },
     { id: "terminal", label: "Terminal" },
     { id: "code", label: "Code" },
-    captured ? { id: "correction", label: "Correction" } : { id: "objectifs", label: "Objectifs" },
+    correcting ? { id: "correction", label: "Correction" } : { id: "objectifs", label: "Objectifs" },
   ];
 }
 
-export function MobileTabs({ tab, onChange, captured = false }: { tab: TabId; onChange: (t: TabId) => void; captured?: boolean }) {
+export function MobileTabs({ tab, onChange, correcting = false }: { tab: TabId; onChange: (t: TabId) => void; correcting?: boolean }) {
   return (
     <div
       role="tablist"
       aria-label="Sections de la mission"
       className="flex shrink-0 border-t border-trait bg-ardoise pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
-      {tabsFor(captured).map((t) => (
+      {tabsFor(correcting).map((t) => (
         <button
           key={t.id}
           type="button"

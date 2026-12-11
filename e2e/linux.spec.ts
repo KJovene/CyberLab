@@ -16,8 +16,9 @@ test("parcours Bases Linux : ouvert d'emblée ; « Les journaux du serveur » jo
   await expect(log).toContainText("TICKET #2417");
   await run(page, "tail -n 5 /var/log/auth.log");
   await expect(log).toContainText("srv-web");
-  // Le classement des adresses, en un seul tube.
-  await run(page, `grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | head -3`);
+  // Le classement des adresses, en un seul tube, enregistré pour Sophie.
+  await run(page, `grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > classement.txt`);
+  await run(page, "head -3 classement.txt");
   await expect(log).toContainText(/112 198\.51\.100\.73\s+103 203\.0\.113\.18\s+96 192\.0\.2\.144/);
   // Pas une machine de l'atelier : grep ne trouve rien dans l'inventaire.
   await run(page, "grep 198.51.100.73 inventaire.txt");
@@ -28,7 +29,7 @@ test("parcours Bases Linux : ouvert d'emblée ; « Les journaux du serveur » jo
   await goTab(page, "Mission");
   const debrief = page.getByRole("region", { name: "Mission accomplie" }).locator("visible=true");
   await expect(debrief).toContainText("100 XP");
-  await expect(debrief).toContainText("Le classement lu à la sortie d'un seul tube");
+  await expect(debrief).toContainText("Le classement tiré du journal en un seul tube");
   await expect(debrief).toContainText("Il reste 1 chemin : Analyse par étapes");
   await expect(debrief).toContainText("COMMANDES À RETENIR");
   // Pas de faille à corriger dans le parcours Bases Linux : ni bouton ni onglet Correction.

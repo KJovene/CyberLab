@@ -99,7 +99,7 @@ const curl: Command = {
     ],
     seeAlso: ["nmap", "nc", "node"],
   },
-  run({ argv, world, events }) {
+  run({ argv, world, events, host }) {
     const parsed = parseArgs(argv.slice(1));
     if ("exitCode" in parsed) return parsed;
     const o = parsed;
@@ -126,7 +126,7 @@ const curl: Command = {
       const url = parseUrl(rawUrl);
       if (!url) return fail(3, "(3) URL rejected: Bad hostname");
 
-      const conn = connect(world, url.host, url.port);
+      const conn = connect(world, url.host, url.port, host);
       if (!conn.ok && conn.error === "unresolved") return fail(6, `(6) Could not resolve host: ${url.host}`);
       if (!conn.ok || !conn.service.handleHttp) {
         return fail(7, `(7) Failed to connect to ${url.host} port ${url.port} after 0 ms: Couldn't connect to server`);

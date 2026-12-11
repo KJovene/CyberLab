@@ -8,7 +8,7 @@ export const FLAG = "CYBERLAB{passation_retrouvee}";
 export const WELCOME_PATH = `${HOME}/bienvenue.txt`;
 export const CONSIGNES_PATH = `${HOME}/.consignes`;
 export const ARCHIVES = `${HOME}/archives`;
-/** Le seul fichier de plus de 100 Ko : l'export oublié qui remplit le disque. */
+/** Le seul fichier de plus de 100 Ko : l'export oublié, plein de données clients, à supprimer. */
 export const BIG_EXPORT_PATH = `${ARCHIVES}/2023/exports/export-complet-2023.csv`;
 /** Le code, rangé dans un fichier caché dont le nom contient « passation » (chemin « par le nom »). */
 export const HIDDEN_CODE_PATH = `${ARCHIVES}/2024/clients/divers/.code-passation`;
@@ -122,7 +122,7 @@ L'option -a de ls (« all ») montre tout, et -l donne le détail de chaque fich
 
   grosFichier: `Garder des données personnelles dont on n'a plus besoin, c'est prendre un risque pour rien (et la loi, le RGPD, demande de ne pas les conserver indéfiniment) : l'export de Julien doit disparaître. Mais où est-il ? Ton dossier archives contient des dizaines de dossiers : les ouvrir un par un avec cd et ls serait long. La commande « find » parcourt un dossier et tous ses sous-dossiers, et garde les fichiers qui répondent à tes critères.
 
-Pour connaître ses critères, lis son mode d'emploi : « man find ». L'option -size garde les fichiers selon leur taille : -size +100k veut dire « plus de 100 Ko ». Une fois le fichier trouvé, supprime-le avec « rm » suivi de son chemin (Tab complète les chemins). Attention : rm ne passe pas par une corbeille, ce qui est supprimé l'est pour de bon.`,
+Pour connaître ses critères, lis son mode d'emploi : « man find ». L'option -size garde les fichiers selon leur taille : -size +100k veut dire « plus de 100 Ko ». Une fois le fichier trouvé, supprime-le avec « rm » suivi de son chemin (Tab complète les chemins). Le déplacer ou le copier ailleurs ne compte pas : il ne doit en rester aucune copie sur le poste. Attention : rm ne passe pas par une corbeille, ce qui est supprimé l'est pour de bon.`,
 
   code: `Julien t'a laissé deux pistes pour le code de passation, et find sait suivre les deux.
 
@@ -182,7 +182,7 @@ CE QUE TU AS APPRIS
 - man : chaque commande a son mode d'emploi. Personne ne retient toutes les options ; tout le monde sait les retrouver.
 
 SUR UN VRAI SYSTÈME
-Ces gestes sont le quotidien d'un administrateur. Retrouver un fichier oublié qui contient des données personnelles, c'est aussi de la sécurité : ce qui n'existe plus ne peut pas fuir. Un disque plein se diagnostique avec « df -h » (quel disque ?), « du -sh * » (quel dossier ?) puis « find / -size +500M » (quel fichier ?). Après un incident, « find / -mtime -1 » liste ce qui a été modifié depuis la veille : un réflexe d'enquêteur. Et rm ne pardonne pas : sur un serveur, on vérifie deux fois avant de supprimer, et on garde des sauvegardes.
+Ces gestes sont le quotidien d'un administrateur. Retrouver un fichier oublié qui contient des données personnelles, c'est aussi de la sécurité : ce qui n'existe plus ne peut pas fuir (à condition de ne pas en laisser de copie). Les mêmes outils servent quand un disque se remplit : « df -h » (quel disque ?), « du -sh * » (quel dossier ?) puis « find / -size +500M » (quel fichier ?). Après un incident, « find / -mtime -1 » liste ce qui a été modifié depuis la veille : un réflexe d'enquêteur. Et rm ne pardonne pas : sur un serveur, on vérifie deux fois avant de supprimer, et on garde des sauvegardes.
 
 Une remarque de sécurité : Julien avait rangé son code dans un fichier « caché ». Cacher n'est pas protéger. Ce qui doit rester secret se protège par des droits (ce sera la mission « Droits et comptes ») ou se range dans un coffre-fort de mots de passe.
 
@@ -195,4 +195,4 @@ COMMANDES À RETENIR
   man find                            lire le mode d'emploi
 
 LA SUITE
-Deux chemins mènent au code : par son nom ou par sa date. Si tu n'en as suivi qu'un, rejoue la mission pour essayer l'autre (bonus d'XP). La mission suivante t'emmène sur le serveur web de l'atelier, fouiller ses journaux.`;
+Deux chemins mènent au code : par son nom ou par sa date (c'est le premier des deux fichiers que tu as ouvert qui compte). Rejoue la mission pour essayer l'autre (bonus d'XP). La mission suivante t'emmène sur le serveur web de l'atelier, fouiller ses journaux.`;
