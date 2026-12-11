@@ -64,7 +64,13 @@ describe("MissionScreen — phase de correction", () => {
   });
 
   it("mission sans phase de correction (parcours Bases Linux) : l'onglet reste « Objectifs », aucune faille à corriger", () => {
-    const solved = ["cat ticket.txt", "tail -n 20 /var/log/auth.log", "cat inventaire.txt", "submit 198.51.100.73"].map(cmd);
+    // Le classement d'abord : avant lui, submit ne juge pas l'adresse (Ruling P7-R31).
+    const solved = [
+      "cat ticket.txt",
+      `grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > classement.txt`,
+      "cat inventaire.txt",
+      "submit 198.51.100.73",
+    ].map(cmd);
     render(<MissionScreen missionId="linux-journaux" initialActions={solved} />);
     expect(tabs()).toEqual(["Mission", "Terminal", "Code", "Objectifs"]);
     expect(screen.getByRole("region", { name: "Mission accomplie" })).toBeInTheDocument();

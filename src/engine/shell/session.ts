@@ -623,27 +623,39 @@ export class ShellSession {
 
   /**
    * Dernier état vu de chaque fichier surveillé (« ip\nchemin\ntest » → numéro de nœud, date de modification et
-   * contenu ; `null` : absent).
+   * contenu, gardé par référence ; `null` : absent).
    */
-  private readonly watchSeen = new Map<string, string | null>();
+  private readonly watchSeen = new Map<string, { ino: number; mtime: number; content: string } | null>();
 
   /**
-   * Fin d'une ligne : chaque fichier surveillé dont le contenu ou la date de modification a changé est testé
-   * (Ruling P7-R28) ; un test vérifié émet `file_matched`. Comparer les contenus (et non les événements
-   * d'écriture, fusionnés quand ils se répètent, P7-R9) voit chaque réécriture, avec le contenu final de la
-   * ligne ; la date (un pas d'horloge par action) voit aussi un fichier réécrit à l'identique par une action
-   * suivante, que la mission peut ainsi attribuer à son nouvel auteur (script, commande tapée).
+   * Fin d'une ligne : chaque fichier surveillé dont le numéro de nœud, la date de modification ou le contenu a
+   * changé est testé (Ruling P7-R28) ; un test vérifié émet `file_matched`, comme la disparition d'un fichier
+   * surveillé avec `absent`. Comparer l'état (et non les événements d'écriture, fusionnés quand ils se
+   * répètent, P7-R9) voit chaque réécriture, avec l'état final de la ligne : un fichier déplacé puis remis tel
+   * quel sur la même ligne n'a pas changé ; la date (un pas d'horloge par action) voit un fichier réécrit à
+   * l'identique par une action suivante, que la mission peut attribuer à son nouvel auteur. Nœud et date sont
+   * comparés d'abord ; le contenu (gardé par référence) seulement s'ils sont égaux. Chaque test lit le contenu
+   * entier : il est compté au travail de la ligne, et le rejeu serveur peut s'arrêter avant.
    */
   private checkWatches(emit = true): void {
     for (const host of this.world.hosts) {
       for (const watch of host.watches ?? []) {
         const key = `${host.ip}\n${watch.path}\n${watch.check}`;
         const info = host.vfs.lstat(watch.path);
-        const content = info?.kind === "file" ? host.vfs.read(watch.path) : null;
-        const state = info?.kind === "file" ? `${info.ino}\n${info.mtime.getTime()}\n${content}` : null;
-        if (this.watchSeen.has(key) && this.watchSeen.get(key) === state) continue;
+        const state = info?.kind === "file" ? { ino: info.ino, mtime: info.mtime.getTime(), content: host.vfs.read(watch.path) } : null;
+        const seen = this.watchSeen.get(key);
+        if (seen !== undefined && (seen === null ? state === null : state !== null && seen.ino === state.ino && seen.mtime === state.mtime && seen.content === state.content)) {
+          continue;
+        }
         this.watchSeen.set(key, state);
-        if (emit && content !== null && watch.test(content)) this.events.emit({ type: "file_matched", host: host.ip, path: watch.path, check: watch.check });
+        if (!emit) continue;
+        if (state === null) {
+          if (watch.absent && seen !== null) this.events.emit({ type: "file_matched", host: host.ip, path: watch.path, check: watch.check });
+          continue;
+        }
+        if (this.shouldStop?.()) throw new ReplayBudgetError();
+        this.work.left -= Math.floor(state.content.length / TEXT_BYTES_PER_WORK);
+        if (watch.test(state.content)) this.events.emit({ type: "file_matched", host: host.ip, path: watch.path, check: watch.check });
       }
     }
   }

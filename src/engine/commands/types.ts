@@ -5,6 +5,11 @@ import type { ManPage } from "./manpage";
 
 export interface GameHooks {
   submitFlag(flag: string): boolean;
+  /**
+   * Message de `submit` tant que la mission n'accepte pas encore de réponse (Ruling P7-R31), le même quelle que
+   * soit la valeur proposée ; `null` : réponse acceptée (juste ou fausse).
+   */
+  submitGate?(): string | null;
   requestHint(): { objectiveLabel: string; level: number; text: string } | null;
 }
 

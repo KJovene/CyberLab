@@ -8,7 +8,7 @@ import { UnboundShellError } from "../shell/budget";
 import { makeFtpWorld, makeSession, makeSshWorld, TEST_PRIVATE_KEY } from "../testing/fixtures";
 
 const makeFtpLike = () => makeFtpWorld();
-import { ifaceOf, MAX_PROCS } from "../world/processes";
+import { cronLineRuns, ifaceOf, MAX_PROCS } from "../world/processes";
 import type { Host, Proc, World } from "../world/types";
 
 const T0 = new Date("2026-12-10T13:32:00Z");
@@ -371,6 +371,23 @@ describe("respawn : relance au pas d'horloge suivant", () => {
     tick();
     expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
     expect(s.events.all().filter((e) => e.type === "process_respawned")).toHaveLength(1);
+  });
+
+  it("une ligne de réglage (NOM=valeur) ou un commentaire qui cite le programme ne le relance pas", () => {
+    const { clock, tick } = ticking();
+    const s = onWeb01(makeSession(sysWorld(clock)), "admin");
+    s.execute("echo 'X=/usr/local/bin/sync.sh' > c.txt; echo '# * * * * * /usr/local/bin/sync.sh' >> c.txt; crontab c.txt");
+    s.execute("kill 4300");
+    tick();
+    s.execute("echo rien");
+    tick();
+    expect(s.execute("pgrep -f sync.sh").exitCode).toBe(1);
+    expect(cronLineRuns("SHELL=/bin/bash\nX=sync.sh\n", "sync.sh")).toBe(false);
+    expect(cronLineRuns("@hourly /usr/local/bin/sync.sh\n", "sync.sh")).toBe(true);
+    // Crontab du système : le champ utilisateur compte, et le texte doit être dans la commande.
+    expect(cronLineRuns("* * * * * admin /usr/local/bin/sync.sh\n", "sync.sh", "admin")).toBe(true);
+    expect(cronLineRuns("* * * * * root /usr/local/bin/sync.sh\n", "sync.sh", "admin")).toBe(false);
+    expect(cronLineRuns("* * * * * admin /bin/true\n", "admin", "admin")).toBe(false);
   });
 
   it("tué puis crontab vidée sur la même ligne : il ne revient pas", () => {

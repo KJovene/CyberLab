@@ -346,12 +346,23 @@ export function unitsOf(host: Host): Map<string, UnitSpec> {
   const units = new Map<string, UnitSpec>(SYSTEM_UNITS.map((u) => [u.name, u]));
   for (const s of host.services) {
     const name = unitOfService(s);
-    if (!units.has(name)) units.set(name, serviceSpec(name));
+    if (!units.has(name)) units.set(name, localUnit(host, serviceSpec(name)));
   }
   for (const name of Object.keys(host.system?.templates ?? {})) {
-    if (!units.has(name)) units.set(name, { ...serviceSpec(name), listen: [] });
+    if (!units.has(name)) units.set(name, localUnit(host, { ...serviceSpec(name), listen: [] }));
   }
   return units;
+}
+
+/**
+ * Unité installée par l'administrateur (/etc/systemd/system) : sa description est celle de son fichier
+ * (`Description=`), comme systemd l'affiche dans `systemctl status`.
+ */
+function localUnit(host: Host, spec: UnitSpec): UnitSpec {
+  if (spec.description !== undefined || !spec.path.startsWith("/etc/systemd/system/")) return spec;
+  const text = readText(host, spec.path);
+  const m = text === null ? null : /^Description=(.+)$/m.exec(text);
+  return m ? { ...spec, description: m[1].trim() } : spec;
 }
 
 // ———————————————————————————————————————— préparation
@@ -515,35 +526,56 @@ function cronReader(host: Host, charge?: (chars: number) => void): (path: string
 }
 
 /**
- * Une ligne active d'une crontab lance encore ce processus (condition `respawn: { cron }`), et le démon
- * cron tourne. Recherche par `indexOf` : seules les lignes qui contiennent le texte sont examinées.
+ * Une tâche de cette crontab lance une commande qui contient `text` : ni commentaire, ni ligne vide, ni réglage
+ * (`NOM=valeur`, comme `SHELL=/bin/bash` : cron ne l'exécute pas). `user` : crontab du système (/etc/crontab,
+ * /etc/cron.d), dont le 6e champ (le 2e après `@hourly`…) est l'utilisateur, qui doit valoir `user` ; sans lui,
+ * crontab d'un utilisateur (pas de champ utilisateur). Recherche par `indexOf` : seules les lignes qui
+ * contiennent le texte sont examinées.
  */
-function cronAllows(host: Host, p: Proc, read: (path: string) => string | null): boolean {
-  // Relancé par cron : rien ne revient pendant que le démon cron est arrêté (`systemctl stop cron`).
-  if (host.system?.units.cron !== undefined && host.system.units.cron.state !== "active") return false;
-  if (p.respawn === undefined || p.respawn === true) return true;
-  const text = p.respawn.cron;
-  const active = (content: string | null, system: boolean) => {
-    if (content === null || text === "") return false;
-    for (let at = content.indexOf(text); at !== -1; at = content.indexOf(text, at + text.length)) {
-      const start = content.lastIndexOf("\n", at) + 1;
-      const stop = content.indexOf("\n", at);
-      const line = content.slice(start, stop === -1 ? content.length : stop).trim();
-      if (line.startsWith("#")) continue;
-      if (!system) return true;
-      const f = line.split(/\s+/);
-      if ((line.startsWith("@") ? f[1] : f[5]) === p.user) return true;
-    }
-    return false;
-  };
-  if (active(read(`${CRONTABS_DIR}/${p.user}`), false) || active(read("/etc/crontab"), true)) return true;
+export function cronLineRuns(content: string, text: string, user?: string): boolean {
+  if (text === "") return false;
+  for (let at = content.indexOf(text); at !== -1; at = content.indexOf(text, at + text.length)) {
+    const start = content.lastIndexOf("\n", at) + 1;
+    const stop = content.indexOf("\n", at);
+    const line = content.slice(start, stop === -1 ? content.length : stop).trim();
+    if (line === "" || line.startsWith("#") || /^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(line)) continue;
+    const f = line.split(/\s+/);
+    const schedule = line.startsWith("@") ? 1 : 5;
+    if (user !== undefined && f[schedule] !== user) continue;
+    if (f.slice(schedule + (user !== undefined ? 1 : 0)).join(" ").includes(text)) return true;
+  }
+  return false;
+}
+
+/**
+ * Crontabs qui lancent une commande contenant `text` pour l'utilisateur `user` : sa crontab
+ * (/var/spool/cron/crontabs/<user>), /etc/crontab et /etc/cron.d/* (lignes à son nom). Même règle pour la
+ * relance des processus (`respawn`) et pour les missions qui la jugent.
+ */
+export function cronRelaunchSources(host: Host, text: string, user: string, read: (path: string) => string | null = (path) => readText(host, path)): string[] {
+  const sources: string[] = [];
+  const own = `${CRONTABS_DIR}/${user}`;
+  const ownText = read(own);
+  if (ownText !== null && cronLineRuns(ownText, text)) sources.push(own);
   let entries: string[] = [];
   try {
     entries = host.vfs.list("/etc/cron.d");
   } catch {
     entries = [];
   }
-  return entries.some((name) => active(read(`/etc/cron.d/${name}`), true));
+  for (const path of ["/etc/crontab", ...entries.map((name) => `/etc/cron.d/${name}`)]) {
+    const content = read(path);
+    if (content !== null && cronLineRuns(content, text, user)) sources.push(path);
+  }
+  return sources;
+}
+
+/** Une tâche de cron lance encore ce processus (condition `respawn: { cron }`), et le démon cron tourne. */
+function cronAllows(host: Host, p: Proc, read: (path: string) => string | null): boolean {
+  // Relancé par cron : rien ne revient pendant que le démon cron est arrêté (`systemctl stop cron`).
+  if (host.system?.units.cron !== undefined && host.system.units.cron.state !== "active") return false;
+  if (p.respawn === undefined || p.respawn === true) return true;
+  return cronRelaunchSources(host, p.respawn.cron, p.user, read).length > 0;
 }
 
 /** Ajoute un processus (nouveau numéro) ; `null` quand la table est pleine (`MAX_PROCS`). */

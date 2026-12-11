@@ -35,7 +35,7 @@ describe("Bases Linux 4 — processus et services", () => {
     expect(def.correction).toBeUndefined();
     expect(missions.indexOf(def)).toBe(6);
     expect(def.paths.map((p) => p.id)).toEqual(["tuer-d-abord", "cron-d-abord"]);
-    expect(def.objectives.map((o) => o.id)).toEqual(["supervision", "arreter", "trouver", "retirer", "definitif", "flag"]);
+    expect(def.objectives.map((o) => o.id)).toEqual(["arreter", "trouver", "retirer", "definitif", "rendu", "flag"]);
   });
 
   // Les commandes des indices 3, tapées telles quelles, valident chaque objectif : src/missions/missions.test.ts.
@@ -65,19 +65,44 @@ describe("Bases Linux 4 — processus et services", () => {
     expect(p).toContain("État : 1 alerte critique.");
     expect(p).not.toContain("CYBERLAB{");
     expect(allFiles(run).some((c) => c.includes(FLAG))).toBe(false);
-    expect(done(run)).toEqual(["supervision", "trouver"]);
+    expect(done(run)).toEqual(["trouver"]);
   });
 
-  it("sudo -l : seulement la suppression de ce fichier, sous des formes exactes ; tout le reste est refusé", () => {
+  it("ss : le service de rendu écoute sur un port que le ticket ne donne pas ; sudo ss -tlnp dit lequel", () => {
+    const run = new MissionRun(def, { startedAt: START });
+    expect(run.execute("cat ticket.txt").stdout).not.toContain("7070");
+    expect(run.execute("ss -tln").stdout).toMatch(/LISTEN .* 0\.0\.0\.0:7070 /);
+    // Sans root, pas de processus pour les ports des autres comptes ; la délégation le permet, sous une forme exacte.
+    expect(run.execute("ss -tlnp").stdout).not.toContain("rendu-worker");
+    run.execute("sudo ss -tlnp");
+    const out = run.execute(PASSWORD).stdout;
+    expect(out).toMatch(/0\.0\.0\.0:7070 .* users:\(\("rendu-worker",pid=812,fd=3\)\)/);
+    expect(out).toMatch(/0\.0\.0\.0:8080 .* users:\(\("supervision",pid=\d+,fd=3\)\)/);
+    expect(run.execute("sudo ss -tunap").stderr).toMatch(/^Sorry, user recrue is not allowed/);
+    // La page du rendu : en pause tant que le script accapare le processeur (et l'objectif attend la réparation).
+    expect(run.execute("curl http://localhost:7070/").stdout).toContain("État : en pause, le processeur est occupé par un autre programme");
+    expect(done(run)).toEqual([]);
+    const status = run.execute("systemctl status supervision").stdout;
+    expect(status).toContain("● supervision.service - Supervision Atelier Lumen (page d'état sur le port 8080)");
+    expect(status).toMatch(/Active: active \(running\) since .*; 14min ago/);
+    expect(status).toMatch(/CGroup: \/system\.slice\/supervision\.service\n +└─\d+ \/usr\/local\/bin\/supervision/);
+    expect(run.execute("systemctl status rendu").stdout).toContain("● rendu.service - File d'attente des rendus 3D");
+    expect(run.execute("ls -ld /var/spool/cron/crontabs").stdout).toMatch(/^drwx-wx--T 2 root crontab /);
+  });
+
+  it("sudo -l : supprimer un fichier de /etc/cron.d (chacun nommé, sans désigner le coupable) et ss -tlnp ; le reste est refusé", () => {
     const run = play(["sudo -l"]);
     const out = run.execute(PASSWORD).stdout;
-    expect(out).toContain(`(root) /usr/bin/rm ${CRON}, /usr/bin/rm -f ${CRON}`);
+    for (const name of ["sauvegarde", "e2scrub_all", "miniatures"]) {
+      expect(out).toContain(`/usr/bin/rm /etc/cron.d/${name}, /usr/bin/rm -f /etc/cron.d/${name}`);
+    }
+    expect(out).toContain("/usr/bin/ss -tlnp");
     expect(run.session.world.attacker.vfs.read("/etc/sudoers")).not.toMatch(/\*/);
     for (const refused of [
       `sudo rm ${CRON} /etc/cron.d/sauvegarde`,
       `sudo rm -rf ${CRON}`,
       "sudo rm -r /etc/cron.d",
-      "sudo rm /etc/cron.d/sauvegarde",
+      "sudo rm /etc/crontab",
       "sudo rm /etc/sudoers",
       "sudo systemctl stop cron",
       "sudo kill 512",
@@ -96,6 +121,12 @@ describe("Bases Linux 4 — processus et services", () => {
     run.execute("cd /etc/cron.d");
     expect(run.execute("sudo rm miniatures").stderr).toBe("Sorry, user recrue is not allowed to execute '/usr/bin/rm miniatures' as root on srv-rendu.");
     expect(run.execute(`sudo /usr/bin/rm -f ${CRON}`).exitCode).toBe(0);
+    // Supprimer la mauvaise tâche est permis… et la supervision le voit (intégrité du système).
+    expect(run.execute("sudo rm /etc/cron.d/sauvegarde").exitCode).toBe(0);
+    run.execute("pkill -f miniatures.sh");
+    const p = page(run);
+    expect(p).toContain("/etc/cron.d/sauvegarde : contenu modifié ou supprimé depuis l'installation");
+    expect(p).not.toContain("CYBERLAB{");
   });
 
   it("solution de référence (« tuer d'abord ») : il revient, on trouve cron, on retire la tâche, on l'arrête pour de bon", () => {
@@ -103,7 +134,7 @@ describe("Bases Linux 4 — processus et services", () => {
     const first = hogPids(run);
     expect(first).toHaveLength(1);
     run.execute(`kill ${first[0]}`);
-    expect(done(run)).toEqual(["supervision", "arreter"]);
+    expect(done(run)).toEqual(["arreter"]);
     // Ligne suivante : cron l'a relancé, avec un autre numéro ; la page le voit tout juste démarré.
     const second = hogPids(run);
     expect(second).toHaveLength(1);
@@ -113,15 +144,19 @@ describe("Bases Linux 4 — processus et services", () => {
     expect(run.events.all()).toContainEqual({ type: "process_respawned", host: "10.10.13.10", pid: second[0], command: "/bin/bash /opt/miniatures/miniatures.sh", user: "recrue" });
     run.execute("ls /etc/cron.d");
     run.execute(`cat ${CRON}`);
-    expect(done(run)).toEqual(["supervision", "arreter", "trouver"]);
+    expect(done(run)).toEqual(["arreter", "trouver"]);
     run.execute(`sudo rm ${CRON}`);
     run.execute(PASSWORD);
-    expect(done(run)).toEqual(["supervision", "arreter", "trouver", "retirer"]);
+    expect(done(run)).toEqual(["arreter", "trouver", "retirer"]);
     // La tâche est partie, mais le processus qu'elle a relancé tourne encore.
     expect(hogPids(run)).toEqual(second);
     expect(page(run)).toContain("[CRITIQUE] processeur");
+    // La page du rendu avant la fin ne compte pas.
+    run.execute("curl http://localhost:7070/");
     run.execute(`kill -9 ${second[0]}`);
-    expect(done(run)).toEqual(["supervision", "arreter", "trouver", "retirer", "definitif"]);
+    expect(done(run)).toEqual(["arreter", "trouver", "retirer", "definitif"]);
+    expect(run.execute("curl http://localhost:7070/").stdout).toContain("État : rendu en cours (maison-dupont-vue-jardin)");
+    expect(done(run)).toEqual(["arreter", "trouver", "retirer", "definitif", "rendu"]);
     run.execute("echo une minute plus tard");
     expect(hogPids(run)).toEqual([]);
     p = page(run);
@@ -142,6 +177,7 @@ describe("Bases Linux 4 — processus et services", () => {
     expect(hogPids(run)).toEqual([]);
     expect(run.events.some((e) => e.type === "process_respawned")).toBe(false);
     expect(green(run)).toBe(true);
+    run.execute("curl http://localhost:7070/");
     run.execute(`submit ${FLAG}`);
     expect(done(run)).toEqual(def.objectives.map((o) => o.id));
     expect(run.pathsAchieved()).toEqual(["cron-d-abord"]);
@@ -154,8 +190,9 @@ describe("Bases Linux 4 — processus et services", () => {
     expect(done(same)).toEqual(["arreter", "retirer", "definitif"]);
     expect(green(same)).toBe(true);
     same.execute(`submit ${FLAG}`);
-    // Tué pendant que la tâche existait : le chemin « arrêter d'abord ».
-    expect(same.pathsAchieved()).toEqual(["tuer-d-abord"]);
+    // Tué juste avant de retirer la tâche, cron n'a pas eu le temps de le relancer : il n'est jamais revenu.
+    expect(same.events.some((e) => e.type === "process_respawned")).toBe(false);
+    expect(same.pathsAchieved()).toEqual(["cron-d-abord"]);
 
     const loops = play(["kill $(pgrep -f miniatures.sh)", "kill -9 $(pgrep -f miniatures.sh)", "kill -15 $(pgrep -f miniatures.sh)"]);
     expect(loops.events.all().filter((e) => e.type === "process_killed")).toHaveLength(3);
@@ -188,20 +225,31 @@ describe("Bases Linux 4 — processus et services", () => {
     // Crontab retirée, processus arrêté : tout redevient vert.
     copy.execute("crontab -r");
     copy.execute("pkill -f miniatures.sh");
-    expect(done(copy)).toEqual(["supervision", "arreter", "trouver", "retirer", "definitif"]);
+    expect(done(copy)).toEqual(["arreter", "trouver", "retirer", "definitif"]);
     expect(green(copy)).toBe(true);
-    // Une ligne commentée ne relance rien.
-    copy.execute("echo '# * * * * * /opt/miniatures/miniatures.sh' > vide.txt");
-    copy.execute("crontab vide.txt");
-    expect(done(copy)).toEqual(["supervision", "arreter", "trouver", "retirer", "definitif"]);
-    expect(green(copy)).toBe(true);
+    // Une ligne commentée, ou un réglage (NOM=valeur) qui cite le script, ne relance rien : ni pour le moteur, ni
+    // pour la supervision, ni pour les objectifs (une seule règle, cronLineRuns).
+    for (const line of ["# * * * * * /opt/miniatures/miniatures.sh", "X=/opt/miniatures/miniatures.sh"]) {
+      copy.execute(`echo '${line}' | crontab -`);
+      expect(copy.execute("crontab -l").stdout).toContain(line);
+      copy.execute("echo une minute plus tard");
+      expect(hogPids(copy), line).toEqual([]);
+      expect(done(copy), line).toEqual(["arreter", "trouver", "retirer", "definitif"]);
+      expect(green(copy), line).toBe(true);
+    }
+    // Remise en vraie tâche : relancé, la page et les objectifs reviennent en arrière ensemble.
+    copy.execute("echo '* * * * * /opt/miniatures/miniatures.sh' | crontab -");
+    copy.execute("echo une minute plus tard");
+    expect(hogPids(copy)).toHaveLength(1);
+    expect(page(copy)).toContain("[CRITIQUE] processeur");
+    expect(done(copy)).toEqual(["arreter", "trouver"]);
 
     // Tué sans retirer la tâche : il revient à chaque fois, la page reste rouge.
     const kill = play(["pkill -f miniatures.sh", "pkill -f miniatures.sh", "pkill -f miniatures.sh"]);
     expect(hogPids(kill)).toHaveLength(1);
     p = page(kill);
     expect(p).toContain("[CRITIQUE] processeur");
-    expect(done(kill)).toEqual(["supervision", "arreter"]);
+    expect(done(kill)).toEqual(["arreter"]);
   });
 
   it("défense en profondeur : cron arrêté, service de rendu arrêté, système modifié : la page reste au rouge", () => {
@@ -241,7 +289,7 @@ describe("Bases Linux 4 — processus et services", () => {
   });
 
   it("progress() suit la solution et restore la rejoue", () => {
-    const run = play([PAGE, "pkill -f miniatures.sh", `cat ${CRON}`, ...sudo(`sudo rm ${CRON}`), "pkill -f miniatures.sh", `submit ${FLAG}`]);
+    const run = play([PAGE, "pkill -f miniatures.sh", `cat ${CRON}`, ...sudo(`sudo rm ${CRON}`), "pkill -f miniatures.sh", "curl localhost:7070", `submit ${FLAG}`]);
     expect(run.progress()).toEqual({ done: 6, total: 6, captured: true });
     const restored = MissionRun.restore(def, run.actions(), { startedAt: START });
     expect(restored.progress()).toEqual({ done: 6, total: 6, captured: true });

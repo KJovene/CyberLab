@@ -212,6 +212,23 @@ describe("fichiers surveillés par la mission (P7-R28)", () => {
     expect(matched(s)).toHaveLength(1);
   });
 
+  it("absent: true : la disparition du fichier émet aussi file_matched ; supprimé puis remis tel quel sur la même ligne, rien", () => {
+    let now = new Date("2026-12-08T13:32:00Z").getTime();
+    const world = makeTestWorld(() => new Date(now));
+    world.attacker.vfs.write("/home/recrue/plan.txt", "v1\n");
+    world.attacker.watches = [{ path: "/home/recrue/plan.txt", check: "abime", test: (c) => c !== "v1\n", absent: true }];
+    const s = makeSession(world);
+    now += 1000;
+    s.execute("mv plan.txt /tmp/p; mv /tmp/p plan.txt");
+    expect(matched(s)).toEqual([]);
+    now += 1000;
+    s.execute("rm plan.txt");
+    expect(matched(s)).toEqual([{ type: "file_matched", host: "10.10.0.2", path: "/home/recrue/plan.txt", check: "abime" }]);
+    now += 1000;
+    s.execute("echo v1 > plan.txt");
+    expect(matched(s)).toHaveLength(1);
+  });
+
   it("réécrit à une action suivante avec le même contenu : testé de nouveau (date de modification changée)", () => {
     let now = new Date("2026-12-08T13:32:00Z").getTime();
     const world = makeTestWorld(() => new Date(now));

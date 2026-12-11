@@ -33,6 +33,8 @@ export const FLAG = DOWN;
 
 export const LIST_PATH = `${HOME}/machines.txt`;
 export const SCRIPTS_DIR = `${HOME}/scripts`;
+/** Le script demandé par Sophie. */
+export const SCRIPT_PATH = `${SCRIPTS_DIR}/verif.sh`;
 export const REPORT_PATH = `${HOME}/rapport.txt`;
 export const TICKET_PATH = `${HOME}/ticket.txt`;
 
@@ -76,6 +78,10 @@ Merci !
 Sophie
 `;
 
+/** Réponse de `submit` avant le travail (Ruling P7-R31) : la même pour un bon et un mauvais nom. */
+export const SUBMIT_GATE =
+  "(CyberLab) Sophie attend d'abord ~/rapport.txt, écrit après avoir testé les 20 machines de la liste avec ping : lance le script (ou ta boucle), puis réponds.";
+
 export const TITLE = "Automatiser";
 
 export const SUMMARY =
@@ -90,8 +96,8 @@ Lis le ticket, puis suis les objectifs. Tu peux demander un indice à tout momen
 export const OBJECTIVE_LABELS = {
   liste: "Lire la liste des machines",
   ping: "Tester une machine à la main avec ping",
-  script: "Écrire le script dans ~/scripts (onglet Code)",
-  executable: "Rendre le script exécutable",
+  script: "Écrire le script ~/scripts/verif.sh (onglet Code)",
+  executable: "Rendre verif.sh exécutable",
   rapport: "Lancer le script : il écrit le rapport des machines injoignables",
   flag: "Répondre au ticket avec la machine injoignable",
 };
@@ -113,6 +119,8 @@ Ligne par ligne :
 - for machine in … ; do … done répète les commandes entre do et done pour chaque nom, rangé à tour de rôle dans $machine ;
 - « ping … > /dev/null » jette l'affichage de ping ; « || echo $machine » n'écrit le nom que si ping a échoué (code de retour différent de 0) ;
 - « done > ~/rapport.txt » envoie dans le rapport tout ce que la boucle écrit.
+
+Attention : if, while et case ne sont pas simulés dans CyberLab. Pour décider, utilise les codes de retour avec || (« sinon ») et && (« si ça a marché »), comme ci-dessus.
 
 Chaque enregistrement arrive dans ~/scripts/verif.sh sur ta machine : « cat ~/scripts/verif.sh » le montre dans le terminal.`,
 
@@ -191,4 +199,4 @@ COMMANDES À RETENIR
   commande || echo "échec"            agir seulement en cas d'échec
 
 LA SUITE
-Deux façons d'obtenir le rapport : par un script exécuté, que Sophie pourra relancer, ou par une boucle tapée directement au terminal. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). Les objectifs, eux, demandent le script : c'est l'outil que Sophie attend. Tu as terminé le parcours Bases Linux : tout ce que tu as vu ici sert aussi dans les missions d'attaque.`;
+Deux façons d'obtenir le rapport : par un script exécuté, que Sophie pourra relancer, ou par une boucle tapée directement au terminal. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). Les objectifs, eux, demandent le script : c'est l'outil que Sophie attend. Tout ce que tu as vu dans le parcours Bases Linux sert aussi dans les missions d'attaque.`;

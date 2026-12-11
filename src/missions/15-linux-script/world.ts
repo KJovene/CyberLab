@@ -1,7 +1,7 @@
 import type { Host, World } from "../../engine/world/types";
 import { Vfs } from "../../engine/world/vfs";
 import { installPrograms } from "../shared/linuxSystem";
-import { DOWN, HOST_IP, HOSTNAME, LIST_PATH, MACHINES, REPORT_PATH, SCRIPTS_DIR, TICKET_PATH, TICKET_TXT } from "./content";
+import { DOWN, HOST_IP, HOSTNAME, LIST_PATH, MACHINES, REPORT_PATH, SCRIPT_PATH, SCRIPTS_DIR, TICKET_PATH, TICKET_TXT } from "./content";
 
 const NAMES = new Set(MACHINES.map(([name]) => name));
 
@@ -12,6 +12,11 @@ const NAMES = new Set(MACHINES.map(([name]) => name));
 export function reportIsCorrect(content: string): boolean {
   const named = new Set((content.toLowerCase().match(/[a-z0-9][a-z0-9-]*/g) ?? []).filter((w) => NAMES.has(w)));
   return named.size === 1 && named.has(DOWN);
+}
+
+/** Le script contient une commande ping (le mot, hors commentaire). */
+export function scriptPings(content: string): boolean {
+  return content.split("\n").some((line) => /(^|[\s;|&(])ping\s/.test(line.replace(/(^|\s)#.*$/, "")));
 }
 
 const HOSTS_FILE = `127.0.0.1\tlocalhost
@@ -55,7 +60,11 @@ export function createScriptWorld(clock: () => Date): World {
       { user: "recrue", password: "recrue", uid: 1000, gid: 1000 },
       { user: "sophie", password: "Lumen-Sophie-Admin-9!", uid: 1001, gid: 1001 },
     ],
-    watches: [{ path: REPORT_PATH, check: "rapport", test: reportIsCorrect }],
+    watches: [
+      // Le script demandé, écrit pour de bon : il lance ping (un fichier vide ou créé par touch ne compte pas).
+      { path: SCRIPT_PATH, check: "script", test: scriptPings },
+      { path: REPORT_PATH, check: "rapport", test: reportIsCorrect },
+    ],
   };
   return { hosts: [host, ...MACHINES.map(([name, ip]) => machine(name, ip))], attacker: host, clock };
 }

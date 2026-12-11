@@ -90,7 +90,7 @@ describe("registre des missions", () => {
     "linux-journaux": { path: "tube-direct" },
     "linux-droits": { after: { confier: ["recrue"] }, path: "proprietaire" },
     "linux-processus": { after: { retirer: ["recrue"] }, path: "tuer-d-abord" },
-    "linux-donnees": { path: "depot" },
+    "linux-donnees": { path: "sauvegarde" },
     "linux-script": { path: "script" },
   };
 

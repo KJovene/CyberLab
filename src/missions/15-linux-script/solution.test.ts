@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MissionRun } from "../../engine/game/missionRun";
 import { getMission, missions } from "../index";
 import { MACHINES, ONE_LINE_SCRIPT, REFERENCE_SCRIPT } from "./content";
-import { reportIsCorrect } from "./world";
+import { reportIsCorrect, scriptPings } from "./world";
 
 const def = getMission("linux-script")!;
 const START = new Date("2026-12-10T09:00:00Z");
@@ -52,8 +52,10 @@ describe("Bases Linux 6 — automatiser", () => {
     const run = play(["cat ticket.txt", "cat machines.txt", "ping -c 1 poste-sophie", "echo $?"]);
     expect(done(run)).toEqual(["liste", "ping"]);
     save(run, "verif.sh", REFERENCE_SCRIPT);
-    expect(done(run)).toEqual(["liste", "ping", "script"]);
+    // Le monde relit le script à la fin de la commande suivante.
+    expect(done(run)).toEqual(["liste", "ping"]);
     expect(run.execute("ls -l scripts").stdout).toMatch(/^total \d+\n-rw-r--r-- 1 recrue recrue \d+ .* verif\.sh\n$/);
+    expect(done(run)).toEqual(["liste", "ping", "script"]);
     expect(run.execute("./scripts/verif.sh machines.txt")).toMatchObject({ stderr: "bash: ./scripts/verif.sh: Permission denied", exitCode: 126 });
     run.execute("chmod +x scripts/verif.sh");
     expect(done(run)).toEqual(["liste", "ping", "script", "executable"]);
@@ -98,7 +100,8 @@ describe("Bases Linux 6 — automatiser", () => {
     save(redirect, "liste.sh", echoes);
     redirect.execute("bash scripts/liste.sh machines.txt > rapport.txt");
     expect(report(redirect)).toBe(`${FLAG} injoignable\n`);
-    expect(done(redirect)).toEqual(["liste", "ping", "script", "rapport"]);
+    // liste.sh n'est pas le verif.sh demandé : le rapport compte, pas l'objectif « script ».
+    expect(done(redirect)).toEqual(["liste", "ping", "rapport"]);
     redirect.execute(`submit ${FLAG}`);
     expect(redirect.pathsAchieved()).toEqual(["script"]);
 
@@ -106,7 +109,7 @@ describe("Bases Linux 6 — automatiser", () => {
     save(tee, "liste.sh", echoes);
     tee.execute("chmod 755 scripts/liste.sh");
     tee.execute("./scripts/liste.sh machines.txt | tee rapport.txt");
-    expect(done(tee)).toEqual(["liste", "ping", "script", "executable", "rapport"]);
+    expect(done(tee)).toEqual(["liste", "ping", "rapport"]);
 
     const sourced = play([]);
     save(sourced, "verif.sh", REFERENCE_SCRIPT);
@@ -114,9 +117,14 @@ describe("Bases Linux 6 — automatiser", () => {
     expect(done(sourced)).toContain("rapport");
 
     // Un script qui en lance un autre (le plus extérieur compte) ; un script écrit au terminal avec echo.
-    const nested = play([`echo '${ONE_LINE_SCRIPT}' > scripts/coeur.sh`, "echo 'bash ~/scripts/coeur.sh $1' > scripts/tout.sh", "bash scripts/tout.sh machines.txt"]);
+    const nested = play([`echo '${ONE_LINE_SCRIPT}' > scripts/coeur.sh`, "echo 'bash ~/scripts/coeur.sh $1' > scripts/verif.sh", "bash scripts/verif.sh machines.txt"]);
     expect(report(nested)).toBe(`${FLAG}\n`);
-    expect(done(nested)).toEqual(["liste", "ping", "script", "rapport"]);
+    // verif.sh ne lance pas ping lui-même : l'objectif « script » attend un verif.sh qui teste les machines.
+    expect(done(nested)).toEqual(["liste", "ping", "rapport"]);
+    expect(scriptPings(REFERENCE_SCRIPT)).toBe(true);
+    expect(scriptPings(ONE_LINE_SCRIPT)).toBe(true);
+    expect(scriptPings("#!/bin/bash\n# ping chaque machine\n")).toBe(false);
+    expect(scriptPings("")).toBe(false);
 
     expect(reportIsCorrect("BORNE-WIFI-RDC\n")).toBe(true);
     expect(reportIsCorrect("Machines injoignables :\n- borne-wifi-rdc\n")).toBe(true);
@@ -127,19 +135,18 @@ describe("Bases Linux 6 — automatiser", () => {
   });
 
   it("les raccourcis ne comptent pas : nom deviné, script sans ping, rapport réécrit depuis l'invite après le script", () => {
-    // Nom deviné, écrit à la main sans rien tester.
+    // Nom deviné, écrit à la main sans rien tester : la réponse n'est pas encore recevable.
     const guess = play([`echo ${FLAG} > rapport.txt`, `submit ${FLAG}`]);
-    expect(guess.phase()).toBe("captured");
-    expect(guess.pathsAchieved()).toEqual([]);
+    expect(guess.phase()).toBe("attack");
     expect(done(guess)).not.toContain("rapport");
 
     // Script qui écrit le nom sans tester les machines.
     const lazy = play([]);
     save(lazy, "verif.sh", `#!/bin/bash\necho ${FLAG} > ~/rapport.txt\n`);
     lazy.execute("bash scripts/verif.sh machines.txt");
-    expect(done(lazy)).toEqual(["script"]);
+    expect(done(lazy)).toEqual([]);
     lazy.execute(`submit ${FLAG}`);
-    expect(lazy.pathsAchieved()).toEqual([]);
+    expect(lazy.phase()).toBe("attack");
 
     // Script faux (il écrit toutes les machines), puis rapport corrigé depuis l'invite : c'est l'invite qui l'a écrit.
     const fixed = play([]);
@@ -158,10 +165,54 @@ describe("Bases Linux 6 — automatiser", () => {
     expect(done(half)).not.toContain("rapport");
   });
 
-  it("refuse les mauvaises réponses", () => {
-    const run = new MissionRun(def, { startedAt: START });
+  it("raccourcis (revue) : nom tapé à la ligne suivante, nmap, touch, | sort ; refus identiques avant le rapport (P7-R31)", () => {
+    const pinger = "#!/bin/bash\nfor m in $(cat $1); do ping -c 1 $m > /dev/null || echo $m; done\n";
+    // Le script pingue tout et affiche le nom ; le joueur le tape à la ligne suivante : c'est l'invite qui l'a écrit.
+    const next = play([]);
+    save(next, "v.sh", pinger);
+    next.execute("bash scripts/v.sh machines.txt");
+    next.execute(`echo ${FLAG} > rapport.txt`);
+    expect(done(next)).not.toContain("rapport");
+    next.execute(`submit ${FLAG}`);
+    expect(next.pathsAchieved()).toEqual(["boucle-invite"]);
+    // Même ligne, après un « ; » : pareil.
+    const semi = play([]);
+    save(semi, "v.sh", pinger);
+    semi.execute(`bash scripts/v.sh machines.txt; echo ${FLAG} > rapport.txt`);
+    expect(done(semi)).not.toContain("rapport");
+    // La sortie du script triée par sort puis enregistrée : écrite par sort, pas par le script.
+    const sorted = play([]);
+    save(sorted, "v.sh", pinger);
+    sorted.execute("bash scripts/v.sh machines.txt | sort > rapport.txt");
+    expect(done(sorted)).not.toContain("rapport");
+
+    // nmap -sn n'envoie pas de ping machine par machine : un script qui s'en sert et recopie le nom ne compte pas.
+    const nmap = play([]);
+    save(nmap, "verif.sh", `#!/bin/bash\nnmap -sn 192.168.10.0/24 > /dev/null\necho ${FLAG} > ~/rapport.txt\n`);
+    nmap.execute("bash scripts/verif.sh");
+    expect(done(nmap)).toEqual([]);
+    expect(nmap.execute(`submit ${FLAG}`).stderr).toContain("Sophie attend d'abord ~/rapport.txt");
+
+    // Un fichier vide (touch) n'est pas le script.
+    const touch = play(["touch scripts/verif.sh", "chmod +x scripts/verif.sh"]);
+    expect(done(touch)).toEqual(["executable"]);
+
+    // Avant tout rapport juste qui a fait le travail : même réponse pour une bonne et une mauvaise machine.
+    const guess = play([]);
+    const gate = guess.execute("submit box-internet");
+    expect(gate).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(guess.execute(`submit ${FLAG}`)).toEqual(gate);
+    guess.execute("for m in $(cat machines.txt); do submit $m; done");
+    guess.execute(`echo ${FLAG} > rapport.txt`);
+    expect(guess.execute(`submit ${FLAG}`)).toEqual(gate);
+    expect(guess.phase()).toBe("attack");
+    expect(guess.events.all().some((e) => e.type === "flag_submitted")).toBe(false);
+  });
+
+  it("refuse les mauvaises réponses une fois le rapport fait", () => {
+    const run = play([LOOP]);
     for (const wrong of ["borne-wifi", "BORNE-WIFI-RDC", "192.168.10.51", "borne-wifi-1er", "rapport.txt"]) {
-      expect(run.execute(`submit ${wrong}`).exitCode, wrong).toBe(1);
+      expect(run.execute(`submit ${wrong}`), wrong).toMatchObject({ stderr: "[-] Flag incorrect. Vérifie ce que tu as copié.", exitCode: 1 });
     }
     expect(run.phase()).toBe("attack");
   });

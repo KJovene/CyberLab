@@ -59,6 +59,13 @@ export interface MissionDefinition {
    * sont refusées, sans bonus possible.
    */
   correction?: MissionCorrection;
+  /**
+   * Réponse devinable (une adresse, un nom de fichier ou de machine parmi quelques-uns) : tant que le travail
+   * qui la prouve n'est pas fait (d'après les événements), `submit` répond ce message, le même pour une bonne
+   * et une mauvaise réponse, sans rien enregistrer (Ruling P7-R31) ; `null` : réponse acceptée. Absent :
+   * toujours acceptée (flag secret, révélé par le monde).
+   */
+  submitGate?: (events: readonly GameEvent[]) => string | null;
 }
 
 /** Langage d'un fichier corrigeable (coloration de l'éditeur). */

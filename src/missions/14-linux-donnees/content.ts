@@ -73,6 +73,10 @@ Merci !
 Sophie
 `;
 
+/** Réponse de `submit` avant le travail (Ruling P7-R31) : la même pour un bon et un mauvais nom. */
+export const SUBMIT_GATE =
+  "(CyberLab) Sophie attend d'abord le compte rendu de la vérification (~/verification.txt) et la livraison remplacée par une copie intacte : réponds une fois les deux faits.";
+
 export const TITLE = "Transformer des données";
 
 export const SUMMARY =
@@ -105,6 +109,10 @@ Sophie veut le compte rendu complet dans ~/verification.txt : « > ~/verificatio
 - le dépôt de Structura, d'où le fichier vient : « curl ${DEPOT_URL} » liste ses fichiers, et « curl adresse > fichier » enregistre ce qu'il télécharge ;
 - la sauvegarde de l'indice B, sur le NAS (${NAS_DIR}). Attention, certains fichiers ont changé entre l'indice B et l'indice C : « cat ~/telechargements/lisez-moi.txt » dit lesquels. Avant de copier (cp), vérifie l'empreinte de la copie avec « sha256sum ».
 
+Le compte rendu sait déjà quels fichiers sont à remplacer : « grep FAILED ~/verification.txt | cut -d: -f1 » en donne les noms, un par ligne. xargs transforme une telle liste en arguments d'une commande : avec -I{}, il lance la commande une fois par nom, en remplaçant {} par le nom.
+- grep FAILED ~/verification.txt | cut -d: -f1 | xargs -I{} sha256sum ${NAS_DIR}/{} : l'empreinte de la copie de sauvegarde de chaque fichier abîmé, à comparer à la liste ;
+- grep FAILED ~/verification.txt | cut -d: -f1 | xargs -I{} cp ${NAS_DIR}/{} ~/telechargements/ : les copie toutes d'un coup.
+
 Puis relance « sha256sum -c SHA256SUMS » dans ~/telechargements : tout doit être « OK ».`,
 
   liste: `L'export ~/export/clients.csv est un fichier CSV : une ligne par client, des colonnes séparées par des points-virgules. « head -3 » montre l'en-tête (les noms des colonnes) et les premières lignes. Il faut, pour les clients dont la colonne lettre_info vaut oui, l'adresse e-mail, nettoyée.
@@ -132,9 +140,9 @@ export const HINTS = {
     `Tape exactement : cd ~/telechargements && sha256sum -c ${SUMS_NAME} | tee ~/verification.txt`,
   ] as [string, string, string],
   reparer: [
-    "Le compte rendu dit quel fichier est « FAILED ». Il en existe une copie intacte sur le dépôt de Structura, et une sur le NAS.",
-    `« curl adresse > fichier » enregistre un fichier téléchargé : l'adresse est celle du dépôt suivie du nom du fichier (${DEPOT_URL}…). Puis vérifie de nouveau avec sha256sum -c.`,
-    `Tape exactement : curl ${DEPOT_URL}${CORRUPTED} > ${CORRUPTED_PATH}`,
+    "Le compte rendu dit quel fichier est « FAILED ». Il en existe une copie intacte sur le dépôt de Structura (« curl adresse > fichier »), et une dans la sauvegarde du NAS, inchangée depuis l'indice B (lisez-moi.txt le dit).",
+    `« grep FAILED ~/verification.txt | cut -d: -f1 » donne le nom des fichiers abîmés ; « | xargs -I{} cp ${NAS_DIR}/{} ~/telechargements/ » copie la sauvegarde de chacun. Puis vérifie de nouveau avec sha256sum -c.`,
+    `Tape exactement : grep FAILED ~/verification.txt | cut -d: -f1 | xargs -I{} cp ${NAS_DIR}/{} ~/telechargements/`,
   ] as [string, string, string],
   liste: [
     "Il faut garder les clients dont la 6e colonne vaut oui, en extraire la 4e (l'adresse), retirer « mailto: », passer en minuscules et retirer les doublons. awk, sed, tr et sort savent chacun faire une de ces étapes.",
@@ -164,7 +172,7 @@ CE QUE TU AS APPRIS
 - Une empreinte (sha256sum) résume un fichier : un seul caractère changé donne une empreinte totalement différente. Une liste d'empreintes publiée (SHA256SUMS) permet de vérifier tout un téléchargement d'un coup : sha256sum -c, lancé depuis le dossier des fichiers.
 - Après une réparation, on vérifie de nouveau : une copie n'est intacte que si son empreinte est celle de la liste. La sauvegarde de l'indice B avait d'autres versions de plusieurs fichiers : seule l'empreinte dit lequel peut servir.
 - Transformer des données : awk -F';' découpe des colonnes et filtre des lignes ; cut -d';' -f4 extrait une colonne ; sed 's/avant/après/' remplace ; tr 'A-Z' 'a-z' change des caractères un à un ; sort -u trie et retire les doublons. Chaque étape se vérifie avec | head avant d'ajouter la suivante.
-- xargs transforme une liste en arguments : ls | xargs sha256sum calcule l'empreinte de chaque fichier listé.
+- xargs transforme une liste en arguments : grep FAILED … | cut -d: -f1 | xargs -I{} cp sauvegarde/{} . lance une copie par fichier abîmé ; ls | xargs sha256sum calcule l'empreinte de chaque fichier listé.
 
 SUR UN VRAI SYSTÈME
 Les distributions Linux, les logiciels et les images disques publient leurs empreintes (SHA256SUMS), souvent signées avec GPG (SHA256SUMS.gpg) : l'empreinte prouve que le fichier est intact, la signature prouve que la liste vient bien de l'éditeur. Un fichier modifié par un intermédiaire malveillant aurait, lui aussi, une empreinte qui ne correspond pas : c'est la même vérification qui protège d'un téléchargement abîmé et d'un logiciel piégé. MD5 et SHA-1 ne suffisent plus pour la sécurité (on sait fabriquer deux fichiers de même empreinte) : préfère SHA-256.
@@ -179,7 +187,7 @@ COMMANDES À RETENIR
   sed 's/^mailto://'                  remplacer un motif
   tr 'A-Z' 'a-z'                      tout en minuscules
   sort -u                             trier sans doublon
-  ls | xargs sha256sum                une commande pour chaque élément d'une liste
+  … | xargs -I{} cp source/{} .       une commande pour chaque élément d'une liste
 
 LA SUITE
 Deux façons de retrouver une copie intacte : la télécharger de nouveau depuis le dépôt, ou la restaurer depuis la sauvegarde du NAS après avoir vérifié son empreinte. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). Si tu as répondu avant de remplacer le fichier abîmé, aucun chemin n'est compté : rejoue la mission en le remplaçant d'abord.`;

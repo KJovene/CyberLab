@@ -48,6 +48,12 @@ SHELL=/bin/bash
 * * * * * recrue pgrep -f miniatures.sh > /dev/null || ${HOG_SCRIPT}
 `;
 
+/** Tâche de Debian, présente sur tous les systèmes (vérification des systèmes de fichiers). */
+export const E2SCRUB_CRON_PATH = `${CRON_DIR}/e2scrub_all`;
+export const E2SCRUB_CRON_TXT = `30 3 * * 0 root test -e /run/systemd/system || SERVICE_MODE=1 /usr/lib/x86_64-linux-gnu/e2fsprogs/e2scrub_all_cron
+10 3 * * * root test -e /run/systemd/system || SERVICE_MODE=1 /sbin/e2scrub_all -A -r
+`;
+
 export const BACKUP_CRON_TXT = `# Sauvegarde de nuit des rendus vers le NAS
 30 2 * * * root /usr/local/bin/sauvegarde-rendus
 `;
@@ -78,11 +84,15 @@ export const BACKUP_SCRIPT_TXT = `#!/bin/bash
 rsync -a /srv/rendus/ nas-sauvegarde:/sauvegardes/rendus/
 `;
 
-/** Formes exactes de la délégation (aucun joker) : retirer ce fichier de tâche planifiée, rien d'autre. */
-export const SUDO_FORMS = [`/usr/bin/rm ${CRON_PATH}`, `/usr/bin/rm -f ${CRON_PATH}`];
+/**
+ * Formes exactes de la délégation (aucun joker) : supprimer un fichier de tâche planifiée de /etc/cron.d (chacun
+ * est nommé : la délégation ne désigne pas le coupable), et lister les ports avec leur processus.
+ */
+export const CRON_FILES = [BACKUP_CRON_PATH, E2SCRUB_CRON_PATH, CRON_PATH];
+export const SUDO_FORMS = [...CRON_FILES.flatMap((path) => [`/usr/bin/rm ${path}`, `/usr/bin/rm -f ${path}`]), "/usr/bin/ss -tlnp"];
 
 export const SUDOERS = `${DEFAULT_SUDOERS}
-# Ticket #2446 : retirer la tâche planifiée des miniatures, et rien d'autre (formes exactes, sans joker).
+# Ticket #2446 : supprimer une tâche planifiée de /etc/cron.d, voir les ports et leurs processus (formes exactes, sans joker).
 recrue  ALL=(root) ${SUDO_FORMS.join(", ")}
 `;
 
@@ -90,6 +100,7 @@ recrue  ALL=(root) ${SUDO_FORMS.join(", ")}
 export const SUPERVISION_UNIT_PATH = "/etc/systemd/system/supervision.service";
 export const SUPERVISION_BIN_PATH = "/usr/local/bin/supervision";
 export const SUPERVISION_UNIT = `[Unit]
+Description=Supervision Atelier Lumen (page d'état sur le port ${SUPERVISION_PORT})
 After=network.target
 
 [Service]
@@ -139,8 +150,12 @@ Avant de partir, Julien (ton prédécesseur sur ce compte) avait installé
 un script pour faire les miniatures des photos de chantier. Je ne sais
 pas si ça a un rapport.
 
-Sophie t'a délégué, avec sudo, une commande d'administration précise
-pour ce ticket : « sudo -l » te la montre. Ton mot de passe : ${PLAYER_PASSWORD}.
+Sophie t'a délégué, avec sudo, quelques commandes d'administration
+précises pour ce ticket : « sudo -l » te les montre. Ton mot de passe :
+${PLAYER_PASSWORD}.
+
+Quand c'est réparé, vérifie que le service de rendu a repris : il a sa
+propre page d'état, sur le port où il écoute (je ne sais plus lequel).
 
 Quand la supervision est au vert, elle affiche un code de clôture :
 réponds au ticket avec  submit CYBERLAB{...}
@@ -148,6 +163,9 @@ réponds au ticket avec  submit CYBERLAB{...}
 Merci !
 Marc
 `;
+
+/** Page d'état du service de rendu. */
+export const RENDER_URL = `http://localhost:${RENDER_PORT}/`;
 
 export const TITLE = "Processus et services";
 
@@ -161,20 +179,18 @@ Pas d'attaque ici : c'est ton serveur, et tu le dépannes. Le sujet, ce sont les
 Lis le ticket, puis suis les objectifs. Tu peux demander un indice à tout moment.`;
 
 export const OBJECTIVE_LABELS = {
-  supervision: "Consulter la page d'état de la supervision",
   arreter: "Repérer le processus qui accapare le processeur et l'arrêter",
   trouver: "Trouver ce qui le relance",
   retirer: "Retirer la tâche planifiée qui le relance",
   definitif: "Arrêter le processus pour de bon",
+  rendu: "Vérifier que le service de rendu a repris (son port, sa page d'état)",
   flag: "Clore le ticket avec le code de la supervision",
 };
 
 export const GUIDES = {
-  supervision: `Commence par le ticket de Marc (« cat ticket.txt »). Il donne l'adresse de la page d'état de la supervision : un petit service qui tourne sur le serveur (« systemctl status supervision ») et surveille sa charge.
+  arreter: `Commence par le ticket de Marc (« cat ticket.txt »). Il donne l'adresse de la page d'état de la supervision, un petit service qui tourne sur le serveur (« systemctl status supervision ») : « curl ${SUPERVISION_URL} » l'affiche dans le terminal (ou curl http://localhost:${SUPERVISION_PORT}/, « localhost » désignant la machine elle-même).
 
-« curl » affiche une page web dans le terminal : curl ${SUPERVISION_URL} (ou curl http://localhost:${SUPERVISION_PORT}/, « localhost » désignant la machine elle-même).`,
-
-  arreter: `La supervision voit un processus qui prend presque tout le processeur. Pour le trouver : « ps aux » liste tous les processus de la machine. Les colonnes qui comptent ici : USER (son propriétaire), PID (son numéro), %CPU (sa part du processeur) et COMMAND (ce qu'il exécute). La liste est longue : « ps aux | sort -k3 -rn | head -5 » la trie par %CPU (3e colonne), du plus gourmand au moins gourmand.
+La supervision voit un processus qui prend presque tout le processeur. Pour le trouver : « ps aux » liste tous les processus de la machine. Les colonnes qui comptent ici : USER (son propriétaire), PID (son numéro), %CPU (sa part du processeur) et COMMAND (ce qu'il exécute). La liste est longue : « ps aux | sort -k3 -rn | head -5 » la trie par %CPU (3e colonne), du plus gourmand au moins gourmand.
 
 Pour l'arrêter, « kill » suivi de son PID lui envoie le signal TERM, une demande polie de s'arrêter. Tu peux viser tes propres processus ; ceux des autres comptes demandent root. « pkill -f motif » fait la même chose sans chercher le numéro : il vise les processus dont la ligne de commande contient le motif.
 
@@ -186,21 +202,20 @@ cron lance des commandes à heures fixes. Ses tâches sont rangées dans trois e
 
 « ls /etc/cron.d » liste les fichiers ; « grep -r miniatures /etc/cron.d /etc/crontab » cherche le nom du script dans tous.`,
 
-  retirer: `Tant que la tâche existe, cron relancera le script chaque minute : il faut d'abord la retirer. Le fichier est dans /etc/cron.d et appartient à root : ta délégation sudo (« sudo -l ») te permet de le supprimer, sous une forme exacte. sudo compare la commande entière à ses règles : écris le chemin complet, comme « sudo -l » le montre. Ton mot de passe : ${PLAYER_PASSWORD}.
+  retirer: `Tant que la tâche existe, cron relancera le script chaque minute : il faut d'abord la retirer. Le fichier est dans /etc/cron.d et appartient à root : ta délégation sudo (« sudo -l ») te permet de supprimer un fichier de ce dossier, sous une forme exacte. sudo compare la commande entière à ses règles : écris le chemin complet, comme « sudo -l » le montre. Ton mot de passe : ${PLAYER_PASSWORD}.
 
 Lis bien le fichier avant : il ne contient que la tâche des miniatures. Les autres fichiers de /etc/cron.d (la sauvegarde de nuit) doivent rester.`,
 
   definitif: `La tâche est retirée, mais le processus qu'elle a relancé tourne toujours : retirer une tâche planifiée n'arrête pas ce qu'elle a déjà lancé. Arrête-le encore une fois (« kill PID » ou « pkill -f miniatures.sh »), puis vérifie avec « ps aux » ou « pgrep -f miniatures.sh » qu'il ne revient plus.`,
 
+  rendu: `Un service qui travaille sur le réseau « écoute » sur un port. « ss -tln » liste les ports en écoute (t : TCP, l : en écoute, n : numéros plutôt que noms) : 22 est SSH, ${SUPERVISION_PORT} la supervision… et un troisième. L'option -p ajoute le processus qui écoute ; il faut root pour voir ceux des autres comptes, et ta délégation le permet : « sudo ss -tlnp ». « systemctl status rendu » confirme : sa commande contient le port.
+
+Le service de rendu publie l'état de sa file d'attente sur ce port : « curl http://localhost:PORT/ ». Le processeur libéré, il doit dire qu'il calcule de nouveau.`,
+
   flag: `Recharge la page de la supervision : si tout est au vert, elle affiche un code de clôture de la forme CYBERLAB{...}. Sinon, elle te dit ce qui ne va pas encore. Clore le ticket : « submit » suivi du code entier.`,
 };
 
 export const HINTS = {
-  supervision: [
-    "Le ticket de Marc, dans ton dossier personnel, donne l'adresse de la page d'état. Quelle commande affiche une page web dans le terminal ?",
-    `« curl » suivi d'une adresse affiche la page. L'adresse est ${SUPERVISION_URL}`,
-    `Tape exactement : curl ${SUPERVISION_URL}`,
-  ] as [string, string, string],
   arreter: [
     "« ps aux » liste les processus, avec leur part du processeur (%CPU). Lequel prend presque tout ?",
     "C'est le script des miniatures de Julien, lancé sous ton compte : « kill » suivi de son PID l'arrête, ou « pkill -f » suivi d'un morceau de sa ligne de commande.",
@@ -212,7 +227,7 @@ export const HINTS = {
     `Tape exactement : cat ${CRON_PATH}`,
   ] as [string, string, string],
   retirer: [
-    `Le fichier ${CRON_PATH} appartient à root : « sudo -l » te montre la commande que ta délégation permet.`,
+    `Le fichier ${CRON_PATH} appartient à root : « sudo -l » te montre les commandes que ta délégation permet.`,
     `sudo rm suivi du chemin complet du fichier, comme sudo -l l'écrit. Mot de passe : ${PLAYER_PASSWORD}.`,
     `Tape exactement : sudo rm ${CRON_PATH}`,
   ] as [string, string, string],
@@ -220,6 +235,11 @@ export const HINTS = {
     "Retirer la tâche n'arrête pas le processus qu'elle a déjà relancé : « pgrep -f miniatures.sh » donne son nouveau PID.",
     "Arrête-le de nouveau avec kill (son PID) ou pkill -f : cette fois, cron ne le relancera plus.",
     "Tape exactement : pkill -f miniatures.sh",
+  ] as [string, string, string],
+  rendu: [
+    "Le ticket ne donne pas le port du service de rendu. « ss -tln » liste les ports en écoute ; « sudo ss -tlnp » dit quel processus écoute sur chacun.",
+    `Le service de rendu (rendu-worker) écoute sur le port ${RENDER_PORT} : « curl http://localhost:${RENDER_PORT}/ » affiche sa page d'état.`,
+    `Tape exactement : curl http://localhost:${RENDER_PORT}/`,
   ] as [string, string, string],
   flag: [
     "Le code de clôture n'apparaît sur la page de la supervision que lorsque tout est au vert.",
@@ -230,7 +250,7 @@ export const HINTS = {
 
 export const PATH_LABELS = {
   tuer: "Processus arrêté d'abord, relancé par cron, puis tâche retirée",
-  cron: "Tâche planifiée retirée avant d'arrêter le processus",
+  cron: "Tâche planifiée retirée avant que cron ne relance le processus",
 };
 
 export const PATH_CATEGORIES = {
@@ -243,7 +263,7 @@ export const DEBRIEF = `Bien joué : le processeur est libre, les rendus de Marc
 CE QUE TU AS APPRIS
 - Les processus : ps aux les liste avec leur propriétaire (USER), leur numéro (PID), leur part du processeur (%CPU) et leur commande ; ps -ef montre leur parent (PPID). pgrep -f trouve un numéro à partir de la ligne de commande.
 - Les arrêter : kill PID envoie TERM, une demande d'arrêt ; kill -9 PID envoie KILL, un arrêt forcé, à garder pour un processus qui ne répond pas. pkill -f motif vise par la ligne de commande. On ne vise que ses propres processus ; root les vise tous.
-- Les services : systemctl status montre l'état d'un service, son processus principal et ceux de son groupe (CGroup). Les tâches lancées par cron apparaissent dans le groupe du service cron.
+- Les services : systemctl status montre l'état d'un service, son processus principal et ceux de son groupe (CGroup). Les tâches lancées par cron apparaissent dans le groupe du service cron. ss -tln liste les ports en écoute ; avec -p (et root pour les processus des autres), le processus qui écoute sur chacun.
 - cron : une ligne « minute heure jour mois jour-de-semaine [utilisateur] commande », dans la crontab d'un utilisateur (crontab -l), dans /etc/crontab ou dans /etc/cron.d. Un processus qui revient chaque minute après avoir été tué : cherche sa tâche.
 - L'ordre compte : retirer la tâche d'abord, puis arrêter le processus. Dans l'autre sens, il revient.
 
@@ -258,8 +278,9 @@ COMMANDES À RETENIR
   pgrep -f motif                      le PID d'après la ligne de commande
   kill PID / kill -9 PID              arrêter / arrêter de force
   systemctl status cron               un service et ses processus
+  sudo ss -tlnp                       les ports en écoute et leur processus
   crontab -l ; ls /etc/cron.d         les tâches planifiées
   cat /etc/crontab                    les tâches du système
 
 LA SUITE
-Deux façons d'y arriver : arrêter le processus d'abord, le voir revenir et remonter jusqu'à cron, ou couper la source avant d'arrêter le processus. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP).`;
+Deux façons d'y arriver : arrêter le processus d'abord, le voir revenir et remonter jusqu'à cron, ou couper la source avant que cron ne le relance. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP).`;

@@ -51,6 +51,12 @@ export type GameEvent =
    */
   | { type: "file_matched"; host: string; path: string; check: string }
   | { type: "host_discovered"; host: string }
+  /**
+   * `ping` envoyé à une adresse (nom résolu, ou adresse IPv4 tapée) : `replied`, la machine a répondu. Émis pour
+   * chaque appel, avant le `host_discovered` d'une réponse ; un nom inconnu (« Name or service not known ») n'en
+   * émet pas.
+   */
+  | { type: "ping_sent"; host: string; replied: boolean }
   | { type: "port_discovered"; host: string; port: number }
   | {
       type: "http_request";
@@ -74,10 +80,11 @@ export type GameEvent =
    */
   | { type: "process_killed"; host: string; pid: number; command: string; signal: string }
   /**
-   * Processus tué puis relancé par cron (`Proc.respawn`) au pas d'horloge suivant sa mort : évalué au début de
-   * chaque ligne (ou réponse à un programme), tant qu'une ligne active d'une crontab le lance et que le démon
-   * cron tourne. Nouveau numéro (`pid`), même commande et même utilisateur. Les ouvriers d'un service
-   * relancés par leur maître n'en émettent pas.
+   * Processus tué puis relancé (`Proc.respawn`) au pas d'horloge suivant sa mort, évalué au début de chaque
+   * ligne (ou réponse à un programme) : `respawn: true`, toujours (tant que le démon cron tourne) ;
+   * `respawn: { cron }`, tant qu'une tâche d'une crontab (`cronLineRuns` : ni commentaire ni réglage) le lance.
+   * Nouveau numéro (`pid`), même commande et même utilisateur. Les ouvriers d'un service relancés par leur
+   * maître n'en émettent pas.
    */
   | { type: "process_respawned"; host: string; pid: number; command: string; user: string }
   /**

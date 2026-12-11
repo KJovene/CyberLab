@@ -29,6 +29,8 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       cmd(`sudo rm ${CRON}`),
       cmd("recrue"),
       cmd("pkill -9 -f miniatures.sh"),
+      cmd("ss -tln"),
+      cmd("curl -s localhost:7070 > rendu.txt"),
       cmd(`${PAGE} > apres.txt`),
       cmd(`submit ${FLAG}`),
     ],
@@ -39,6 +41,7 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       expect(files["/home/recrue/avant.txt"]).toContain("État : 1 alerte critique.");
       expect(files["/home/recrue/apres.txt"]).toContain(`Code de clôture du ticket : ${FLAG}`);
       expect(files[CRON]).toBeUndefined();
+      expect(files["/home/recrue/rendu.txt"]).toContain("État : rendu en cours");
       expect(s.events.filter((e) => e.type === "process_killed" || e.type === "process_respawned").map((e) => e.type)).toEqual([
         "process_killed",
         "process_respawned",
@@ -57,6 +60,8 @@ const SCENARIOS: Record<string, { actions: RunAction[]; check: (s: ReplaySnapsho
       cmd(`sudo rm -f ${CRON}`),
       cmd("pkill -f miniatures.sh"),
       cmd("pgrep -f miniatures.sh"),
+      cmd("sudo ss -tlnp"),
+      cmd("curl http://localhost:7070/"),
       cmd("curl localhost:8080"),
       cmd(`submit ${FLAG}`),
     ],

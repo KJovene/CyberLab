@@ -3,7 +3,6 @@ import type { MissionDefinition } from "../../engine/game/missionTypes";
 import {
   BRIEFING,
   DEBRIEF,
-  DOWN,
   FLAG,
   GUIDES,
   HINTS,
@@ -14,42 +13,46 @@ import {
   PATH_CATEGORIES,
   PATH_LABELS,
   REPORT_PATH,
-  SCRIPTS_DIR,
+  SCRIPT_PATH,
+  SUBMIT_GATE,
   SUMMARY,
   TITLE,
 } from "./content";
 import { createScriptWorld } from "./world";
 
-/** Adresses des machines qui répondent (19) : un rapport fait le travail s'il les a toutes testées. */
-const REACHABLE = new Set(MACHINES.filter(([name]) => name !== DOWN).map(([, ip]) => ip));
+/** Adresses des 20 machines de la liste : un rapport fait le travail si chacune a reçu un ping. */
 const ALL = new Set(MACHINES.map(([, ip]) => ip));
 
-const isScriptFile = (path: string) => path.startsWith(`${SCRIPTS_DIR}/`) && path.endsWith(".sh");
 const reportWrite = (e: GameEvent | undefined) => (e?.type === "file_created" || e?.type === "file_modified") && e.host === HOST_IP && e.path === REPORT_PATH;
 const reportMatched = (e: GameEvent) => e.type === "file_matched" && e.host === HOST_IP && e.path === REPORT_PATH && e.check === "rapport";
+const pinged = (e: GameEvent): e is Extract<GameEvent, { type: "ping_sent" }> => e.type === "ping_sent" && ALL.has(e.host);
 
 /** Rapport juste (vu par le monde en fin de ligne) et ce qui l'a écrit. */
 interface Report {
   index: number;
   by: "script" | "invite";
-  /** Toutes les machines qui répondent ont été testées : par le script lui-même, ou avant (à l'invite). */
+  /** Les 20 machines ont reçu un ping (`ping_sent`) : pendant le script qui l'a écrit, ou avant (à l'invite). */
   pinged: boolean;
 }
 
 /**
  * Rapports justes de la partie, avec leur auteur, d'après les événements :
  * - un script s'ouvre par `script_run` et se ferme par `script_ended` (les scripts s'imbriquent : on suit le
- *   plus extérieur) ; les machines qui ont répondu au ping (`host_discovered`) pendant ce temps sont comptées ;
- * - le rapport vient de la dernière écriture du fichier (`> ~/rapport.txt`, `>>`, `tee`, `cp`…) avant que le
- *   monde le voie juste (`file_matched`, en fin de ligne). Écrit pendant un script : par ce script. Écrit par
- *   une redirection ouverte pour lancer un script (`./verif.sh liste > ~/rapport.txt` : écriture, `command_run`,
- *   lecture du script, `script_run`), ou par la commande qui reçoit sa sortie juste après sa fin
- *   (`./verif.sh liste | tee ~/rapport.txt`) : par ce script aussi. Sinon : depuis l'invite.
- * - un rapport « fait le travail » quand les 19 machines qui répondent ont été testées : pendant le script qui
- *   l'a écrit, ou n'importe quand avant à l'invite (boucle, pings un à un, nmap). Un nom deviné ne compte pas.
+ *   plus extérieur) ; les machines qui reçoivent un ping (`ping_sent`, nmap n'en émet pas) pendant ce temps sont
+ *   comptées ;
+ * - le rapport vient de la dernière écriture du fichier (`>`, `>>`, `tee`, `cp`…) avant que le monde le voie
+ *   juste (`file_matched`, en fin de ligne). Il est du script seulement s'il a été écrit pendant que le script
+ *   était ouvert, par lui ou par la redirection de sa propre commande (`./verif.sh l > ~/rapport.txt` :
+ *   écriture, `command_run`, lecture du script, `script_run`), ou par la commande qui reçoit sa sortie dans
+ *   le même tube, aussitôt après sa fin (`./verif.sh l | tee ~/rapport.txt` : `script_ended`, `command_run`,
+ *   écriture, rien d'autre entre). Toute autre écriture vient de l'invite : un nom tapé après le script, sur la
+ *   même ligne ou la suivante (`echo nom > rapport.txt` : l'écriture précède sa commande), une copie d'un fichier
+ *   écrit par le script, un `| sort > rapport.txt`.
+ * - un rapport « fait le travail » quand les 20 machines ont reçu un ping : pendant le script qui l'a écrit, ou
+ *   n'importe quand avant à l'invite (boucle, pings un à un). Un nom deviné ne compte pas.
  */
 export function reports(ev: readonly GameEvent[], end = ev.length): Report[] {
-  // Premier passage : machines testées pendant chaque script le plus extérieur (indice de son script_run).
+  // Premier passage : machines pinguées pendant chaque script le plus extérieur (indice de son script_run).
   const during = new Map<number, Set<string>>();
   const closes = new Map<number, number>();
   const stack: number[] = [];
@@ -60,33 +63,28 @@ export function reports(ev: readonly GameEvent[], end = ev.length): Report[] {
       if (stack.length === 1) during.set(i, new Set());
     } else if (e.type === "script_ended") {
       const open = stack.pop();
-      if (open !== undefined) closes.set(i, open);
-    } else if (e.type === "host_discovered" && stack.length > 0 && REACHABLE.has(e.host)) during.get(stack[0])!.add(e.host);
+      if (open !== undefined && stack.length === 0) closes.set(i, open);
+    } else if (pinged(e) && stack.length > 0) during.get(stack[0])!.add(e.host);
   }
   const out: Report[] = [];
-  const pinged = new Set<string>();
+  const atPrompt = new Set<string>();
   const open: number[] = [];
   let last: { by: "script"; start: number } | { by: "invite" } | null = null;
   for (let i = 0; i < end; i++) {
     const e = ev[i];
     if (e.type === "script_run") open.push(i);
     else if (e.type === "script_ended") open.pop();
-    else if (e.type === "host_discovered" && REACHABLE.has(e.host)) pinged.add(e.host);
+    else if (pinged(e)) atPrompt.add(e.host);
     else if (reportWrite(e)) {
       if (open.length > 0) last = { by: "script", start: open[0] };
       else if (ev[i + 1]?.type === "command_run" && ev[i + 2]?.type === "file_read" && ev[i + 3]?.type === "script_run") last = { by: "script", start: i + 3 };
-      else {
-        let j = i - 1;
-        while (j >= 0 && ev[j].type === "command_run") j--;
-        const outer = j >= 0 && ev[j].type === "script_ended" ? closes.get(j) : undefined;
-        // Seul un script lancé depuis l'invite (pas un script imbriqué) a sa propre fenêtre de pings.
-        last = outer !== undefined && during.has(outer) ? { by: "script", start: outer } : { by: "invite" };
-      }
+      else if (ev[i - 1]?.type === "command_run" && ev[i - 2]?.type === "script_ended" && closes.has(i - 2)) last = { by: "script", start: closes.get(i - 2)! };
+      else last = { by: "invite" };
     } else if (reportMatched(e) && last !== null) {
       out.push({
         index: i,
         by: last.by,
-        pinged: last.by === "script" ? (during.get(last.start)?.size ?? 0) === REACHABLE.size : pinged.size === REACHABLE.size,
+        pinged: last.by === "script" ? (during.get(last.start)?.size ?? 0) === ALL.size : atPrompt.size === ALL.size,
       });
     }
   }
@@ -122,22 +120,23 @@ export const linuxScript: MissionDefinition = {
       id: "ping",
       label: OBJECTIVE_LABELS.ping,
       guide: GUIDES.ping,
-      isDone: (ev) => ev.some((e) => e.type === "host_discovered" && ALL.has(e.host)),
+      isDone: (ev) => ev.some(pinged),
       hints: HINTS.ping,
     },
     {
-      // Un script bash enregistré dans ~/scripts : onglet Code (file-write) ou terminal.
+      // ~/scripts/verif.sh enregistré (onglet Code ou terminal), non vide, avec un ping : le monde le vérifie en fin
+      // de ligne (après un enregistrement de l'onglet Code : à la commande suivante).
       id: "script",
       label: OBJECTIVE_LABELS.script,
       guide: GUIDES.script,
-      isDone: (ev) => ev.some((e) => (e.type === "file_created" || e.type === "file_modified") && e.host === HOST_IP && isScriptFile(e.path)),
+      isDone: (ev) => ev.some((e) => e.type === "file_matched" && e.host === HOST_IP && e.path === SCRIPT_PATH && e.check === "script"),
       hints: HINTS.script,
     },
     {
       id: "executable",
       label: OBJECTIVE_LABELS.executable,
       guide: GUIDES.executable,
-      isDone: (ev) => ev.some((e) => e.type === "perm_changed" && e.host === HOST_IP && isScriptFile(e.path) && (e.mode & 0o100) !== 0),
+      isDone: (ev) => ev.some((e) => e.type === "perm_changed" && e.host === HOST_IP && e.path === SCRIPT_PATH && (e.mode & 0o100) !== 0),
       hints: HINTS.executable,
     },
     {
@@ -162,5 +161,8 @@ export const linuxScript: MissionDefinition = {
     { id: "boucle-invite", label: PATH_LABELS.invite, category: PATH_CATEGORIES.invite, achieved: (ev) => method(ev) === "invite" },
   ],
   debrief: DEBRIEF,
+  // Un nom parmi vingt se devinerait (boucle de submit) : réponse recevable une fois un rapport juste écrit après
+  // avoir pingué les vingt machines (par un script ou par une boucle à l'invite : les deux chemins).
+  submitGate: (ev) => (reports(ev).some((r) => r.pinged) ? null : SUBMIT_GATE),
   createWorld: createScriptWorld,
 };

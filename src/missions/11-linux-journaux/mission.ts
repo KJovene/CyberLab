@@ -13,6 +13,7 @@ import {
   PATH_CATEGORIES,
   PATH_LABELS,
   RANKING_PATH,
+  SUBMIT_GATE,
   SUMMARY,
   TICKET_PATH,
   TITLE,
@@ -135,5 +136,7 @@ export const linuxJournaux: MissionDefinition = {
     { id: "fichier-intermediaire", label: PATH_LABELS.fichier, category: PATH_CATEGORIES.fichier, achieved: (ev) => approach(ev) === "fichier" },
   ],
   debrief: DEBRIEF,
+  // Une adresse parmi une dizaine se devinerait (boucle de submit) : réponse recevable une fois le classement fait.
+  submitGate: (ev) => (ev.some(rankingMatched) ? null : SUBMIT_GATE),
   createWorld: createJournauxWorld,
 };

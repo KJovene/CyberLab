@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MissionRun } from "../../engine/game/missionRun";
 import { getMission, missions } from "../index";
-import { EXPECTED_LIST, INTACT, listIsCorrect, reportIsCorrect } from "./world";
+import { EXPECTED_LIST, INTACT, listIsCorrect, reportAllOk, reportShowsDamage } from "./world";
 
 const def = getMission("linux-donnees")!;
 const START = new Date("2026-12-10T09:00:00Z");
@@ -138,25 +138,67 @@ describe("Bases Linux 5 — transformer des données", () => {
     expect(EXPECTED_LIST.every((e) => /^[a-z0-9.]+@example\.(com|org|net)$/.test(e))).toBe(true);
 
     // Compte rendu partiel (--quiet ne montre que les échecs), ou d'une autre livraison : refusé.
-    expect(reportIsCorrect("coupe-aa.pdf: FAILED\n")).toBe(false);
+    expect(reportShowsDamage("coupe-aa.pdf: FAILED\n")).toBe(false);
+    expect(reportAllOk("coupe-aa.pdf: OK\n")).toBe(false);
     const quiet = play([`cd ${DL} && sha256sum -c --quiet SHA256SUMS > ~/verification.txt`]);
     expect(done(quiet)).toEqual([]);
     const nas = play([`cd ${NAS} && sha256sum -c ${DL}/SHA256SUMS > ~/verification.txt`]);
     expect(done(nas)).toEqual([]);
   });
 
-  it("répondre avant de réparer : capturé, mais aucun chemin ; mauvais noms refusés", () => {
-    const run = play([CHECK]);
-    for (const wrong of ["coupe-aa", "COUPE-AA.PDF", "plan-rdc.pdf", `${DL}/coupe-aa.pdf`, "SHA256SUMS"]) {
-      expect(run.execute(`submit ${wrong}`).exitCode, wrong).toBe(1);
-    }
+  it("avant la vérification et la réparation, submit répond pareil à un bon et à un mauvais nom (P7-R31)", () => {
+    const run = play([`cd ${DL}`]);
+    const gate = run.execute("submit plan-rdc.pdf");
+    expect(gate).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(gate.stderr).toContain("Sophie attend d'abord le compte rendu de la vérification");
+    expect(run.execute(`submit ${FLAG}`)).toEqual(gate);
+    // Tous les noms essayés en boucle : rien n'est capturé ni enregistré.
+    run.execute("for f in *; do submit $f; done");
     expect(run.phase()).toBe("attack");
-    run.execute(`submit ${FLAG}`);
-    expect(run.phase()).toBe("captured");
-    // Réparé après coup : l'objectif se coche, mais les chemins sont jugés à la réponse.
+    expect(run.events.all().some((e) => e.type === "flag_submitted")).toBe(false);
+    // Vérifié mais pas réparé : toujours le même message.
+    run.execute("sha256sum -c SHA256SUMS > ~/verification.txt");
+    expect(run.execute(`submit ${FLAG}`)).toEqual(gate);
+    expect(run.execute("submit plan-rdc.pdf")).toEqual(gate);
+    // Réparé : la réponse est jugée (mauvais noms refusés, le bon capture).
     run.execute(`curl ${URL}coupe-aa.pdf > coupe-aa.pdf`);
-    expect(done(run)).toEqual(["verifier", "flag"]);
-    expect(run.pathsAchieved()).toEqual([]);
+    for (const wrong of ["coupe-aa", "COUPE-AA.PDF", "plan-rdc.pdf", `${DL}/coupe-aa.pdf`, "SHA256SUMS"]) {
+      expect(run.execute(`submit ${wrong}`), wrong).toMatchObject({ stderr: "[-] Flag incorrect. Vérifie ce que tu as copié.", exitCode: 1 });
+    }
+    expect(run.execute(`submit ${FLAG}`).exitCode).toBe(0);
+    expect(run.pathsAchieved()).toEqual(["depot"]);
+  });
+
+  it("vérifier l'ancienne livraison ne compte pas : un compte rendu tout OK ne vaut que sur une livraison intacte", () => {
+    // Indice B recopié avec sa liste : sha256sum -c dit tout OK, mais ce n'est pas la livraison reçue.
+    const old = play([`cp ${NAS}/* ${DL}/`, `cd ${DL} && sha256sum -c SHA256SUMS > ~/verification.txt`]);
+    expect(file(old, "/home/recrue/verification.txt")).not.toContain("FAILED");
+    expect(done(old)).toEqual([]);
+    expect(old.execute(`submit ${FLAG}`).stderr).toContain("Sophie attend d'abord");
+    // Réparé d'abord (sans compte rendu), puis vérifié : tout OK sur la vraie livraison, cela compte.
+    const after = play([`curl ${URL}coupe-aa.pdf > ${DL}/coupe-aa.pdf`, `cd ${DL} && sha256sum -c SHA256SUMS > ~/verification.txt`]);
+    expect(done(after)).toEqual(["verifier", "reparer"]);
+    // Réparé et vérifié sur la même ligne : les fichiers sont jugés avant le compte rendu.
+    const same = play([`cd ${DL}; curl ${URL}coupe-aa.pdf > coupe-aa.pdf; sha256sum -c SHA256SUMS > ~/verification.txt`]);
+    expect(done(same)).toEqual(["verifier", "reparer"]);
+  });
+
+  it("déplacé puis remis tel quel sur la même ligne : la livraison reste réparée ; supprimé, elle ne l'est plus", () => {
+    const run = play([CHECK, `curl ${URL}coupe-aa.pdf > coupe-aa.pdf`, "mv plan-rdc.pdf /tmp/p; mv /tmp/p plan-rdc.pdf", "touch plan-rdc.pdf"]);
+    expect(done(run)).toEqual(["verifier", "reparer"]);
+    run.execute("rm plan-rdc.pdf");
+    expect(done(run)).toEqual(["verifier"]);
+    run.execute(`curl ${URL}plan-rdc.pdf > plan-rdc.pdf`);
+    expect(done(run)).toEqual(["verifier", "reparer"]);
+  });
+
+  it("xargs : les copies de sauvegarde des fichiers abîmés vérifiées puis recopiées d'un coup (indice 3)", () => {
+    const run = play([CHECK, `grep FAILED ~/verification.txt | cut -d: -f1 | xargs -I{} sha256sum ${NAS}/{}`]);
+    expect(run.execute(`grep FAILED ~/verification.txt | cut -d: -f1 | xargs -I{} sha256sum ${NAS}/{}`).stdout).toBe(`${file(run, `${DL}/SHA256SUMS`).split("\n").find((l) => l.endsWith("coupe-aa.pdf"))!.split(" ")[0]}  ${NAS}/coupe-aa.pdf\n`);
+    run.execute(`grep FAILED ~/verification.txt | cut -d: -f1 | xargs -I{} cp ${NAS}/{} ~/telechargements/`);
+    expect(done(run)).toEqual(["verifier", "reparer"]);
+    run.execute(`submit ${FLAG}`);
+    expect(run.pathsAchieved()).toEqual(["sauvegarde"]);
   });
 
   it("progress() suit la solution et restore la rejoue", () => {

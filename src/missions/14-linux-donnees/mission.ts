@@ -19,6 +19,7 @@ import {
   PATH_CATEGORIES,
   PATH_LABELS,
   REPORT_PATH,
+  SUBMIT_GATE,
   SUMMARY,
   TICKET_PATH,
   TITLE,
@@ -29,10 +30,10 @@ const matched = (path: string, check: string) => (e: GameEvent) => e.type === "f
 const FILES = new Set(PACKAGE.map((name) => `${DOWNLOADS}/${name}`));
 
 /**
- * Fichiers de la livraison abîmés, événement par événement : au départ le seul fichier abîmé ; un fichier
- * redevenu intact (`file_matched` « intact ») en sort, un fichier réécrit autrement (« abime » : sa version de
- * l'indice B par exemple) ou supprimé y entre. `onRepaired` est appelé à chaque fois que la livraison redevient
- * entièrement intacte (indice de l'événement).
+ * Fichiers de la livraison abîmés, d'après l'état final de chaque ligne (`file_matched`, P7-R28) : au départ le
+ * seul fichier abîmé ; un fichier redevenu intact (« intact ») en sort, un fichier réécrit autrement (« abime » :
+ * sa version de l'indice B par exemple) ou disparu y entre. Un fichier déplacé puis remis tel quel sur la même
+ * ligne n'a pas changé. `onRepaired` est appelé à chaque fois que la livraison redevient entièrement intacte.
  */
 function damaged(ev: readonly GameEvent[], end: number, onRepaired?: (i: number) => void): Set<string> {
   const broken = new Set([CORRUPTED_PATH]);
@@ -43,7 +44,7 @@ function damaged(ev: readonly GameEvent[], end: number, onRepaired?: (i: number)
       if (e.check === "intact") broken.delete(e.path);
       else if (e.check === "abime") broken.add(e.path);
       if (had > 0 && broken.size === 0) onRepaired?.(i);
-    } else if (e.type === "file_deleted" && e.host === HOST_IP && FILES.has(e.path)) broken.add(e.path);
+    }
   }
   return broken;
 }
@@ -52,6 +53,26 @@ const untilCapture = (ev: readonly GameEvent[]) => {
   const captured = ev.findIndex((e) => e.type === "flag_submitted" && e.correct);
   return captured < 0 ? ev.length : captured;
 };
+
+/**
+ * Livraison vérifiée : un compte rendu de `sha256sum -c` qui montre le fichier abîmé (toujours), ou tout « OK »
+ * alors que la livraison était réellement intacte à ce moment (vérification refaite après la réparation ; pas
+ * des fichiers périmés vérifiés avec la liste de l'indice B), avant la capture.
+ */
+function verified(ev: readonly GameEvent[]): boolean {
+  const end = untilCapture(ev);
+  // Un seul passage : l'état de la livraison est suivi en même temps que les comptes rendus.
+  const broken = new Set([CORRUPTED_PATH]);
+  for (let i = 0; i < end; i++) {
+    const e = ev[i];
+    if (e.type !== "file_matched" || e.host !== HOST_IP) continue;
+    if (FILES.has(e.path)) {
+      if (e.check === "intact") broken.delete(e.path);
+      else if (e.check === "abime") broken.add(e.path);
+    } else if (e.path === REPORT_PATH && (e.check === "verification" || (e.check === "verification-ok" && broken.size === 0))) return true;
+  }
+  return false;
+}
 
 type Origin = "depot" | "nas" | "autre";
 
@@ -132,11 +153,11 @@ export const linuxDonnees: MissionDefinition = {
       hints: HINTS.ticket,
     },
     {
-      // Le compte rendu enregistré a le contenu d'un sha256sum -c complet (vérifié par le monde, P7-R28).
+      // Le compte rendu enregistré a le contenu d'un sha256sum -c complet de la livraison (vérifié par le monde).
       id: "verifier",
       label: OBJECTIVE_LABELS.verifier,
       guide: GUIDES.verifier,
-      isDone: (ev) => ev.some(matched(REPORT_PATH, "verification")),
+      isDone: verified,
       hints: HINTS.verifier,
     },
     {
@@ -168,5 +189,7 @@ export const linuxDonnees: MissionDefinition = {
     { id: "sauvegarde", label: PATH_LABELS.sauvegarde, category: PATH_CATEGORIES.sauvegarde, achieved: (ev) => repairPath(ev) === "nas" },
   ],
   debrief: DEBRIEF,
+  // Un nom parmi huit se devinerait (boucle de submit) : réponse recevable une fois la livraison vérifiée et réparée.
+  submitGate: (ev) => (verified(ev) && damaged(ev, ev.length).size === 0 ? null : SUBMIT_GATE),
   createWorld: createDonneesWorld,
 };

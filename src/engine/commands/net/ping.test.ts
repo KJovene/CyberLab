@@ -18,6 +18,14 @@ describe("ping", () => {
     expect(r.stdout).toContain("PING web01.test.local (10.10.0.10) 56(84) bytes of data.");
     expect(r.stdout).toContain("64 bytes from web01.test.local (10.10.0.10): icmp_seq=1 ttl=64 time=");
   });
+  it("événement ping_sent pour chaque ping, que la machine réponde ou non ; aucun pour un nom inconnu", () => {
+    const s = makeSession();
+    s.execute("ping -c 1 web01.test.local; ping -c 1 10.10.0.99; ping -c 1 inconnu");
+    expect(s.events.all().filter((e) => e.type === "ping_sent")).toEqual([
+      { type: "ping_sent", host: "10.10.0.10", replied: true },
+      { type: "ping_sent", host: "10.10.0.99", replied: false },
+    ]);
+  });
   it("4 paquets par défaut", () => {
     expect(makeSession().execute("ping 10.10.0.10").stdout).toContain("4 packets transmitted, 4 received, 0% packet loss");
   });

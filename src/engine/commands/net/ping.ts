@@ -57,6 +57,8 @@ const ping: Command = {
     const byName = host !== undefined && target !== host.ip;
     let out = `PING ${target} (${ip}) 56(84) bytes of data.\n`;
 
+    // Chaque ping d'une adresse (connue ou non) est noté, qu'elle réponde ou pas.
+    events.emit({ type: "ping_sent", host: ip, replied: host !== undefined && host.up });
     if (!host || !host.up) {
       out += `\n--- ${target} ping statistics ---\n`;
       out += `${count} packets transmitted, 0 received, 100% packet loss, time ${(count - 1) * 1000 + 3}ms\n`;

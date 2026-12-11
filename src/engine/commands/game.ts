@@ -19,6 +19,9 @@ const submit: Command = {
     }
     const flag = argv.slice(1).join(" ");
     if (flag.trim() === "") return { stdout: "", stderr: "usage: submit <flag>", exitCode: 1 };
+    // Réponse pas encore recevable (P7-R31) : même message, juste ou faux, rien n'est enregistré.
+    const gate = game.submitGate?.() ?? null;
+    if (gate !== null) return { stdout: "", stderr: gate, exitCode: 1 };
     if (game.submitFlag(flag)) return { stdout: "[+] Flag valide ! Mission accomplie.", exitCode: 0 };
     return { stdout: "", stderr: "[-] Flag incorrect. Vérifie ce que tu as copié.", exitCode: 1 };
   },

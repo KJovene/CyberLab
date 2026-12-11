@@ -489,6 +489,11 @@ export class MissionRun implements GameHooks {
     return run;
   }
 
+  submitGate(): string | null {
+    if (this.phase() !== "attack" || !this.def.submitGate) return null;
+    return this.def.submitGate(this.events.all());
+  }
+
   submitFlag(flag: string): boolean {
     const correct = flag.trim() === this.def.flag;
     this.events.emit({ type: "flag_submitted", correct });

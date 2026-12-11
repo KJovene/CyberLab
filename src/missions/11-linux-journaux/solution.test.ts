@@ -199,18 +199,29 @@ describe("Bases Linux 2 — les journaux du serveur", () => {
     expect(done(run)).toContain("classement");
   });
 
-  it("refuse les mauvaises réponses (deuxième du classement, poste de l'atelier, autre format)", () => {
+  it("avant le classement, submit répond pareil à une bonne et à une mauvaise adresse, sans rien enregistrer (P7-R31)", () => {
     const run = new MissionRun(def, { clock });
+    const gate = run.execute(`submit 203.0.113.18`);
+    expect(gate).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(gate.stderr).toContain("Sophie attend d'abord ton classement dans ~/classement.txt");
+    expect(run.execute(`submit ${IP}`)).toEqual(gate);
+    // Toutes les adresses du journal essayées en boucle : rien n'est capturé.
+    run.execute(`for ip in $(grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+' ${LOG} | sort -u); do submit $ip; done`);
+    expect(run.phase()).toBe("attack");
+    expect(run.events.all().some((e) => e.type === "flag_submitted")).toBe(false);
+    // Un classement sans rapport avec le journal ne suffit pas non plus.
+    run.execute("echo 112 198.51.100.73 > classement.txt");
+    expect(run.execute(`submit ${IP}`)).toEqual(gate);
+  });
+
+  it("refuse les mauvaises réponses (deuxième du classement, poste de l'atelier, autre format)", () => {
+    const run = play([`grep "Failed password" ${LOG} | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn > classement.txt`]);
     for (const wrong of ["203.0.113.18", "192.0.2.144", "192.168.10.23", "198.51.100.7", "198.51.100.730", `CYBERLAB{${IP}}`, `112 ${IP}`]) {
-      expect(run.execute(`submit ${wrong}`).exitCode, wrong).toBe(1);
+      expect(run.execute(`submit ${wrong}`), wrong).toMatchObject({ stderr: "[-] Flag incorrect. Vérifie ce que tu as copié.", exitCode: 1 });
     }
     expect(run.phase()).toBe("attack");
-    expect(run.pathsAchieved()).toEqual([]);
-    // Une réponse juste sans classement tiré du journal (indice 3 recopié, ou tail puis submit) : aucun chemin.
-    run.execute("tail /var/log/auth.log");
     expect(run.execute(`submit ${IP}`).exitCode).toBe(0);
     expect(run.phase()).toBe("captured");
-    expect(run.pathsAchieved()).toEqual([]);
   });
 
   it("le journal ne dépend que de l'heure de début (dates), jamais de son contenu", () => {

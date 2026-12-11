@@ -135,6 +135,8 @@ export interface FileWatch {
   path: string;
   check: string;
   test: (content: string) => boolean;
+  /** Émettre aussi `file_matched` quand le fichier disparaît (supprimé, déplacé ailleurs) à la fin d'une ligne. */
+  absent?: boolean;
 }
 
 export interface Host {

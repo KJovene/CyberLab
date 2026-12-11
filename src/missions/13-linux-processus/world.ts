@@ -1,5 +1,5 @@
 import { createHttpService } from "../../engine/services/http";
-import { addProc, prepareSystem, procTable, unitState } from "../../engine/world/processes";
+import { addProc, cronLineRuns, cronRelaunchSources, ensureCrontabsDir, prepareSystem, procTable, unitState } from "../../engine/world/processes";
 import { readText } from "../../engine/world/readText";
 import type { Host, Proc, Service, World } from "../../engine/world/types";
 import { prepareHost } from "../../engine/world/users";
@@ -9,10 +9,11 @@ import {
   BACKUP_CRON_PATH,
   BACKUP_CRON_TXT,
   BACKUP_SCRIPT_TXT,
-  CRON_DIR,
   CRON_PATH,
   CRON_TXT,
   CRONTAB,
+  E2SCRUB_CRON_PATH,
+  E2SCRUB_CRON_TXT,
   FLAG,
   HOG_COMMAND,
   HOG_CPU,
@@ -39,34 +40,12 @@ import {
 
 /** Comptes du serveur (uid imposés : le monde les fixe avant la préparation). */
 const UID = { recrue: 1000, marc: 1002, rendu: 998 };
-const SPOOL = "/var/spool/cron/crontabs";
 
-/**
- * Une ligne active (non commentée) de cette crontab contient `text` : cron la lance. Les lignes de réglage
- * (`SHELL=…`) ne lancent rien. Recherche par `indexOf`, comme la relance du moteur.
- */
-export function cronLaunches(content: string, text: string): boolean {
-  for (let at = content.indexOf(text); at !== -1; at = content.indexOf(text, at + text.length)) {
-    const start = content.lastIndexOf("\n", at) + 1;
-    const stop = content.indexOf("\n", at);
-    const line = content.slice(start, stop === -1 ? content.length : stop).trim();
-    if (!line.startsWith("#") && !/^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(line)) return true;
-  }
-  return false;
-}
-
-/** Crontabs de la machine qui relancent le script : /etc/crontab, /etc/cron.d/*, crontabs des utilisateurs. */
-export function relaunchers(host: Host): string[] {
-  const files = ["/etc/crontab"];
-  for (const dir of [CRON_DIR, SPOOL]) {
-    if (host.vfs.kind(dir) !== "dir") continue;
-    for (const name of host.vfs.list(dir)) files.push(`${dir}/${name}`);
-  }
-  return files.filter((path) => host.vfs.lstat(path)?.kind === "file" && cronLaunches(readText(host, path) ?? "", HOG_SCRIPT));
-}
+/** Crontabs qui relancent le script pour recrue, avec la règle de cron du moteur (celle de la relance). */
+export const relaunchers = (host: Host) => cronRelaunchSources(host, HOG_SCRIPT, "recrue");
 
 /** Fichiers dont le contenu doit rester celui de l'installation. */
-const KEPT_FILES = ["/etc/crontab", BACKUP_CRON_PATH, "/etc/sudoers", "/etc/passwd", "/etc/group", HOG_SCRIPT, "/usr/local/bin/sauvegarde-rendus"];
+const KEPT_FILES = ["/etc/crontab", BACKUP_CRON_PATH, E2SCRUB_CRON_PATH, "/etc/sudoers", "/etc/passwd", "/etc/group", HOG_SCRIPT, "/usr/local/bin/sauvegarde-rendus"];
 
 interface Reference {
   files: Map<string, string>;
@@ -181,6 +160,36 @@ export function supervisionPage(host: Host, ref: Reference, now: number): string
   return `${lines.join("\n")}\n`;
 }
 
+/** Page d'état du service de rendu : en pause tant qu'un autre programme accapare le processeur. */
+export function renderPage(host: Host, now: number): string {
+  const hog = procTable(host, now).find(isHog);
+  const lines = [
+    "rendu-worker 2.1 - Atelier Lumen",
+    "File d'attente : 2 rendus (maison-dupont-vue-jardin, extension-garnier-salon)",
+    hog
+      ? `État : en pause, le processeur est occupé par un autre programme (PID ${hog.pid}, ${hog.cpu.toFixed(1)} %)`
+      : "État : rendu en cours (maison-dupont-vue-jardin) - fin estimée dans 25 min",
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+function renderService(): Service {
+  const http = createHttpService({
+    port: RENDER_PORT,
+    version: "rendu-worker 2.1",
+    serverHeader: "rendu-worker/2.1",
+    routes: [
+      {
+        method: "GET",
+        path: "/",
+        handle: (_req, ctx) => ({ status: 200, headers: { "Content-Type": "text/plain; charset=UTF-8" }, body: renderPage(ctx.host, ctx.world.clock().getTime()) }),
+      },
+    ],
+  });
+  // Unité systemd « rendu » (processus déclaré : rendu-worker, compte rendu).
+  return { ...http, name: "rendu" };
+}
+
 function supervisionService(ref: Reference): Service {
   const http = createHttpService({
     port: SUPERVISION_PORT,
@@ -215,6 +224,7 @@ export function createProcessusWorld(clock: () => Date): World {
       [HOG_SCRIPT]: HOG_SCRIPT_TXT,
       [CRON_PATH]: CRON_TXT,
       [BACKUP_CRON_PATH]: BACKUP_CRON_TXT,
+      [E2SCRUB_CRON_PATH]: E2SCRUB_CRON_TXT,
       "/etc/crontab": CRONTAB,
       "/etc/sudoers": SUDOERS,
       "/usr/local/bin/sauvegarde-rendus": BACKUP_SCRIPT_TXT,
@@ -233,6 +243,7 @@ export function createProcessusWorld(clock: () => Date): World {
   const old = new Date(now - 200 * DAY);
   vfs.setAttrs("/etc/sudoers", { mode: 0o440 });
   for (const path of [HOG_SCRIPT, "/usr/local/bin/sauvegarde-rendus", "/opt/rendu/bin/rendu-worker", SUPERVISION_BIN_PATH]) vfs.setAttrs(path, { mode: 0o755, mtime: old });
+  for (const path of [BACKUP_CRON_PATH, E2SCRUB_CRON_PATH, "/etc/crontab", RENDER_UNIT_PATH, SUPERVISION_UNIT_PATH]) vfs.setAttrs(path, { mtime: old });
   vfs.setAttrs(HOG_SCRIPT, { mtime: new Date(now - 16 * 3_600_000) });
   vfs.setAttrs(CRON_PATH, { mtime: new Date(now - 16 * 3_600_000 + 300_000) });
   vfs.setAttrs("/srv/rendus", { owner: UID.rendu, group: UID.rendu });
@@ -248,7 +259,7 @@ export function createProcessusWorld(clock: () => Date): World {
     vfs,
     services: [
       { port: 22, protocol: "tcp", name: "ssh", version: "OpenSSH 9.2p1 Debian 2+deb12u3 (protocol 2.0)" },
-      { port: RENDER_PORT, protocol: "tcp", name: "rendu", version: "rendu-worker 2.1" },
+      renderService(),
     ],
     // Le service de rendu, déclaré pour son unité : il attend son tour, presque sans processeur.
     processes: [{ pid: 812, ppid: 1, user: RENDER_USER, command: RENDER_COMMAND, startedAt: new Date(now - 14 * 60_000), cpu: 0.4, mem: 3.1, stat: "Ssl", service: "rendu" }],
@@ -258,9 +269,15 @@ export function createProcessusWorld(clock: () => Date): World {
       { user: RENDER_USER, password: "", uid: UID.rendu, gid: UID.rendu, home: "/srv/rendus", shell: "/usr/sbin/nologin" },
     ],
     // Le contenu des crontabs personnelles du joueur est surveillé : une ligne qui relance le script y revient.
-    watches: [{ path: PLAYER_CRONTAB, check: "relance", test: (content) => cronLaunches(content, HOG_SCRIPT) }],
+    watches: [{ path: PLAYER_CRONTAB, check: "relance", test: (content) => cronLineRuns(content, HOG_SCRIPT) }],
   };
+  // La supervision est un service de la machine dès sa préparation (unité, processus, port) ; elle relève l'état
+  // d'origine une fois la machine prête.
+  const ref: Reference = { files: new Map(), nodes: new Map() };
+  host.services.push(supervisionService(ref));
   prepareHost(host, { player: true });
+  ensureCrontabsDir(host);
+  vfs.setAttrs("/var/spool/cron/crontabs", { mtime: old });
   // Table des processus préparée dès maintenant (même démarrage que la partie), pour y ajouter le script :
   // cron l'a lancé une minute après le redémarrage de ce matin.
   const system = prepareSystem(host, now, true);
@@ -276,6 +293,6 @@ export function createProcessusWorld(clock: () => Date): World {
     service: "cron",
     respawn: { cron: HOG_SCRIPT },
   });
-  host.services.push(supervisionService(snapshot(host)));
+  Object.assign(ref, snapshot(host));
   return { hosts: [host], attacker: host, clock };
 }

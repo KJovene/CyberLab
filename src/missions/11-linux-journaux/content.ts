@@ -77,6 +77,13 @@ export const INDEX_HTML = `<!DOCTYPE html>
 </html>
 `;
 
+/**
+ * Réponse de `submit` tant que le classement n'est pas enregistré (Ruling P7-R31) : la même pour une bonne et une
+ * mauvaise adresse.
+ */
+export const SUBMIT_GATE =
+  "(CyberLab) Sophie attend d'abord ton classement dans ~/classement.txt (le nombre d'échecs puis l'adresse, du plus grand au plus petit) : enregistre-le, puis réponds.";
+
 export const TITLE = "Les journaux du serveur";
 
 export const SUMMARY =
@@ -180,4 +187,4 @@ COMMANDES À RETENIR
                                       le classement des adresses
 
 LA SUITE
-Deux façons d'y arriver : en un seul tube, ou par étapes avec un fichier intermédiaire. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). Si tu as trouvé la bonne adresse sans enregistrer ton classement dans ~/classement.txt avant de répondre, aucun chemin n'est compté : Sophie n'a rien à joindre au signalement. Rejoue la mission en l'enregistrant d'abord. La mission suivante te confie les droits d'un serveur partagé.`;
+Deux façons d'y arriver : en un seul tube, ou par étapes avec un fichier intermédiaire. Si tu n'en as suivi qu'une, rejoue la mission pour essayer l'autre (bonus d'XP). La mission suivante te confie les droits d'un serveur partagé.`;

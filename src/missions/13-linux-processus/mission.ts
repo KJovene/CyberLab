@@ -13,8 +13,8 @@ import {
   PATH_CATEGORIES,
   PATH_LABELS,
   PLAYER_CRONTAB,
+  RENDER_PORT,
   SUMMARY,
-  SUPERVISION_PORT,
   TITLE,
 } from "./content";
 import { createProcessusWorld } from "./world";
@@ -32,28 +32,32 @@ function untilCapture(ev: readonly GameEvent[]): readonly GameEvent[] {
 /**
  * Déroulé de la partie, événement par événement :
  * - `sources` : crontabs qui relancent le script. Au départ /etc/cron.d/miniatures ; une crontab supprimée
- *   ou réécrite en sort ; la crontab du joueur y revient quand le monde voit dans son contenu une ligne qui
- *   le relance (`file_matched` « relance », vérifié en fin de ligne après l'écriture). Le joueur ne peut
- *   écrire aucune autre crontab (/etc/cron.d et /etc/crontab sont à root, sa délégation ne fait que supprimer).
+ *   ou réécrite en sort ; la crontab du joueur y revient quand le monde voit dans son contenu une tâche qui
+ *   le lance (`file_matched` « relance », même règle que la relance du moteur, `cronLineRuns`). Le joueur ne
+ *   peut écrire aucune autre crontab (/etc/cron.d et /etc/crontab sont à root, sa délégation ne fait que
+ *   supprimer).
  * - `running` : le script tourne (tué : `process_killed` ; relancé par cron : `process_respawned`, au début
  *   de la ligne qui suit sa mort tant qu'une source existe).
- * - `killedWithSource` : le joueur l'a tué au moins une fois pendant qu'une tâche le relançait encore.
+ * - `respawned` : cron l'a relancé au moins une fois après que le joueur l'a tué.
+ * - `rendu` : la page du service de rendu a été consultée alors que tout était réglé.
  */
-function replay(ev: readonly GameEvent[]): { sources: number; running: boolean; killedWithSource: boolean } {
+function replay(ev: readonly GameEvent[]): { sources: number; running: boolean; respawned: boolean; rendu: boolean } {
   const sources = new Set([CRON_PATH]);
   let running = true;
-  let killedWithSource = false;
+  let respawned = false;
+  let rendu = false;
   for (const e of ev) {
     if (!onHost(e)) continue;
     if (e.type === "file_deleted" && sources.has(e.path)) sources.delete(e.path);
     else if ((e.type === "file_created" || e.type === "file_modified") && e.path === PLAYER_CRONTAB) sources.delete(e.path);
     else if (e.type === "file_matched" && e.path === PLAYER_CRONTAB && e.check === "relance") sources.add(e.path);
-    else if (hogKilled(e)) {
-      if (sources.size > 0) killedWithSource = true;
-      running = false;
-    } else if (hogRespawned(e)) running = true;
+    else if (hogKilled(e)) running = false;
+    else if (hogRespawned(e)) {
+      running = true;
+      respawned = true;
+    } else if (e.type === "http_request" && e.port === RENDER_PORT && e.status === 200 && sources.size === 0 && !running) rendu = true;
   }
-  return { sources: sources.size, running, killedWithSource };
+  return { sources: sources.size, running, respawned, rendu };
 }
 
 /** Plus aucune tâche ne relance le script, d'après les événements jusqu'à la capture. */
@@ -65,8 +69,8 @@ const stoppedForGood = (ev: readonly GameEvent[]) => {
 };
 
 /**
- * Ordre suivi, jugé à la capture (le code n'est affiché que lorsque tout est réglé) : arrêté au moins une fois
- * pendant que la tâche existait encore (il est revenu, ou serait revenu), ou tâche retirée avant tout arrêt.
+ * Ordre suivi, jugé à la capture (le code n'est affiché que lorsque tout est réglé) : le processus est revenu
+ * (tué pendant que la tâche existait, cron l'a relancé), ou la tâche a été retirée avant que cron ne le relance.
  * Sans capture, ou capture alors que l'état n'était pas réglé (code connu d'avance), aucun chemin.
  */
 function order(ev: readonly GameEvent[]): "tuer" | "cron" | null {
@@ -74,7 +78,7 @@ function order(ev: readonly GameEvent[]): "tuer" | "cron" | null {
   if (captured < 0) return null;
   const s = replay(ev.slice(0, captured));
   if (s.sources > 0 || s.running) return null;
-  return s.killedWithSource ? "tuer" : "cron";
+  return s.respawned ? "tuer" : "cron";
 }
 
 export const linuxProcessus: MissionDefinition = {
@@ -88,13 +92,6 @@ export const linuxProcessus: MissionDefinition = {
   briefing: BRIEFING,
   scope: [HOST_IP],
   objectives: [
-    {
-      id: "supervision",
-      label: OBJECTIVE_LABELS.supervision,
-      guide: GUIDES.supervision,
-      isDone: (ev) => ev.some((e) => e.type === "http_request" && e.host === HOST_IP && e.port === SUPERVISION_PORT && e.status === 200),
-      hints: HINTS.supervision,
-    },
     {
       id: "arreter",
       label: OBJECTIVE_LABELS.arreter,
@@ -123,6 +120,14 @@ export const linuxProcessus: MissionDefinition = {
       guide: GUIDES.definitif,
       isDone: stoppedForGood,
       hints: HINTS.definitif,
+    },
+    {
+      // La page du service de rendu (port trouvé avec ss) consultée une fois le processeur libéré pour de bon.
+      id: "rendu",
+      label: OBJECTIVE_LABELS.rendu,
+      guide: GUIDES.rendu,
+      isDone: (ev) => replay(untilCapture(ev)).rendu,
+      hints: HINTS.rendu,
     },
     {
       id: "flag",
