@@ -40,6 +40,11 @@ export type GameEvent =
   | { type: "file_modified"; host: string; path: string }
   | { type: "file_deleted"; host: string; path: string }
   /**
+   * Fichier recopié par `cp` (`cp -r` : chaque fichier) : émis juste après la lecture de `from` et l'écriture
+   * de `to`. Une mission distingue ainsi une copie d'un affichage.
+   */
+  | { type: "file_copied"; host: string; from: string; to: string }
+  /**
    * Fichier surveillé par la mission (`Host.watches`, Ruling P7-R28) dont le contenu, à la fin de la ligne
    * qui l'a écrit, vérifie le test `check`.
    */

@@ -149,6 +149,23 @@ describe("Bases Linux 1 — premiers pas sur le poste", () => {
   it("copier un dossier (cp -r) n'ouvre pas le fichier du code : le chemin vient du premier fichier ouvert", () => {
     const run = play(["cp -r archives/2024 /tmp/sauvegarde", `cat ${NOTE}`, `cat ${HIDDEN}`, `submit ${FLAG}`]);
     expect(run.pathsAchieved()).toEqual(["par-date"]);
+    // Toute l'arborescence copiée (le dernier fichier lu par cp est l'un des deux) : le chemin vient de
+    // la commande qui suit, quelle qu'elle soit.
+    for (const [setup, first, path] of [
+      [["cp -r archives /tmp/a"], HIDDEN, "par-nom"],
+      [["cp -r archives /tmp/a"], NOTE, "par-date"],
+      [["cp -r archives /tmp/a", "ls"], HIDDEN, "par-nom"],
+      [["cp -r archives/2025 /tmp/r"], HIDDEN, "par-nom"],
+      [[`cp ${HIDDEN} ${NOTE} /tmp/`], HIDDEN, "par-nom"],
+      [[`cp ${HIDDEN} ${NOTE} /tmp/`], NOTE, "par-date"],
+    ] as const) {
+      const other = first === HIDDEN ? NOTE : HIDDEN;
+      const r = play([...setup, `cat ${first}`, `cat ${other}`, `submit ${FLAG}`]);
+      expect(r.pathsAchieved(), `${setup.join(" ; ")} ; cat ${first}`).toEqual([path]);
+    }
+    // Copier seulement ne retrouve pas le code (rien n'est affiché).
+    const copied = play(["cp -r archives /tmp/a", `cp ${HIDDEN} /tmp/h`]);
+    expect(done(copied)).not.toContain("code");
     // Une lecture par redirection d'entrée ouvre bien le fichier.
     const redirected = play([`cat < ${HIDDEN}`, `cat ${NOTE}`, `submit ${FLAG}`]);
     expect(redirected.pathsAchieved()).toEqual(["par-nom"]);

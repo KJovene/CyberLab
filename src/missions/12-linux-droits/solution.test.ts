@@ -235,6 +235,16 @@ describe("Bases Linux 3 — droits et comptes", () => {
     expect(p).not.toContain("CYBERLAB{");
   });
 
+  it("un script modifié pendant qu'il était ouvert à tous reste signalé après la fermeture", () => {
+    const run = play(['echo "cp /etc/shadow /tmp/" >> /opt/sauvegarde/sauvegarde.sh', ...OWNER_FIX]);
+    const p = page(run);
+    expect(p).toContain("le script a été modifié pendant qu'il était ouvert à tous : vérifie son contenu");
+    expect(p).not.toContain("CYBERLAB{");
+    // Remis à l'identique avant de le refermer : rien à signaler.
+    const restored = play(["cp /opt/sauvegarde/sauvegarde.sh /tmp/orig", 'echo "# essai" >> /opt/sauvegarde/sauvegarde.sh', "cat /tmp/orig > /opt/sauvegarde/sauvegarde.sh", ...OWNER_FIX]);
+    expect(green(restored)).toBe(true);
+  });
+
   it("une copie lisible du secret, faite avant la correction, garde la page au rouge jusqu'à sa suppression", () => {
     const run = play(["cp /srv/appli/config/secrets.env ~/secrets.bak", "cp /srv/appli/config/secrets.env /tmp/s", ...OWNER_FIX]);
     let p = page(run);

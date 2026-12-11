@@ -133,6 +133,20 @@ describe("4. P7-R7 : contrat des événements de fichiers", () => {
     expect(fileEvents(s, from)).toEqual([`created ${H}/n`, `read ${H}/notes/todo.txt`, `created ${H}/n/todo.txt`, `modified ${H}/dn`]);
   });
 
+  it("cp émet file_copied après chaque copie (cp -r : chaque fichier), jamais vers /dev/null", () => {
+    const s = makeAccountsSession();
+    const from = s.events.all().length;
+    s.execute("cp mission.txt copie; cp -r notes n; cp mission.txt /dev/null");
+    const evs = s.events.all().slice(from).filter((e) => e.type !== "command_run");
+    expect(evs.filter((e) => e.type === "file_copied")).toEqual([
+      { type: "file_copied", host: "10.10.0.2", from: `${H}/mission.txt`, to: `${H}/copie` },
+      { type: "file_copied", host: "10.10.0.2", from: `${H}/notes/todo.txt`, to: `${H}/n/todo.txt` },
+    ]);
+    // Juste après la lecture et l'écriture de la copie.
+    const i = evs.findIndex((e) => e.type === "file_copied");
+    expect(evs.slice(i - 2, i).map((e) => e.type)).toEqual(["file_read", "file_created"]);
+  });
+
   it("P7-R8 : au plus MAX_COMMAND_RUN_EVENTS command_run par partie", () => {
     const s = makeSession();
     for (let k = 0; k < 6; k++) s.execute("for i in {1..1000}; do true; false; done");

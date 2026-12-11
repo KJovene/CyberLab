@@ -104,7 +104,11 @@ function copyTree(ctx: CommandContext, first: CopyJob, preserve: boolean, errors
       }
       // Comme cp : la source n'est lue qu'une fois la destination ouverte.
       if (!info.device) ctx.events.emit({ type: "file_read", host: ctx.host.ip, path: src });
-      if (!isDevice(ctx, dst)) fileEvent(ctx, followed ? "file_modified" : "file_created", dst);
+      if (!isDevice(ctx, dst)) {
+        fileEvent(ctx, followed ? "file_modified" : "file_created", dst);
+        // La copie elle-même : les missions savent ainsi qu'une lecture faite par cp n'est qu'une copie.
+        if (!info.device) ctx.events.emit({ type: "file_copied", host: ctx.host.ip, from: src, to: dst });
+      }
       if (preserve) keep(dst, dstShown, info);
       continue;
     }

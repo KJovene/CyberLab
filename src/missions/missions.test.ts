@@ -119,6 +119,10 @@ describe("registre des missions", () => {
     expect(run.execute("ls -l /").stdout).toMatch(/lrwxrwxrwx 1 root root +\d+ .* bin -> usr\/bin/);
     expect(run.execute("/bin/echo ok").stdout).toBe("ok\n");
     expect(run.execute("/usr/bin/ls /usr/sbin").stdout).toContain("ifconfig");
+    // sudo et su sont setuid root ; les liens de la fusion de /usr ont la date d'installation du système.
+    expect(run.execute("find / -perm -4000 -type f 2>/dev/null").stdout.split("\n").filter(Boolean).sort()).toEqual(["/usr/bin/su", "/usr/bin/sudo"]);
+    expect(run.execute("ls -l /usr/bin/sudo").stdout).toMatch(/^-rwsr-xr-x 1 root root /);
+    expect(run.execute("stat -c %Y /bin /sbin /usr/bin/cat").stdout.split("\n").filter(Boolean).every((t, _i, all) => t === all[2])).toBe(true);
     // Les commandes internes seules ne sont pas des programmes.
     expect(run.execute("ls /usr/bin/cd").exitCode).not.toBe(0);
   });

@@ -51,6 +51,8 @@ interface Reference {
    * corriger et ceux du joueur (qu'il peut régler à sa guise) : tout autre changement est suspect.
    */
   nodes: Map<string, { mode: number; owner: number; group: number }>;
+  /** Contenu du script de sauvegarde à l'installation (modifiable par tous tant qu'il est en 777). */
+  script: string;
 }
 
 function snapshot(host: Host): Reference {
@@ -68,6 +70,7 @@ function snapshot(host: Host): Reference {
   }
   return {
     nodes,
+    script: host.vfs.read(SCRIPT_PATH),
     accounts: db.users.filter((u) => u.uid !== 0).map((u) => credFor(host, u.name)).filter((c): c is Cred => c !== null),
     users: new Map(db.users.map((u) => [u.uid, u.name])),
     groups: new Map(db.groups.map((g) => [g.gid, g.name])),
@@ -207,6 +210,11 @@ export function supervisionChecks(host: Host, ref: Reference): Check[] {
     const replacers = users.filter((c) => reaches(host, SCRIPT_DIR, c, canWrite)).map((c) => c.user);
     if (replacers.length > 0) problems.push(`son dossier ${SCRIPT_DIR} est modifiable par ${who(replacers, users.length)} (${lsLike(host, ref, SCRIPT_DIR)})`);
     if ((script.mode & 0o111) === 0) problems.push("n'est plus exécutable : la sauvegarde de cette nuit échouera");
+    if (host.vfs.read(SCRIPT_PATH) !== ref.script) {
+      problems.push(
+        "le script a été modifié pendant qu'il était ouvert à tous : vérifie son contenu (une ligne ajoutée s'exécuterait en root cette nuit ; en vrai, on le restaure depuis une sauvegarde, ici recommence la mission)",
+      );
+    }
     checks.push(
       problems.length === 0
         ? { ok: true, title: SCRIPT_PATH, detail: [`modifiable par root seulement, exécutable (${lsLike(host, ref, SCRIPT_PATH)})`] }
