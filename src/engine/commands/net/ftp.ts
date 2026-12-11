@@ -12,8 +12,9 @@ import {
 import { modeOutput, type ShellMode } from "../../shell/modes";
 import type { ExecOutput, ShellSession } from "../../shell/session";
 import type { Host } from "../../world/types";
-import { VfsError } from "../../world/vfs";
+import { VfsError, vfsMessage } from "../../world/vfs";
 import { unsupportedOption } from "../fs";
+import { aloneOnLine } from "../limits";
 import type { Command, CommandResult } from "../types";
 
 /**
@@ -58,13 +59,6 @@ const fail = (stderr: string, exitCode = 1): CommandResult => ({ stdout: "", std
 
 const lines = (...l: string[]) => l.join("\n") + "\n";
 
-const LOCAL_ERRORS: Record<string, string> = {
-  ENOENT: "No such file or directory",
-  EISDIR: "Is a directory",
-  ENOTDIR: "Not a directory",
-  ENOSPC: "No space left on device",
-  EEXIST: "File exists",
-};
 
 interface Client {
   target: Host;
@@ -112,7 +106,7 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
     stage = "cmd";
     const id = ftpLogin(c.target, user, password);
     if (!id) return modeOutput(lines("530 Login incorrect.", LOGIN_FAILED));
-    if (c.target.vfs.stat(ftpRealPath(id, id.start)) !== "dir") {
+    if (c.target.vfs.kind(ftpRealPath(id, id.start)) !== "dir") {
       // vsftpd : impossible d'entrer dans le dossier de départ → coupe la connexion.
       c.closed = true;
       return modeOutput(lines(`500 OOPS: cannot change directory:${ftpRealPath(id, id.start)}`, "Login failed.", "421 Service not available, remote server has closed connection"));
@@ -154,11 +148,16 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
     // Le serveur a lu le fichier, même si l'écriture locale échoue ensuite.
     session.events.emit({ type: "file_read", host: c.target.ip, path: file.real });
     const dest = c.origin.vfs.resolve(session.cwd, localArg, session.home);
+    const existed = c.origin.vfs.stat(dest, session.cred) !== null;
     try {
-      c.origin.vfs.write(dest, file.content);
+      // Fichier local écrit avec l'identité du shell (droits 0666 moins l'umask, comme le client ftp).
+      c.origin.vfs.write(dest, file.content, { cred: session.cred, mode: 0o666 & ~session.umask });
     } catch (e) {
       if (!(e instanceof VfsError)) throw e;
-      return modeOutput(lines(head, PORT_OK, opening, `local: ${localArg}: ${LOCAL_ERRORS[e.code] ?? "Permission denied"}`));
+      return modeOutput(lines(head, PORT_OK, opening, `local: ${localArg}: ${vfsMessage(e.code)}`));
+    }
+    if (c.origin.vfs.stat(dest, session.cred)?.device === undefined) {
+      session.events.emit({ type: existed ? "file_modified" : "file_created", host: c.origin.ip, path: dest });
     }
     // Durée affichée fixe (0.00 s) : débit déterministe, octets / 1,024 ms.
     const rate = (bytes / 1.024).toFixed(4);
@@ -169,9 +168,11 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
     if (args.length < 1 || args.length > 2) return modeOutput("usage: put local-file [ remote-file ]\n");
     const local = args[0];
     const abs = c.origin.vfs.resolve(session.cwd, local, session.home);
-    const kind = c.origin.vfs.stat(abs);
-    if (kind !== "file") {
-      return modeOutput(`local: ${local}: ${kind === "dir" ? "Is a directory" : "No such file or directory"}\n`);
+    try {
+      c.origin.vfs.read(abs, session.cred);
+    } catch (e) {
+      if (!(e instanceof VfsError)) throw e;
+      return modeOutput(`local: ${local}: ${vfsMessage(e.code)}\n`);
     }
     return modeOutput(lines(`local: ${local} remote: ${args[1] ?? local}`, PORT_OK, "550 Permission denied."));
   }
@@ -275,31 +276,21 @@ function ftpMode(c: Client, owner: ShellSession): ShellMode {
 const ftp: Command = {
   name: "ftp",
   summary: "Se connecte à un serveur FTP pour lister et télécharger des fichiers.",
-  manual: [
-    "ftp <hôte> [port]",
-    "",
-    "À quoi ça sert : transférer des fichiers avec un serveur FTP. Les mots de passe y circulent en clair,",
-    "et certains serveurs acceptent les connexions « anonymes » : compte anonymous (ou ftp), avec",
-    "n'importe quel mot de passe. C'est une configuration à surveiller sur un serveur réel.",
-    "",
-    "Après la connexion, ftp te pose des questions : « Name » (ton nom d'utilisateur ; Entrée pour",
-    "garder le tien) puis « Password: » (rien ne s'affiche pendant que tu le tapes). L'invite devient",
-    "« ftp> » ; Ctrl+C pendant cette connexion initiale quitte ftp (retour à ton terminal) ; après « user », il ramène à « ftp> ». « bye » ferme ftp.",
-    "",
-    "Commandes disponibles à l'invite ftp> :",
-    "  ls [-a] [dossier]   liste le dossier distant (dir est identique)",
-    "  cd <dossier>        change de dossier distant",
-    "  pwd                 affiche le dossier distant",
-    "  get <fichier> [nom] télécharge le fichier dans ton dossier actuel (là où tu as lancé ftp)",
-    "  put <fichier>       envoie un fichier (les serveurs de CyberLab refusent l'écriture)",
-    "  user [nom]          retente une connexion après un échec",
-    "  binary | ascii      mode de transfert",
-    "  help                liste des commandes",
-    "  bye | quit | exit   ferme la connexion et revient à ton terminal",
-    "",
-    "Exemple : ftp 10.10.0.10   puis   anonymous   puis (n'importe quel mot de passe)   puis   ls",
-    "Les autres options et commandes du client ne sont pas simulées.",
-  ].join("\n"),
+  manual: {
+    synopsis: ["ftp hôte [port]"],
+    description: [
+      "ftp transfère des fichiers avec un serveur FTP. Les mots de passe y circulent en clair, et certains serveurs acceptent les connexions « anonymes » (compte anonymous ou ftp, n'importe quel mot de passe) : une configuration à surveiller sur un vrai serveur.",
+      "Après la connexion, ftp demande Name (Entrée garde ton nom) puis Password (rien ne s'affiche). L'invite devient ftp> ; Ctrl+C pendant la connexion quitte ftp. ftp se tape seul sur sa ligne.",
+      "À l'invite ftp> : ls [-a] [dossier] (ou dir) liste le dossier distant ; cd dossier change de dossier ; pwd l'affiche ; get fichier [nom] télécharge dans ton dossier actuel ; put fichier envoie (les serveurs de CyberLab refusent l'écriture) ; user [nom] retente une connexion ; binary et ascii choisissent le mode ; help liste ces commandes ; bye, quit ou exit referment.",
+    ],
+    notSimulated: "les options du client (-p, -n, -i…), mget, mput, delete, rename, mkdir.",
+    examples: [
+      ["ftp 10.10.0.10", "se connecte ; essaie le compte anonymous."],
+      ["ftp 10.10.0.10 2121", "un serveur FTP sur un autre port."],
+    ],
+    seeAlso: ["ssh", "nmap", "nc"],
+  },
+  opensShell: () => true,
   run(ctx) {
     const { session, host, world } = ctx;
     const args = ctx.argv.slice(1);
@@ -317,7 +308,7 @@ const ftp: Command = {
       port = n;
     }
     if (!ctx.interactive) {
-      return fail("(CyberLab) ftp s'utilise seul sur sa ligne, sans | ni > : tape par exemple « ftp 10.10.0.10 ».");
+      return fail(aloneOnLine("ftp", "ftp 10.10.0.10"));
     }
     const label = positional[0];
     const conn = connect(world, label, port);

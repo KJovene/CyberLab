@@ -16,6 +16,11 @@ if (!existsSync(server)) {
   console.error("[start] .next/standalone/server.js introuvable : lance d'abord `npm run build`.");
   process.exit(1);
 }
+// Processus de rejeu des sauvegardes, compilé par `postbuild` (`next build` seul ne le produit pas).
+if (!existsSync(join(standalone, "replay-child.cjs"))) {
+  console.error("[start] .next/standalone/replay-child.cjs introuvable : lance `npm run build` (pas `next build` seul).");
+  process.exit(1);
+}
 
 for (const [from, to] of [
   ["public", "public"],

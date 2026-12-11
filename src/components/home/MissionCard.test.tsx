@@ -21,7 +21,6 @@ const base: DashboardMission = {
   difficulty: 1,
   summary: "Un résumé.",
   order: 1,
-  unlocked: true,
   state: "nouvelle",
   run: null,
   completedAt: null,
@@ -43,11 +42,15 @@ describe("MissionCard", () => {
     expect(screen.queryByRole("button", { name: "Recommencer" })).toBeNull();
   });
 
-  it("verrouillée : mission requise, aucune action", () => {
-    render(<MissionCard mission={{ ...base, id: "suite", title: "La suite", unlocked: false }} lockedBy={["Premier contact"]} />);
-    expect(screen.getByText("Réussis d'abord : Premier contact")).toBeInTheDocument();
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+  it("aucun verrou : toute mission nouvelle se commence, sans « Réussis d'abord »", () => {
+    render(<MissionCard mission={{ ...base, id: "serveur-oublie", title: "Le serveur oublié", order: 2, domain: "reseau" }} />);
+    expect(screen.getByRole("link", { name: "Commencer" }).getAttribute("href")).toBe("/missions/serveur-oublie");
+    expect(screen.queryByText(/Réussis d'abord/)).toBeNull();
+  });
+
+  it("domaine Linux : badge « Linux »", () => {
+    render(<MissionCard mission={{ ...base, domain: "linux" }} />);
+    expect(screen.getByText("Linux")).toBeInTheDocument();
   });
 
   it("en cours : progression, Reprendre, Recommencer en deux temps puis navigation", async () => {

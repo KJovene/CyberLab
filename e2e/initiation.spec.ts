@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { card, expectNoPageScroll, goTab, INITIATION_SOLUTION as SOLUTION, missionReady, run, startMission } from "./helpers";
+import { card, expectNoPageScroll, goHome, goTab, INITIATION_SOLUTION as SOLUTION, missionReady, run, startMission } from "./helpers";
 
 async function openMission(page: Page) {
   await page.goto("/");
@@ -54,7 +54,7 @@ test("indice et guide de l'objectif courant", async ({ page }, info) => {
 });
 
 test("barre de touches mobile : flèche haut rappelle la commande", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "KeyBar visible uniquement sur mobile");
+  test.skip(!isMobile, "barre de touches du terminal visible uniquement sur écran tactile");
   await openMission(page);
   await goTab(page, "Terminal");
   await run(page, "cat mission.txt");
@@ -143,7 +143,7 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
   await expect(editor(USERS)).toContainText("webadmin:Pixel2024!");
   await editor(USERS).fill("webadmin:Lanterne-Corail-58!\n");
   await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
-  await expect(panel.getByRole("status")).toContainText("Correction validée");
+  await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 15_000 });
   await expect(panel.getByText("Faille corrigée", { exact: true })).toBeVisible();
   await expect(panel.getByText(/\+60 XP/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
@@ -164,6 +164,6 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
   await expect(reference.locator("visible=true")).toHaveCount(1);
 
   // Accueil : 100 XP de base + 50 de correction + 10 de renforcement.
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
   await expect(card(page, "Premier contact").getByText("160 XP", { exact: true })).toBeVisible();
 });

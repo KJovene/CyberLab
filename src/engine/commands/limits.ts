@@ -1,8 +1,8 @@
 import { ReplayBudgetError } from "../shell/budget";
-import { MAX_OUTPUT } from "../limits";
+import { MAX_LINE_WORK, MAX_OUTPUT } from "../limits";
 import type { CommandContext } from "./types";
 
-export { MAX_OUTPUT };
+export { MAX_LINE_WORK, MAX_OUTPUT };
 /** Entrée maximale lue par une commande (fichiers cumulés). */
 export const MAX_INPUT = MAX_OUTPUT;
 /** Nombre maximal de fichiers/chemins passés à une commande. */
@@ -12,6 +12,37 @@ export const INPUT_LIMIT_NOTICE = "(CyberLab) entrée limitée à 1 Mio par comm
 /** Interrompt un rejeu serveur qui dépasse son budget de temps (sans effet en jeu normal). */
 export function checkBudget(ctx: Pick<CommandContext, "shouldStop">): void {
   if (ctx.shouldStop?.()) throw new ReplayBudgetError();
+}
+
+/** Composants de chemin résolus par le VFS pour une unité de travail. */
+export const STEPS_PER_WORK = 64;
+
+/**
+ * Dépense `n` unités du travail de la ligne (`session.work`) ; faux quand il est épuisé : la commande
+ * s'arrête avec `workNotice`.
+ */
+export function spendWork(ctx: Pick<CommandContext, "session" | "host">, n = 1): boolean {
+  const w = ctx.session.work;
+  // Les chemins profonds coûtent à chaque accès : les composants parcourus par le VFS comptent aussi.
+  const steps = ctx.host.vfs.walkSteps();
+  if (w.vfs !== ctx.host.vfs || w.mark === undefined) {
+    w.vfs = ctx.host.vfs;
+    w.mark = steps;
+  }
+  const walked = steps - w.mark;
+  w.left -= n + Math.floor(walked / STEPS_PER_WORK);
+  w.mark = steps - (walked % STEPS_PER_WORK);
+  return w.left >= 0;
+}
+
+/** Message d'une commande arrêtée faute de travail restant sur la ligne. */
+export function workNotice(tool: string): string {
+  return `${tool}: (CyberLab) arrêt : plus de ${MAX_LINE_WORK} fichiers parcourus ou commandes lancées sur cette ligne.`;
+}
+
+/** Refus d'une commande interactive (ssh, ftp…) qui n'est pas seule sur sa ligne. */
+export function aloneOnLine(tool: string, example: string): string {
+  return `(CyberLab) tape « ${tool} » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « ${example} ».`;
 }
 
 export function tooManyArgs(tool: string) {

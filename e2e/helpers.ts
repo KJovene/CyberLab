@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page, type Response } from "@playwright/test";
+import { expect, type Locator, type Page, type Response } from "@playwright/test";
 import type { Account } from "./fixtures";
 
 export type Tab = "Mission" | "Terminal" | "Objectifs" | "Correction";
@@ -13,15 +13,44 @@ export const INITIATION_SOLUTION = [
   "submit CYBERLAB{premier_contact_reussi}",
 ];
 
+/** Téléphone (sous 768 px, `md`) : pas de barre latérale, la navigation s'ouvre en tiroir (« Menu »). */
+export const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
+
+/** Barre latérale (tablette, ordinateur) : navigation, nom du joueur, déconnexion. */
+export const sidebar = (page: Page) => page.locator("#barre-laterale");
+
+/**
+ * Navigation principale affichée : la barre latérale, ou sur téléphone le tiroir ouvert par le bouton
+ * « Menu » de la page visible (Next garde les pages précédentes, masquées, en cache).
+ */
+export async function openNavigation(page: Page): Promise<Locator> {
+  if (!isPhone(page)) return sidebar(page);
+  await page.getByRole("button", { name: "Menu" }).locator("visible=true").click();
+  const drawer = page.getByRole("dialog", { name: "Menu" });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+/** Va sur une page par la navigation principale (barre latérale ou tiroir). */
+export async function navigate(page: Page, item: "Missions" | "Atelier" | "Paramètres") {
+  const nav = await openNavigation(page);
+  await nav.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: item, exact: true }).click();
+}
+
+/** Retour à l'accueil (liste des missions) depuis n'importe quelle page connectée. */
+export async function goHome(page: Page) {
+  await navigate(page, "Missions");
+  await expect(page).toHaveURL(/\/$/);
+}
+
 /** Carte d'une mission sur l'accueil, retrouvée par son titre. */
 export const card = (page: Page, title: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
 
-/** Carte verrouillée : le prérequis est annoncé et aucun lien ne mène à la mission. */
-export async function expectLocked(page: Page, title: string, requires: string) {
-  const locked = card(page, title);
-  await expect(locked.getByText(`Réussis d'abord : ${requires}`, { exact: true })).toBeVisible();
-  await expect(locked.getByRole("link")).toHaveCount(0);
+/** Toutes les missions sont ouvertes : chaque carte propose « Commencer », aucune « Réussis d'abord ». */
+export async function expectAllOpen(page: Page, titles: readonly string[]) {
+  for (const title of titles) await expect(card(page, title).getByRole("link", { name: "Commencer" })).toBeVisible();
+  await expect(page.getByText(/Réussis d'abord/)).toHaveCount(0);
 }
 
 /**
@@ -112,4 +141,32 @@ export async function signUp(page: Page, a: Account) {
   await form.getByLabel("Confirmation du mot de passe").fill(a.password);
   await form.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
+}
+
+/**
+ * Clavier virtuel simulé : Playwright n'en affiche pas. `visualViewport` est remplacé avant le chargement
+ * par un double qui suit le vrai, avec `keyboard(h)` pour réduire sa hauteur de `h` px (comme un clavier).
+ */
+export async function fakeKeyboard(page: Page) {
+  await page.addInitScript(() => {
+    const real = window.visualViewport;
+    if (!real) return;
+    const fake = new EventTarget();
+    let keyboard = 0;
+    for (const key of ["width", "offsetLeft", "offsetTop", "pageLeft", "pageTop", "scale"] as const) {
+      Object.defineProperty(fake, key, { get: () => real[key] });
+    }
+    Object.defineProperty(fake, "height", { get: () => real.height - keyboard });
+    for (const type of ["resize", "scroll"]) real.addEventListener(type, () => fake.dispatchEvent(new Event(type)));
+    Object.defineProperty(window, "visualViewport", { get: () => fake, configurable: true });
+    (window as unknown as { keyboard: (h: number) => void }).keyboard = (h) => {
+      keyboard = h;
+      fake.dispatchEvent(new Event("resize"));
+    };
+  });
+}
+
+/** Clavier simulé (`fakeKeyboard`) ouvert sur `height` px, ou refermé (0). */
+export async function setKeyboard(page: Page, height: number) {
+  await page.evaluate((h) => (window as unknown as { keyboard: (h: number) => void }).keyboard(h), height);
 }

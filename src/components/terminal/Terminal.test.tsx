@@ -1,9 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keyboardBand } from "@/components/input/keyboard";
 import { MissionRun } from "@/engine/game/missionRun";
 import { getMission } from "@/missions";
-import { Terminal, TerminalView } from "./Terminal";
+import { MAX_CHIPS, Terminal, TerminalView } from "./Terminal";
 import {
   LINE_TRUNCATED,
   MAX_LINE_CHARS,
@@ -13,6 +14,9 @@ import {
   type TerminalApi,
   type TerminalOptions,
 } from "./useTerminal";
+
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
 
 function setup() {
   const def = getMission("initiation")!;
@@ -60,6 +64,24 @@ describe("Terminal", () => {
     expect(screen.getByRole("log")).toBeEmptyDOMElement();
   });
 
+  it("clear; commande : l'écran est vidé, puis la suite s'affiche (aussi après rechargement)", async () => {
+    const { user, input, run } = setup();
+    await user.type(input, "whoami{Enter}");
+    await user.type(input, "clear; pwd{Enter}");
+    expect(screen.getByRole("log").textContent).toBe("/home/recrue");
+    cleanup();
+    render(<Terminal run={run} />);
+    expect(screen.getByRole("log").textContent).toBe("/home/recrue");
+  });
+
+  it("erreurs et sorties d'une liste dans l'ordre d'exécution", async () => {
+    const { user, input } = setup();
+    await user.type(input, "cat absent; whoami{Enter}");
+    const log = screen.getByRole("log").textContent ?? "";
+    expect(log.indexOf("No such file")).toBeGreaterThan(-1);
+    expect(log.indexOf("No such file")).toBeLessThan(log.lastIndexOf("recrue"));
+  });
+
   it("Ctrl+C affiche ^C et abandonne la ligne", async () => {
     const { user, input } = setup();
     await user.type(input, "ls");
@@ -77,15 +99,67 @@ describe("Terminal", () => {
     expect(input).toHaveFocus();
   });
 
-  it("la KeyBar insère au curseur et garde le focus", async () => {
+  it("la barre de touches insère au curseur et garde le focus (jamais de blur)", async () => {
     const { input } = setup();
     const user = userEvent.setup();
     await user.type(input, "cat a  grep b");
     input.setSelectionRange(6, 6);
-    await user.pointer({ keys: "[MouseLeft>]", target: screen.getByRole("button", { name: "Barre verticale (pipe)" }) });
+    const blurs = vi.fn();
+    input.addEventListener("blur", blurs);
+    await user.pointer({ keys: "[MouseLeft]", target: screen.getByRole("button", { name: "Barre verticale (tube)" }) });
     expect(input).toHaveValue("cat a | grep b");
     expect(input).toHaveFocus();
     expect(input.selectionStart).toBe(7);
+    // Remplace la sélection, comme une frappe.
+    input.setSelectionRange(0, 3);
+    await user.click(screen.getByRole("button", { name: "Dollar (variable)" }));
+    expect(input).toHaveValue("$ a | grep b");
+    expect(input.selectionStart).toBe(1);
+    expect(input).toHaveFocus();
+    expect(blurs).not.toHaveBeenCalled();
+  });
+
+  it("barre de touches : touchstart et mousedown annulés (WebKit déplacerait le focus)", () => {
+    setup();
+    const pipe = screen.getByRole("button", { name: "Barre verticale (tube)" });
+    expect(fireEvent.touchStart(pipe, { touches: [{ clientX: 1, clientY: 1 }] })).toBe(false);
+    expect(fireEvent.mouseDown(pipe)).toBe(false);
+  });
+
+  it("barre de touches : complétion, historique, Ctrl+C, puis les symboles du shell ; cibles de 44 px et survol", () => {
+    setup();
+    const bar = screen.getByRole("toolbar", { name: "Touches du terminal" });
+    expect(bar).toHaveClass("hidden", "coarse:flex");
+    const keys = within(bar).getAllByRole("button");
+    // « ^C » (notation du terminal) : libellé court, pour que les 14 touches tiennent en deux rangées à 375 px.
+    expect(keys.map((b) => b.textContent)).toEqual(["Tab", "↑", "↓", "^C", "|", "$", ">", "&", ";", "~", "/", "-", '"', "'"]);
+    expect(within(bar).getByRole("button", { name: "Interrompre (Ctrl+C)" })).toHaveTextContent("^C");
+    for (const k of keys) {
+      expect(k.getAttribute("aria-label")).toBeTruthy();
+      expect(k).toHaveClass("min-h-11", "min-w-11");
+      expect(k.className).toMatch(/hover:bg-/);
+    }
+  });
+
+  it("barre de touches : Tab complète (comme la touche Tab), il n'insère pas d'espaces", async () => {
+    const { user, input } = setup();
+    await user.type(input, "nm");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Tabulation (complétion)" }), { isPrimary: true, button: 0 });
+    expect(input).toHaveValue("nmap ");
+    expect(input).toHaveFocus();
+  });
+
+  it("invite de mot de passe : pas de symboles (ni complétion, ni historique), seulement Ctrl+C", async () => {
+    const { user, input } = setup();
+    await user.type(input, "ssh admin@10.10.0.10{Enter}");
+    await user.type(input, "yes{Enter}");
+    expect(input).toHaveAttribute("type", "password");
+    const bar = screen.getByRole("toolbar", { name: "Touches du terminal" });
+    expect(within(bar).getAllByRole("button").map((b) => b.textContent)).toEqual(["^C"]);
+    fireEvent.pointerDown(within(bar).getByRole("button", { name: "Interrompre (Ctrl+C)" }), { isPrimary: true, button: 0 });
+    expect(input).toHaveAttribute("type", "text");
+    // De retour au shell : toutes les touches.
+    expect(within(bar).getAllByRole("button")).toHaveLength(14);
   });
 
   it("a les attributs mobiles", () => {
@@ -238,20 +312,39 @@ describe("Terminal", () => {
     }
   });
 
-  it("la KeyBar est affichée sur écran tactile et ignore les pointeurs secondaires", () => {
+  it("la barre de touches est affichée sur écran tactile et ignore les pointeurs secondaires", () => {
     const { input } = setup();
     expect(screen.getByRole("toolbar")).toHaveClass("coarse:flex");
-    const pipe = screen.getByRole("button", { name: "Barre verticale (pipe)" });
+    const pipe = screen.getByRole("button", { name: "Barre verticale (tube)" });
     fireEvent.pointerDown(pipe, { isPrimary: false, button: 0, pointerId: 2 });
     expect(input).toHaveValue("");
     fireEvent.pointerDown(pipe, { isPrimary: true, button: 0, pointerId: 1 });
     expect(input).toHaveValue("|");
   });
 
+  it("au plus MAX_CHIPS puces, puis « et N autres… » (dossier de milliers de fichiers)", async () => {
+    const { user, input, run } = setup();
+    run.session.execute("mkdir gros; cd gros");
+    for (let k = 0; k < 120; k++) run.session.currentHost.vfs.write(`/home/recrue/gros/f${String(k).padStart(3, "0")}`, "");
+    await user.type(input, "cat f{Tab}");
+    const group = screen.getByRole("group", { name: "Suggestions" });
+    expect(group.querySelectorAll("button")).toHaveLength(MAX_CHIPS);
+    expect(group).toHaveTextContent(`et ${120 - MAX_CHIPS} autres… tape quelques lettres de plus`);
+    await user.click(screen.getByRole("button", { name: "f000" }));
+    expect(input).toHaveValue("cat f000 ");
+  });
+
   it("regroupe les suggestions dans un groupe étiqueté", async () => {
     const { user, input } = setup();
     await user.type(input, "c{Tab}");
     expect(screen.getByRole("group", { name: "Suggestions" })).toBeInTheDocument();
+  });
+
+  it("les suggestions rétrécissent et défilent plutôt que de pousser la ligne de saisie (écran court, clavier ouvert)", async () => {
+    const { user, input } = setup();
+    await user.type(input, "c{Tab}");
+    expect(screen.getByRole("group", { name: "Suggestions" })).toHaveClass("min-h-0", "overflow-y-auto");
+    expect(input.closest("label")).not.toHaveClass("shrink");
   });
 
   it("l'invite est un élément distinct, en Sodium", async () => {
@@ -339,6 +432,26 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     expect(run.actions()).toEqual([{ type: "cmd", line: "whoami" }]);
   });
 
+  it("!! qui redonne une ligne interceptée : même chemin, ligne développée affichée", async () => {
+    const handled: string[] = [];
+    const { user, input, run } = mount({
+      intercept: (line) => (line.startsWith("node ") ? () => handled.push(line) : null),
+    });
+    await user.type(input, "node a.js{Enter}");
+    await user.type(input, "!!{Enter}");
+    expect(handled).toEqual(["node a.js", "node a.js"]);
+    expect(texts()).toEqual(["recrue@kali:~$ node a.js", "recrue@kali:~$ !!", "node a.js"]);
+    expect(run.session.history).toEqual(["node a.js", "node a.js"]);
+    expect(run.actions()).toEqual([]);
+    // Sans ligne interceptée, le moteur développe et journalise la ligne développée.
+    await user.type(input, "echo z{Enter}");
+    await user.type(input, "!!{Enter}");
+    expect(run.actions()).toEqual([
+      { type: "cmd", line: "echo z" },
+      { type: "cmd", line: "echo z" },
+    ]);
+  });
+
   it("occupé : saisie bloquée (lecture seule), Entrée sans effet, Ctrl+C interrompt", async () => {
     const onInterrupt = vi.fn();
     const { user, input, rerender, run } = mount();
@@ -351,10 +464,10 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     await user.keyboard("{Control>}c{/Control}");
     expect(onInterrupt).toHaveBeenCalledTimes(1);
     expect(texts()).toEqual(["^C"]);
-    // La KeyBar aussi.
+    // La barre de touches aussi.
     fireEvent.pointerDown(screen.getByRole("button", { name: "Interrompre (Ctrl+C)" }), { isPrimary: true, button: 0 });
     expect(onInterrupt).toHaveBeenCalledTimes(2);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Barre verticale (pipe)" }), { isPrimary: true, button: 0 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Barre verticale (tube)" }), { isPrimary: true, button: 0 });
     expect(input).toHaveValue("");
 
     rerender({});
@@ -406,7 +519,7 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     expect(input).toHaveValue("");
   });
 
-  it("Ctrl+C (clavier ou KeyBar) pendant un programme interactif : interrupt journalisé, retour au shell", async () => {
+  it("Ctrl+C (clavier ou barre de touches) pendant un programme interactif : interrupt journalisé, retour au shell", async () => {
     const onInterrupt = vi.fn();
     const { user, input, run } = mount({ onInterrupt });
     await user.type(input, "ssh admin@10.10.0.10{Enter}");
@@ -435,10 +548,85 @@ describe("Terminal piloté par l'interface (scripts de mission)", () => {
     const run = MissionRun.restore(def, [
       { type: "cmd", line: "ssh admin@10.10.0.10" },
       { type: "cmd", line: "yes" },
-    ]);
+    ], AT);
     render(<Terminal run={run} />);
     const input = screen.getByLabelText("Mot de passe demandé : admin@10.10.0.10's password:");
     expect(input).toHaveAttribute("type", "password");
     expect(input).toHaveAttribute("autocomplete", "new-password");
+  });
+});
+
+describe("Terminal : barre de touches au-dessus du clavier virtuel", () => {
+  class FakeViewport extends EventTarget {
+    width = 390;
+    height = 844;
+    offsetTop = 0;
+    offsetLeft = 0;
+    scale = 1;
+  }
+  let viewport: FakeViewport;
+
+  beforeEach(() => {
+    viewport = new FakeViewport();
+    Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true });
+    Object.defineProperty(document.documentElement, "clientHeight", { value: 844, configurable: true });
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((media: string) => ({ media, matches: media.includes("coarse"), addEventListener() {}, removeEventListener() {} })),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(window, "visualViewport");
+    Reflect.deleteProperty(document.documentElement, "clientHeight");
+  });
+
+  const toolbar = () => screen.getByRole("toolbar", { name: "Touches du terminal" });
+  const openKeyboard = (height: number) =>
+    act(() => {
+      viewport.height = height;
+      viewport.dispatchEvent(new Event("resize"));
+    });
+
+  it("champ focalisé, clavier ouvert : barre posée sur le clavier, ligne de saisie relevée au-dessus ; refermé : à sa place", async () => {
+    const { input } = setup();
+    const row = input.closest("label")!;
+    // jsdom ne mesure rien : la ligne de saisie est en bas de l'écran (800 à 840 px), sous le clavier.
+    row.getBoundingClientRect = () => {
+      const lift = parseFloat(row.style.marginBottom || "0");
+      return { top: 800 - lift, bottom: 840 - lift, left: 0, right: 390, width: 390, height: 40, x: 0, y: 800 - lift, toJSON() {} } as DOMRect;
+    };
+    const inFlow = toolbar().parentElement;
+    act(() => input.focus());
+    openKeyboard(500);
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
+    expect(toolbar().style.transform).toBe("translate3d(0px, 500px, 0px) translateY(-100%)");
+    // Barre de hauteur nulle dans jsdom : elle commence à 500 px ; la ligne de saisie finit juste au-dessus.
+    expect(keyboardBand()).toEqual({ visibleTop: 0, barTop: 500 });
+    await vi.waitFor(() => expect(row.style.marginBottom).toBe("340px"));
+    expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(500);
+
+    // Toucher une touche dans cette position : insérée, focus gardé.
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Barre verticale (tube)" }), { isPrimary: true, button: 0, pointerType: "touch" });
+    expect(input).toHaveValue("|");
+    expect(input).toHaveFocus();
+
+    openKeyboard(844);
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(inFlow));
+    expect(keyboardBand()).toBeNull();
+    expect(row.style.marginBottom).toBe("");
+  });
+
+  it("le focus quitte le champ : la barre reprend sa place et la ligne de saisie aussi", async () => {
+    const { input } = setup();
+    const row = input.closest("label")!;
+    row.getBoundingClientRect = () => ({ top: 800, bottom: 840, left: 0, right: 390, width: 390, height: 40, x: 0, y: 800, toJSON() {} }) as DOMRect;
+    const inFlow = toolbar().parentElement;
+    act(() => input.focus());
+    openKeyboard(500);
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(document.body));
+    act(() => input.blur());
+    await vi.waitFor(() => expect(toolbar().parentElement).toBe(inFlow));
+    expect(row.style.marginBottom).toBe("");
   });
 });

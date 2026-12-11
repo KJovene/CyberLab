@@ -7,10 +7,12 @@
     "dev": "next dev",
     "prebuild": "node scripts/copy-pyodide.mjs",
     "build": "next build",
+    "postbuild": "node scripts/build-replay-child.mjs",
     "start": "node scripts/start-standalone.mjs",
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:perf": "vitest run --mode perf",
     "e2e": "playwright test",
     "typecheck": "next typegen && tsc --noEmit",
     "db:generate": "drizzle-kit generate",
@@ -18,10 +20,12 @@
     "postinstall": "node scripts/copy-pyodide.mjs"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/lang-python": "^6.2.1",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
@@ -48,10 +52,12 @@
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "jsdom": "^31.0.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

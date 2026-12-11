@@ -4,6 +4,21 @@ import { createHttpService } from "../../services/http";
 import type { HttpRequest } from "../../world/types";
 
 describe("curl", () => {
+  it("bouclage : localhost et 127.0.0.1 désignent la machine où tourne curl", () => {
+    const world = makeTestWorld();
+    world.attacker.services = [
+      createHttpService({ port: 8080, version: "nginx 1.18.0", routes: [{ method: "GET", path: "/", handle: (_r, ctx) => ({ status: 200, headers: {}, body: `ici ${ctx.host.hostname}\n` }) }] }),
+    ];
+    const s = makeSession(world);
+    for (const url of ["localhost:8080", "http://localhost:8080/", "127.0.0.1:8080", "http://127.0.1.1:8080/"]) {
+      expect(s.execute(`curl ${url}`), url).toMatchObject({ stdout: "ici kali\n", exitCode: 0 });
+    }
+    // Événement de la machine elle-même (requêtes identiques fusionnées, P7-R9).
+    expect(s.events.all().filter((e) => e.type === "http_request")).toEqual([{ type: "http_request", host: "10.10.0.2", port: 8080, method: "GET", path: "/", status: 200 }]);
+    // Rien n'écoute sur le port 80 de la machine elle-même.
+    expect(s.execute("curl localhost")).toMatchObject({ stderr: "curl: (7) Failed to connect to localhost port 80 after 0 ms: Couldn't connect to server", exitCode: 7 });
+  });
+
   it("affiche le corps et émet http_request", () => {
     const s = makeSession();
     const r = s.execute("curl http://10.10.0.10/");

@@ -14,7 +14,7 @@ const CROSS_ORIGIN_ISOLATION = [
 
 /**
  * Plafond du corps d'une requête que le proxy met en mémoire (au-delà, il le TRONQUE sans erreur).
- * Doit dépasser `MAX_RUN_BODY_BYTES` (≈ 15 Mo, sauvegarde d'une partie, `src/server/progress.ts`) :
+ * Doit dépasser `MAX_RUN_BODY_BYTES` (≈ 16,1 Mo, sauvegarde d'une partie, `src/server/progress.ts`) :
  * un corps accepté passe intact, un corps trop gros reste détecté par la route (413). Vérifié par un test.
  */
 const PROXY_MAX_BODY_BYTES = 16 * 1024 * 1024;
@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   // Image Docker : `.next/standalone/server.js` + seulement les node_modules tracés (dont les binaires de
   // better-sqlite3). `public/`, `.next/static/` et `drizzle/` sont copiés à côté par le Dockerfile.
   output: "standalone",
+  // Le rejeu des sauvegardes tourne dans `replay-child.cjs`, compilé à côté de `server.js` après le build
+  // (`postbuild`). Sa source (chemin de `next dev`, lu par `src/server/replay/pool.ts`) n'a rien à faire
+  // dans la sortie `standalone`.
+  outputFileTracingExcludes: { "/**": ["./src/server/replay/**"] },
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

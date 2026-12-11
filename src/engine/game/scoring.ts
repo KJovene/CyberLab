@@ -63,10 +63,6 @@ export function rankFor(totalXp: number): { current: Rank; next: Rank | null; pr
   return { current, next, progress };
 }
 
-export function isUnlocked(def: { requires?: string[] }, completedIds: ReadonlySet<string>): boolean {
-  return (def.requires ?? []).every((id) => completedIds.has(id));
-}
-
 /** Progression acquise sur une mission (toutes parties réussies confondues), telle que le serveur l'enregistre. */
 export type MissionProgress = {
   /** XP de la meilleure partie capturée (`runBaseXp`). */

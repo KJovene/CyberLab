@@ -1,13 +1,13 @@
 import "server-only";
 import { and, asc, count, eq, sql } from "drizzle-orm";
-import { scriptPathLang, type ScriptLang } from "@/engine/game/runActions";
+import { filePathLang, type FileLang } from "@/engine/game/runActions";
 import { MAX_FILE_BYTES, MAX_FILES_PER_USER } from "@/lib/limits";
 import type { Db } from "./db/client";
 import { userFiles, userLibraryState } from "./db/schema";
 
 export { MAX_FILE_BYTES, MAX_FILES_PER_USER };
 
-export type FileLang = ScriptLang;
+export type { FileLang };
 export type FileInfo = { path: string; language: FileLang; updatedAt: string; size: number };
 export type FileData = { path: string; language: FileLang; content: string; updatedAt: string };
 
@@ -21,15 +21,15 @@ export type FileResult<T> = ({ ok: true } & T) | FileError;
 
 const err = (code: FileError["code"], error: string): FileError => ({ ok: false, code, error });
 
-/** Chemin d'un script : règles de `scriptPathLang` (≤ 120 caractères, sans `..` ni segment `.`, `.py` ou `.js`). */
+/** Chemin d'un script : règles de `filePathLang` (≤ 120 caractères, sans `..` ni segment `.`, `.py`, `.js` ou `.sh`). */
 export function validatePath(path: unknown): { ok: true; language: FileLang } | { ok: false; error: string } {
   if (typeof path !== "string" || path.length === 0) return { ok: false, error: "Le chemin du fichier est vide." };
-  const language = scriptPathLang(path);
+  const language = filePathLang(path);
   if (!language) {
     return {
       ok: false,
       error:
-        "Chemin invalide : 120 caractères au maximum (lettres, chiffres, _ . / -), sans « .. », sans « . » seul, sans « / » initial, et terminé par .py ou .js.",
+        "Chemin invalide : 120 caractères au maximum (lettres, chiffres, _ . / -), sans « .. », sans « . » seul, sans « / » initial, et terminé par .py, .js ou .sh.",
     };
   }
   return { ok: true, language };
@@ -60,6 +60,25 @@ print("Bonjour depuis CyberLab !")
 # input() demande une saisie : tape ta réponse dans le champ qui apparaît.
 nom = input("Comment t'appelles-tu ? ")
 print("Ravi de te rencontrer,", nom)
+`,
+  },
+  {
+    path: "exemples/bonjour.sh",
+    content: `#!/bin/bash
+# Premier script bash : les commandes du terminal, écrites les unes sous les autres.
+# Dans une mission, il est copié dans ~/scripts de ta machine dès que tu l'enregistres.
+# Rends-le exécutable une fois (« chmod +x scripts/exemples/bonjour.sh »),
+# puis lance-le : « ./scripts/exemples/bonjour.sh Alice » (ou « bash scripts/exemples/bonjour.sh Alice »).
+
+# $1 est le premier argument donné au script ; sans argument, « toi ».
+nom=\${1:-toi}
+echo "Bonjour, $nom !"
+
+# Une boucle sur des valeurs : chaque tour exécute les commandes entre do et done.
+# [ -f … ] teste si le fichier existe ; && lance la suite si oui, || sinon.
+for fichier in /etc/passwd /etc/absent; do
+  [ -f "$fichier" ] && echo "$fichier existe" || echo "$fichier est absent"
+done
 `,
   },
   {

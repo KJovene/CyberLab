@@ -1,11 +1,15 @@
 import type { EventLog, GameEvent } from "../events/eventLog";
 import type { World } from "../world/types";
 
-export type Domain = "bases" | "web" | "reseau";
+export type Domain = "bases" | "web" | "reseau" | "linux";
 
 /**
- * Objectif d'une mission. `isDone` ne lit que les événements : objectives, paths and events must
- * never depend on the clock (le serveur rejoue avec une horloge fixe, le navigateur avec l'heure réelle).
+ * Objectif d'une mission. `isDone` ne lit que les événements, et aucun objectif, chemin ou événement ne
+ * lit l'horloge directement. Cela ne rend pas la partie indépendante de l'heure : le shell peut décider
+ * d'après une heure affichée (`curl -sI … | grep "…:01 GMT" && submit …`), et ce qui en découle (fichiers,
+ * variables, capture) en dépend. C'est pourquoi navigateur et serveur jouent avec la même horloge simulée
+ * (`SimClock`, départ `startedAt` enregistré avec la partie, renvoyé au navigateur qui rejoue sa partie
+ * s'il diffère). Seules les parties enregistrées avant cette horloge se rejouent avec un autre départ.
  */
 export interface Objective {
   id: string;
@@ -16,7 +20,7 @@ export interface Objective {
   hints: [string, string, string];
 }
 
-/** Chemin vers le flag. `achieved` ne dépend que des événements, jamais de l'horloge (voir `Objective`). */
+/** Chemin vers le flag. `achieved` ne lit que les événements, jamais l'horloge (voir `Objective`). */
 export interface FlagPath {
   id: string;
   label: string;
@@ -25,9 +29,11 @@ export interface FlagPath {
 }
 
 /**
- * Définition d'une mission. Invariant du rejeu serveur : objectives, paths and events must never
- * depend on the clock. L'horloge (`createWorld`) ne sert qu'aux sorties affichées (dates nmap,
- * en-tête HTTP Date, `ls -l`) ; vérifié par `src/missions/00-initiation/replay.test.ts`.
+ * Définition d'une mission. Invariant du rejeu serveur : objectifs, chemins et événements ne lisent
+ * jamais l'horloge (voir `Objective`). L'horloge (`createWorld`) ne sert qu'aux sorties affichées (dates nmap,
+ * en-tête HTTP Date, `ls -l`) et à ce qui en découle dans le monde (noms ou contenus de fichiers) ;
+ * vérifié par `src/missions/00-initiation/replay.test.ts`. En partie, c'est l'horloge simulée de
+ * `MissionRun` (départ `startedAt`, un pas par action journalisée) ; en vérification, `FIX_CLOCK`.
  */
 export interface MissionDefinition {
   id: string;
@@ -36,8 +42,6 @@ export interface MissionDefinition {
   domain: Domain;
   difficulty: 1 | 2 | 3;
   xp: number;
-  /** Ids des missions à réussir avant celle-ci. */
-  requires?: string[];
   summary: string;
   briefing: string;
   /** Adresses autorisées pour l'engagement, affichées dans le bandeau de périmètre. */
@@ -49,11 +53,19 @@ export interface MissionDefinition {
   /** L'horloge n'alimente que l'affichage : aucun événement ne doit en dépendre. */
   createWorld: (clock: () => Date) => World;
   /**
-   * Phase de correction (après la capture). Toutes les missions livrées en ont une (vérifié par
-   * `src/missions/missions.test.ts`) ; le type la garde facultative pour les missions factices des tests :
-   * sans `correction`, les actions `fix-*` sont refusées, sans bonus possible.
+   * Phase de correction (après la capture). Toute mission livrée hors du domaine `"linux"` en a une
+   * (vérifié par `src/missions/missions.test.ts`) ; le type la garde facultative pour les missions Linux
+   * (sans faille à corriger) et les missions factices des tests : sans `correction`, les actions `fix-*`
+   * sont refusées, sans bonus possible.
    */
   correction?: MissionCorrection;
+  /**
+   * Réponse devinable (une adresse, un nom de fichier ou de machine parmi quelques-uns) : tant que le travail
+   * qui la prouve n'est pas fait (d'après les événements), `submit` répond ce message, le même pour une bonne
+   * et une mauvaise réponse, sans rien enregistrer (Ruling P7-R31) ; `null` : réponse acceptée. Absent :
+   * toujours acceptée (flag secret, révélé par le monde).
+   */
+  submitGate?: (events: readonly GameEvent[]) => string | null;
 }
 
 /** Langage d'un fichier corrigeable (coloration de l'éditeur). */

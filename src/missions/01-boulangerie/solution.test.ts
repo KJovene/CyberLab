@@ -18,9 +18,10 @@ function play(lines: string[]): MissionRun {
 }
 
 describe("mission 1 — la boulangerie en ligne", () => {
-  it("est enregistrée après l'initiation, qu'elle exige", () => {
+  it("est enregistrée après l'initiation, sans l'exiger (toutes les missions sont ouvertes)", () => {
     expect(missions.map((m) => m.id).slice(0, 2)).toEqual(["initiation", "boulangerie"]);
-    expect(def).toMatchObject({ order: 1, requires: ["initiation"], difficulty: 1, xp: 150, domain: "web", scope: ["10.10.1.10"] });
+    expect(def).not.toHaveProperty("requires");
+    expect(def).toMatchObject({ order: 1, difficulty: 1, xp: 150, domain: "web", scope: ["10.10.1.10"] });
   });
 
   it("donne un guide et 3 indices non vides par objectif, le dernier étant une commande exacte", () => {

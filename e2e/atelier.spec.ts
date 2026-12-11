@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, hideNextDevOverlay, test } from "./fixtures";
-import { startMission } from "./helpers";
+import { goHome, navigate, startMission } from "./helpers";
 
 /** Premier chargement de Pyodide (≈ 14 Mo depuis le serveur de dev, contexte de navigateur neuf). */
 const PYTHON_LOAD_TIMEOUT = 60_000;
@@ -19,7 +19,7 @@ print(tri_bulles([3, 1, 2]))
 /** Ouvre l'Atelier depuis l'accueil et attend l'hydratation. */
 async function openAtelier(page: Page) {
   await page.goto("/");
-  await page.getByRole("link", { name: "Atelier" }).click();
+  await navigate(page, "Atelier");
   await expect(page).toHaveURL(/\/atelier$/);
   await expect(page.locator("[data-hydrated=true]")).toBeVisible();
 }
@@ -175,7 +175,7 @@ test.describe("Atelier : même fichier ouvert ailleurs", () => {
     await expect(editor(page, BONJOUR)).toContainText("Bonjour depuis CyberLab");
 
     // Mission « Premier contact », onglet Code : le même fichier est modifié et enregistré.
-    await page.getByRole("link", { name: "Accueil" }).click();
+    await goHome(page);
     // L'Atelier reste monté (masqué) : seul l'écran affiché compte.
     await startMission(page, "Premier contact", "initiation");
     const codeTab = page.getByRole("tab", { name: "Code" });

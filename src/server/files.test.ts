@@ -24,6 +24,17 @@ describe("validatePath", () => {
     expect(validatePath("a.py")).toEqual({ ok: true, language: "python" });
     expect(validatePath("dossier/sous-dossier/mon_script.js")).toEqual({ ok: true, language: "js" });
     expect(validatePath("a".repeat(117) + ".py").ok).toBe(true);
+    // Scripts bash : copiés dans ~/scripts de la mission par l'onglet Code.
+    expect(validatePath("outils/verif.sh")).toEqual({ ok: true, language: "bash" });
+  });
+
+  it("un script bash s'enregistre, se relit et se renomme comme les autres", async () => {
+    expect(await writeFile(t.db, A, "verif.sh", "#!/bin/bash\necho ok\n")).toMatchObject({ ok: true });
+    const r = await readFile(t.db, A, "verif.sh");
+    expect(r.ok && [r.file.content, r.file.language]).toEqual(["#!/bin/bash\necho ok\n", "bash"]);
+    expect(await renameFile(t.db, A, "verif.sh", "verif.py")).toMatchObject({ ok: true });
+    const p = await readFile(t.db, A, "verif.py");
+    expect(p.ok && p.file.language).toBe("python");
   });
 
   it.each([
@@ -42,6 +53,9 @@ describe("validatePath", () => {
     ["é.py"],
     ["a\\b.py"],
     ["a.PY"],
+    ["../x.sh"],
+    ["a.SH"],
+    [".sh"],
   ])("refuse %j", (p) => {
     expect(validatePath(p).ok).toBe(false);
   });
@@ -53,11 +67,15 @@ describe("validatePath", () => {
 });
 
 describe("bibliothèque", () => {
-  it("crée les deux exemples à la première lecture, une seule fois", async () => {
+  it("crée les trois exemples à la première lecture, une seule fois", async () => {
     const list = await listFiles(t.db, A);
-    expect(list.map((f) => f.path)).toEqual(["exemples/bonjour.py", "exemples/requete_http.js"]);
-    expect(list.map((f) => f.language)).toEqual(["python", "js"]);
-    expect((await listFiles(t.db, A)).length).toBe(2);
+    expect(list.map((f) => f.path)).toEqual(["exemples/bonjour.py", "exemples/bonjour.sh", "exemples/requete_http.js"]);
+    expect(list.map((f) => f.language)).toEqual(["python", "bash", "js"]);
+    expect((await listFiles(t.db, A)).length).toBe(3);
+    // Exemple bash (missions Linux) : commenté en français, avec un argument et une boucle.
+    const sh = await readFile(t.db, A, "exemples/bonjour.sh");
+    expect(sh.ok && sh.file.content).toMatch(/^#!\/bin\/bash\n# Premier script bash/);
+    expect(sh.ok && sh.file.content).toContain("${1:-toi}");
     const py = await readFile(t.db, A, "exemples/bonjour.py");
     expect(py.ok && py.file.content).toContain("input(");
     const js = await readFile(t.db, A, "exemples/requete_http.js");
@@ -68,7 +86,7 @@ describe("bibliothèque", () => {
   it("ne recrée pas les exemples supprimés", async () => {
     await listFiles(t.db, A);
     await deleteFile(t.db, A, "exemples/bonjour.py");
-    expect((await listFiles(t.db, A)).map((f) => f.path)).toEqual(["exemples/requete_http.js"]);
+    expect((await listFiles(t.db, A)).map((f) => f.path)).toEqual(["exemples/bonjour.sh", "exemples/requete_http.js"]);
     await emptied(A);
     expect(await listFiles(t.db, A)).toEqual([]);
   });

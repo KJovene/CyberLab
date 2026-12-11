@@ -46,7 +46,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Tout sauf les fichiers statiques de Next, Pyodide (public/pyodide/) et les fichiers publics à extension.
-    "/((?!_next/static|_next/image|pyodide/|favicon\\.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|txt|xml)$).*)",
+    "/((?!_next/static|_next/image|pyodide/|favicon\\.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|txt|xml|webmanifest)$).*)",
     // Morceaux de scripts : politique des workers seulement.
     "/_next/static/chunks/:path*",
   ],

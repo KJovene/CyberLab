@@ -21,7 +21,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # - better-sqlite3 13 fournit ses binaires précompilés (N-API, Linux glibc x64/arm64, choisis à
 #   l'exécution) : son `binding.gyp` ne ferait que les détecter, mais exigerait Python, make et g++ ;
 # - le `postinstall` du projet (copie de Pyodide) est fait une seule fois, par `prebuild`, ci-dessous ;
-# - les autres scripts concernent des outils de développement (esbuild de drizzle-kit et Vitest).
+# - esbuild sert au build (`postbuild` compile le processus de rejeu `replay-child.cjs`) : son binaire vient
+#   du paquet de plateforme `@esbuild/linux-*` (dépendance optionnelle installée par `npm ci`), son
+#   `postinstall` n'est qu'une vérification facultative ;
+# - les autres scripts concernent des outils de développement (Vitest, drizzle-kit).
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
@@ -41,6 +44,8 @@ ENV NODE_ENV=production \
 
 # Code en lecture seule (propriété de root) ; seuls la base (/app/data) et le cache de Next
 # (/app/.next/cache) appartiennent à l'utilisateur non privilégié `node` de l'image officielle.
+# `standalone` contient aussi `replay-child.cjs`, le processus de rejeu des sauvegardes (compilé par
+# `postbuild`, à côté de `server.js`).
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public

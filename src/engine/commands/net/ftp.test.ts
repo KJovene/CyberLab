@@ -115,7 +115,7 @@ describe("ftp : connexion", () => {
     expect(s.execute("ftp 10.10.0.40 2121").stderr).toBe("ftp: connect: Connection refused");
     expect(s.execute("ftp").stderr).toContain("usage: ftp");
     expect(s.execute("ftp -z 10.10.0.40").stderr).toContain("option '-z' non simulée");
-    expect(s.execute("echo x | ftp 10.10.0.40").stderr).toContain("ftp s'utilise seul sur sa ligne");
+    expect(s.execute("echo x | ftp 10.10.0.40").stderr).toContain("(CyberLab) tape « ftp » seule sur sa ligne");
     expect(s.inMode()).toBe(false);
   });
 });
@@ -184,8 +184,8 @@ describe("ftp : commandes", () => {
     expect(s.execute("ls -a").stdout).toMatch(/drwxr-xr-x    2 ftp      ftp          4096 Dec 08 13:32 \.\n.*\.\.\n/);
     const big = s.world.hosts[2].vfs;
     big.mkdirp("/srv/ftp/gros");
-    // Beaucoup d'entrées (la capacité d'un hôte est de 4 Mio : fichiers vides).
-    for (let i = 0; i < 20000; i++) big.write(`/srv/ftp/gros/${"f".repeat(60)}${String(i).padStart(6, "0")}`, "");
+    // Beaucoup d'entrées (fichiers vides, noms longs : un hôte a au plus MAX_NODES nœuds).
+    for (let i = 0; i < 9900; i++) big.write(`/srv/ftp/gros/${"f".repeat(120)}${String(i).padStart(6, "0")}`, "");
     const out = s.execute("ls gros").stdout;
     expect(out.length).toBeLessThan(1024 * 1024 + 4096);
     expect(out.split("\n").length).toBeGreaterThan(5000);

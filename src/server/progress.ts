@@ -2,19 +2,21 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
-  isUnlocked,
   maxMissionXp,
   mergeCapturedRun,
   progressXp,
   rankFor,
   type MissionProgress,
 } from "@/engine/game/scoring";
-import { MissionRun, ReplayBudgetError } from "@/engine/game/missionRun";
+import { ReplayBudgetError } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import {
+  isBashScriptPath,
   MAX_FIX_CONTENT_BYTES,
   MAX_FIX_HOST_LENGTH,
   MAX_FIX_PATH_LENGTH,
+  fileWriteBytes,
+  MAX_RUN_FILE_BYTES,
   MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_SCRIPT_OUTPUT,
@@ -30,11 +32,21 @@ import { MAX_ACTIONS, MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { missions as registry } from "@/missions";
 import type { Db } from "./db/client";
 import { missionProgress, missionRuns } from "./db/schema";
+import { replayInWorker } from "./replay/pool";
+import { REPLAY_BUDGET_MS, type Replayer } from "./replay/replay";
 
-export { ReplayBudgetError };
+export { ReplayBudgetError, REPLAY_BUDGET_MS };
 
-/** Durée maximale du rejeu serveur d'une sauvegarde. */
-export const REPLAY_BUDGET_MS = 3000;
+/**
+ * La partie a été recommencée (supprimée, voire recréée) pendant le rejeu de cette sauvegarde : rien n'est
+ * écrit (l'enregistrer ressusciterait la partie effacée). Le navigateur qui l'envoyait n'est plus à jour.
+ */
+export class RunRestartedError extends Error {
+  constructor() {
+    super("Partie recommencée pendant le rejeu.");
+    this.name = "RunRestartedError";
+  }
+}
 
 export { MAX_ACTIONS, MAX_COMMAND_LENGTH };
 
@@ -51,6 +63,15 @@ const ACTION_SCHEMAS = {
   hint: z.object({ type: z.literal("hint") }),
   // Ctrl+C pendant un programme interactif (ssh…), rejoué par `session.interrupt()`.
   interrupt: z.object({ type: z.literal("interrupt") }),
+  // Script bash de l'onglet Code écrit dans ~/scripts de la machine du joueur (même règle que le moteur).
+  "file-write": z
+    .object({
+      type: z.literal("file-write"),
+      path: z.string().max(MAX_SCRIPT_PATH_LENGTH),
+      content: z.string().max(MAX_FIX_CONTENT_BYTES),
+    })
+    .refine((a) => isBashScriptPath(a.path), "chemin de script invalide")
+    .refine((a) => utf8Bytes(a.content) <= MAX_FIX_CONTENT_BYTES, "fichier trop volumineux"),
   // Phase de correction : le moteur n'accepte que les fichiers déclarés par la mission (les autres sont
   // écartés au rejeu) ; la vérification rejoue des tests TypeScript, jamais de code du joueur.
   "fix-edit": z
@@ -92,6 +113,8 @@ export const ACTION_MAX_BYTES = {
   cmd: { perAction: MAX_COMMAND_LENGTH * 6 + 64 },
   hint: { perAction: 64 },
   interrupt: { perAction: 64 },
+  // Actions `file-write` d'une partie : bornées directement en octets UTF-8 de leur JSON (virgule comprise).
+  "file-write": { perRun: MAX_RUN_FILE_BYTES },
   // JSON cumulé des actions `fix-edit` d'une partie : `MAX_RUN_FIX_CHARS` unités, 3 octets au plus chacune.
   "fix-edit": { perRun: 3 * MAX_RUN_FIX_CHARS },
   "fix-check": { perAction: 64 },
@@ -134,13 +157,15 @@ const ForeignActionSchema = z
 
 type ScriptAction = Extract<RunAction, { type: "script" }>;
 const isScript = (a: SavedAction): a is ScriptAction => a.type === "script";
+const isFileWrite = (a: SavedAction): a is Extract<RunAction, { type: "file-write" }> => a.type === "file-write";
 const jsonChars = (actions: readonly SavedAction[], type: RunActionType) =>
   actions.filter((a) => a.type === type).reduce((n, a) => n + JSON.stringify(a).length, 0);
 
 /**
  * Actions d'une partie : seules données acceptées du client (le reste est rejoué par le moteur).
  * Pour toute la partie : au plus `MAX_RUN_SCRIPT_CALLS` appels réseau, `MAX_RUN_SCRIPT_CHARS`
- * caractères de JSON d'actions `script` et `MAX_RUN_FIX_CHARS` d'actions `fix-edit` (mêmes bornes que `MissionRun`).
+ * caractères de JSON d'actions `script`, `MAX_RUN_FIX_CHARS` d'actions `fix-edit` et `MAX_RUN_FILE_BYTES`
+ * octets d'actions `file-write` (mêmes bornes que `MissionRun`).
  */
 export const RunActionsSchema = z
   .array(z.union([RunActionSchema, ForeignActionSchema]))
@@ -150,7 +175,11 @@ export const RunActionsSchema = z
     `au plus ${MAX_RUN_SCRIPT_CALLS} appels réseau par partie`,
   )
   .refine((actions) => jsonChars(actions, "script") <= MAX_RUN_SCRIPT_CHARS, "journal des scripts trop volumineux")
-  .refine((actions) => jsonChars(actions, "fix-edit") <= MAX_RUN_FIX_CHARS, "journal des corrections trop volumineux") satisfies z.ZodType<
+  .refine((actions) => jsonChars(actions, "fix-edit") <= MAX_RUN_FIX_CHARS, "journal des corrections trop volumineux")
+  .refine(
+    (actions) => actions.filter(isFileWrite).reduce((n, a) => n + fileWriteBytes(a), 0) <= MAX_RUN_FILE_BYTES,
+    "journal des fichiers trop volumineux",
+  ) satisfies z.ZodType<
   SavedAction[]
 >;
 
@@ -164,6 +193,11 @@ export type SavedRunState = {
   hintsUsed: number;
   /** XP totale de la mission après cette sauvegarde. */
   xpEarned: number;
+  /**
+   * Date de début enregistrée de la partie (ISO 8601) : celle du rejeu. Si elle diffère de la sienne, le
+   * navigateur rejoue sa partie avec elle (date refusée, partie recréée entre-temps par un autre onglet…).
+   */
+  startedAt: string;
 };
 
 export type DashboardMission = {
@@ -173,7 +207,6 @@ export type DashboardMission = {
   difficulty: MissionDefinition["difficulty"];
   summary: string;
   order: number;
-  unlocked: boolean;
   state: "nouvelle" | "en-cours" | "terminee";
   run: { done: number; total: number; captured: boolean } | null;
   completedAt: string | null;
@@ -192,8 +225,22 @@ export type Dashboard = {
   maxXp: number;
 };
 
-// Horloge fixe : le rejeu serveur ne dépend pas de l'heure.
-const REPLAY_CLOCK = () => new Date("2026-01-01T00:00:00Z");
+/** Bornes d'une date de début de partie envoyée par le navigateur (de 2000-01-01 inclus à 2100-01-01 exclu). */
+export const STARTED_AT_MIN = new Date("2000-01-01T00:00:00Z");
+export const STARTED_AT_MAX = new Date("2100-01-01T00:00:00Z");
+
+/**
+ * Date de début d'une partie neuve : celle du navigateur (départ de son horloge simulée), acceptée telle
+ * quelle si elle est valide et dans les bornes — même une horloge système déréglée, pour que le navigateur
+ * et le serveur jouent la même partie (le contenu du monde, voire la capture, peut dépendre de l'heure
+ * affichée par le jeu du shell : `curl -sI … | grep "…:01 GMT" && …`). Sinon l'heure du serveur ; le
+ * navigateur reçoit la date retenue dans la réponse et rejoue sa partie avec elle.
+ */
+function acceptedStart(requested: Date | null | undefined, now: Date): Date {
+  const t = requested?.getTime();
+  if (t === undefined || !Number.isFinite(t)) return now;
+  return t >= STARTED_AT_MIN.getTime() && t < STARTED_AT_MAX.getTime() ? new Date(t) : now;
+}
 
 function parseList(json: string): string[] {
   try {
@@ -250,40 +297,55 @@ export function getProgress(db: Db, userId: string, def: MissionDefinition): Mis
   return p && { ...p, pathsFound: knownPaths(def, p) };
 }
 
-export function isMissionUnlocked(db: Db, userId: string, def: MissionDefinition): boolean {
-  return isUnlocked(def, getCompletedIds(db, userId));
-}
+const runKey = (userId: string, missionId: string) => and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId));
 
-/** Rejoue les actions avec le moteur, enregistre la partie et, si capturée, la progression. */
+/**
+ * Rejoue les actions avec le moteur (dans un processus de rejeu, voir `replay/pool.ts`), enregistre la partie
+ * et, si capturée, la progression.
+ *
+ * `startedAt` : date de début envoyée par le navigateur, retenue à la première sauvegarde de la partie
+ * (voir `acceptedStart`) puis jamais remplacée. Le rejeu part de la date enregistrée, renvoyée dans le
+ * résultat : le navigateur rejoue sa partie avec elle si elle diffère de la sienne.
+ */
 export async function saveRun(
   db: Db,
   userId: string,
   missionId: string,
   actions: readonly SavedAction[],
   now: Date,
-  list: readonly MissionDefinition[] = registry,
-  budgetMs: number = REPLAY_BUDGET_MS,
+  opts: {
+    startedAt?: Date | null;
+    list?: readonly MissionDefinition[];
+    budgetMs?: number;
+    /**
+     * Rejeu des actions. Production : `replayInWorker` (processus de rejeu borné en mémoire et en temps,
+     * jamais dans le processus du serveur). Tests avec des missions de test (`list`) : `replayInProcess(list)`.
+     */
+    replay?: Replayer;
+  } = {},
 ): Promise<SavedRunState> {
+  const { list = registry, budgetMs, replay = replayInWorker } = opts;
   const def = list.find((m) => m.id === missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
-  const deadline = Date.now() + budgetMs;
-  const run = MissionRun.restore(def, actions, {
-    clock: REPLAY_CLOCK,
-    keepTranscript: false,
-    shouldStop: () => Date.now() > deadline,
+  const stored = db.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
+  const startedAt = stored?.startedAt ?? acceptedStart(opts.startedAt, now);
+
+  // Refus du rejeu (budget, mémoire, délai, file pleine) : l'erreur remonte, rien n'est écrit. Le rejeu est
+  // asynchrone (processus de rejeu) : la partie peut changer pendant l'attente, voir la transaction.
+  const { done, total, captured, hintsUsed, paths, fix } = await replay({
+    missionId,
+    actions,
+    startedAt: startedAt.toISOString(),
+    budgetMs,
   });
-  const { done, total, captured } = run.progress();
-  const hintsUsed = run.hintsUsed();
-  const paths = run.pathsAchieved();
-  const fix = run.fixState();
 
   return db.transaction((tx) => {
-    const existing = tx
-      .select({ startedAt: missionRuns.startedAt })
-      .from(missionRuns)
-      .where(and(eq(missionRuns.userId, userId), eq(missionRuns.missionId, missionId)))
-      .get();
+    // Relue dans la transaction : la partie doit être celle d'avant le rejeu (ni supprimée par « Recommencer »
+    // pendant l'attente, ni recréée avec une autre date) ; la date enregistrée n'est jamais remplacée.
+    const existing = tx.select({ startedAt: missionRuns.startedAt }).from(missionRuns).where(runKey(userId, missionId)).get();
+    if ((existing?.startedAt.getTime() ?? null) !== (stored?.startedAt.getTime() ?? null)) throw new RunRestartedError();
+    const kept = existing?.startedAt ?? startedAt;
     const values = {
       actions: JSON.stringify(actions),
       schemaVersion: RUN_SCHEMA_VERSION,
@@ -294,7 +356,7 @@ export async function saveRun(
       updatedAt: now,
     };
     tx.insert(missionRuns)
-      .values({ userId, missionId, startedAt: existing?.startedAt ?? now, ...values })
+      .values({ userId, missionId, startedAt: kept, ...values })
       .onConflictDoUpdate({ target: [missionRuns.userId, missionRuns.missionId], set: values })
       .run();
 
@@ -316,7 +378,7 @@ export async function saveRun(
         .where(and(eq(missionProgress.userId, userId), eq(missionProgress.missionId, missionId)))
         .get();
     }
-    return { done, total, captured, hintsUsed, xpEarned: xpOf(def, row) };
+    return { done, total, captured, hintsUsed, xpEarned: xpOf(def, row), startedAt: kept.toISOString() };
   });
 }
 
@@ -380,7 +442,6 @@ export async function getDashboard(
   const progress = new Map(
     db.select().from(missionProgress).where(eq(missionProgress.userId, userId)).all().map((r) => [r.missionId, r]),
   );
-  const completed = new Set(progress.keys());
 
   const rows = [...list]
     .sort((a, b) => a.order - b.order)
@@ -395,7 +456,6 @@ export async function getDashboard(
         difficulty: def.difficulty,
         summary: def.summary,
         order: def.order,
-        unlocked: isUnlocked(def, completed),
         state: p ? "terminee" : r ? "en-cours" : "nouvelle",
         run: r ? { done: r.done, total: r.total, captured: r.captured } : null,
         completedAt: p ? p.firstCompletedAt.toISOString() : null,

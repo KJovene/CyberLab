@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { makeSession } from "../testing/fixtures";
 import { ReplayBudgetError } from "../shell/budget";
-import type { Command } from "./types";
+import { MAX_LINE_WORK } from "../limits";
+import { expectQuick, lineWork } from "../testing/timing";
 
-const nmapStub: Command = {
-  name: "nmap",
-  summary: "Scanner de ports.",
-  manual: "MANUEL NMAP",
-  run: () => ({ stdout: "", exitCode: 0 }),
-};
 
 function run(line: string) {
   return makeSession().execute(line);
@@ -17,12 +12,6 @@ function run(line: string) {
 describe("echo", () => {
   it("affiche", () => expect(run("echo a b").stdout).toBe("a b\n"));
   it("-n", () => expect(run("echo -n a").stdout).toBe("a"));
-  it("-e non simulée", () =>
-    expect(run("echo -e x")).toMatchObject({
-      stderr: "echo: option '-e' non simulée dans CyberLab. Tape « man echo » pour les options disponibles.",
-      exitCode: 2,
-    }));
-  it("-ne non simulée", () => expect(run("echo -ne x")).toMatchObject({ exitCode: 2 }));
 });
 
 describe("grep", () => {
@@ -31,6 +20,11 @@ describe("grep", () => {
   it("aucun résultat", () => expect(run("grep zzz notes/todo.txt").exitCode).toBe(1));
   it("-v", () => expect(run("grep -v scanner notes/todo.txt").stdout).toBe("visiter\n"));
   it("-n", () => expect(run("grep -n vis notes/todo.txt").stdout).toBe("2:visiter\n"));
+  it("-c : nombre de lignes, par fichier s'il y en a plusieurs", () => {
+    expect(run("grep -c i notes/todo.txt")).toMatchObject({ stdout: "1\n", exitCode: 0 });
+    expect(run("grep -cv zz notes/todo.txt notes/todo.txt").stdout).toBe("notes/todo.txt:2\nnotes/todo.txt:2\n");
+    expect(run("grep -c zz notes/todo.txt")).toMatchObject({ stdout: "0\n", exitCode: 1 });
+  });
   it("plusieurs fichiers", () =>
     expect(run("grep Bien mission.txt notes/todo.txt").stdout).toBe("mission.txt:Bienvenue\n"));
   it("regex invalide : repli sous-chaîne", () => expect(run("grep -n '(' notes/todo.txt").exitCode).toBe(1));
@@ -58,7 +52,7 @@ describe("base64", () => {
 
 describe("identité, clear, history", () => {
   it("whoami", () => expect(run("whoami").stdout).toBe("recrue\n"));
-  it("id", () => expect(run("id").stdout).toBe("uid=1000(recrue) gid=1000(recrue) groups=1000(recrue)\n"));
+  it("id", () => expect(run("id").stdout).toBe("uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n"));
   it("clear", () => expect(run("clear").clear).toBe(true));
   it("history", () => {
     const s = makeSession();
@@ -67,38 +61,16 @@ describe("identité, clear, history", () => {
   });
 });
 
-describe("help / man", () => {
-  it("help liste chaque commande avec son summary", () => {
-    const s = makeSession();
-    const out = s.execute("help").stdout;
-    for (const n of s.registry.names()) {
-      expect(out).toContain(s.registry.get(n)!.summary);
-    }
-    const width = Math.max(...s.registry.names().map((n) => n.length));
-    expect(out).toContain(`  ${"cat".padEnd(width)}  Affiche le contenu de fichiers.`);
-  });
-  it("man affiche le manuel", () => {
-    const s = makeSession();
-    s.registry.register(nmapStub);
-    expect(s.execute("man nmap").stdout).toBe("MANUEL NMAP\n");
-  });
-  it("man inconnu", () => {
-    expect(run("man inconnu")).toMatchObject({ stderr: "No manual entry for inconnu", exitCode: 16 });
-  });
-  it("chaque commande a un vrai manuel", () => {
-    const s = makeSession();
-    for (const n of s.registry.names()) expect(s.registry.get(n)!.manual.length).toBeGreaterThan(40);
-  });
-});
-
 describe("garde-fous (DoS)", () => {
   it("grep : un motif catastrophique se termine vite avec le bon résultat", () => {
     const s = makeSession();
     const t = performance.now();
-    const r = s.execute(`echo ${"a".repeat(60)}! | grep "(a+)+b"`);
-    expect(performance.now() - t).toBeLessThan(200);
+    const r = s.execute(`echo ${"a".repeat(60)}! | grep -E "(a+)+b"`);
+    expectQuick(performance.now() - t, 200);
+    // Automate sans retour arrière : quelques unités de travail, pas une explosion exponentielle.
+    expect(lineWork(s)).toBeLessThan(100);
     expect(r.exitCode).toBe(1);
-    expect(s.execute(`echo ${"a".repeat(60)}b | grep "(a+)+b"`).exitCode).toBe(0);
+    expect(s.execute(`echo ${"a".repeat(60)}b | grep -E "(a+)+b"`).exitCode).toBe(0);
   });
 
   it("grep : motif trop long refusé", () => {
@@ -158,7 +130,7 @@ describe("garde-fous : entrées et durée d'une commande", () => {
 
   it("plus de 64 fichiers : Argument list too long", () => {
     const s = heavy();
-    for (const tool of ["cat", "grep -n a", "head", "tail", "ls"]) {
+    for (const tool of ["cat", "grep -n a", "head", "tail", "ls", "sort", "wc", "sha256sum", "cut -f1", "nl", "strings", "tee", "paste", "rev", "column -t"]) {
       const { r } = timed(s, `${tool} ${many("n", 65)}`);
       expect(r.stderr).toBe(`bash: /usr/bin/${tool.split(" ")[0]}: Argument list too long`);
     }
@@ -168,8 +140,11 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     const s = heavy();
     for (const line of [`grep -n '' ${many("n", 64)}`, `grep -v x ${many("n", 64)}`, `tail -n 999999 ${many("n", 64)}`, `cat ${many("d", 64)}`]) {
       const { r, ms } = timed(s, line);
-      expect(ms).toBeLessThan(300);
-      expect(r.stderr).toContain("(CyberLab) entrée limitée à 1 Mio par commande");
+      expectQuick(ms, 300, line);
+      // Arrêt à 1 Mio d'entrée : loin du travail de la ligne (4 096 unités par Mio lu).
+      expect(lineWork(s), line).toBeLessThan(MAX_LINE_WORK / 8);
+      // grep lit fichier par fichier : sa sortie peut atteindre 1 Mio (tronquée par le shell) avant l'entrée.
+      expect(`${r.stderr}${r.stdout}`).toMatch(/\(CyberLab\) (entrée limitée à 1 Mio par commande|sortie tronquée à 1 Mio)/);
       expect(r.stdout.length).toBeLessThan(4 * 1024 * 1024);
     }
   });
@@ -177,20 +152,34 @@ describe("garde-fous : entrées et durée d'une commande", () => {
   it("chaîne de base64 : chaque étage reste borné", () => {
     const s = heavy();
     const { r, ms } = timed(s, `cat ${many("d", 5)} | base64${" | base64".repeat(25)}`);
-    expect(ms).toBeLessThan(1500); // borne généreuse : la charge de la suite complète fait varier le temps
+    expectQuick(ms, 1500);
     expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 60);
   });
 
-  it("chaîne de base64 de 55 étages : interrompue à temps par le budget", () => {
-    const s = heavy();
-    const t0 = performance.now();
-    const s2 = makeSession(undefined, { shouldStop: () => performance.now() - t0 > 150 });
+  it("chaîne de base64 de 55 étages : arrêtée par le travail de la ligne (en jeu comme au rejeu), vite", () => {
+    const s2 = makeSession();
     s2.execute(`echo ${"x".repeat(480)} > b`);
     s2.execute(`cat ${many("b", 60)} > c`);
     s2.execute(`cat ${many("c", 8)} > d`);
-    expect(() => s2.execute(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`)).toThrow(ReplayBudgetError);
-    expect(performance.now() - t0).toBeLessThan(600);
-    expect(s).toBeDefined();
+    // Chaque étage lit et écrit environ 1 Mio : 8 192 unités sur les 100 000 de la ligne. La chaîne
+    // s'arrête d'elle-même après une douzaine d'étages, sans dépendre du budget de temps.
+    const t0 = performance.now();
+    const r = s2.execute(`cat ${many("d", 5)} | base64${" | base64".repeat(54)}`);
+    expectQuick(performance.now() - t0, 1000);
+    expect(s2.work.left).toBeLessThan(0);
+    expect(r.stderr).toContain("base64: (CyberLab) arrêt : trop de texte traité sur cette ligne");
+    expect(r.stdout).toBe("");
+  });
+
+  it("tube coûteux sous le travail de la ligne : shouldStop l'interrompt dans une commande", () => {
+    let armed = false;
+    let calls = 0;
+    const s2 = makeSession(undefined, { shouldStop: () => armed && ++calls > 5 });
+    s2.execute(`echo ${"x".repeat(480)} > b`);
+    s2.execute(`cat ${many("b", 60)} > c`);
+    armed = true;
+    expect(() => s2.execute("cat c c c c | sort | uniq -c | sort -rn")).toThrow(ReplayBudgetError);
+    expect(calls).toBe(6);
   });
 
   it("base64 : aller-retour correct, y compris non-ASCII", () => {
@@ -202,9 +191,9 @@ describe("garde-fous : entrées et durée d'une commande", () => {
   it("grep : expression trop grosse refusée, motifs usuels acceptés", () => {
     const s = heavy();
     for (const p of ["[a-z]{1000}", "(a{999}b|a{999}c)", "((a{30}){30}){30}", "(a{8}){8}{8}{8}"]) {
-      expect(timed(s, `grep '${p}' d`).r).toMatchObject({ exitCode: 2, stderr: expect.stringContaining("trop grosse") });
+      expect(timed(s, `grep -E '${p}' d`).r).toMatchObject({ exitCode: 2, stderr: expect.stringContaining("trop grosse") });
     }
-    expect(s.execute("grep -n 'x{3}' b").exitCode).toBe(0);
+    expect(s.execute("grep -nE 'x{3}' b").exitCode).toBe(0);
   });
 
   it("shouldStop interrompt une commande en cours", () => {
@@ -220,8 +209,10 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     const s = heavy();
     const nested = "(".repeat(122) + "." + ")".repeat(122) + "{254}[^a]";
     for (const p of [nested, "(a{0,2}){120}[^a]"]) {
-      const { r, ms } = timed(s, `grep '${p}' b`);
-      expect(ms).toBeLessThan(300);
+      const { r, ms } = timed(s, `grep -E '${p}' b`);
+      expectQuick(ms, 300);
+      // Refusé à la compilation, avant toute recherche.
+      expect(lineWork(s)).toBeLessThanOrEqual(1);
       expect(r).toMatchObject({ exitCode: 2, stderr: expect.stringContaining("trop grosse") });
     }
   });
@@ -232,14 +223,16 @@ describe("garde-fous : entrées et durée d'une commande", () => {
     s.execute(`cat ${many("a", 60)} > e1`);
     s.execute(`cat ${many("e1", 8)} > e2`);
     for (const p of [".{254}[^a]", "(a|b)*a(a|b){20}c"]) {
-      const { r, ms } = timed(s, `cat ${many("e2", 4)} | grep '${p}'`);
-      expect(ms).toBeLessThan(300);
+      const { r, ms } = timed(s, `cat ${many("e2", 4)} | grep -E '${p}'`);
+      expectQuick(ms, 300);
+      expect(lineWork(s)).toBeLessThan(MAX_LINE_WORK / 8);
       expect([1, 2]).toContain(r.exitCode);
     }
-    const costly = timed(s, `grep -i '[a-z]{200}[^a-z]' e2`);
+    const costly = timed(s, `grep -iE '[a-z]{200}[^a-z]' e2`);
     expect(costly.r.exitCode).toBe(2);
     expect(costly.r.stderr).toContain("motif trop coûteux pour une ligne aussi longue");
-    expect(costly.ms).toBeLessThan(300);
+    expectQuick(costly.ms, 300);
+    expect(lineWork(s)).toBeLessThan(MAX_LINE_WORK / 8);
   });
 
   it("grep : budget contrôlé avant chaque ligne", () => {
@@ -277,7 +270,7 @@ describe("garde-fous : entrées et durée d'une commande", () => {
   it("ls : la sortie est bornée pendant la construction", () => {
     const s = heavy();
     const { r, ms } = timed(s, `ls -l ${many("/tmp", 64)}`);
-    expect(ms).toBeLessThan(300);
+    expectQuick(ms, 300);
     expect(r.stdout.length).toBeLessThanOrEqual(1024 * 1024 + 100);
   });
 });

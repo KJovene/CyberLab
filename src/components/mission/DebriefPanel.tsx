@@ -50,7 +50,7 @@ type Props = {
   fixXp?: number;
   /** Correction validée lors d'une partie précédente (progression enregistrée). */
   fixedBefore?: boolean;
-  /** Mission débloquée et pas encore réussie, proposée ensuite (`nextMission`). */
+  /** Mission suivante dans l'ordre, pas encore réussie, proposée ensuite (`nextMission`). */
   next?: { id: string; title: string } | null;
   /** Ids des chemins vers le flag trouvés pendant la partie. */
   pathsFound: readonly string[];

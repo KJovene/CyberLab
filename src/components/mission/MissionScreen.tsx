@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { scriptCommandLine, scriptPathLang, type SavedAction } from "@/engine/game/runActions";
+import { filePathLang, scriptCommandLine, type SavedAction } from "@/engine/game/runActions";
 import { MissionRun } from "@/engine/game/missionRun";
 import { fixXpAvailable, mergeCapturedRun, progressXp, type CapturedRun, type MissionProgress } from "@/engine/game/scoring";
 import { getMission, nextMission } from "@/missions";
@@ -20,9 +20,10 @@ import { SaveStatus } from "./SaveStatus";
 import { useRunSync } from "./useRunSync";
 import { MobileTabs, type TabId } from "./MobileTabs";
 import { HintPanel, ObjectivesPanel, type HintView } from "./ObjectivesPanel";
-import { listScripts, notFound, parseScriptLine, wrongLanguage, type ScriptLine } from "./scriptCommand";
+import { launchedScript, listScripts, notFound, parseScriptLine, scriptsDir, worldScripts, wrongLanguage, type ScriptLine } from "./scriptCommand";
 import { useFixEditor } from "./useFixEditor";
 import { useScriptRunner, type ScriptLoad } from "./useScriptRunner";
+import { useWorldScripts } from "./useWorldScripts";
 
 /** Zone principale (ordinateur : bascule au-dessus ; mobile : onglets Terminal et Code). */
 type MainView = "terminal" | "code";
@@ -33,6 +34,11 @@ const endLine = (text: string) => (text === "" || text.endsWith("\n") ? text : `
 type ScreenProps = {
   missionId: string;
   initialActions?: SavedAction[];
+  /**
+   * Date de début de la partie sauvegardée (ISO 8601, enregistrée par le serveur) : départ de l'horloge
+   * simulée, la même qu'au rejeu serveur. Absente pour une partie neuve (elle commence maintenant).
+   */
+  startedAt?: string;
   /** La partie sauvegardée n'a pas pu être relue : rien n'est joué ni sauvegardé tant que le joueur n'a pas choisi. */
   unreadable?: boolean;
   /**
@@ -46,15 +52,23 @@ type ScreenProps = {
 
 const NONE: readonly string[] = [];
 
+/**
+ * Partie rejouée avec la date de début retenue par le serveur : journal à rejouer et état de sa sauvegarde
+ * (voir `useRunSync`).
+ */
+type Rebuilt = { actions: SavedAction[]; startedAt: string; savedJson: string | null; captureSaved: boolean };
+
 /** Ce que la partie apporte à la progression si elle est capturée (mêmes données que le rejeu serveur). */
 const capturedRun = (run: MissionRun): CapturedRun => ({ hintsUsed: run.hintsUsed(), paths: run.pathsAchieved(), fix: run.fixState() });
 
-export function MissionScreen({ missionId, initialActions = [], unreadable = false, progress = null, completedIds = NONE }: ScreenProps) {
+export function MissionScreen({ missionId, initialActions = [], startedAt, unreadable = false, progress = null, completedIds = NONE }: ScreenProps) {
   // Chaque « Rejouer » / « Recommencer » change la clé : tout l'état (run, terminal, onglet, indice) est recréé.
   const [runKey, setRunKey] = useState(0);
   const [blocked, setBlocked] = useState(unreadable);
   // Progression des parties précédentes : celle du serveur, puis chaque partie capturée avant « Rejouer ».
   const [earlier, setEarlier] = useState(progress);
+  // Partie en cours rejouée avec la date de début du serveur (changement de clé : vue recréée).
+  const [rebuilt, setRebuilt] = useState<Rebuilt | null>(null);
   // La partie ne peut être recréée que côté client (horloge) : serveur et première passe d'hydratation
   // rendent une partie neuve, puis la partie sauvegardée est rejouée une fois hydraté.
   const hydrated = useSyncExternalStore(
@@ -79,11 +93,18 @@ export function MissionScreen({ missionId, initialActions = [], unreadable = fal
       key={`${runKey}-${hydrated}`}
       missionId={missionId}
       hydrated={hydrated}
-      initialActions={hydrated && runKey === 0 ? initialActions : []}
+      initialActions={rebuilt ? rebuilt.actions : hydrated && runKey === 0 ? initialActions : []}
+      startedAt={rebuilt ? rebuilt.startedAt : hydrated && runKey === 0 ? startedAt : undefined}
+      rebuilt={rebuilt}
       earlier={earlier}
       completedIds={completedIds}
       onReplay={(record) => {
         if (record) setEarlier(record);
+        setRebuilt(null);
+        setRunKey((k) => k + 1);
+      }}
+      onRebuild={(r) => {
+        setRebuilt(r);
         setRunKey((k) => k + 1);
       }}
     />
@@ -146,6 +167,12 @@ interface ViewProps {
   missionId: string;
   hydrated: boolean;
   initialActions: SavedAction[];
+  /** Date de début de la partie reprise ; absente : partie neuve, commencée maintenant. */
+  startedAt: string | undefined;
+  /** Partie rejouée avec la date de début du serveur (sinon `null`). */
+  rebuilt: Rebuilt | null;
+  /** Rejoue la partie en cours avec la date de début retenue par le serveur. */
+  onRebuild: (r: Rebuilt) => void;
   /** Progression des parties précédentes (serveur, puis parties rejouées dans cette page). */
   earlier: MissionProgress | null;
   completedIds: readonly string[];
@@ -153,29 +180,48 @@ interface ViewProps {
   onReplay: (record: MissionProgress | null) => void;
 }
 
-function MissionView({ missionId, hydrated, initialActions, earlier, completedIds, onReplay }: ViewProps) {
+function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, earlier, completedIds, onReplay, onRebuild }: ViewProps) {
   const def = getMission(missionId);
   if (!def) throw new Error(`Mission inconnue : ${missionId}`);
 
-  const [run] = useState(() => MissionRun.restore(def, initialActions));
+  // Horloge simulée : même départ que le rejeu serveur (date enregistrée, ou maintenant pour une partie neuve,
+  // envoyée avec ses sauvegardes et retenue par le serveur à la première).
+  const [run] = useState(() => MissionRun.restore(def, initialActions, { startedAt: startedAt ? new Date(startedAt) : new Date() }));
   // Avant `useRunSync` : au démontage, le script en cours est terminé (action journalisée) pendant que la
   // sauvegarde automatique écoute encore (les nettoyages d'effets suivent l'ordre de déclaration).
   const scripts = useScriptRunner(run);
   // Même raison : le dernier brouillon de correction est enregistré au démontage, avant la sauvegarde.
   const fixEditor = useFixEditor(run);
   // Fermeture de la page : les brouillons de correction sont enregistrés puis envoyés (keepalive).
-  const sync = useRunSync(run, missionId, { beforeExit: fixEditor.flushForExit });
+  // Date de début retenue par le serveur, différente de celle de la partie : rejouée avec elle (ci-dessous).
+  const [serverStart, setServerStart] = useState<string | null>(null);
+  const sync = useRunSync(run, missionId, {
+    beforeExit: fixEditor.flushForExit,
+    onStartedAt: setServerStart,
+    resumed: rebuilt ? { savedJson: rebuilt.savedJson, captureSaved: rebuilt.captureSaved } : undefined,
+  });
   const [, setVersion] = useState(0);
   const [tab, setTab] = useState<TabId>("mission");
   const [view, setView] = useState<MainView>("terminal");
   // La bibliothèque n'est chargée qu'à la première ouverture de l'onglet Code (ou à la demande du terminal).
   const [codeOpened, setCodeOpened] = useState(false);
   const [hintState, setHintState] = useState<(HintView & { objectiveId: string }) | null>(null);
-  const [briefingOpen, setBriefingOpen] = useState(true);
+  const [briefingOpen, setBriefingOpen] = useState(rebuilt === null);
   const [briefingAutoClosed, setBriefingAutoClosed] = useState(false);
   /** `null` au rendu serveur et avant l'hydratation. */
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
-  const lib = useLibrary({ enabled: codeOpened });
+  // Scripts bash : chaque enregistrement est copié dans ~/scripts de la machine (`useWorldScripts`).
+  const savedScript = useRef<(path: string, content: string) => void>(() => {});
+  // Missions Linux : l'onglet Code s'ouvre sur un script bash (exemples/bonjour.sh), les autres sur l'exemple Python.
+  const lib = useLibrary({
+    enabled: codeOpened,
+    onSaved: (path, content) => savedScript.current(path, content),
+    preferredLanguage: def.domain === "linux" ? "bash" : undefined,
+  });
+  const copies = useWorldScripts(run, lib);
+  useEffect(() => {
+    savedScript.current = copies.saved;
+  });
   /** Incrémenté par « Exécuter » : demande de focus sur le terminal (0 : aucune). */
   const [focusRequest, setFocusRequest] = useState(0);
   const terminalInput = useRef<HTMLInputElement>(null);
@@ -187,13 +233,29 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
     inputPrompt: scripts.inputPrompt,
     onInput: scripts.answer,
     onInterrupt: scripts.stop,
+    beforeLine: copies.beforeLine,
     intercept: (line) => {
       const cmd = parseScriptLine(line, run.session);
-      return cmd ? () => runScriptLine(cmd) : null;
+      if (cmd) return () => runScriptLine(cmd);
+      // Script bash de la bibliothèque lancé alors qu'il est absent de la machine : copié d'abord.
+      const launched = launchedScript(line, run.session);
+      return launched ? () => launchFromLibrary(launched, line) : null;
     },
   });
 
   useEffect(() => run.subscribe(() => setVersion((v) => v + 1)), [run]);
+
+  // Le serveur rejoue la partie depuis une autre date de début (la sienne était refusée, ou la partie a été
+  // recréée entre-temps) : la même partie est rejouée ici avec cette date, pour que l'heure affichée et ce
+  // qui en dépend (fichiers, variables, capture) restent ceux du serveur. Après le script en cours
+  // (son action n'est journalisée qu'à la fin), brouillons de correction enregistrés d'abord.
+  const rebuilding = useRef(false);
+  useEffect(() => {
+    if (serverStart === null || scripts.busy || rebuilding.current) return;
+    rebuilding.current = true;
+    fixEditor.flushForExit();
+    onRebuild({ actions: [...run.actions()], startedAt: serverStart, savedJson: sync.savedJson(), captureSaved: sync.captureSaved });
+  }, [serverStart, scripts.busy, fixEditor, run, sync, onRebuild]);
 
   // Après « Exécuter » : le champ du terminal (affiché à ce rendu) reçoit le focus, Ctrl+C marche
   // aussitôt. Pointeur précis seulement : sur téléphone, le clavier virtuel s'ouvrirait.
@@ -209,16 +271,29 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
     fixHeading.current?.scrollIntoView?.({ block: "start" });
   }, [fixFocus]);
 
+  /** `bash scripts/x.sh` (ou `./`, `source`) d'un script de la bibliothèque absent de la machine. */
+  function launchFromLibrary(path: string, line: string) {
+    void scripts.exclusive(async (signal) => {
+      const r = await lib.read(path);
+      if (signal.aborted) return;
+      if (r.ok && r.file.language === "bash") copies.copy(path, r.file.content);
+      term.resume(line);
+    });
+  }
+
   /** `python|node <fichier>` ou `ls ~/scripts` tapés dans le terminal (voir `scriptCommand.ts`). */
   function runScriptLine(cmd: ScriptLine) {
     if (cmd.kind === "ls") {
       void scripts.exclusive(async (signal) => {
         const r = await lib.list();
         if (signal.aborted) return;
+        // Bibliothèque Python/JS et fichiers de la machine (scripts bash copiés, fichiers créés au terminal).
+        const { cred, home } = run.session.login;
+        const machine = worldScripts(run.session.world.attacker.vfs, scriptsDir(home), cred);
         const out =
           "error" in r
             ? { stdout: "", stderr: `ls: cannot access '${cmd.targets[0].arg}': ${r.error}` }
-            : listScripts(r.files, cmd);
+            : listScripts([...r.files.filter((f) => f.language !== "bash"), ...machine], cmd);
         term.write("stdout", out.stdout);
         term.write("stderr", endLine(out.stderr));
       });
@@ -226,7 +301,7 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
     }
     const { command, lang, path, abs } = cmd;
     const load = async (): Promise<ScriptLoad> => {
-      const fileLang = path === null ? null : scriptPathLang(path);
+      const fileLang = path === null ? null : filePathLang(path);
       if (path === null || fileLang === null) return { ok: false, ...notFound(command, abs) };
       if (fileLang !== lang) return { ok: false, ...wrongLanguage(command, path) };
       const r = await lib.read(path);
@@ -248,13 +323,34 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
     else setTab(t);
   }
 
-  /** « Exécuter » de l'onglet Code : la commande et la sortie s'affichent dans le terminal. */
+  /**
+   * « Exécuter » de l'onglet Code : la commande et la sortie s'affichent dans le terminal. Un script bash
+   * est d'abord copié dans la machine, puis lancé comme une ligne tapée (`bash ~/scripts/…`, journalisée).
+   */
   function runFromEditor(file: OpenFile) {
+    // Script bash : version de la machine modifiée au terminal → rien n'est lancé sans le choix du joueur
+    // (message dans l'onglet Code, qui reste affiché).
+    if (file.language === "bash" && copies.copy(file.path, file.content) !== "copied") return;
     showView("terminal");
     setFocusRequest((n) => n + 1);
-    term.echo(scriptCommandLine(file.language, file.path));
-    void scripts.execute({ lang: file.language, file: file.path, load: async () => ({ ok: true, code: file.content }) }, term.write);
+    if (file.language === "bash") {
+      term.runLine(`bash ~/scripts/${file.path}`);
+      return;
+    }
+    const lang = file.language;
+    term.echo(scriptCommandLine(lang, file.path));
+    void scripts.execute({ lang, file: file.path, load: async () => ({ ok: true, code: file.content }) }, term.write);
   }
+
+  const shown = lib.current;
+  const worldCopy =
+    shown?.language === "bash"
+      ? {
+          state: copies.stateOf(shown.path, shown.content),
+          error: copies.error?.path === shown.path ? copies.error.message : null,
+          onCopy: () => void copies.copy(shown.path, shown.content, { replace: true }),
+        }
+      : null;
 
   const objectives = run.objectives();
   const phase = run.phase();
@@ -264,7 +360,7 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
   const thisRun = capturedRun(run);
   // Progression avec la partie en cours, fusionnée comme le serveur la fusionne à la sauvegarde.
   const record = captured ? mergeCapturedRun(def.xp, earlier, thisRun) : earlier;
-  // Proposée une fois la capture enregistrée : avant, le serveur peut encore la tenir pour verrouillée.
+  // Proposée une fois la capture enregistrée (la réussite est alors acquise côté serveur, et l'accueil la montre).
   const next = captured && sync.captureSaved ? nextMission(def.id, completedIds) : undefined;
 
   // Efface la sauvegarde (après l'envoi en cours) puis repart d'une partie neuve ; en cas d'échec, rien ne change.
@@ -284,8 +380,10 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
     setBriefingOpen(false);
   }
 
-  // Après la capture, l'onglet Objectifs devient Correction (P5-R14).
-  const activeTab: TabId = captured && tab === "objectifs" ? "correction" : tab;
+  // Après la capture, l'onglet Objectifs devient Correction (P5-R14), si la mission en a une (le parcours
+  // Bases Linux n'en a pas : l'onglet reste Objectifs).
+  const correcting = captured && def.correction !== undefined;
+  const activeTab: TabId = correcting && tab === "objectifs" ? "correction" : tab;
   const show = (...t: TabId[]) => (t.includes(activeTab) ? "" : "hidden lg:block");
   const openCorrection = () => {
     setTab("correction");
@@ -312,7 +410,7 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
         }
       />
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className={`relative min-h-0 flex-1 flex-col p-2 lg:flex lg:w-2/3 lg:flex-none lg:p-3 ${mainTab ? "flex" : "hidden"}`}>
+        <div className={`relative min-h-0 min-w-0 flex-1 flex-col p-2 lg:flex lg:p-3 ${mainTab ? "flex" : "hidden"}`}>
           <div role="group" aria-label="Zone principale" className="mb-2 hidden shrink-0 gap-1 lg:flex">
             {(["terminal", "code"] as const).map((v) => (
               <button
@@ -320,8 +418,8 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => showView(v)}
-                className={`min-h-11 rounded-control border px-4 text-base transition-colors ${
-                  view === v ? "border-sodium font-bold text-papier" : "border-trait text-brume hover:bg-trait/20 hover:text-papier"
+                className={`min-h-11 rounded-control border px-4 text-base transition-colors hover:bg-trait/20 hover:text-papier ${
+                  view === v ? "border-sodium font-bold text-papier" : "border-trait text-brume"
                 }`}
               >
                 {v === "terminal" ? "Terminal" : "Code"}
@@ -330,7 +428,9 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
           </div>
           {captured && view === "terminal" && (
             <p className="mb-2 rounded-control border border-signal bg-ardoise px-3 py-2 text-base text-signal lg:hidden">
-              Mission accomplie ! Lis le débrief (onglet Mission), puis corrige la faille (onglet Correction).
+              {correcting
+                ? "Mission accomplie ! Lis le débrief (onglet Mission), puis corrige la faille (onglet Correction)."
+                : "Mission accomplie ! Lis le débrief (onglet Mission)."}
             </p>
           )}
           <div className={`min-h-0 flex-1 flex-col ${view === "terminal" ? "flex" : "hidden"}`}>
@@ -343,6 +443,10 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
                 supported={supported}
                 busy={scripts.busy}
                 blocked={run.scriptBlocked()}
+                world={worldCopy}
+                onOpened={(f) => {
+                  if (f.language === "bash") copies.copy(f.path, f.content, { quiet: true });
+                }}
                 onRun={runFromEditor}
                 onStop={scripts.stop}
                 className="min-h-0 flex-1"
@@ -353,7 +457,8 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
         <aside
           // `relative` : les éléments en position absolue (ex. textes `sr-only`) restent
           // contenus dans le panneau qui défile au lieu d'agrandir toute la page.
-          className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-1/3 lg:flex-none lg:border-l lg:border-trait ${mainTab ? "hidden" : ""}`}
+          // Largeur bornée (le terminal prend le reste) : lignes de texte lisibles, même à côté de la barre latérale.
+          className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-80 lg:flex-none lg:border-l lg:border-trait xl:w-[26rem] 2xl:w-[30rem] ${mainTab ? "hidden" : ""}`}
         >
           <div className="space-y-4">
             {captured && (
@@ -406,7 +511,7 @@ function MissionView({ missionId, hydrated, initialActions, earlier, completedId
           </div>
         </aside>
       </main>
-      <MobileTabs tab={activeTab} onChange={changeTab} captured={captured} />
+      <MobileTabs tab={activeTab} onChange={changeTab} correcting={correcting} />
     </div>
   );
 }

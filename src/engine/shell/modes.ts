@@ -1,4 +1,5 @@
-import type { Host } from "../world/types";
+import type { Cred } from "../world/perm";
+import type { Host, LoginRecord } from "../world/types";
 import type { ExecOutput, ShellSession } from "./session";
 
 /**
@@ -21,14 +22,56 @@ export interface ShellMode {
   onInterrupt?(): ExecOutput;
 }
 
-/** Session ouverte sur un hôte : l'attaquant au départ, puis chaque connexion `ssh` réussie. */
+/**
+ * Shell ouvert : l'attaquant au départ, puis chaque connexion `ssh` réussie et chaque `su` (ou `sudo -i`,
+ * `sudo -s`), qu'`exit` referme.
+ */
 export interface HostFrame {
   host: Host;
   user: string;
   home: string;
   cwd: string;
+  /** Numéro d'inode du dossier courant au dernier `cd` (retrouvé après un `mv` du dossier, comme le noyau). */
+  cwdIno?: number;
   /** Nom tapé pour se connecter (`Connection to <label> closed.`). */
   label: string;
+  /** Identité du shell (uid, gid, groupes de l'utilisateur sur cette machine). */
+  cred: Cred;
+  /** Masque des droits des fichiers créés (`umask`), 022 au départ. */
+  umask: number;
+  /** Comment le shell a été ouvert : connexion (`ssh`, machine du joueur) ou changement d'utilisateur. */
+  via: "login" | "su";
+  /** Shell de connexion ouvert par `su -` ou `sudo -i` : `exit` y affiche `logout`. */
+  loginShell?: boolean;
+  /**
+   * Dernière authentification réussie de `sudo` dans ce shell, par uid de l'utilisateur qui l'a lancé
+   * (ms de l'horloge du monde) : comme les fichiers d'horodatage de sudo, propres à chaque utilisateur.
+   */
+  sudoAt?: Map<number, number>;
+  /** Variables du shell de cette session (ordre d'insertion = ordre affiché par `env`). */
+  env: Map<string, string>;
+  /** Variables exportées (visibles par `env`) ; un nom peut y être sans valeur (`declare -x OLDPWD`). */
+  exported: Set<string>;
+  /** Numéro du processus du shell (`$$`), absent si la table de la machine était pleine. */
+  pid?: number;
+  /** Terminal du shell (`pts/0`) : `ps` sans option, `tty`. */
+  tty?: string;
+  /**
+   * Processus ouverts avec ce shell, sur chaque machine (client ssh d'origine, sshd de la session,
+   * su/sudo, le shell lui-même) : ils disparaissent à sa fermeture ; en tuer un ferme ce shell.
+   */
+  procs?: FrameProc[];
+  /** Connexion enregistrée pour `last` (ssh), close à la fermeture. */
+  login?: LoginRecord;
+  /** Fermé par un signal (processus de la session tué) : une commande qui y tournait s'arrête (`ShellClosed`). */
+  closed?: boolean;
+}
+
+/** Processus d'un shell ouvert et son rôle (ce qui se passe quand il est tué). */
+export interface FrameProc {
+  host: Host;
+  pid: number;
+  role: "terminal" | "client" | "sshd" | "launcher" | "shell";
 }
 
 /** Sortie d'une ligne traitée par un mode. */

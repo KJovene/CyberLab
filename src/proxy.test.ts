@@ -86,6 +86,12 @@ describe("proxy : politique des scripts de workers", () => {
     ["/_next/static/css/app.css", false],
     ["/_next/static/media/font.woff2", false],
     ["/pyodide/314.0.8/pyodide.asm.wasm", false],
+    // Icônes et manifeste : lus par le navigateur sans session (onglet, écran d'accueil, page de connexion).
+    ["/manifest.webmanifest", false],
+    ["/icon.svg", false],
+    ["/apple-icon.png", false],
+    ["/icons/icon-192.png", false],
+    ["/favicon.ico", false],
   ])("le proxy s'exécute pour %s : %s", (url, expected) => {
     expect(unstable_doesMiddlewareMatch({ config, nextConfig, url })).toBe(expected);
   });

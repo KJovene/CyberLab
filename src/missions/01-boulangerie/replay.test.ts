@@ -5,8 +5,9 @@ import type { Vfs } from "../../engine/world/vfs";
 import { getMission } from "../index";
 
 /**
- * Le serveur rejoue avec une horloge fixe, le navigateur avec l'heure réelle : objectifs, chemins et
- * vérification de la correction ne dépendent jamais de l'horloge (seules les dates affichées changent).
+ * Navigateur et serveur partagent l'horloge simulée de la partie (départ `startedAt`), mais objectifs,
+ * chemins et vérification de la correction ne lisent jamais l'horloge : rejouées sous deux horloges, les
+ * parties d'exemple donnent les mêmes résultats (seules les dates affichées changent).
  */
 const def = getMission("boulangerie")!;
 const CLOCKS = [() => new Date("2026-01-01T00:00:00Z"), () => new Date("2031-07-15T13:47:12Z")];
@@ -23,7 +24,7 @@ function files(vfs: Vfs, dir = "/"): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of vfs.list(dir)) {
     const abs = dir === "/" ? `/${name}` : `${dir}/${name}`;
-    if (vfs.stat(abs) === "dir") Object.assign(out, files(vfs, abs));
+    if (vfs.kind(abs) === "dir") Object.assign(out, files(vfs, abs));
     else out[abs] = scrub(vfs.read(abs));
   }
   return out;

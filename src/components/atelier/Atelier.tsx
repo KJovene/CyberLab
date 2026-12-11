@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { scriptCommandLine } from "@/engine/game/runActions";
 import { CodeRunner, isCodeRunnerSupported, type RunnerStatus } from "@/runtime/CodeRunner";
 import { EXIT_INTERRUPTED } from "@/runtime/protocol";
+import { MenuButton } from "@/components/shell/MenuButton";
 import { Button } from "@/components/ui/Button";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { ConflictBar } from "./ConflictBar";
 import { FileTree } from "./FileTree";
 import { appendOutput, EMPTY_OUTPUT, MAX_OUTPUT_CHARS, OutputPanel, type OutputKind, type OutputState } from "./OutputPanel";
 import { SaveIndicator } from "./SaveIndicator";
-import { SymbolBar } from "./SymbolBar";
+import { SymbolBar } from "@/components/input/SymbolBar";
 import { useLibrary } from "./useLibrary";
 
 type Tab = "fichiers" | "code" | "sortie";
@@ -38,7 +39,7 @@ function AtelierTabs({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }
           role="tab"
           aria-selected={tab === t.id}
           onClick={() => onChange(t.id)}
-          className={`min-h-12 flex-1 touch-manipulation border-t-2 text-base transition-colors ${
+          className={`min-h-12 flex-1 touch-manipulation border-t-2 text-base transition-colors hover:bg-trait/20 hover:text-papier ${
             tab === t.id ? "border-sodium font-bold text-papier" : "border-transparent text-brume"
           }`}
         >
@@ -114,13 +115,15 @@ export function Atelier() {
 
   const busy = status !== "idle";
   const file = lib.current;
+  // Un script bash s'exécute dans le terminal d'une mission (il y est copié dans ~/scripts), pas ici.
+  const bashFile = file?.language === "bash";
   // Pas d'exécution pendant l'ouverture d'un fichier : ce serait l'ancien fichier qui s'exécuterait.
-  const canRun = supported === true && file !== null && lib.opening === null && !busy;
+  const canRun = supported === true && file !== null && !bashFile && lib.opening === null && !busy;
 
   async function run() {
     const r = runner.current;
     const file = lib.snapshot();
-    if (!r || !file || !canRun) return;
+    if (!r || !file || file.language === "bash" || !canRun) return;
     // Enregistré à l'exécution (en parallèle : l'exécution utilise le contenu de l'éditeur).
     void lib.flush();
     pending.current = [];
@@ -173,9 +176,8 @@ export function Atelier() {
       className="flex h-[100dvh] flex-col bg-encre pt-[env(safe-area-inset-top)]"
     >
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-trait px-2 py-2 lg:flex-nowrap lg:px-3">
-        <Button href="/" variant="ghost" className="-ml-1 shrink-0">
-          ← Accueil
-        </Button>
+        {/* Téléphone : ouvre la navigation en tiroir (dès `md`, la barre latérale est toujours affichée). */}
+        <MenuButton className="-ml-1" />
         <h1 className="shrink-0 font-mono text-lg font-bold text-papier">Atelier</h1>
         <p className="min-w-0 flex-1 truncate font-mono text-base text-brume" title={file?.path}>
           {file?.path ?? ""}
@@ -211,6 +213,13 @@ export function Atelier() {
         <p className="shrink-0 border-b border-sodium bg-ardoise px-3 py-2 text-base text-papier">
           Ce navigateur ne peut pas exécuter de code sur cette page (isolation cross-origin absente). Tu peux quand
           même écrire et enregistrer tes scripts.
+        </p>
+      ) : null}
+
+      {bashFile ? (
+        <p className="shrink-0 border-b border-trait bg-ardoise px-3 py-2 text-base text-brume">
+          Un script bash s&apos;exécute dans le terminal d&apos;une mission : ouvre-le dans l&apos;onglet Code de la
+          mission, il y est copié dans ~/scripts (puis « bash scripts/{file.path} »).
         </p>
       ) : null}
 

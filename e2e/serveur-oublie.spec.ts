@@ -1,26 +1,13 @@
 import { expect, test } from "./fixtures";
-import { card, goTab, INITIATION_SOLUTION, saveRun, startMission, type } from "./helpers";
-
-/** Parties réussies des missions précédentes, sauvegardées par l'API (le serveur rejoue les commandes). */
-const PREREQUISITES: [string, string[]][] = [
-  ["initiation", INITIATION_SOLUTION],
-  [
-    "boulangerie",
-    [
-      "curl http://10.10.1.10/gestion/LISEZMOI.txt",
-      'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',
-      "submit CYBERLAB{fournil_grand_ouvert}",
-    ],
-  ],
-];
+import { card, goHome, goTab, startMission, type } from "./helpers";
 
 const VSFTPD = "/etc/vsftpd.conf";
 const KEYS = "/home/deploy/.ssh/authorized_keys";
 const SSHD = "/etc/ssh/sshd_config";
 const PASSWORDS = "/etc/cyberlab/passwords";
 
-test("mission 2 par la clé oubliée dans le FTP anonyme, puis correction validée", async ({ page }) => {
-  for (const [id, lines] of PREREQUISITES) await saveRun(page, id, lines);
+test("compte neuf, mission 2 ouverte directement : par la clé oubliée dans le FTP anonyme, puis correction validée", async ({ page }) => {
+  // Aucune mission réussie avant : « Le serveur oublié » se commence d'emblée.
   await page.goto("/");
   await startMission(page, "Le serveur oublié", "serveur-oublie");
 
@@ -45,6 +32,8 @@ test("mission 2 par la clé oubliée dans le FTP anonyme, puis correction valid�
   const debrief = page.getByRole("region", { name: "Mission accomplie" });
   await expect(debrief).toContainText("Ancienne clé SSH oubliée dans le FTP anonyme");
   await expect(debrief).toContainText("Il reste 1 chemin : Mot de passe prévisible");
+  // Dernière mission d'attaque, réussie la première : le débrief propose la suivante, le parcours Bases Linux.
+  await expect(debrief.getByRole("link", { name: "Mission suivante : Premiers pas sur le poste" })).toBeVisible();
   await debrief.getByRole("button", { name: "Corriger la faille" }).click();
   const panel = page.getByRole("region", { name: "Corriger la faille" });
   const editor = (path: string) => panel.getByRole("textbox", { name: `Fichier ${path}` });
@@ -69,11 +58,11 @@ test("mission 2 par la clé oubliée dans le FTP anonyme, puis correction valid�
   await expect(editor(PASSWORDS)).toContainText("deploy:Deploy2023!");
   await editor(PASSWORDS).fill("deploy:Falaise-Tram-Orbite-73!\nsauvegarde:Archives-Nas-58!rk\n");
   await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
-  await expect(panel.getByRole("status")).toContainText("Correction validée");
+  await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 15_000 });
   await expect(panel.getByText(/\+150 XP : 125 pour la correction, 25 pour le renforcement/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
   // Accueil : 250 XP de base + 150 de correction et de renforcement.
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
   await expect(card(page, "Le serveur oublié").getByText("400 XP", { exact: true })).toBeVisible();
 });

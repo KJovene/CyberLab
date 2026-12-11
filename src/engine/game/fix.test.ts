@@ -16,6 +16,9 @@ import { MissionRun, ReplayBudgetError } from "./missionRun";
 import type { MissionDefinition } from "./missionTypes";
 import { MAX_FIX_CONTENT_BYTES, MAX_RUN_FIX_CHARS, type RunAction } from "./runActions";
 
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
+
 const def = makeFixMission();
 const conf = (content: string) => ({ host: FIX_TARGET, path: SITE_CONF, content });
 const index = (content: string) => ({ host: FIX_TARGET, path: INDEX, content });
@@ -25,7 +28,7 @@ const cmd = (line: string): RunAction => ({ type: "cmd", line });
 const CAPTURE: RunAction[] = [cmd("curl http://10.10.0.10/secret.txt"), cmd(`submit ${FIX_SECRET}`)];
 
 function captured(mission: MissionDefinition = def): MissionRun {
-  return MissionRun.restore(mission, CAPTURE);
+  return MissionRun.restore(mission, CAPTURE, AT);
 }
 
 describe("checkFix", () => {
@@ -54,7 +57,7 @@ describe("checkFix", () => {
             id: "absent",
             label: "index absent",
             category: "Test",
-            check: (world) => ({ passed: world.hosts[1].vfs.stat(INDEX) === null, detail: String(world.hosts[1].vfs.stat("/var/www/html")) }),
+            check: (world) => ({ passed: world.hosts[1].vfs.kind(INDEX) === null, detail: String(world.hosts[1].vfs.kind("/var/www/html")) }),
           },
         ],
       },
@@ -185,7 +188,7 @@ describe("checkFix", () => {
 
 describe("MissionRun : phase de correction", () => {
   it("avant la capture : tout est refusé, rien n'est journalisé", () => {
-    const run = new MissionRun(def);
+    const run = new MissionRun(def, AT);
     const report = run.checkFix();
     expect(report).toMatchObject({ validated: false, refused: FIX_REFUSED.notCaptured, attacks: [], functional: [], hardening: [] });
     expect(run.editFix(FIX_TARGET, SITE_CONF, GOOD_FIX)).toEqual({ ok: false, message: FIX_REFUSED.notCaptured });
@@ -272,7 +275,7 @@ describe("MissionRun : phase de correction", () => {
       { type: "fix-reveal" },
     ]);
 
-    const restored = MissionRun.restore(def, run.actions(), { keepTranscript: false });
+    const restored = MissionRun.restore(def, run.actions(), { ...AT, keepTranscript: false });
     expect(restored.actions()).toEqual(run.actions());
     expect(restored.fixFiles()).toEqual(run.fixFiles());
     expect(restored.fixEdits()).toEqual(run.fixEdits());
@@ -293,7 +296,7 @@ describe("MissionRun : phase de correction", () => {
     run.editFix(FIX_TARGET, SITE_CONF, "brouillon\n");
     run.editFix(FIX_TARGET, SITE_CONF, GOOD_FIX);
     expect(run.actions().slice(CAPTURE.length)).toEqual([{ type: "fix-edit", ...conf(GOOD_FIX) }, { type: "fix-check" }]);
-    const restored = MissionRun.restore(def, run.actions(), { keepTranscript: false });
+    const restored = MissionRun.restore(def, run.actions(), { ...AT, keepTranscript: false });
     expect(restored.fixFiles()).toEqual(run.fixFiles());
     expect(restored.fixEdits()).toEqual(run.fixEdits());
   });
@@ -414,7 +417,7 @@ describe("MissionRun : phase de correction", () => {
       ...CAPTURE,
       { type: "fix-check" },
     ];
-    const run = MissionRun.restore(def, actions);
+    const run = MissionRun.restore(def, actions, AT);
     expect(run.actions()).toEqual([...CAPTURE, { type: "fix-check" }]);
     expect(run.fixState().validated).toBe(false);
   });

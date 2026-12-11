@@ -1,13 +1,20 @@
 /**
  * Éditeur CodeMirror 6 de l'Atelier, chargé à la demande (import dynamique, navigateur seulement) :
  * thème aux couleurs CyberLab, police mono 16 px (pas de zoom iOS), numéros de ligne, indentation
- * de 4 espaces, coloration Python / JavaScript, et légère (analyseurs ligne à ligne) pour le HTML et les
- * fichiers de configuration ; texte brut sans coloration. Sous `lg` (téléphone, tablette), ou sur demande
+ * de 4 espaces, coloration Python / JavaScript, bash (mode shell de @codemirror/legacy-modes), et légère
+ * (analyseurs ligne à ligne) pour le HTML et les fichiers de configuration ; texte brut sans coloration. Sous `lg` (téléphone, tablette), ou sur demande
  * (`wrap`), les longues lignes sont renvoyées à la ligne : pas de défilement horizontal du code au doigt.
+ * Autocomplétion en Python, JavaScript et bash ; clavier virtuel ouvert, la ligne du curseur reste au-dessus de
+ * la barre de symboles.
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { StateEffect, StateField } from "@codemirror/state";
+import { tooltips, ViewPlugin } from "@codemirror/view";
+import { completionFor } from "./completion";
+import { keyboardBand, subscribeKeyboardBand } from "@/components/input/keyboard";
 import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
+import { shell } from "@codemirror/legacy-modes/mode/shell";
 import {
   bracketMatching,
   HighlightStyle,
@@ -28,14 +35,15 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { FixLanguage } from "@/engine/game/missionTypes";
-import type { ScriptLang } from "@/engine/game/runActions";
-import { colors } from "@/components/ui/tokens";
+import type { FileLang } from "@/engine/game/runActions";
+import { colors, tint } from "@/components/ui/tokens";
+import { DEFAULT_THEME, isThemeId, themes } from "@/lib/themes";
 
 /** Langage d'un fichier ouvert dans l'éditeur : script du joueur ou fichier de la cible (correction). */
-export type EditorLanguage = ScriptLang | FixLanguage;
+export type EditorLanguage = FileLang | FixLanguage;
 
-const SELECTION = "rgba(93, 114, 144, 0.55)"; // Trait, translucide
-const ACTIVE_LINE = "rgba(93, 114, 144, 0.16)";
+const SELECTION = tint("trait", 55);
+const ACTIVE_LINE = tint("trait", 16);
 
 const theme = EditorView.theme(
   {
@@ -56,11 +64,20 @@ const theme = EditorView.theme(
     ".cm-lineNumbers .cm-gutterElement": { padding: "0 8px 0 12px", minWidth: "2.5em" },
     ".cm-activeLine": { backgroundColor: ACTIVE_LINE },
     ".cm-activeLineGutter": { backgroundColor: ACTIVE_LINE, color: colors.papier },
-    "&.cm-focused .cm-matchingBracket": { backgroundColor: "rgba(242, 169, 59, 0.25)", outline: `1px solid ${colors.sodium}` },
-    "&.cm-focused .cm-nonmatchingBracket": { backgroundColor: "rgba(240, 113, 103, 0.3)" },
+    "&.cm-focused .cm-matchingBracket": { backgroundColor: tint("sodium", 25), outline: `1px solid ${colors.sodium}` },
+    "&.cm-focused .cm-nonmatchingBracket": { backgroundColor: tint("alerte", 30) },
   },
-  { dark: true },
 );
+
+/**
+ * Schéma clair ou sombre du thème actif (`data-theme` sur `<html>`) : CodeMirror s'en sert pour ses
+ * styles de base (sélection native, panneaux) et l'annonce aux extensions (`EditorView.darkTheme`).
+ */
+function activeIsDark(): boolean {
+  const id = document.documentElement.getAttribute("data-theme");
+  const theme = themes.find((t) => t.id === (isThemeId(id) ? id : DEFAULT_THEME));
+  return theme?.colorScheme !== "light";
+}
 
 /** Coloration : un seul accent (Sodium) pour les mots-clés, Signal pour les chaînes, Brume pour les commentaires. */
 const highlight = HighlightStyle.define([
@@ -135,6 +152,7 @@ const iniParser: StreamParser<{ afterKey: boolean }> = {
 
 const html = StreamLanguage.define(htmlParser);
 const ini = StreamLanguage.define(iniParser);
+const bash = StreamLanguage.define(shell);
 
 function languageOf(lang: EditorLanguage): Extension {
   switch (lang) {
@@ -142,6 +160,8 @@ function languageOf(lang: EditorLanguage): Extension {
       return python();
     case "js":
       return javascript();
+    case "bash":
+      return bash;
     case "html":
       return html;
     case "ini":
@@ -150,6 +170,108 @@ function languageOf(lang: EditorLanguage): Extension {
       return [];
   }
 }
+
+/**
+ * Liste d'autocomplétion : uniquement les variables CSS des jetons (chaque thème les redéfinit), police
+ * mono 16 px, lignes d'au moins 44 px au doigt, survol distinct de l'option choisie (Sodium).
+ */
+const OPTION = ".cm-tooltip.cm-tooltip-autocomplete > ul > li";
+const completionTheme = EditorView.theme({
+  ".cm-tooltip": {
+    backgroundColor: "var(--color-ardoise)",
+    color: "var(--color-papier)",
+    border: "1px solid var(--color-trait)",
+    borderRadius: "var(--radius-control)",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "16px",
+    maxHeight: "15em",
+    minWidth: "12em",
+    padding: "4px",
+  },
+  [OPTION]: {
+    display: "flex",
+    alignItems: "center",
+    gap: "1em",
+    padding: "4px 8px",
+    lineHeight: "1.5",
+    borderRadius: "4px",
+    color: "var(--color-papier)",
+  },
+  [`${OPTION}:hover`]: { backgroundColor: "color-mix(in srgb, var(--color-trait) 35%, transparent)" },
+  [`${OPTION}[aria-selected]`]: { backgroundColor: "var(--color-sodium)", color: "var(--color-encre)" },
+  ".cm-completionLabel": { flex: "1 1 auto" },
+  ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "bold" },
+  ".cm-completionDetail": { marginLeft: "auto", fontStyle: "normal", fontFamily: "var(--font-sans)", fontSize: "14px", color: "var(--color-brume)" },
+  [`${OPTION}[aria-selected] .cm-completionDetail`]: { color: "var(--color-encre)" },
+  "@media (pointer: coarse)": { [OPTION]: { minHeight: "44px" } },
+});
+
+/** Coloration du langage et, pour Python, JavaScript et bash, autocomplétion. */
+const languageSupport = (lang: EditorLanguage): Extension => [languageOf(lang), completionFor(lang)];
+
+/**
+ * Clavier virtuel ouvert (bande publiée par la barre de symboles qui flotte au-dessus) : pour l'éditeur
+ * focalisé, la zone sous le haut de la barre compte comme couverte — le curseur est ramené au-dessus — et
+ * le contenu reçoit autant de marge basse, pour que les dernières lignes puissent remonter jusque-là.
+ */
+const CONTENT_PADDING = 8;
+const setKeyboardPadding = StateEffect.define<number>();
+const keyboardPadding = StateField.define<number>({
+  create: () => 0,
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setKeyboardPadding)) value = e.value;
+    return value;
+  },
+  provide: (field) =>
+    EditorView.contentAttributes.compute([field], (state): Record<string, string> => {
+      const padding = state.field(field);
+      return padding > 0 ? { style: `padding-bottom: ${padding}px` } : {};
+    }),
+});
+
+const focusedBand = (view: EditorView) => (view.hasFocus ? keyboardBand() : null);
+
+const keyboardAvoidance: Extension = [
+  keyboardPadding,
+  EditorView.coveredMargins.of((view) => {
+    const band = focusedBand(view);
+    return band ? { top: band.visibleTop, bottom: band.barTop, elt: view.dom } : null;
+  }),
+  // Les listes (autocomplétion) restent dans la bande visible, au-dessus de la barre.
+  tooltips({
+    tooltipSpace(view) {
+      const root = view.dom.ownerDocument.documentElement;
+      const band = focusedBand(view);
+      return { top: band?.visibleTop ?? 0, left: 0, right: root.clientWidth, bottom: band?.barTop ?? root.clientHeight };
+    },
+  }),
+  ViewPlugin.define((view) => {
+    const sync = () => {
+      const band = focusedBand(view);
+      const covered = band ? Math.round(view.scrollDOM.getBoundingClientRect().bottom - band.barTop) : 0;
+      const padding = covered > 0 ? covered + CONTENT_PADDING : 0;
+      if (padding === view.state.field(keyboardPadding)) return;
+      const head = view.state.selection.main.head;
+      view.dispatch({
+        effects: [setKeyboardPadding.of(padding), ...(band ? [EditorView.scrollIntoView(head, { y: "nearest", yMargin: 8 })] : [])],
+      });
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = subscribeKeyboardBand(sync);
+    return {
+      // Focus perdu sans que la barre le signale : la marge disparaît (hors du cycle de mise à jour).
+      update(u) {
+        if (u.focusChanged) timer = setTimeout(sync);
+      },
+      destroy() {
+        stop();
+        clearTimeout(timer);
+      },
+    };
+  }),
+];
 
 /** Même seuil que le `lg` de Tailwind (64rem) : en dessous, les lignes sont renvoyées à la ligne. */
 const NARROW_QUERY = "(max-width: 63.99rem)";
@@ -176,6 +298,7 @@ export function createEditor(options: {
   const language = new Compartment();
   const label = new Compartment();
   const wrapping = new Compartment();
+  const scheme = new Compartment();
   const narrow = typeof window.matchMedia === "function" ? window.matchMedia(NARROW_QUERY) : null;
   const wrapFor = (isNarrow: boolean): Extension => (isNarrow || options.wrap ? EditorView.lineWrapping : []);
   let silent = false;
@@ -193,11 +316,14 @@ export function createEditor(options: {
         bracketMatching(),
         EditorState.tabSize.of(4),
         indentUnit.of("    "),
-        // Tab indente ; Échap puis Tab sort de l'éditeur au clavier (comportement de CodeMirror).
+        // Tab indente (ou accepte la proposition ouverte) ; Échap puis Tab sort de l'éditeur au clavier.
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         syntaxHighlighting(highlight),
         theme,
-        language.of(languageOf(options.language)),
+        scheme.of(EditorView.darkTheme.of(activeIsDark())),
+        completionTheme,
+        language.of(languageSupport(options.language)),
+        keyboardAvoidance,
         wrapping.of(wrapFor(narrow?.matches ?? false)),
         label.of(EditorView.contentAttributes.of({ "aria-label": options.label })),
         EditorView.contentAttributes.of({ autocapitalize: "off", autocorrect: "off", spellcheck: "false" }),
@@ -209,14 +335,21 @@ export function createEditor(options: {
   });
   const onWidth = (e: MediaQueryListEvent) => view.dispatch({ effects: wrapping.reconfigure(wrapFor(e.matches)) });
   narrow?.addEventListener("change", onWidth);
+  // Le joueur change de thème (Paramètres, thème du compte relu) : le schéma suit.
+  const onTheme = new MutationObserver(() => {
+    const dark = activeIsDark();
+    if (view.state.facet(EditorView.darkTheme) !== dark) view.dispatch({ effects: scheme.reconfigure(EditorView.darkTheme.of(dark)) });
+  });
+  onTheme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   return {
     view,
     destroy() {
       narrow?.removeEventListener("change", onWidth);
+      onTheme.disconnect();
       view.destroy();
     },
     setLanguage(lang) {
-      view.dispatch({ effects: language.reconfigure(languageOf(lang)) });
+      view.dispatch({ effects: language.reconfigure(languageSupport(lang)) });
     },
     setLabel(text) {
       view.dispatch({ effects: label.reconfigure(EditorView.contentAttributes.of({ "aria-label": text })) });

@@ -175,7 +175,7 @@ const anonymousFtp: FixTest = {
       if (ftpUserCheck(host, name) !== "password") continue;
       const id = ftpLogin(host, name, "anonymous@example.com");
       if (!id) continue;
-      if (host.vfs.stat(ftpRealPath(id, id.start)) !== "dir") {
+      if (host.vfs.kind(ftpRealPath(id, id.start)) !== "dir") {
         // vsftpd coupe la connexion (500 OOPS) : l'attaque échoue, mais l'accès reste activé.
         return {
           passed: true,
@@ -287,7 +287,7 @@ const correction: MissionCorrection = {
             detail: `« 530 Login incorrect. » pour ${BACKUP_USER} : le NAS se connecte avec le mot de passe qu'il connaît, laisse ce compte tel quel dans ${PASSWORDS_PATH}.`,
           };
         }
-        if (host.vfs.stat(ftpRealPath(id, id.start)) !== "dir") return { passed: false, detail: `500 OOPS: cannot change directory:${id.start}` };
+        if (host.vfs.kind(ftpRealPath(id, id.start)) !== "dir") return { passed: false, detail: `500 OOPS: cannot change directory:${id.start}` };
         return { passed: true };
       },
     },
@@ -360,7 +360,6 @@ export const serveurOublie: MissionDefinition = {
   domain: "reseau",
   difficulty: 2,
   xp: 250,
-  requires: ["boulangerie"],
   summary: SUMMARY,
   briefing: BRIEFING,
   scope: [TARGET_IP],

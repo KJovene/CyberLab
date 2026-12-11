@@ -3,6 +3,7 @@ import { checkFix, fixOriginals } from "../../engine/game/fix";
 import { MissionRun } from "../../engine/game/missionRun";
 import type { FixEdit } from "../../engine/game/missionTypes";
 import { ReplayBudgetError } from "../../engine/shell/budget";
+import { expectQuick } from "../../engine/testing/timing";
 import { getMission, missions } from "../index";
 
 const def = getMission("serveur-oublie")!;
@@ -24,9 +25,10 @@ const SSH_KEY = ["ssh -i deploy_id_ed25519 deploy@10.10.3.10", "yes"];
 const SSH_PASSWORD = ["ssh deploy@10.10.3.10", "yes", "Deploy2023!"];
 
 describe("mission 2 — le serveur oublié", () => {
-  it("est enregistrée après la boulangerie, qu'elle exige", () => {
-    expect(missions.map((m) => m.id)).toEqual(["initiation", "boulangerie", "serveur-oublie"]);
-    expect(def).toMatchObject({ order: 2, requires: ["boulangerie"], difficulty: 2, xp: 250, domain: "reseau", scope: ["10.10.3.10"] });
+  it("est enregistrée après la boulangerie, sans l'exiger (toutes les missions sont ouvertes)", () => {
+    expect(missions.map((m) => m.id).slice(0, 3)).toEqual(["initiation", "boulangerie", "serveur-oublie"]);
+    expect(def).not.toHaveProperty("requires");
+    expect(def).toMatchObject({ order: 2, difficulty: 2, xp: 250, domain: "reseau", scope: ["10.10.3.10"] });
     expect(def.paths.map((p) => p.id)).toEqual(["cle-ftp", "mot-de-passe-devine"]);
   });
 
@@ -40,24 +42,8 @@ describe("mission 2 — le serveur oublié", () => {
     }
   });
 
-  it("les commandes des derniers indices, dans l'ordre, valident chaque objectif : chemin « mot de passe deviné »", () => {
-    // Réponses aux questions des programmes interactifs, données par le texte de l'indice (après « — »).
-    const before: Record<string, string[]> = { connexion: ["bye"] };
-    const after: Record<string, string[]> = { "ftp-anonyme": ["anonymous", "anonymous"], connexion: ["yes", "Deploy2023!"] };
-    const run = new MissionRun(def, { clock });
-    def.objectives.forEach((o, i) => {
-      const line = o.hints[2].replace(/^Tape exactement : /, "").split(" — ")[0];
-      for (const l of before[o.id] ?? []) run.execute(l);
-      expect(run.execute(line).exitCode, line).toBe(0);
-      for (const a of after[o.id] ?? []) {
-        expect(o.hints[2], a).toContain(a);
-        run.execute(a);
-      }
-      expect(done(run), line).toEqual(def.objectives.slice(0, i + 1).map((x) => x.id));
-    });
-    expect(run.phase()).toBe("captured");
-    expect(run.pathsAchieved()).toEqual(["mot-de-passe-devine"]);
-  });
+  // Les commandes des indices 3, tapées telles quelles, valident chaque objectif (chemin « mot de passe
+  // deviné ») : src/missions/missions.test.ts.
 
   it("chemin « clé FTP » : FTP anonyme, notes et clé téléchargées, ssh -i sans mot de passe, flag", () => {
     const run = new MissionRun(def, { clock });
@@ -402,7 +388,7 @@ describe("correction du serveur oublié", () => {
     const huge = edit(PASSWORDS, lines.join("\n").slice(0, 100_000) + "\n");
     const t0 = performance.now();
     const r = checkFix(def, withEdits(huge));
-    expect(performance.now() - t0).toBeLessThan(300);
+    expectQuick(performance.now() - t0, 300);
     expect(r.validated).toBe(false);
     expect(result(r, "mot-de-passe-devine").detail).toBe("Plus de 50 comptes dans /etc/cyberlab/passwords : ce serveur n'en a que quelques-uns, vérification refusée.");
     expect(result(r, "ancienne-cle")).toMatchObject({ passed: false });
