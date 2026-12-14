@@ -77,6 +77,30 @@ describe("Catalogue", () => {
     expect(within(screen.getByRole("region", { name: "Web" })).getByRole("heading", { level: 3 })).toHaveTextContent("Atelier curl");
   });
 
+  it("section de thématique longue : 6 cartes, « Voir les 8 missions Web » applique le filtre (nouvelle entrée)", async () => {
+    const user = userEvent.setup();
+    const outside = Array.from({ length: 8 }, (_, i) => ({ ...MISSIONS[1], id: `web-${i + 1}`, title: `Web ${i + 1}`, order: 30 + i }));
+    window.history.replaceState(null, "", "/missions");
+    render(<Catalogue missions={[...MISSIONS, ...outside]} completedOn={{}} />);
+    const section = screen.getByRole("region", { name: "Web" });
+    expect(within(section).getAllByRole("heading", { level: 3 })).toHaveLength(6);
+    // Les parcours restent complets.
+    expect(within(screen.getByRole("region", { name: "Bases Linux" })).getAllByRole("heading", { level: 3 })).toHaveLength(6);
+    const push = vi.spyOn(window.history, "pushState");
+    await user.click(within(section).getByRole("link", { name: "Voir les 8 missions Web" }));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(address()).toBe("?thematique=web");
+    // Liste plate : les 8 missions hors parcours et la boulangerie (parcours Premiers pas).
+    expect(screen.queryByRole("region", { name: "Web" })).toBeNull();
+    expect(cardTitles()).toHaveLength(9);
+    expect(status()).toHaveTextContent("9 missions");
+    // Le lien a disparu : le focus va sur la pastille qui défait le filtre.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retirer le filtre Web" })).toHaveFocus());
+    // Une frappe juste après n'est pas tenue pour une navigation : son écriture différée a lieu.
+    await user.type(search(), "web 1");
+    await waitFor(() => expect(address()).toBe("?q=web%201&thematique=web"));
+  });
+
   it("saisie : résultats pendant la frappe, nombre annoncé, adresse remplacée (pas d'entrée d'historique)", async () => {
     const user = userEvent.setup();
     const push = vi.spyOn(window.history, "pushState");

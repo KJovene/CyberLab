@@ -15,13 +15,14 @@ import {
   type Filters,
 } from "@/catalogue/filters";
 import { Button } from "@/components/ui/Button";
+import type { ThematiqueId } from "@/catalogue/thematiques";
 import type { DashboardMission } from "@/server/progress";
 import { FilterBar, type ToggleFilter } from "./FilterBar";
 import { FilterSheet } from "./FilterSheet";
 import { missionCount, valueLabel, type CriterionValue } from "./labels";
 import { ResultList } from "./ResultList";
 import { SearchBox } from "./SearchBox";
-import { SectionList } from "./SectionList";
+import { IN_PAGE_LINK, SectionList } from "./SectionList";
 
 /** Délai entre la dernière frappe et l'écriture de la recherche dans l'adresse. */
 export const TYPING_DELAY_MS = 200;
@@ -32,11 +33,14 @@ export const TYPING_DELAY_MS = 200;
  */
 export const NAVIGATION_GRACE_MS = 5000;
 
-/** Le clic va faire quitter la page par un lien du site, dans cet onglet (pas un nouvel onglet, pas un autre site). */
+/**
+ * Le clic va faire quitter la page par un lien du site, dans cet onglet (pas un nouvel onglet, pas un autre
+ * site, pas un lien que la page traite sur place).
+ */
 function startsNavigation(e: MouseEvent): boolean {
   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
   const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
-  if (!(link instanceof HTMLAnchorElement)) return false;
+  if (!(link instanceof HTMLAnchorElement) || link.hasAttribute(IN_PAGE_LINK)) return false;
   if ((link.target !== "" && link.target !== "_self") || link.hasAttribute("download")) return false;
   return link.origin === window.location.origin;
 }
@@ -192,6 +196,26 @@ export function Catalogue({ missions, completedOn }: Props) {
     commit({ ...f, q: text, [c]: values.includes(v) ? values.filter((x) => x !== v) : [...values, v] }, "push");
   };
 
+  // « Voir les N missions … » d'une section : le filtre de la thématique, comme la case cochée. Le lien
+  // disparaît avec les sections : le focus va sur la pastille qui défait le filtre, une fois affichée.
+  const chipToFocus = useRef<string | null>(null);
+  const showThematique = (id: ThematiqueId) => {
+    if (addressFilters().thematique.includes(id)) return;
+    chipToFocus.current = `Retirer le filtre ${valueLabel("thematique", id)}`;
+    toggle("thematique", id);
+  };
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const label = chipToFocus.current;
+    if (label === null) return;
+    const chip = Array.from(root.current?.querySelectorAll<HTMLElement>("[data-filtres-choisis] button") ?? []).find(
+      (b) => b.getAttribute("aria-label") === label,
+    );
+    if (!chip) return;
+    chipToFocus.current = null;
+    chip.focus();
+  }, [fromAddress]);
+
   const clear = () => {
     setText("");
     commit(emptyFilters(), "push");
@@ -207,7 +231,7 @@ export function Catalogue({ missions, completedOn }: Props) {
   const chosen = CRITERIA.flatMap((c) => (filters[c] as CriterionValue[]).map((v) => ({ c, v })));
 
   return (
-    <div data-hydrated={hydrated} className="mt-6">
+    <div ref={root} data-hydrated={hydrated} className="mt-6">
       <div className="flex max-w-3xl items-center gap-2">
         <SearchBox value={text} onChange={setText} />
         <FilterSheet
@@ -231,7 +255,7 @@ export function Catalogue({ missions, completedOn }: Props) {
         {active && results.length === 0 ? "Aucune mission" : missionCount(results.length)}
       </p>
       {!active ? (
-        <SectionList sections={grouped} completedOn={completedOn} />
+        <SectionList sections={grouped} completedOn={completedOn} onShowThematique={showThematique} />
       ) : results.length > 0 ? (
         <ResultList missions={results} completedOn={completedOn} />
       ) : (

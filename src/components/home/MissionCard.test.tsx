@@ -6,7 +6,8 @@ import type { DashboardMission } from "@/server/progress";
 import { MissionCard } from "./MissionCard";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const useRouter = vi.fn(() => ({ push }));
+vi.mock("next/navigation", () => ({ useRouter: () => useRouter() }));
 
 afterEach(() => {
   cleanup();
@@ -40,6 +41,15 @@ function stubFetch(ok = true) {
 }
 
 describe("MissionCard", () => {
+  it("mémorisée : mêmes props, pas de nouveau rendu (une frappe dans la recherche ne redessine pas les cartes)", () => {
+    const { rerender } = render(<MissionCard mission={base} completedOn={null} />);
+    const renders = useRouter.mock.calls.length;
+    rerender(<MissionCard mission={base} completedOn={null} />);
+    expect(useRouter.mock.calls.length).toBe(renders);
+    rerender(<MissionCard mission={{ ...base }} completedOn={null} />);
+    expect(useRouter.mock.calls.length).toBeGreaterThan(renders);
+  });
+
   it("nouvelle : Commencer", () => {
     render(<MissionCard mission={base} />);
     expect(screen.getByRole("link", { name: "Commencer" }).getAttribute("href")).toBe("/missions/initiation");

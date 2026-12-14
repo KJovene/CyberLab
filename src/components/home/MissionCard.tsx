@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { RestartButton } from "@/components/mission/RestartButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -36,9 +36,10 @@ type Props = {
 /**
  * Carte de mission : parcours et format (« Bases Linux · 3/6 · Scénario »), thématique, niveau, résumé,
  * étiquettes (4 au plus, outils d'abord), statut (à faire, en cours, terminée), XP et actions associées.
- * Toutes les missions sont ouvertes.
+ * Toutes les missions sont ouvertes. Mémorisée : la page Missions se redessine à chaque frappe, les cartes
+ * inchangées (mêmes props) non.
  */
-export function MissionCard({ mission: m, completedOn }: Props) {
+export const MissionCard = memo(function MissionCard({ mission: m, completedOn }: Props) {
   const router = useRouter();
   const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
@@ -207,4 +208,4 @@ export function MissionCard({ mission: m, completedOn }: Props) {
       ) : null}
     </Panel>
   );
-}
+});
