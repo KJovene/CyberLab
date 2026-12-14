@@ -33,6 +33,9 @@
   color-scheme: dark;
   /* Voile sous le tiroir (miroir de SCRIM dans tokens.ts) : assombrit la page, en clair comme en sombre. */
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  /* Sélection et ligne du curseur de l'éditeur (miroir de EDITOR_TINTS dans tokens.ts). */
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 /* Répète @theme : un aperçu `data-theme="cyberlab"` dans une page d'un autre thème retrouve ses couleurs. */
@@ -53,6 +56,8 @@
   --color-code-type: #E8EDF3;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="noir"] {
@@ -72,6 +77,8 @@
   --color-code-type: #F5F5F5;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="minuit"] {
@@ -91,6 +98,8 @@
   --color-code-type: #DEE0E4;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="clair"] {
@@ -110,6 +119,8 @@
   --color-code-type: #0F1B2D;
   color-scheme: light;
   --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="clair-contraste"] {
@@ -129,6 +140,8 @@
   --color-code-type: #000000;
   color-scheme: light;
   --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 /*
@@ -152,6 +165,8 @@
   --color-code-type: #4EC9B0;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="one-dark"] {
@@ -163,14 +178,16 @@
   --color-sodium: #61AFEF;
   --color-signal: #98C379;
   --color-alerte: #E5838B;
-  --color-code-mot: #C678DD;
+  --color-code-mot: #CB84E0;
   --color-code-chaine: #98C379;
   --color-code-nombre: #D19A66;
-  --color-code-commentaire: #8F939C;
+  --color-code-commentaire: #9B9FA7;
   --color-code-fonction: #61AFEF;
   --color-code-type: #E5C07B;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 40%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
 }
 
 [data-theme="dracula"] {
@@ -185,11 +202,13 @@
   --color-code-mot: #FF79C6;
   --color-code-chaine: #F1FA8C;
   --color-code-nombre: #BD93F9;
-  --color-code-commentaire: #8390B7;
+  --color-code-commentaire: #8F9BBE;
   --color-code-fonction: #50FA7B;
   --color-code-type: #8BE9FD;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
 }
 
 [data-theme="monokai"] {
@@ -204,11 +223,13 @@
   --color-code-mot: #FB6299;
   --color-code-chaine: #E6DB74;
   --color-code-nombre: #AE81FF;
-  --color-code-commentaire: #928E78;
+  --color-code-commentaire: #9C9884;
   --color-code-fonction: #A6E22E;
   --color-code-type: #66D9EF;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
 }
 
 [data-theme="tokyo-night"] {
@@ -223,11 +244,13 @@
   --color-code-mot: #BB9AF7;
   --color-code-chaine: #9ECE6A;
   --color-code-nombre: #FF9E64;
-  --color-code-commentaire: #7982AB;
+  --color-code-commentaire: #828AB0;
   --color-code-fonction: #7AA2F7;
   --color-code-type: #2AC3DE;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
 }
 
 [data-theme="nord"] {
@@ -239,14 +262,16 @@
   --color-sodium: #88C0D0;
   --color-signal: #A3BE8C;
   --color-alerte: #E8929B;
-  --color-code-mot: #81A1C1;
+  --color-code-mot: #8DAAC7;
   --color-code-chaine: #A3BE8C;
-  --color-code-nombre: #B690AF;
-  --color-code-commentaire: #919CB1;
+  --color-code-nombre: #BF9DB8;
+  --color-code-commentaire: #9EA7BA;
   --color-code-fonction: #88C0D0;
   --color-code-type: #8FBCBB;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
 }
 
 [data-theme="github-clair"] {
@@ -266,6 +291,8 @@
   --color-code-type: #953800;
   color-scheme: light;
   --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
 }
 
 [data-theme="solarized-clair"] {
@@ -277,14 +304,16 @@
   --color-sodium: #1A5F8F;
   --color-signal: #606F00;
   --color-alerte: #B7211F;
-  --color-code-mot: #687800;
-  --color-code-chaine: #217E77;
-  --color-code-nombre: #CF2D7C;
-  --color-code-commentaire: #657474;
-  --color-code-fonction: #2076B3;
-  --color-code-type: #8F6C00;
+  --color-code-mot: #617000;
+  --color-code-chaine: #1F756E;
+  --color-code-nombre: #C02A73;
+  --color-code-commentaire: #5D6B6B;
+  --color-code-fonction: #1E6DA6;
+  --color-code-type: #856400;
   color-scheme: light;
   --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
 }
 @layer base {
   body {

@@ -127,6 +127,16 @@ describe("coloration propre au thème", () => {
       .find((r) => r.startsWith(`.${cls}`))!;
   };
 
+  it("sélection et ligne active : teintes propres au thème (variables --selection, --ligne-active)", () => {
+    open("python", "x = 1");
+    const sheets = [
+      ...[...document.querySelectorAll("style")].map((s) => s.textContent ?? ""),
+      ...(document.adoptedStyleSheets ?? []).flatMap((s) => [...s.cssRules].map((r) => r.cssText)),
+    ].join("\n");
+    expect(sheets).toMatch(/cm-selectionBackground[^}]*var\(--selection\)/);
+    expect(sheets).toMatch(/cm-activeLine[^}]*var\(--ligne-active\)/);
+  });
+
   it("le style de coloration référence les six variables CSS de code", () => {
     for (const nom of CODE_TOKEN_NAMES) expect(rules()).toContain(`var(--color-${nom})`);
   });

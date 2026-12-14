@@ -42,8 +42,9 @@ import { DEFAULT_THEME, isThemeId, themes } from "@/lib/themes";
 /** Langage d'un fichier ouvert dans l'éditeur : script du joueur ou fichier de la cible (correction). */
 export type EditorLanguage = FileLang | FixLanguage;
 
-const SELECTION = tint("trait", 55);
-const ACTIVE_LINE = tint("trait", 16);
+/** Teintes propres à chaque thème (EDITOR_TINTS de tokens.ts, variables de globals.css) : code lisible dessus. */
+const SELECTION = "var(--selection)";
+const ACTIVE_LINE = "var(--ligne-active)";
 
 const theme = EditorView.theme(
   {
