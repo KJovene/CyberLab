@@ -19,8 +19,8 @@ import {
 
 // XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75
 // correction + 15 renforcement (mot de passe robuste) ; serveur oublié 250 + 125 correction + 25 renforcement.
-// Total 800 : Pentesteur (800). Expert (1500) est hors de portée des missions actuelles (1 331 XP au plus,
-// parcours Bases Linux compris) : l'accueil annonce d'autres missions plutôt qu'un objectif impossible.
+// Total 800 : Pentesteur (800). Expert (1500) est à portée des missions actuelles (1 819 XP au plus, parcours
+// Bases Linux compris) : l'accueil annonce l'XP qui manque, pas « D'autres missions arriveront ».
 const TOTAL_XP = 160 + 240 + 400;
 
 test("campagne complète : initiation, boulangerie, serveur oublié, reprise distante", async ({ page }) => {
@@ -62,8 +62,9 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
       open: (name: RegExp) => panel.getByRole("button", { name }).click(),
       validate: async (bonus: RegExp) => {
         await panel.getByRole("button", { name: "Vérifier ma correction" }).click();
-        // La vérification rejoue l'attaque sur un monde neuf, dans le navigateur : plus longue sur une machine chargée.
-        await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 15_000 });
+        // La vérification rejoue l'attaque sur un monde neuf, dans le navigateur : plus longue sur une machine
+        // chargée, et en développement quand le serveur compile à la demande sous plusieurs workers.
+        await expect(panel.getByRole("status")).toContainText("Correction validée", { timeout: 30_000 });
         await expect(panel.getByText(bonus)).toBeVisible();
         await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
       },

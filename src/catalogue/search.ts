@@ -51,7 +51,7 @@ export function normalize(text: string): string {
     .trim();
 }
 
-/** Mots vides, ignorés dans la requête (sauf si elle n'a rien d'autre) et dans les champs. */
+/** Mots vides, ignorés dans la requête et dans les champs. */
 const STOP_WORDS = new Set(["le", "la", "les", "un", "une", "de", "des", "du", "et", "ou", "en", "au", "aux", "qu"]);
 
 type FieldKind = "title" | "label" | "summary" | "synonyme";
@@ -157,10 +157,16 @@ function wordScore(w: string, fields: Field[]): number {
   return best;
 }
 
-/** Mots de la requête, sans doublon ; mots vides et d'une lettre écartés s'il reste autre chose. */
+/**
+ * Mots de la requête, sans doublon. Les mots vides sont toujours écartés (absents des champs, ils ne
+ * trouveraient rien : « le » seul vaut une recherche vide, « le s » cherche « s ») ; les mots d'une lettre,
+ * seulement s'il reste un mot plus long.
+ */
 function queryWords(q: string): string[] {
-  const words = [...new Set(normalize(q.slice(0, MAX_QUERY_LENGTH * 4)).slice(0, MAX_QUERY_LENGTH).split(" "))].filter(Boolean);
-  const meaningful = words.filter((w) => w.length > 1 && !STOP_WORDS.has(w));
+  const words = [...new Set(normalize(q.slice(0, MAX_QUERY_LENGTH * 4)).slice(0, MAX_QUERY_LENGTH).split(" "))].filter(
+    (w) => w !== "" && !STOP_WORDS.has(w),
+  );
+  const meaningful = words.filter((w) => w.length > 1);
   return meaningful.length > 0 ? meaningful : words;
 }
 

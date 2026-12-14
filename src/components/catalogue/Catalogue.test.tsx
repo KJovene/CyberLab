@@ -150,6 +150,17 @@ describe("Catalogue", () => {
     expect(status()).toHaveTextContent("9 missions");
   });
 
+  it("mots vides tapés (« le », puis « le s ») : sections conservées, puis résultats du préfixe « s »", async () => {
+    const user = userEvent.setup();
+    renderAt();
+    await user.type(search(), "le");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Premiers pas", "Bases Linux"]);
+    expect(status()).toHaveTextContent("9 missions");
+    await user.type(search(), " s");
+    expect(status()).not.toHaveTextContent("Aucune mission");
+    expect(cardTitles()).toContain("Le serveur oublié");
+  });
+
   it("adresse fabriquée : valeurs inconnues ignorées ; un filtre sans mission reste effaçable", async () => {
     const user = userEvent.setup();
     renderAt("?niveau=9&thematique=xx,web&q=");
@@ -269,6 +280,32 @@ describe("Catalogue", () => {
     }
   });
 
+  it("Retour avant l'écriture différée : rien n'est écrit ensuite, l'entrée retrouvée garde sa recherche", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      window.history.replaceState(null, "", "/missions?q=reseau");
+      window.history.pushState(null, "", "/missions");
+      render(<Catalogue missions={MISSIONS} completedOn={{}} />);
+      await user.type(search(), "web");
+      expect(address()).toBe("");
+      await act(async () => {
+        const popped = new Promise((r) => window.addEventListener("popstate", r, { once: true }));
+        window.history.back();
+        await popped;
+      });
+      expect(address()).toBe("?q=reseau");
+      // Le délai de frappe passe : aucune écriture en attente ne vient remplacer l'entrée retrouvée.
+      const replace = vi.spyOn(window.history, "replaceState");
+      await act(async () => vi.advanceTimersByTime(TYPING_DELAY_MS * 3));
+      expect(replace).not.toHaveBeenCalled();
+      expect(address()).toBe("?q=reseau");
+      expect(search()).toHaveValue("reseau");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("lien qui ne quitte pas la page (nouvel onglet, autre site) : l'écriture différée continue", async () => {
     const user = userEvent.setup();
     renderAt();
@@ -347,7 +384,8 @@ describe("Catalogue", () => {
       </Activity>
     );
     try {
-      window.history.replaceState(null, "", "/missions#parcours-bases-linux");
+      // Next garde toujours un objet dans l'état d'historique.
+      window.history.replaceState({ __NA: true }, "", "/missions#parcours-bases-linux");
       let { rerender } = render(page("visible"));
       expect(scrolled).toEqual(["parcours-bases-linux"]);
       // Next garde la page quittée (une mission ouverte), masquée, et la réaffiche au Retour sur la même entrée
@@ -361,9 +399,43 @@ describe("Catalogue", () => {
       expect(scrolled).toEqual(["parcours-bases-linux"]);
       // Nouvelle entrée par un lien (« Voir le parcours » de l'accueil, même ancre) : on y retourne.
       await act(async () => rerender(page("hidden")));
-      window.history.pushState(null, "", "/missions#parcours-bases-linux");
+      window.history.pushState({ __NA: true }, "", "/missions#parcours-bases-linux");
       await act(async () => rerender(page("visible")));
       expect(scrolled).toEqual(["parcours-bases-linux", "parcours-bases-linux"]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("marque de l'ancre : l'état de Next est conservé à côté d'elle, l'adresse ne change pas", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id);
+    };
+    try {
+      const next = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ["", { children: ["missions", {}] }], nonce: 7 } };
+      window.history.replaceState(next, "", "/missions#parcours-bases-linux");
+      render(<Catalogue missions={MISSIONS} completedOn={{}} />);
+      expect(scrolled).toEqual(["parcours-bases-linux"]);
+      expect(window.history.state).toEqual({ ...next, cyberlabAncreTraitee: "parcours-bases-linux" });
+      expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe("/missions#parcours-bases-linux");
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("marque de l'ancre : sans objet dans l'état d'historique, défilement sans rien écrire", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id);
+    };
+    try {
+      window.history.replaceState(null, "", "/missions#parcours-bases-linux");
+      const replace = vi.spyOn(window.history, "replaceState");
+      render(<Catalogue missions={MISSIONS} completedOn={{}} />);
+      expect(scrolled).toEqual(["parcours-bases-linux"]);
+      expect(replace).not.toHaveBeenCalled();
+      expect(window.history.state).toBeNull();
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }

@@ -115,6 +115,9 @@ describe("parseFilters / serializeFilters", () => {
 
   it("hasFilters : une recherche sans mot ne compte pas", () => {
     expect(hasFilters(f({ q: "  ' " }))).toBe(false);
+    // Mots vides seuls : pas de recherche (les sections restent affichées).
+    expect(hasFilters(f({ q: "le" }))).toBe(false);
+    expect(hasFilters(f({ q: "le s" }))).toBe(true);
     expect(hasFilters(f({ q: "nmap" }))).toBe(true);
     expect(hasFilters(f({ statut: ["terminee"] }))).toBe(true);
   });

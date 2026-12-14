@@ -8,11 +8,11 @@ import type { DashboardMission } from "@/server/progress";
 type Props = { missions: readonly DashboardMission[] };
 
 /**
- * Accueil, « Tes parcours » : progression de chaque parcours (« 2/6 terminées » et barre) et lien vers sa
- * prochaine mission non terminée ; un parcours terminé reste affiché, marqué « Terminé », avec un lien vers sa
- * section de la page Missions. Mission visée : celle du parcours en cours (la plus récemment jouée) s'il y en a
- * une, sinon la première non terminée dans l'ordre du parcours. Nouveau joueur (aucune mission commencée ni terminée) : « Premiers pas » est
- * mis en avant comme point de départ. En tête, le lien « Toutes les missions ».
+ * Accueil, « Tes parcours » : progression de chaque parcours (« 2/6 terminées » et barre) et lien vers une
+ * mission du parcours (Ruling P9-R9) : sa mission en cours (la plus récemment jouée s'il y en a plusieurs),
+ * sinon sa première mission non terminée, dans l'ordre du parcours. Un parcours terminé reste affiché, marqué
+ * « Terminé », avec un lien vers sa section de la page Missions. Nouveau joueur (aucune mission commencée ni
+ * terminée) : « Premiers pas » est mis en avant comme point de départ. En tête, le lien « Toutes les missions ».
  */
 export function ParcoursList({ missions }: Props) {
   const byId = new Map(missions.map((m) => [m.id, m]));

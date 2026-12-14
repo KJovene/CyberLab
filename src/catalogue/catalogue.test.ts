@@ -115,9 +115,11 @@ describe("parcours", () => {
     }
   });
 
-  it("Bases Linux : les missions de thématique linux, dans l'ordre des missions", () => {
-    const linux = missions.filter((m) => m.thematique === "linux").map((m) => m.id);
-    expect(PARCOURS.find((p) => p.id === "bases-linux")?.missions).toEqual(linux);
+  // Ruling P9-R11 : une future mission Linux peut vivre hors du parcours (section de thématique).
+  it("Bases Linux : chaque mission du parcours est de thématique linux", () => {
+    const ids = PARCOURS.find((p) => p.id === "bases-linux")?.missions ?? [];
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(missions.find((m) => m.id === id)?.thematique, id).toBe("linux");
   });
 
   it("parcoursOf : parcours, position (à partir de 1) et total ; undefined hors parcours", () => {

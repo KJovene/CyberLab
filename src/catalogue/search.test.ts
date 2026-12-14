@@ -3,7 +3,7 @@ import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { missions } from "@/missions";
 import type { DashboardMission } from "@/server/progress";
 import { ETIQUETTES, type Etiquette, type EtiquetteId } from "./etiquettes";
-import { normalize, searchMissions, type CatalogueItem } from "./search";
+import { hasQuery, normalize, searchMissions, type CatalogueItem } from "./search";
 import { THEMATIQUE_LABEL } from "./thematiques";
 
 // Les deux formes réelles d'une mission satisfont `CatalogueItem` (vérifié à la compilation).
@@ -97,6 +97,34 @@ describe("searchMissions : missions réelles", () => {
   it("synonymes courts : « cd » trouve l'arborescence, « c » non", () => {
     expect(ids(searchMissions(missions, "cd"))).toContain("linux-reperes");
     expect(ids(searchMissions(missions, "c"))).not.toContain("linux-reperes");
+  });
+
+  it("mots vides seuls (« le », « la les ») : comme une recherche vide, jamais « aucune mission »", () => {
+    const all = searchMissions(missions, "");
+    for (const q of ["le", "la", "les", "Le ", "la les", "de la"]) {
+      expect(hasQuery(q), q).toBe(false);
+      expect(searchMissions(missions, q), q).toEqual(all);
+    }
+  });
+
+  it("« le s » : le mot vide est écarté, reste le préfixe « s »", () => {
+    expect(hasQuery("le s")).toBe(true);
+    const r = searchMissions(missions, "le s");
+    expect(r.length).toBeGreaterThan(0);
+    expect(r).toEqual(searchMissions(missions, "s"));
+  });
+
+  it("« les journaux » trouve la mission aux journaux", () => {
+    expect(ids(searchMissions(missions, "les journaux"))[0]).toBe("linux-journaux");
+  });
+
+  it("« la boulangerie » tapée lettre à lettre : la boulangerie toujours trouvée (ou pas encore de recherche)", () => {
+    const q = "la boulangerie";
+    for (let i = 1; i <= q.length; i++) {
+      const typed = q.slice(0, i);
+      if (!hasQuery(typed)) continue;
+      expect(ids(searchMissions(missions, typed)), typed).toContain("boulangerie");
+    }
   });
 });
 

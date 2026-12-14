@@ -122,15 +122,17 @@ export function Catalogue({ missions, completedOn }: Props) {
   // garde masquée) ou rechargée, la page retrouve sa position de défilement sans nouveau saut ; un lien vers la
   // même ancre crée une nouvelle entrée et y ramène. Ni l'ordre des événements (`popstate`, rendu de Next) ni
   // le moteur n'entrent en jeu. L'état copié porte `__NA` : Next le laisse passer sans action de routeur.
+  // État qui n'est pas un objet (pas celui de Next) : défilement sans marque, rien n'est écrit.
   useEffect(() => {
     const id = anchorId();
     if (id === "") return;
-    const state = (window.history.state ?? {}) as Record<string, unknown>;
-    if (state[ANCHOR_HANDLED] === id) return;
+    const raw: unknown = window.history.state;
+    const state = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+    if (state?.[ANCHOR_HANDLED] === id) return;
     const target = document.getElementById(id);
     if (!target) return;
     target.scrollIntoView();
-    window.history.replaceState({ ...state, [ANCHOR_HANDLED]: id }, "");
+    if (state) window.history.replaceState({ ...state, [ANCHOR_HANDLED]: id }, "");
   }, []);
 
   // Navigation lancée par un lien (clic en phase de capture, avant le lien) : tant qu'elle attend le serveur,
