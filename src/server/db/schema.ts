@@ -133,7 +133,8 @@ export const userFiles = sqliteTable(
       .references(() => user.id, { onDelete: "cascade" }),
     path: text("path").notNull(),
     content: text("content").notNull().default(""),
-    language: text("language", { enum: ["python", "js"] }).notNull(),
+    // Pas de contrainte en base (texte) : ajouter un langage ne demande pas de migration.
+    language: text("language", { enum: ["python", "js", "bash"] }).notNull(),
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.userId, t.path] })],
@@ -145,4 +146,19 @@ export const userLibraryState = sqliteTable("user_library_state", {
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
   examplesSeededAt: integer("examples_seeded_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// --- Paramètres du compte ---
+
+/** Préférences d'affichage du joueur (suivent le compte d'un appareil à l'autre). Une ligne au plus par compte. */
+export const userSettings = sqliteTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Identifiant de thème (`src/lib/themes.ts`) ; une valeur inconnue est lue comme le thème par défaut. */
+  theme: text("theme").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .default(now)
+    .$onUpdate(() => new Date())
+    .notNull(),
 });

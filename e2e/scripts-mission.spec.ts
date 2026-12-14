@@ -1,13 +1,13 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { expectNoPageScroll, missionReady, startMission } from "./helpers";
+import { expectNoPageScroll, missionReady, openMissions, startMission } from "./helpers";
 
 /** Premier chargement de Pyodide (≈ 14 Mo depuis le serveur de dev, contexte de navigateur neuf). */
 const PYTHON_LOAD_TIMEOUT = 60_000;
 const VISITER = "Afficher la page d'accueil du site";
 
 async function openMission(page: Page) {
-  await page.goto("/");
+  await openMissions(page);
   await startMission(page, "Premier contact", "initiation");
 }
 

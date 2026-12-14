@@ -1,16 +1,33 @@
 import type { Page } from "@playwright/test";
 import { anonymousTest as test, expect } from "./fixtures";
-import { card as missionCard, goTab, INITIATION_SOLUTION as SOLUTION, missionReady, newAccount, run, signUp } from "./helpers";
+import {
+  card as missionCard,
+  goHome,
+  goMissions,
+  goTab,
+  INITIATION_SOLUTION as SOLUTION,
+  missionReady,
+  newAccount,
+  openNavigation,
+  parcoursCard,
+  run,
+  signUp,
+} from "./helpers";
 
 /** Le bouton est désactivé tant que la page n'est pas hydratée. */
 async function signOut(page: Page) {
-  const button = page.getByRole("button", { name: "Se déconnecter" });
+  // Barre latérale (tablette, ordinateur) ou tiroir du téléphone.
+  const button = (await openNavigation(page)).getByRole("button", { name: "Se déconnecter" });
   await expect(button).toBeEnabled();
   await button.click();
   await expect(page).toHaveURL(/\/connexion/);
 }
 
+/** Carte de l'initiation : dans « Reprendre » sur l'accueil, ou sur la page Missions. */
 const card = (page: Page) => missionCard(page, "Premier contact");
+/** Accueil : lien du parcours « Premiers pas » vers sa prochaine mission. */
+const parcoursLink = (page: Page, name: string) => parcoursCard(page, "Premiers pas").getByRole("link", { name });
+const resume = (page: Page) => page.getByRole("region", { name: "Reprendre" });
 
 async function waitForMission(page: Page) {
   await missionReady(page, "initiation");
@@ -29,7 +46,7 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await page.goto("/");
   await expect(page).toHaveURL(/\/connexion/);
 
-  // Inscription : l'accueil montre une Recrue à 0 XP et l'initiation à commencer.
+  // Inscription : l'accueil montre une Recrue à 0 XP et l'initiation à commencer (parcours « Premiers pas »).
   await page.getByRole("link", { name: "Crée un compte" }).click();
   await expect(page).toHaveURL(/\/inscription/);
   // Pendant la navigation, l'ancien formulaire peut coexister un instant : on cible celui de l'inscription.
@@ -41,20 +58,23 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await form.getByRole("button", { name: "Créer mon compte" }).click();
   await expect(page.getByRole("heading", { name: "CyberLab" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText(account.username).locator("visible=true")).toBeVisible();
+  // Le pseudo figure aussi dans la navigation (barre latérale) : celui du profil.
+  await expect(page.getByRole("region", { name: "Ton profil" }).getByText(account.username)).toBeVisible();
   await expect(page.getByText("Recrue", { exact: true }).locator("visible=true")).toBeVisible();
   await expect(page.getByText("0 XP", { exact: true }).locator("visible=true")).toBeVisible();
-  await expect(card(page).getByRole("link", { name: "Commencer" })).toBeVisible();
+  await expect(resume(page)).toHaveCount(0);
 
-  // Deux commandes, retour aux missions : la carte indique la progression.
-  await card(page).getByRole("link", { name: "Commencer" }).click();
+  // Deux commandes, retour à l'accueil : la carte de « Reprendre » indique la progression.
+  await parcoursLink(page, "Commencer : Premier contact").click();
   await waitForMission(page);
   await goTab(page, "Terminal");
   await run(page, SOLUTION[0]);
   await run(page, SOLUTION[1]);
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
+  await expect(resume(page).getByRole("heading", { level: 3 })).toHaveText(["Premier contact"]);
   await expect(card(page).getByText("En cours · 2/5 objectifs")).toBeVisible();
+  await expect(parcoursLink(page, "Continuer : Premier contact")).toBeVisible();
 
   // Reprendre : l'état est restauré, y compris après rechargement.
   await card(page).getByRole("link", { name: "Reprendre" }).click();
@@ -88,29 +108,35 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await goTab(page, "Mission");
   await expect(page.getByRole("heading", { name: "Mission accomplie" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
-  await page.getByRole("link", { name: "← Missions" }).click();
-  await expect(card(page).getByText(/✓ Terminée le \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
-  await expect(card(page).getByText("100 XP", { exact: true })).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "67");
+  // Accueil : plus rien à reprendre, le parcours passe à la mission suivante ; rang en progression.
+  await goHome(page);
+  await expect(resume(page)).toHaveCount(0);
+  await expect(parcoursLink(page, "Continuer : La boulangerie en ligne")).toBeVisible();
+  await expect(parcoursCard(page, "Premiers pas")).toContainText("1/3 terminées");
+  await expect(page.getByRole("progressbar", { name: "Progression vers le rang suivant" })).toHaveAttribute("aria-valuenow", "67");
   await expect(page.getByText("Encore 50 XP pour devenir Apprenti").locator("visible=true")).toBeVisible();
+  // Page Missions : la carte terminée.
+  await goMissions(page);
+  await expect(card(page).getByText(/^Terminée le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+  await expect(card(page).getByText(/^100 \/ \d+ XP$/)).toBeVisible();
 
   // Revoir : la partie capturée avec son bandeau.
   await card(page).getByRole("link", { name: "Revoir" }).click();
   await waitForMission(page);
   await goTab(page, "Mission");
   await expect(page.getByRole("heading", { name: "Mission accomplie" })).toBeVisible();
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goMissions(page);
 
-  // Rejouer (confirmation en deux temps) : terminal vide ; l'accueil garde le badge et l'XP.
+  // Rejouer (confirmation en deux temps) : terminal vide ; la carte garde la réussite et l'XP.
   await card(page).getByRole("button", { name: "Rejouer" }).click();
   await expect(card(page).getByText("Effacer ta partie terminée et rejouer ?")).toBeVisible();
   await card(page).getByRole("button", { name: "Oui, rejouer" }).click();
   await waitForMission(page);
   await goTab(page, "Terminal");
   await expect(page.getByRole("log").locator("div")).toHaveCount(0);
-  await page.getByRole("link", { name: "← Missions" }).click();
-  await expect(card(page).getByText(/✓ Terminée le/)).toBeVisible();
-  await expect(card(page).getByText("100 XP", { exact: true })).toBeVisible();
+  await goMissions(page);
+  await expect(card(page).getByText(/^Terminée le/)).toBeVisible();
+  await expect(card(page).getByText(/^100 \/ \d+ XP$/)).toBeVisible();
 
   expect(errors.filter((e) => /hydrat/i.test(e)), "erreurs d'hydratation").toEqual([]);
 });
@@ -119,25 +145,28 @@ test("changement de compte dans le même onglet : aucune partie d'un autre compt
   const a = newAccount();
   const b = newAccount();
   await signUp(page, a);
-  await card(page).getByRole("link", { name: "Commencer" }).click();
+  await parcoursLink(page, "Commencer : Premier contact").click();
   await waitForMission(page);
   await goTab(page, "Terminal");
   await run(page, SOLUTION[0]);
   await run(page, SOLUTION[1]);
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
   await expect(card(page).getByText("En cours · 2/5 objectifs")).toBeVisible();
   await signOut(page);
 
   await signUp(page, b);
-  await expect(card(page).getByRole("link", { name: "Commencer" })).toBeVisible();
-  await card(page).getByRole("link", { name: "Commencer" }).click();
+  await expect(resume(page)).toHaveCount(0);
+  await parcoursLink(page, "Commencer : Premier contact").click();
   await waitForMission(page);
   await goTab(page, "Terminal");
   await expect(page.getByRole("log").locator("div")).toHaveCount(0);
   await goTab(page, "Objectifs");
   await expect(page.locator('li[data-done="true"]')).toHaveCount(0);
-  await page.getByRole("link", { name: "← Missions" }).click();
+  await goHome(page);
+  await expect(parcoursLink(page, "Commencer : Premier contact")).toBeVisible();
+  await expect(resume(page)).toHaveCount(0);
+  await goMissions(page);
   await expect(card(page).getByRole("link", { name: "Commencer" })).toBeVisible();
   await expect(card(page).getByText("En cours")).toHaveCount(0);
 });

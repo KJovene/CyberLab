@@ -14,9 +14,10 @@ import {
 import { modeOutput, type ShellMode } from "../../shell/modes";
 import type { ExecOutput, ShellSession } from "../../shell/session";
 import type { Host } from "../../world/types";
-import { readText } from "../../world/readText";
-import { VfsError } from "../../world/vfs";
+import type { Cred } from "../../world/perm";
+import { VfsError, vfsMessage } from "../../world/vfs";
 import { unsupportedOption } from "../fs";
+import { aloneOnLine } from "../limits";
 import type { Command, CommandResult } from "../types";
 
 /**
@@ -56,6 +57,10 @@ interface Attempt {
   port: number;
   /** Clés privées à essayer : nom affiché et contenu. */
   identities: { name: string; content: string }[];
+  /** Identité locale du client (lecture et écriture de `~/.ssh`). */
+  cred: Cred;
+  /** Ligne de commande du client (processus `ssh` de la machine d'origine). */
+  command: string;
 }
 
 /** Sortie en cours de construction (plusieurs étapes peuvent écrire avant que la ligne ne rende la main). */
@@ -70,8 +75,18 @@ function knownHostsPath(a: Attempt): string {
   return `${a.originHome}/.ssh/known_hosts`;
 }
 
+/** Contenu d'un fichier lisible par `cred`, ou `null`. */
+function readAs(host: Host, path: string, cred: Cred): string | null {
+  try {
+    return host.vfs.read(path, cred);
+  } catch (e) {
+    if (e instanceof VfsError) return null;
+    throw e;
+  }
+}
+
 function isKnownHost(a: Attempt): boolean {
-  const content = readText(a.origin, knownHostsPath(a));
+  const content = readAs(a.origin, knownHostsPath(a), a.cred);
   if (content === null) return false;
   const name = knownHostName(a);
   const key = hostPublicKey(a.target);
@@ -85,8 +100,8 @@ function isKnownHost(a: Attempt): boolean {
 function addKnownHost(a: Attempt): string {
   const path = knownHostsPath(a);
   try {
-    a.origin.vfs.mkdirp(`${a.originHome}/.ssh`);
-    a.origin.vfs.write(path, `${knownHostName(a)} ${hostPublicKey(a.target)}\n`, true);
+    if (a.origin.vfs.lstat(`${a.originHome}/.ssh`) === null) a.origin.vfs.mkdirp(`${a.originHome}/.ssh`, { cred: a.cred, mode: 0o700 });
+    a.origin.vfs.write(path, `${knownHostName(a)} ${hostPublicKey(a.target)}\n`, { append: true, cred: a.cred, mode: 0o644 });
   } catch (e) {
     if (!(e instanceof VfsError)) throw e;
     return `Failed to add the host to the list of known hosts (${path}).`;
@@ -100,11 +115,11 @@ function login(a: Attempt, out: Out, method: "password" | "publickey"): Out {
   const home = account ? accountHome(account) : "/";
   a.session.events.emit({ type: "login_success", host: a.target.ip, service: "ssh", user: a.user, method });
   let cwd = home;
-  if (a.target.vfs.stat(home) !== "dir") {
+  if (a.target.vfs.kind(home) !== "dir") {
     out.stderr.push(`Could not chdir to home directory ${home}: No such file or directory`);
     cwd = "/";
   }
-  a.session.pushHost({ host: a.target, user: a.user, home, cwd, label: a.label });
+  a.session.pushHost({ host: a.target, user: a.user, home, cwd, label: a.label, launcher: a.command, port: a.port });
   return { ...out, stdout: out.stdout + sshMotd(a.target), exitCode: 0 };
 }
 
@@ -201,34 +216,32 @@ function parseArgs(args: string[]): Args {
 const ssh: Command = {
   name: "ssh",
   summary: "Se connecte à une machine distante (shell sécurisé).",
-  manual: [
-    "ssh [-p port] [-i clé] [-l utilisateur] [utilisateur@]hôte",
-    "",
-    "À quoi ça sert : ouvrir un terminal sur une autre machine, à travers une connexion chiffrée.",
-    "Une fois connecté, tes commandes (ls, cat, whoami...) s'exécutent sur la machine distante ;",
-    "l'invite le montre (ex. admin@web01:~$). « exit » ferme la session et te ramène chez toi.",
-    "",
-    "À la première connexion, ssh affiche l'empreinte de la clé de la machine et demande si tu lui fais",
-    "confiance : réponds « yes ». Puis il demande le mot de passe : rien ne s'affiche pendant que tu le",
-    "tapes, c'est normal. Trois essais au maximum. Ctrl+C abandonne la connexion.",
-    "",
-    "Options :",
-    "  -p <port>  port du serveur SSH (22 par défaut)",
-    "  -i <clé>   s'authentifie avec une clé privée (fichier) au lieu d'un mot de passe",
-    "  -l <nom>   nom d'utilisateur (comme utilisateur@hôte)",
-    "",
-    "Exemples :",
-    "  ssh admin@10.10.0.10            se connecte en tant qu'admin",
-    "  ssh -i id_ed25519 deploy@10.10.0.10   se connecte avec une clé privée",
-    "",
-    "Sans utilisateur, ssh utilise ton nom actuel. Les autres options ne sont pas simulées.",
-  ].join("\n"),
+  manual: {
+    synopsis: ["ssh [-p port] [-i clé] [-l utilisateur] [utilisateur@]hôte"],
+    description: [
+      "ssh ouvre un terminal sur une autre machine, à travers une connexion chiffrée. Une fois connecté, tes commandes s'exécutent sur la machine distante, et l'invite le montre (admin@web01:~$). exit ferme la session et te ramène chez toi.",
+      "À la première connexion, ssh montre l'empreinte de la clé de la machine et demande si tu lui fais confiance : réponds yes. Puis il demande le mot de passe : rien ne s'affiche pendant que tu le tapes, c'est normal. Trois essais au plus ; Ctrl+C abandonne. Sans utilisateur, ssh utilise ton nom actuel. ssh se tape seul sur sa ligne.",
+    ],
+    options: [
+      ["-p port", "port du serveur SSH (22 par défaut)."],
+      ["-i clé", "s'authentifie avec une clé privée (un fichier) au lieu d'un mot de passe."],
+      ["-l nom", "nom d'utilisateur (comme utilisateur@hôte)."],
+    ],
+    notSimulated: "ssh hôte commande (commande distante), -L, -R, -D (tunnels), -X, -v, scp et sftp.",
+    examples: [
+      ["ssh admin@10.10.0.10", "se connecte en tant qu'admin."],
+      ["ssh -p 2222 admin@10.10.0.10", "sur un port non standard."],
+      ["ssh -i id_ed25519 deploy@10.10.0.10", "avec une clé privée trouvée sur le serveur."],
+    ],
+    seeAlso: ["exit", "nmap", "ftp"],
+  },
+  opensShell: () => true,
   run(ctx) {
     const { session, host: origin, world } = ctx;
     const parsed = parseArgs(ctx.argv.slice(1));
     if ("exitCode" in parsed) return parsed;
     if (!ctx.interactive) {
-      return fail("(CyberLab) ssh s'utilise seul sur sa ligne, sans | ni > : tape par exemple « ssh admin@10.10.0.10 ».");
+      return fail(aloneOnLine("ssh", "ssh admin@10.10.0.10"));
     }
     const at = parsed.destination.lastIndexOf("@");
     const label = (at === -1 ? parsed.destination : parsed.destination.slice(at + 1)).toLowerCase();
@@ -241,11 +254,17 @@ const ssh: Command = {
       ...(parsed.identity !== undefined ? [{ name: parsed.identity, path: origin.vfs.resolve(session.cwd, parsed.identity, session.home) }] : []),
       ...DEFAULT_IDENTITIES.map((f) => ({ name: `${session.home}/.ssh/${f}`, path: `${session.home}/.ssh/${f}` })),
     ];
+    const cred = session.cred;
     candidates.forEach((c, i) => {
-      const content = readText(origin, c.path);
-      if (content !== null) identities.push({ name: c.name, content });
-      else if (i === 0 && parsed.identity !== undefined) {
-        out.stderr.push(`Warning: Identity file ${c.name} not accessible: No such file or directory.`);
+      try {
+        identities.push({ name: c.name, content: origin.vfs.read(c.path, cred) });
+      } catch (e) {
+        if (!(e instanceof VfsError)) throw e;
+        const exists = origin.vfs.stat(c.path, cred) !== null;
+        if (exists) out.stderr.push(`Load key "${c.name}": ${vfsMessage(e.code)}`);
+        else if (i === 0 && parsed.identity !== undefined) {
+          out.stderr.push(`Warning: Identity file ${c.name} not accessible: ${vfsMessage(e.code === "EACCES" ? "EACCES" : "ENOENT")}.`);
+        }
       }
     });
 
@@ -261,7 +280,7 @@ const ssh: Command = {
       );
     }
 
-    const attempt: Attempt = { session, origin, originHome: session.home, target: conn.host, user, label, port, identities };
+    const attempt: Attempt = { session, origin, originHome: session.home, target: conn.host, user, label, port, identities, cred, command: ctx.argv.join(" ") };
     if (!isKnownHost(attempt)) {
       const shown = port === 22 ? `${label} (${conn.host.ip})` : `[${label}]:${port} ([${conn.host.ip}]:${port})`;
       out.stdout = [
@@ -280,19 +299,23 @@ const ssh: Command = {
 
 const exit: Command = {
   name: "exit",
-  summary: "Ferme la session distante (ssh) et revient à la machine précédente.",
-  manual: [
-    "exit [code]",
-    "",
-    "À quoi ça sert : quitter le shell courant. Après une connexion ssh, exit ferme la session sur la",
-    "machine distante et te ramène sur la machine d'où tu t'étais connecté (l'invite change).",
-    "Sur ta propre machine (kali), exit ne ferme rien dans CyberLab.",
-    "",
-    "Exemple : exit",
-  ].join("\n"),
-  run({ argv, session, interactive }) {
+  summary: "Ferme le shell courant (session ssh, su) et revient au précédent.",
+  manual: {
+    synopsis: ["exit [code]"],
+    description: [
+      "exit quitte le shell courant. Après une connexion ssh, il ferme la session sur la machine distante et te ramène sur la machine d'où tu t'étais connecté (l'invite change). Après su ou sudo -i, il te rend ton identité d'avant.",
+      "Sur ta propre machine (kali), exit ne ferme rien dans CyberLab. Le code donné devient le code de retour du shell ; sans code, c'est celui de la dernière commande.",
+    ],
+    examples: [
+      ["exit", "ferme la session ssh ou su en cours."],
+      ["exit 1", "quitte avec le code de retour 1."],
+    ],
+    seeAlso: ["ssh", "su", "sudo"],
+  },
+  run({ argv, session, subshell }) {
     if (argv.length > 2) return { stdout: "", stderr: "bash: exit: too many arguments", exitCode: 1 };
-    let exitCode = 0;
+    // Sans argument : le code de la dernière commande, comme bash.
+    let exitCode = session.lastStatus;
     let stderr = "";
     const arg = argv[1];
     if (arg !== undefined) {
@@ -302,11 +325,14 @@ const exit: Command = {
         exitCode = 2;
       }
     }
-    // Dans un tube, exit ne quitte qu'un sous-shell.
-    if (!interactive) return { stdout: "", stderr, exitCode };
+    // Dans un sous-shell (tube, $(…)), exit ne termine que lui. Sinon, le reste de la ligne n'est pas exécuté.
+    if (subshell) return { stdout: "", stderr, exitCode, exitShell: true };
     const frame = session.popHost();
-    if (!frame) return { stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode };
-    return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode };
+    // Aucun shell à quitter (ta machine) : seulement le message CyberLab, sans « logout » (rien ne se ferme).
+    if (!frame) return { stdout: "(CyberLab) Tu es déjà sur ta machine.\n", stderr, exitCode, exitShell: true };
+    // Shell ouvert par su (ou sudo -s) : bash affiche « exit » ; shell de connexion (su -, sudo -i) : « logout ».
+    if (frame.via === "su") return { stdout: frame.loginShell ? "logout\n" : "exit\n", stderr, exitCode, exitShell: true };
+    return { stdout: `logout\nConnection to ${frame.label} closed.\n`, stderr, exitCode, exitShell: true };
   },
 };
 

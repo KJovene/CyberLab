@@ -5,19 +5,21 @@ import { MissionScreen } from "./MissionScreen";
 
 const LIBRARY: Record<string, string> = {
   "exemples/bonjour.py": 'print("Bonjour")\n',
+  "exemples/bonjour.sh": '#!/bin/bash\necho "Bonjour"\n',
   "exemples/requete_http.js": "// js\n",
 };
+const language = (path: string) => (path.endsWith(".py") ? "python" : path.endsWith(".sh") ? "bash" : "js");
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
   const url = String(input);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   if (url === "/api/files") {
-    return json({ files: Object.keys(LIBRARY).map((path) => ({ path, language: path.endsWith(".py") ? "python" : "js" })) });
+    return json({ files: Object.keys(LIBRARY).map((path) => ({ path, language: language(path) })) });
   }
   if (url.startsWith("/api/files/") && (init.method ?? "GET") === "GET") {
     const path = decodeURIComponent(url.slice("/api/files/".length));
     if (!(path in LIBRARY)) return json({ error: "Fichier introuvable." }, 404);
-    return json({ path, language: path.endsWith(".py") ? "python" : "js", content: LIBRARY[path] });
+    return json({ path, language: language(path), content: LIBRARY[path] });
   }
   return json({});
 });
@@ -52,6 +54,21 @@ describe("MissionScreen — scripts", () => {
     await waitFor(() => expect(requested()[0]).toBe("GET /api/files"));
     expect(await screen.findByRole("button", { name: "exemples/requete_http.js" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Code", pressed: true })).toBeInTheDocument();
+  });
+
+  it("premier fichier ouvert : l'exemple Python, sauf dans une mission Linux (un script bash), sans rien copier", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<MissionScreen missionId="initiation" />);
+    await user.click(screen.getByRole("tab", { name: "Code" }));
+    expect(await screen.findByRole("textbox", { name: "Code de exemples/bonjour.py" })).toBeInTheDocument();
+    unmount();
+    fetchMock.mockClear();
+    render(<MissionScreen missionId="linux-script" />);
+    await user.click(screen.getByRole("tab", { name: "Code" }));
+    expect(await screen.findByRole("textbox", { name: "Code de exemples/bonjour.sh" })).toBeInTheDocument();
+    // Ouvert d'office, il n'est pas copié dans la machine (seul un fichier choisi par le joueur l'est).
+    await new Promise((r) => setTimeout(r, 50));
+    expect(requested().filter((r) => r.startsWith("PUT /api/missions/"))).toEqual([]);
   });
 
   it("ls ~/scripts liste la bibliothèque, sans rien journaliser", async () => {

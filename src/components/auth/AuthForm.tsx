@@ -180,7 +180,7 @@ export function AuthForm({ mode, retour }: { mode: Mode; retour?: string }) {
 
       <p className="text-base text-brume">
         {signUp ? "Tu as déjà un compte ? " : "Pas encore de compte ? "}
-        <Link href={otherHref} className="font-bold text-sodium underline underline-offset-4">
+        <Link href={otherHref} className="font-bold text-sodium underline underline-offset-4 transition-colors hover:text-papier hover:decoration-2">
           {signUp ? "Connecte-toi" : "Crée un compte"}
         </Link>
       </p>

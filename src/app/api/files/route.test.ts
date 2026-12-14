@@ -64,7 +64,7 @@ describe("/api/files", () => {
 
   it("liste (avec exemples), création 201, lecture, remplacement, renommage, suppression", async () => {
     const list = await (await GET()).json();
-    expect(list.files.map((f: { path: string }) => f.path)).toEqual(["exemples/bonjour.py", "exemples/requete_http.js"]);
+    expect(list.files.map((f: { path: string }) => f.path)).toEqual(["exemples/bonjour.py", "exemples/bonjour.sh", "exemples/requete_http.js"]);
 
     const c = await post({ path: "dossier/a.py", content: "print(1)" });
     expect(c.status).toBe(201);

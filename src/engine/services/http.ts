@@ -204,7 +204,7 @@ function directoryListing(vfs: Vfs, dir: string, urlPath: string, date: Date, ad
     const abs = `${dir.replace(/\/+$/, "")}/${name}`;
     const safe = escapeHtml(name);
     const href = encodeURI(name).replace(/[?#]/g, encodeURIComponent);
-    if (vfs.stat(abs) === "dir") {
+    if (vfs.kind(abs) === "dir") {
       rows.push(row("folder.gif", "[DIR]", `${href}/`, `${safe}/`, `${stamp}  `, "  - "));
       continue;
     }
@@ -236,7 +236,7 @@ function directoryListing(vfs: Vfs, dir: string, urlPath: string, date: Date, ad
 function apacheRules(host: Host, files: readonly string[] | undefined, fsPath: string, urlPath: string): ApacheAccess | null {
   if (!files) return null;
   const configs = files.map((f) => parseApacheConfig(readText(host, f) ?? ""));
-  const dir = host.vfs.stat(fsPath) === "dir" ? fsPath : fsPath.slice(0, fsPath.lastIndexOf("/")) || "/";
+  const dir = host.vfs.kind(fsPath) === "dir" ? fsPath : fsPath.slice(0, fsPath.lastIndexOf("/")) || "/";
   return apacheAccess(configs, dir, urlPath);
 }
 
@@ -273,7 +273,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
     if (!segments.includes("..")) {
       let abs = webRoot + "/" + segments.join("/");
       const vfs = ctx.host.vfs;
-      if (vfs.stat(abs) === "dir") {
+      if (vfs.kind(abs) === "dir") {
         if (!req.path.endsWith("/")) {
           if (!readOnly && nginx) return err(405);
           return {
@@ -284,7 +284,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
         }
         const dir = abs.replace(/\/+$/, "");
         abs = dir + "/index.html";
-        if (apache && vfs.stat(abs) !== "file") {
+        if (apache && vfs.kind(abs) !== "file") {
           if (!apache.indexes) return err(403);
           const address = `${serverHeader} Server at ${hostName} Port ${port}`;
           return {
@@ -294,7 +294,7 @@ export function createHttpService(opts: HttpServiceOptions): Service {
           };
         }
       }
-      if (vfs.stat(abs) === "file") {
+      if (vfs.kind(abs) === "file") {
         // Apache sert les fichiers statiques quelle que soit la méthode ; nginx répond 405.
         if (!readOnly && nginx) return err(405);
         try {

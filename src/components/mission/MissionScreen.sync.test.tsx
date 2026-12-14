@@ -8,7 +8,7 @@ const fetchMock = vi.fn();
 const ok = (status = 200, body: unknown = {}) =>
   Promise.resolve(new Response(status === 204 ? null : JSON.stringify(body), { status }));
 const calls = (method: string) => fetchMock.mock.calls.filter(([, init]) => init?.method === method);
-const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string) as { actions: RunAction[] };
+const bodyOf = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as string) as { actions: RunAction[]; startedAt?: string };
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -68,9 +68,26 @@ describe("MissionScreen — reprise et sauvegarde", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
   });
 
-  it("422 : sauvegarde momentanément impossible, nouvel essai à la commande suivante", async () => {
+  it("422 (rejeu hors budget) : partie trop longue à vérifier, recommencer la mission est suggéré ; nouvel essai à la commande suivante", async () => {
     const user = userEvent.setup();
     fetchMock.mockImplementationOnce(() => ok(422, { error: "Cette partie est trop lourde à vérifier." }));
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Cette partie est devenue trop longue à vérifier pour être sauvegardée : recommence la mission pour sauvegarder à nouveau ta progression.",
+      ),
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent("momentanément");
+    // Un refus passager (processus de rejeu arrêté) reste possible : la commande suivante renvoie tout.
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
+  });
+
+  it.each([[503, "Le serveur est occupé, réessaie dans un instant."]])("%i : sauvegarde momentanément impossible, nouvel essai à la commande suivante", async (status, error) => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementationOnce(() => ok(status, { error }));
     render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
     await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
     await waitFor(() =>
@@ -82,6 +99,51 @@ describe("MissionScreen — reprise et sauvegarde", () => {
     await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
     await waitFor(() => expect(calls("PUT")).toHaveLength(2));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegardé"));
+  });
+
+  it("409 : partie recommencée ailleurs, cet onglet n'envoie plus rien", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementationOnce(() => ok(409, { error: "Cette partie a été recommencée entre-temps.", code: "restarted" }));
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("recommencée dans un autre onglet"));
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls("PUT")).toHaveLength(1);
+  });
+
+  it("409 sur l'envoi keepalive (fermeture de la page) : aucun nouvel envoi ensuite", async () => {
+    const user = userEvent.setup();
+    // Premier envoi en échec : la commande reste à envoyer, aucune requête en cours.
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError("réseau")));
+    fetchMock.mockImplementationOnce(() => ok(409, { error: "Cette partie a été recommencée entre-temps.", code: "restarted" }));
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Sauvegarde impossible"));
+    await act(async () => window.dispatchEvent(new Event("pagehide")));
+    expect((calls("PUT")[1][1] as RequestInit).keepalive).toBe(true);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("recommencée dans un autre onglet"));
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(calls("PUT")).toHaveLength(2);
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(calls("PUT")).toHaveLength(2);
+  });
+
+  it("409 puis « Recommencer » en échec : la sauvegarde reste arrêtée", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_u, init) =>
+      init?.method === "DELETE" ? Promise.reject(new TypeError("réseau")) : ok(409, { error: "x", code: "restarted" }),
+    );
+    render(<MissionScreen missionId="initiation" initialActions={INITIAL} />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("recommencée dans un autre onglet"));
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    expect(await screen.findByText(/Impossible de recommencer/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(calls("PUT")).toHaveLength(1);
   });
 
   it("une seule requête à la fois : la plus récente liste part après la première", async () => {
@@ -156,6 +218,79 @@ describe("MissionScreen — « Mission suivante » après l'enregistrement de la
     render(<MissionScreen missionId="initiation" initialActions={SOLUTION.map((line) => ({ type: "cmd" as const, line }))} />);
     expect(nextLink()).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("MissionScreen — horloge de la partie (startedAt)", () => {
+  const SERVER_START = "2026-12-08T13:32:00.000Z";
+  const HEAD: RunAction = { type: "cmd", line: "curl -sI http://10.10.0.10/" };
+
+  it("partie neuve : sa date de début (maintenant) part avec chaque sauvegarde, inchangée", async () => {
+    const user = userEvent.setup();
+    const before = Date.now();
+    render(<MissionScreen missionId="initiation" />);
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    await user.type(screen.getByLabelText("Commande"), "pwd{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    const [first, second] = calls("PUT").map((c) => bodyOf(c).startedAt);
+    expect(first).toBe(new Date(first!).toISOString());
+    expect(new Date(first!).getTime()).toBeGreaterThanOrEqual(before);
+    expect(new Date(first!).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(second).toBe(first);
+  });
+
+  it("partie reprise : horloge et sauvegardes partent de la date de début enregistrée par le serveur", async () => {
+    const user = userEvent.setup();
+    render(<MissionScreen missionId="initiation" initialActions={[HEAD]} startedAt={SERVER_START} />);
+    expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:01 GMT");
+    await user.type(screen.getByLabelText("Commande"), "curl -sI http://10.10.0.10/{Enter}");
+    expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:02 GMT");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    expect(bodyOf(calls("PUT")[0]).startedAt).toBe(SERVER_START);
+  });
+
+  it("date retenue par le serveur différente : la partie est rejouée avec elle, puis sauvegardée avec elle", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_u, init) => (init?.method === "PUT" ? ok(200, { done: 0, startedAt: SERVER_START }) : ok()));
+    render(<MissionScreen missionId="initiation" />);
+    await user.type(screen.getByLabelText("Commande"), "curl -sI http://10.10.0.10/{Enter}");
+    // Rejouée avec la date du serveur : la première action s'exécute à SERVER_START + 1 s.
+    await waitFor(() => expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:01 GMT"));
+    expect(calls("PUT")).toHaveLength(1);
+    await user.type(screen.getByLabelText("Commande"), "curl -sI http://10.10.0.10/{Enter}");
+    expect(screen.getByRole("log")).toHaveTextContent("Date: Tue, 08 Dec 2026 13:32:02 GMT");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(2));
+    expect(bodyOf(calls("PUT")[1])).toEqual({ actions: [HEAD, HEAD], startedAt: SERVER_START });
+  });
+
+  it("même date que le serveur : la partie n'est pas rejouée", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((_u, init) => (init?.method === "PUT" ? ok(200, { done: 0, startedAt: SERVER_START }) : ok()));
+    render(<MissionScreen missionId="initiation" initialActions={[HEAD]} startedAt={SERVER_START} />);
+    const input = screen.getByLabelText("Commande");
+    await user.type(input, "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    await act(async () => {});
+    // Même champ (vue non recréée) ; l'historique du shell est conservé.
+    expect(screen.getByLabelText("Commande")).toBe(input);
+    await user.type(input, "{ArrowUp}");
+    expect(input).toHaveValue("whoami");
+  });
+
+  it("Recommencer : la partie neuve a sa propre date de début", async () => {
+    const user = userEvent.setup();
+    render(<MissionScreen missionId="initiation" initialActions={[HEAD]} startedAt={SERVER_START} />);
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    const before = Date.now();
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    await waitFor(() => expect(calls("DELETE")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("log")).not.toHaveTextContent("Date:"));
+    await user.type(screen.getByLabelText("Commande"), "whoami{Enter}");
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    const startedAt = bodyOf(calls("PUT")[0]).startedAt!;
+    expect(new Date(startedAt).getTime()).toBeGreaterThanOrEqual(before);
+    expect(new Date(startedAt).getTime()).toBeLessThanOrEqual(Date.now());
   });
 });
 
