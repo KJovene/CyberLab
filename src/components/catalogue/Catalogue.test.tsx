@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MISSIONS, trackHistory } from "./testing";
@@ -253,8 +254,10 @@ describe("Catalogue", () => {
         await act(async () => vi.advanceTimersByTime(TYPING_DELAY_MS * 2));
         // Écrite maintenant, elle annulerait la navigation en cours.
         expect(address()).toBe("");
-        // Navigation abandonnée (aucune page n'est venue) : l'écriture différée reprend à la frappe suivante.
+        // Navigation abandonnée (aucune page n'est venue) : la recherche en attente est écrite aussitôt.
         await act(async () => vi.advanceTimersByTime(NAVIGATION_GRACE_MS));
+        expect(address()).toBe("?q=web");
+        // Puis l'écriture différée reprend normalement.
         await user.type(search(), "s");
         await act(async () => vi.advanceTimersByTime(TYPING_DELAY_MS * 2));
         expect(address()).toBe("?q=webs");
@@ -314,6 +317,53 @@ describe("Catalogue", () => {
       cleanup();
       renderAt();
       expect(scrolled).toEqual([]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("ancre mal formée (`#%zz`) : aucune erreur, rien ne bouge", () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      expect(() => renderAt("#%zz")).not.toThrow();
+      expect(status()).toHaveTextContent("9 missions");
+      expect(scrolled).toEqual([]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it("ancre traitée une fois par entrée d'historique : pas de saut au Retour, de nouveau par un lien", async () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id);
+    };
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Catalogue missions={MISSIONS} completedOn={{}} />
+      </Activity>
+    );
+    try {
+      window.history.replaceState(null, "", "/missions#parcours-bases-linux");
+      let { rerender } = render(page("visible"));
+      expect(scrolled).toEqual(["parcours-bases-linux"]);
+      // Next garde la page quittée (une mission ouverte), masquée, et la réaffiche au Retour sur la même entrée
+      // d'historique : la position de défilement revient seule, sans saut vers la section.
+      await act(async () => rerender(page("hidden")));
+      await act(async () => rerender(page("visible")));
+      expect(scrolled).toEqual(["parcours-bases-linux"]);
+      // Rechargement de cette entrée : pas de saut non plus (l'entrée garde la marque).
+      cleanup();
+      ({ rerender } = render(page("visible")));
+      expect(scrolled).toEqual(["parcours-bases-linux"]);
+      // Nouvelle entrée par un lien (« Voir le parcours » de l'accueil, même ancre) : on y retourne.
+      await act(async () => rerender(page("hidden")));
+      window.history.pushState(null, "", "/missions#parcours-bases-linux");
+      await act(async () => rerender(page("visible")));
+      expect(scrolled).toEqual(["parcours-bases-linux", "parcours-bases-linux"]);
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }

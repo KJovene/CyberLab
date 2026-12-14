@@ -49,6 +49,18 @@ type Props = {
 
 const noSubscription = () => () => {};
 
+/** Clé de l'état d'historique : ancre de cette entrée déjà amenée à l'écran. */
+const ANCHOR_HANDLED = "cyberlabAncreTraitee";
+
+/** Identifiant visé par l'ancre de l'adresse ; `""` sans ancre ou si elle est mal formée (`#%zz`). */
+function anchorId(): string {
+  try {
+    return decodeURIComponent(window.location.hash.slice(1));
+  } catch {
+    return "";
+  }
+}
+
 /** Filtres de l'adresse actuelle (lue au moment de l'action, jamais en retard d'un rendu). */
 const addressFilters = () => parseFilters(new URLSearchParams(window.location.search));
 
@@ -106,27 +118,43 @@ export function Catalogue({ missions, completedOn }: Props) {
 
   // Ancre de l'adresse (« Voir le parcours » de l'accueil, `/missions#parcours-…`) : Next fait défiler vers
   // elle à la navigation, mais les sections arrivent après (`<Suspense>`) — on l'amène à l'écran une fois
-  // affichées (aussi quand la page, gardée masquée par Next, est réaffichée).
+  // affichées. Une fois par entrée d'historique (marque dans son état) : réaffichée par Retour / Avant (Next la
+  // garde masquée) ou rechargée, la page retrouve sa position de défilement sans nouveau saut ; un lien vers la
+  // même ancre crée une nouvelle entrée et y ramène. Ni l'ordre des événements (`popstate`, rendu de Next) ni
+  // le moteur n'entrent en jeu. L'état copié porte `__NA` : Next le laisse passer sans action de routeur.
   useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1));
-    if (id !== "") document.getElementById(id)?.scrollIntoView();
+    const id = anchorId();
+    if (id === "") return;
+    const state = (window.history.state ?? {}) as Record<string, unknown>;
+    if (state[ANCHOR_HANDLED] === id) return;
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView();
+    window.history.replaceState({ ...state, [ANCHOR_HANDLED]: id }, "");
   }, []);
 
   // Navigation lancée par un lien (clic en phase de capture, avant le lien) : tant qu'elle attend le serveur,
   // la page reste affichée et le joueur peut encore taper. Levée par Retour / Avant, au bout de
   // `NAVIGATION_GRACE_MS`, ou quand la page est quittée (Next la garde masquée : ses effets sont détruits).
+  // Navigation tenue pour abandonnée (délai écoulé, page toujours là) : la recherche en attente est écrite
+  // aussitôt. Retour / Avant ne l'écrit pas : le champ reprend la recherche de l'entrée retrouvée.
   const navigating = useRef(false);
+  const pendingWrite = useRef<(() => void) | null>(null);
   useEffect(() => {
     let expiry: number | undefined;
     const stop = () => {
       window.clearTimeout(expiry);
       navigating.current = false;
     };
+    const abandoned = () => {
+      stop();
+      pendingWrite.current?.();
+    };
     const onClick = (e: MouseEvent) => {
       if (!startsNavigation(e)) return;
       window.clearTimeout(expiry);
       navigating.current = true;
-      expiry = window.setTimeout(stop, NAVIGATION_GRACE_MS);
+      expiry = window.setTimeout(abandoned, NAVIGATION_GRACE_MS);
     };
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", stop);
@@ -140,16 +168,18 @@ export function Catalogue({ missions, completedOn }: Props) {
   // Recherche pas encore écrite : écrite ~200 ms après la dernière touche, ou tout de suite au premier clic
   // (phase de capture, avant le lien : `<Link>`, barre latérale, « Commencer »). Écrite plus tard, pendant
   // une navigation qui attend le serveur, elle l'annulerait (Next fond le `replaceState` dans son routeur) :
-  // le minuteur ne fait rien tant qu'une navigation est en cours (la frappe suivante le relance).
+  // le minuteur ne fait rien tant qu'une navigation est en cours (écriture reprise si elle est abandonnée).
   useEffect(() => {
     if (text === written) return;
     const flush = () => commit({ ...addressFilters(), q: text }, "replace");
     const timer = window.setTimeout(() => {
       if (!navigating.current) flush();
     }, TYPING_DELAY_MS);
+    pendingWrite.current = flush;
     document.addEventListener("click", flush, true);
     return () => {
       window.clearTimeout(timer);
+      pendingWrite.current = null;
       document.removeEventListener("click", flush, true);
     };
   }, [text, written, commit]);

@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { PARCOURS, type Parcours } from "@/catalogue/parcours";
 import { parcoursSectionId } from "@/components/catalogue/SectionList";
+import { ChevronDownIcon } from "@/components/shell/icons";
 import { Button } from "@/components/ui/Button";
 import type { DashboardMission } from "@/server/progress";
 
@@ -8,7 +10,8 @@ type Props = { missions: readonly DashboardMission[] };
 /**
  * Accueil, « Tes parcours » : progression de chaque parcours (« 2/6 terminées » et barre) et lien vers sa
  * prochaine mission non terminée ; un parcours terminé reste affiché, marqué « Terminé », avec un lien vers sa
- * section de la page Missions. Nouveau joueur (aucune mission commencée ni terminée) : « Premiers pas » est
+ * section de la page Missions. Mission visée : celle du parcours en cours (la plus récemment jouée) s'il y en a
+ * une, sinon la première non terminée dans l'ordre du parcours. Nouveau joueur (aucune mission commencée ni terminée) : « Premiers pas » est
  * mis en avant comme point de départ. En tête, le lien « Toutes les missions ».
  */
 export function ParcoursList({ missions }: Props) {
@@ -20,9 +23,14 @@ export function ParcoursList({ missions }: Props) {
         <h2 id="accueil-parcours" className="text-lg font-bold text-papier">
           Tes parcours
         </h2>
-        <Button variant="ghost" href="/missions" className="-mr-4">
+        {/* Lien de navigation (pas une action) : texte Sodium et flèche, souligné au survol. */}
+        <Link
+          href="/missions"
+          className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-base text-sodium underline-offset-4 transition-colors hover:bg-trait/20 hover:underline"
+        >
           Toutes les missions
-        </Button>
+          <ChevronDownIcon aria-hidden="true" className="size-4 -rotate-90" />
+        </Link>
       </div>
       {/* Autant de colonnes d'au moins 22 rem que la largeur le permet (une seule sur téléphone). */}
       <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
@@ -44,7 +52,11 @@ function ParcoursCard({ parcours: p, items, highlight }: { parcours: Parcours; i
   const titleId = `accueil-parcours-${p.id}`;
   const total = items.length;
   const done = items.filter((m) => m.state === "terminee").length;
-  const next = items.find((m) => m.state !== "terminee");
+  const unfinished = items.filter((m) => m.state !== "terminee");
+  const inProgress = unfinished
+    .filter((m) => m.state === "en-cours")
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0];
+  const next = inProgress ?? unfinished[0];
   // Commencé : une de ses missions est en cours ou terminée.
   const begun = items.some((m) => m.state !== "nouvelle");
   const percent = Math.round((done / total) * 100);

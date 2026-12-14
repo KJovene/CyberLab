@@ -41,17 +41,30 @@ describe("ParcoursList", () => {
     expect(within(premiers).getByRole("link", { name: "Commencer : Premier contact" })).toHaveAttribute("href", "/missions/initiation");
   });
 
-  it("prochaine mission : la première non terminée dans l'ordre du parcours, même si une suivante est en cours", () => {
-    render(<ParcoursList missions={dashboard({ initiation: done, "serveur-oublie": started })} />);
+  it("mission visée : celle du parcours en cours (la plus récemment jouée), sinon la première non terminée", () => {
+    render(<ParcoursList missions={dashboard({ "linux-journaux": started })} />);
+    expect(within(parcours("Bases Linux")).getByRole("link", { name: "Continuer : Les journaux du serveur" })).toHaveAttribute(
+      "href",
+      "/missions/linux-journaux",
+    );
+    cleanup();
+    // Deux en cours : la plus récente, même plus loin dans le parcours.
+    render(
+      <ParcoursList
+        missions={dashboard({
+          initiation: done,
+          boulangerie: { ...started, updatedAt: 1_000 },
+          "serveur-oublie": { ...started, updatedAt: 2_000 },
+        })}
+      />,
+    );
     const premiers = parcours("Premiers pas");
     expect(premiers).toHaveTextContent("1/3 terminées");
-    expect(within(premiers).getByRole("link", { name: "Continuer : La boulangerie en ligne" })).toHaveAttribute(
-      "href",
-      "/missions/boulangerie",
-    );
-    // Une mission en cours suffit à dire le parcours commencé.
-    render(<ParcoursList missions={dashboard({ "linux-script": started })} />);
-    expect(screen.getAllByRole("link", { name: "Continuer : Premiers pas sur le poste" })).toHaveLength(1);
+    expect(within(premiers).getByRole("link", { name: "Continuer : Le serveur oublié" })).toHaveAttribute("href", "/missions/serveur-oublie");
+    cleanup();
+    // Rien en cours dans le parcours : la première non terminée, dans l'ordre du parcours.
+    render(<ParcoursList missions={dashboard({ initiation: done, "linux-script": started })} />);
+    expect(within(parcours("Premiers pas")).getByRole("link", { name: "Continuer : La boulangerie en ligne" })).toBeInTheDocument();
   });
 
   it("parcours terminé : marqué « Terminé », lien vers sa section de la page Missions", () => {
@@ -93,8 +106,11 @@ describe("ParcoursList", () => {
     expect(screen.queryByText("Commence ici")).toBeNull();
   });
 
-  it("lien « Toutes les missions » vers la page Missions", () => {
+  it("lien « Toutes les missions » vers la page Missions, reconnaissable comme lien (Sodium, flèche)", () => {
     render(<ParcoursList missions={MISSIONS} />);
-    expect(screen.getByRole("link", { name: "Toutes les missions" })).toHaveAttribute("href", "/missions");
+    const link = screen.getByRole("link", { name: "Toutes les missions" });
+    expect(link).toHaveAttribute("href", "/missions");
+    expect(link).toHaveClass("text-sodium");
+    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   });
 });

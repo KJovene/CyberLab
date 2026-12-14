@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import type { Page, TestInfo } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { card, INITIATION_SOLUTION, missionReady, missionsReady, parcoursCard, saveRun } from "./helpers";
+import { card, goHome, INITIATION_SOLUTION, missionReady, missionsReady, parcoursCard, saveRun } from "./helpers";
 
 const E2E_DB = "./data/e2e.db";
 
@@ -65,17 +65,18 @@ test("deux missions en cours : « Reprendre », la plus récemment jouée d'abor
   await expect(resume(page).getByRole("heading", { level: 3 })).toHaveText(["Les journaux du serveur", "Premier contact"]);
   await expect(card(page, "Premier contact").getByText("En cours · 2/5 objectifs")).toBeVisible();
   await expect(card(page, "Les journaux du serveur").getByText(/^En cours · \d+\/\d+ objectifs$/)).toBeVisible();
-  // Plus un nouveau joueur : pas de mise en avant ; chaque parcours mène à sa prochaine mission non terminée.
+  // Plus un nouveau joueur : pas de mise en avant ; chaque parcours mène à sa mission en cours.
   await expect(page.getByText("Commence ici")).toHaveCount(0);
   await expect(parcoursCard(page, "Premiers pas").getByRole("link", { name: "Continuer : Premier contact" })).toBeVisible();
-  await expect(parcoursCard(page, "Bases Linux").getByRole("link", { name: "Continuer : Premiers pas sur le poste" })).toBeVisible();
+  // La mission en cours du parcours (P9-R9), pas la première non terminée.
+  await expect(parcoursCard(page, "Bases Linux").getByRole("link", { name: "Continuer : Les journaux du serveur" })).toBeVisible();
   await check(page, info, "en-cours");
 
   await card(page, "Les journaux du serveur").getByRole("link", { name: "Reprendre" }).click();
   await missionReady(page, "linux-journaux");
 });
 
-test("tout terminé : message « tout terminé », chaque parcours marqué « Terminé », lien vers sa section", async ({ page, account }, info) => {
+test("tout terminé : message « tout terminé », chaque parcours marqué « Terminé », lien vers sa section", async ({ page, account, browserName }, info) => {
   // Les missions du catalogue, lues sur la page Missions (toutes à commencer pour ce compte neuf).
   await page.goto("/missions");
   await missionsReady(page);
@@ -99,5 +100,27 @@ test("tout terminé : message « tout terminé », chaque parcours marqué « Te
   await parcoursCard(page, "Bases Linux").getByRole("link", { name: "Voir le parcours" }).click();
   await expect(page).toHaveURL(/\/missions#parcours-bases-linux$/);
   await missionsReady(page);
-  await expect(page.getByRole("region", { name: "Bases Linux" })).toBeInViewport();
+  const linux = page.getByRole("region", { name: "Bases Linux" });
+  await expect(linux).toBeInViewport();
+
+  // Remontée jusqu'à « Premier contact » (au-dessus de la section), mission ouverte, puis Retour : la position de
+  // défilement est gardée, sans nouveau saut vers « Bases Linux ». WebKit seulement : sous Chromium, le routeur de
+  // Next refait défiler vers l'ancre au Retour même sans l'effet du catalogue (vérifié en le désactivant).
+  if (browserName === "webkit") {
+    await card(page, "Premier contact").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    const before = await page.evaluate(() => window.scrollY);
+    await card(page, "Premier contact").getByRole("link", { name: "Rejouer" }).click();
+    await missionReady(page, "initiation");
+    await page.goBack();
+    await missionsReady(page);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 20);
+    expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(20);
+  }
+
+  // Retour en haut, accueil, puis de nouveau « Voir le parcours » : la section revient à l'écran.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await goHome(page);
+  await parcoursCard(page, "Bases Linux").getByRole("link", { name: "Voir le parcours" }).click();
+  await expect(page).toHaveURL(/\/missions#parcours-bases-linux$/);
+  await expect(linux).toBeInViewport();
 });
