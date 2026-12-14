@@ -15,7 +15,7 @@ vi.mock("next/navigation", async () => {
   };
 });
 
-import { Catalogue } from "./Catalogue";
+import { Catalogue, NAVIGATION_GRACE_MS, TYPING_DELAY_MS } from "./Catalogue";
 
 let restoreHistory: () => void;
 beforeEach(() => {
@@ -51,6 +51,8 @@ describe("Catalogue", () => {
     expect(titles).toEqual(["Premiers pas", "Bases Linux"]);
     const linux = screen.getByRole("region", { name: "Bases Linux" });
     expect(within(linux).getByText("2/6")).toBeInTheDocument();
+    // Ancre des liens « Voir le parcours » de l'accueil.
+    expect(linux).toHaveAttribute("id", "parcours-bases-linux");
     expect(within(linux).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "Premiers pas sur le poste",
       "Les journaux du serveur",
@@ -229,6 +231,91 @@ describe("Catalogue", () => {
       expect(address()).toBe("?q=journaux");
     } finally {
       elsewhere.remove();
+    }
+  });
+
+  it("navigation lancée par un lien : une frappe pendant qu'elle attend le serveur n'écrit pas l'adresse", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderAt();
+      const link = document.createElement("a");
+      link.href = "/atelier";
+      link.textContent = "Atelier";
+      // Comme `<Link>` : la navigation est confiée au routeur (pas de chargement de page).
+      link.addEventListener("click", (e) => e.preventDefault());
+      document.body.append(link);
+      try {
+        await user.click(link);
+        await user.type(search(), "web");
+        // Résultats immédiats, comme toujours.
+        expect(cardTitles()).toContain("La boulangerie en ligne");
+        await act(async () => vi.advanceTimersByTime(TYPING_DELAY_MS * 2));
+        // Écrite maintenant, elle annulerait la navigation en cours.
+        expect(address()).toBe("");
+        // Navigation abandonnée (aucune page n'est venue) : l'écriture différée reprend à la frappe suivante.
+        await act(async () => vi.advanceTimersByTime(NAVIGATION_GRACE_MS));
+        await user.type(search(), "s");
+        await act(async () => vi.advanceTimersByTime(TYPING_DELAY_MS * 2));
+        expect(address()).toBe("?q=webs");
+      } finally {
+        link.remove();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lien qui ne quitte pas la page (nouvel onglet, autre site) : l'écriture différée continue", async () => {
+    const user = userEvent.setup();
+    renderAt();
+    const links = [
+      Object.assign(document.createElement("a"), { href: "/atelier", target: "_blank", textContent: "Nouvel onglet" }),
+      Object.assign(document.createElement("a"), { href: "https://example.org/", textContent: "Autre site" }),
+    ];
+    for (const a of links) {
+      a.addEventListener("click", (e) => e.preventDefault());
+      document.body.append(a);
+    }
+    try {
+      for (const a of links) await user.click(a);
+      await user.type(search(), "web");
+      await waitFor(() => expect(address()).toBe("?q=web"));
+    } finally {
+      for (const a of links) a.remove();
+    }
+  });
+
+  it("recherche sans résultat ni filtre choisi : pas de rangée vide sous la barre de filtres", async () => {
+    const user = userEvent.setup();
+    const { container } = renderAt();
+    await user.type(search(), "kerberos");
+    expect(screen.getByText(/Aucune mission ne correspond/)).toBeInTheDocument();
+    expect(container.querySelector("[data-filtres-choisis]")).toBeNull();
+    // Avec des résultats, la rangée porte « Effacer les filtres ».
+    await user.clear(search());
+    await user.type(search(), "web");
+    expect(container.querySelector("[data-filtres-choisis]")).toContainElement(screen.getByRole("button", { name: "Effacer les filtres" }));
+  });
+
+  it("adresse avec ancre (« Voir le parcours » de l'accueil) : la section du parcours est amenée à l'écran", () => {
+    const scrolled: Element[] = [];
+    // jsdom n'a pas `scrollIntoView`.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      renderAt("#parcours-bases-linux");
+      expect(scrolled).toEqual([screen.getByRole("region", { name: "Bases Linux" })]);
+      cleanup();
+      scrolled.length = 0;
+      // Ancre inconnue ou absente : rien ne bouge.
+      renderAt("#ailleurs");
+      cleanup();
+      renderAt();
+      expect(scrolled).toEqual([]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
   });
 

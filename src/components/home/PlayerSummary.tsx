@@ -16,7 +16,8 @@ type Props = {
 /**
  * Rang, XP totale et progression vers le rang suivant. Rang suivant hors de portée des missions actuelles :
  * pas d'objectif impossible, d'autres missions arriveront. Tant qu'il reste des missions, la barre mesure
- * l'XP qu'elles peuvent encore rapporter ; toutes terminées, elle est pleine.
+ * l'XP qu'elles peuvent encore rapporter ; toutes terminées, elle est pleine. Toutes les missions terminées :
+ * « Toutes les missions terminées. D'autres missions arriveront. », que le rang suivant soit à portée ou non.
  */
 export function PlayerSummary({ username, totalXp, rank, maxXp = Infinity, allDone = false }: Props) {
   const remaining = rank.next ? rank.next.minXp - totalXp : 0;
@@ -59,6 +60,9 @@ export function PlayerSummary({ username, totalXp, rank, maxXp = Infinity, allDo
             ? `${full ? DONE : toEarnText}. ${MORE}`
             : `Encore ${remaining} XP pour devenir ${rank.next.label}`}
       </p>
+      {/* Toutes terminées alors que la ligne ci-dessus parle du rang : le message est donné quand même (l'accueil
+          n'a plus la grille des missions pour le montrer). */}
+      {allDone && !full ? <p className="mt-1 text-sm text-signal">{`${DONE}. ${MORE}`}</p> : null}
     </section>
   );
 }

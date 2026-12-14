@@ -162,17 +162,17 @@ test.describe("tiroir de navigation (téléphone)", () => {
   });
 });
 
-test("accueil sur grand écran : pleine largeur, missions en grille", async ({ page }) => {
+test("accueil sur grand écran : pleine largeur, parcours en grille", async ({ page }) => {
   test.skip(isPhone(page), "grand écran seulement");
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto("/");
-  const list = page.getByRole("list").filter({ has: page.getByRole("heading", { name: "Premier contact" }) });
+  const list = page.getByRole("region", { name: "Tes parcours" }).getByRole("list");
   await expect(list).toBeVisible();
   const main = await page.getByRole("main").boundingBox();
   const bar = await sidebar(page).boundingBox();
   expect((main?.width ?? 0) + (bar?.width ?? 0), "la page occupe toute la largeur à droite de la barre").toBeGreaterThan(1590);
   const lefts = new Set(await list.getByRole("listitem").evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().left))));
-  expect(lefts.size, "au moins deux colonnes de cartes").toBeGreaterThanOrEqual(2);
+  expect(lefts.size, "au moins deux colonnes de parcours").toBeGreaterThanOrEqual(2);
   // Texte courant : lignes lisibles (≤ 80 caractères, environ 80ch).
   // Accroche : missions d'attaque et missions Linux (administration).
   const intro = page.getByText("Entraîne-toi sur des systèmes simulés : tests d'intrusion, avec l'autorisation de leurs propriétaires fictifs, et administration Linux au terminal.");

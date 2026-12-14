@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { expectNoPageScroll, fakeKeyboard, goTab, run, setKeyboard, startMission } from "./helpers";
+import { expectNoPageScroll, fakeKeyboard, goTab, openMissions, run, setKeyboard, startMission } from "./helpers";
 
 /** Captures relues à la main (barre de touches du terminal au-dessus du clavier). */
 const SHOTS = process.env.E2E_SHOTS_DIR ?? "test-results";
@@ -11,7 +11,7 @@ const blurs = (page: Page) => page.evaluate(() => (window as unknown as { blurs:
 
 /** Initiation ouverte, onglet Terminal, champ focalisé ; compte ses pertes de focus. */
 async function focusedTerminal(page: Page) {
-  await page.goto("/");
+  await openMissions(page);
   await startMission(page, "Premier contact", "initiation");
   await goTab(page, "Terminal");
   const input = command(page);
@@ -178,7 +178,7 @@ test.describe("Terminal sur écran tactile", () => {
 
 test("ordinateur (pointeur fin) : la barre de touches du terminal n'est pas affichée", async ({ page, isMobile }) => {
   test.skip(isMobile, "ordinateur seulement");
-  await page.goto("/");
+  await openMissions(page);
   await startMission(page, "Premier contact", "initiation");
   await goTab(page, "Terminal");
   await expect(command(page)).toBeVisible();

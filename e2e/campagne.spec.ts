@@ -1,5 +1,21 @@
 import { anonymousTest as test, expect } from "./fixtures";
-import { card, expectAllOpen, goHome, goTab, INITIATION_SOLUTION, missionReady, newAccount, run, runSaved, signUp, startMission, type } from "./helpers";
+import {
+  card,
+  expectAllOpen,
+  goHome,
+  goMissions,
+  goTab,
+  INITIATION_SOLUTION,
+  missionReady,
+  missionsReady,
+  newAccount,
+  parcoursCard,
+  run,
+  runSaved,
+  signUp,
+  startMission,
+  type,
+} from "./helpers";
 
 // XP attendus (scoring.ts) : initiation 100 + 50 correction + 10 renforcement ; boulangerie 150 + 75
 // correction + 15 renforcement (mot de passe robuste) ; serveur oublié 250 + 125 correction + 25 renforcement.
@@ -17,7 +33,12 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
 
   await signUp(page, newAccount());
   await expect(page.getByText("0 XP", { exact: true }).locator("visible=true")).toBeVisible();
-  // Compte neuf : toutes les missions sont ouvertes, sans en réussir d'autres d'abord.
+  // Compte neuf : l'accueil désigne « Premiers pas » comme point de départ, rien à reprendre.
+  await expect(parcoursCard(page, "Premiers pas").getByText("Commence ici")).toBeVisible();
+  await expect(parcoursCard(page, "Premiers pas").getByRole("link", { name: "Commencer : Premier contact" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reprendre" })).toHaveCount(0);
+  // Toutes les missions sont ouvertes, sans en réussir d'autres d'abord.
+  await goMissions(page);
   await expectAllOpen(page, ["Premier contact", "La boulangerie en ligne", "Le serveur oublié"]);
 
   const open = async (title: string, slug: string) => {
@@ -48,10 +69,6 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
       },
     };
   };
-  const home = async () => {
-    await goHome(page);
-    await expect(page).toHaveURL(/\/$/);
-  };
 
   // 1. Initiation + correction.
   await open("Premier contact", "initiation");
@@ -64,7 +81,7 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await fix.validate(/\+60 XP/);
   await expectXp(160);
   await expect(debrief.getByRole("link", { name: "Mission suivante : La boulangerie en ligne" })).toBeVisible();
-  await home();
+  await goMissions(page);
   const initiation = card(page, "Premier contact");
   await expect(initiation.getByText(/^160 \/ \d+ XP$/)).toBeVisible();
   await expect(initiation.getByText("Chemins trouvés : 1/1")).toBeVisible();
@@ -133,9 +150,27 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await expectXp(400);
   // Dernière mission d'attaque : le débrief propose le parcours Bases Linux, pas encore commencé.
   await expect(debrief.getByRole("link", { name: "Mission suivante : Premiers pas sur le poste" })).toBeVisible();
-  await home();
+  await goHome(page);
 
-  // Bilan : trois missions terminées et corrigées, chemins trouvés, XP exacte, rang.
+  // Accueil : « Premiers pas » terminé, « Bases Linux » à commencer, rien en cours ; XP exacte et rang.
+  const premiers = parcoursCard(page, "Premiers pas");
+  await expect(premiers.getByText("Terminé", { exact: true })).toBeVisible();
+  await expect(premiers).toContainText("3/3 terminées");
+  await expect(parcoursCard(page, "Bases Linux").getByRole("link", { name: "Commencer : Premiers pas sur le poste" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Reprendre" })).toHaveCount(0);
+  await expect(page.getByText(`${TOTAL_XP} XP`, { exact: true }).locator("visible=true")).toBeVisible();
+  await expect(page.getByText("Pentesteur", { exact: true }).locator("visible=true")).toBeVisible();
+  // Avec le parcours Bases Linux complet (6 missions), le rang Expert (1 500 XP) est à portée des missions actuelles.
+  await expect(page.getByText(`Encore ${1500 - TOTAL_XP} XP pour devenir Expert`).locator("visible=true")).toBeVisible();
+  await expect(page.getByText("D'autres missions arriveront").locator("visible=true")).toHaveCount(0);
+
+  // « Voir le parcours » : sa section de la page Missions.
+  await premiers.getByRole("link", { name: "Voir le parcours" }).click();
+  await expect(page).toHaveURL(/\/missions#parcours-premiers-pas$/);
+  await missionsReady(page);
+  await expect(page.getByRole("region", { name: "Premiers pas" })).toBeInViewport();
+
+  // Bilan : trois missions terminées et corrigées, chemins trouvés, XP exacte.
   for (const [title, xp, paths] of [
     ["Premier contact", 160, "1/1"],
     ["La boulangerie en ligne", 240, "1/2"],
@@ -148,11 +183,6 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
     await expect(c.getByText(`Chemins trouvés : ${paths}`)).toBeVisible();
     await expect(c.getByText("Correction ✓")).toBeVisible();
   }
-  await expect(page.getByText(`${TOTAL_XP} XP`, { exact: true }).locator("visible=true")).toBeVisible();
-  await expect(page.getByText("Pentesteur", { exact: true }).locator("visible=true")).toBeVisible();
-  // Avec le parcours Bases Linux complet (6 missions), le rang Expert (1 500 XP) est à portée des missions actuelles.
-  await expect(page.getByText(`Encore ${1500 - TOTAL_XP} XP pour devenir Expert`).locator("visible=true")).toBeVisible();
-  await expect(page.getByText("D'autres missions arriveront").locator("visible=true")).toHaveCount(0);
 
   expect(errors.filter((e) => /hydrat/i.test(e)), "erreurs d'hydratation").toEqual([]);
 });

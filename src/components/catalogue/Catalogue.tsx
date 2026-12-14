@@ -26,6 +26,21 @@ import { SectionList } from "./SectionList";
 /** Délai entre la dernière frappe et l'écriture de la recherche dans l'adresse. */
 export const TYPING_DELAY_MS = 200;
 
+/**
+ * Après un clic sur un lien, durée pendant laquelle la navigation est tenue pour en cours (l'écriture
+ * différée de la recherche est suspendue) ; au-delà, elle est tenue pour abandonnée.
+ */
+export const NAVIGATION_GRACE_MS = 5000;
+
+/** Le clic va faire quitter la page par un lien du site, dans cet onglet (pas un nouvel onglet, pas un autre site). */
+function startsNavigation(e: MouseEvent): boolean {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+  const link = e.target instanceof Element ? e.target.closest("a[href]") : null;
+  if (!(link instanceof HTMLAnchorElement)) return false;
+  if ((link.target !== "" && link.target !== "_self") || link.hasAttribute("download")) return false;
+  return link.origin === window.location.origin;
+}
+
 type Props = {
   missions: DashboardMission[];
   /** Date de réussite de chaque mission terminée, déjà formatée par le serveur. */
@@ -89,13 +104,49 @@ export function Catalogue({ missions, completedOn }: Props) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  // Ancre de l'adresse (« Voir le parcours » de l'accueil, `/missions#parcours-…`) : Next fait défiler vers
+  // elle à la navigation, mais les sections arrivent après (`<Suspense>`) — on l'amène à l'écran une fois
+  // affichées (aussi quand la page, gardée masquée par Next, est réaffichée).
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id !== "") document.getElementById(id)?.scrollIntoView();
+  }, []);
+
+  // Navigation lancée par un lien (clic en phase de capture, avant le lien) : tant qu'elle attend le serveur,
+  // la page reste affichée et le joueur peut encore taper. Levée par Retour / Avant, au bout de
+  // `NAVIGATION_GRACE_MS`, ou quand la page est quittée (Next la garde masquée : ses effets sont détruits).
+  const navigating = useRef(false);
+  useEffect(() => {
+    let expiry: number | undefined;
+    const stop = () => {
+      window.clearTimeout(expiry);
+      navigating.current = false;
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!startsNavigation(e)) return;
+      window.clearTimeout(expiry);
+      navigating.current = true;
+      expiry = window.setTimeout(stop, NAVIGATION_GRACE_MS);
+    };
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("popstate", stop);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("popstate", stop);
+      stop();
+    };
+  }, []);
+
   // Recherche pas encore écrite : écrite ~200 ms après la dernière touche, ou tout de suite au premier clic
   // (phase de capture, avant le lien : `<Link>`, barre latérale, « Commencer »). Écrite plus tard, pendant
-  // une navigation qui attend le serveur, elle l'annulerait (Next fond le `replaceState` dans son routeur).
+  // une navigation qui attend le serveur, elle l'annulerait (Next fond le `replaceState` dans son routeur) :
+  // le minuteur ne fait rien tant qu'une navigation est en cours (la frappe suivante le relance).
   useEffect(() => {
     if (text === written) return;
     const flush = () => commit({ ...addressFilters(), q: text }, "replace");
-    const timer = window.setTimeout(flush, TYPING_DELAY_MS);
+    const timer = window.setTimeout(() => {
+      if (!navigating.current) flush();
+    }, TYPING_DELAY_MS);
     document.addEventListener("click", flush, true);
     return () => {
       window.clearTimeout(timer);
@@ -168,8 +219,10 @@ function ActiveFilters({
   onRemove: ToggleFilter;
   onClear?: () => void;
 }) {
+  // Rien à rappeler ni à effacer (recherche seule, sans résultat : le message a son bouton) : pas de rangée vide.
+  if (chosen.length === 0 && !onClear) return null;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div data-filtres-choisis="" className="mt-3 flex flex-wrap items-center gap-2">
       {chosen.length > 0 ? (
         <ul aria-label="Filtres choisis" className="flex flex-wrap gap-2">
           {chosen.map(({ c, v }) => {

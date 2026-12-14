@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures";
-import { card, expectAllOpen, goHome, goTab, missionReady, run, startMission } from "./helpers";
+import { card, expectAllOpen, goMissions, goTab, missionReady, openMissions, run, startMission } from "./helpers";
 
 test("compte neuf : la mission 1 s'ouvre directement (carte et adresse tapée), sans l'initiation", async ({ page }) => {
-  await page.goto("/");
+  await openMissions(page);
   await expectAllOpen(page, ["Premier contact", "La boulangerie en ligne", "Le serveur oublié"]);
 
   // Adresse tapée directement : la mission s'affiche (plus de retour à l'accueil).
@@ -20,7 +20,7 @@ const SITE = "/etc/apache2/sites-enabled/000-default.conf";
 const BACKUP = "/var/www/html/sauvegardes/site-config.bak";
 
 test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ page }) => {
-  await page.goto("/");
+  await openMissions(page);
   await startMission(page, "La boulangerie en ligne", "boulangerie");
 
   await goTab(page, "Terminal");
@@ -60,7 +60,7 @@ test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ 
   await expect(panel.getByText(/\+90 XP : 75 pour la correction, 15 pour le renforcement/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
-  // Accueil : 150 XP de base + 75 de correction + 15 de renforcement (nouveau mot de passe robuste).
-  await goHome(page);
+  // Page Missions : 150 XP de base + 75 de correction + 15 de renforcement (nouveau mot de passe robuste).
+  await goMissions(page);
   await expect(card(page, "La boulangerie en ligne").getByText(/^240 \/ \d+ XP$/)).toBeVisible();
 });

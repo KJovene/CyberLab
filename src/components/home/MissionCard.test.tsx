@@ -70,19 +70,25 @@ describe("MissionCard", () => {
     expect(screen.queryByText(/Difficulté/)).toBeNull();
   });
 
-  it("format, statut « À faire » et parcours (« Premiers pas · 1/3 »)", () => {
+  it("statut « À faire », parcours et format sur une même ligne (« Premiers pas · 1/3 · Scénario »)", () => {
     const { rerender } = render(<MissionCard mission={base} />);
-    expect(screen.getByText("Scénario")).toBeInTheDocument();
     expect(screen.getByText("À faire")).toBeInTheDocument();
     // XP à gagner avant la réussite.
     expect(screen.getByText("jusqu'à 175 XP")).toBeInTheDocument();
-    expect(screen.getByText("Premiers pas · 1/3")).toBeInTheDocument();
+    expect(screen.getByText("Premiers pas · 1/3 · Scénario")).toBeInTheDocument();
     rerender(<MissionCard mission={{ ...base, id: "linux-droits", format: "outil" }} />);
-    expect(screen.getByText("Atelier outil")).toBeInTheDocument();
-    expect(screen.getByText("Bases Linux · 3/6")).toBeInTheDocument();
-    // Hors parcours : pas de ligne de parcours.
+    expect(screen.getByText("Bases Linux · 3/6 · Atelier outil")).toBeInTheDocument();
+    // Hors parcours : le format seul sur cette ligne.
     rerender(<MissionCard mission={{ ...base, id: "atelier-inconnu" }} />);
-    expect(screen.queryByText(/·\s*\d+\/\d+$/)).toBeNull();
+    expect(screen.getByText("Scénario")).toBeInTheDocument();
+    expect(screen.queryByText(/·\s*\d+\/\d+/)).toBeNull();
+  });
+
+  it("format hors de la rangée thématique / niveau (qui ne passe plus à la ligne pour lui seul)", () => {
+    render(<MissionCard mission={{ ...base, id: "linux-droits", thematique: "linux" }} />);
+    const row = screen.getByText("Linux et système").parentElement!;
+    expect(row).not.toHaveTextContent("Scénario");
+    expect(row).toHaveTextContent("Débutant");
   });
 
   it("densité : statut en texte (pas une pastille) sur la ligne de l'action, résumé sur deux lignes", () => {

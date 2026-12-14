@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { card, expectAllOpen, expectNoPageScroll, goHome, goTab, isPhone, run, runSaved, startMission } from "./helpers";
+import { card, expectAllOpen, expectNoPageScroll, goMissions, goTab, isPhone, openMissions, run, runSaved, startMission } from "./helpers";
 
 const LINUX = ["Premiers pas sur le poste", "Les journaux du serveur", "Droits et comptes", "Processus et services", "Transformer des données", "Automatiser"];
 
 test("parcours Bases Linux : ouvert d'emblée ; « Les journaux du serveur » jouée jusqu'au débrief", async ({ page }) => {
-  await page.goto("/");
+  await openMissions(page);
   // Compte neuf : les six missions du parcours se commencent directement.
   await expectAllOpen(page, LINUX);
   for (const title of LINUX) await expect(card(page, title).getByText("Linux et système", { exact: true })).toBeVisible();
@@ -41,8 +41,8 @@ test("parcours Bases Linux : ouvert d'emblée ; « Les journaux du serveur » jo
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
   await expectNoPageScroll(page, "débrief");
 
-  // Accueil : la mission est terminée, un chemin sur deux.
-  await goHome(page);
+  // Page Missions : la mission est terminée, un chemin sur deux.
+  await goMissions(page);
   const c = card(page, "Les journaux du serveur");
   await expect(c.getByText(/^Terminée le/)).toBeVisible();
   await expect(c.getByText(/^100 \/ \d+ XP$/)).toBeVisible();
@@ -68,7 +68,7 @@ async function terminalOrCode(page: Page, name: "Terminal" | "Code") {
 
 test("« Automatiser » jouée de bout en bout : script écrit dans l'onglet Code, chmod +x, lancé, réponse", async ({ page }, info) => {
   test.setTimeout(120_000);
-  await page.goto("/");
+  await openMissions(page);
   await startMission(page, "Automatiser", "linux-script");
   const log = page.getByRole("log");
   await terminalOrCode(page, "Terminal");
@@ -127,8 +127,8 @@ test("« Automatiser » jouée de bout en bout : script écrit dans l'onglet Cod
   await expectNoPageScroll(page, "débrief (Automatiser)");
   await page.screenshot({ path: `test-results/linux-automatiser-${info.project.name}.png`, animations: "disabled" });
 
-  // Accueil : terminée, un chemin sur deux.
-  await goHome(page);
+  // Page Missions : terminée, un chemin sur deux.
+  await goMissions(page);
   const c = card(page, "Automatiser");
   await expect(c.getByText(/^Terminée le/)).toBeVisible();
   await expect(c.getByText("Chemins trouvés : 1/2")).toBeVisible();

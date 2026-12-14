@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { card, goHome, goTab, startMission, type } from "./helpers";
+import { card, goMissions, goTab, openMissions, startMission, type } from "./helpers";
 
 const VSFTPD = "/etc/vsftpd.conf";
 const KEYS = "/home/deploy/.ssh/authorized_keys";
@@ -8,7 +8,7 @@ const PASSWORDS = "/etc/cyberlab/passwords";
 
 test("compte neuf, mission 2 ouverte directement : par la clé oubliée dans le FTP anonyme, puis correction validée", async ({ page }) => {
   // Aucune mission réussie avant : « Le serveur oublié » se commence d'emblée.
-  await page.goto("/");
+  await openMissions(page);
   await startMission(page, "Le serveur oublié", "serveur-oublie");
 
   await goTab(page, "Terminal");
@@ -62,7 +62,7 @@ test("compte neuf, mission 2 ouverte directement : par la clé oubliée dans le 
   await expect(panel.getByText(/\+150 XP : 125 pour la correction, 25 pour le renforcement/)).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
 
-  // Accueil : 250 XP de base + 150 de correction et de renforcement.
-  await goHome(page);
+  // Page Missions : 250 XP de base + 150 de correction et de renforcement.
+  await goMissions(page);
   await expect(card(page, "Le serveur oublié").getByText(/^400 \/ \d+ XP$/)).toBeVisible();
 });

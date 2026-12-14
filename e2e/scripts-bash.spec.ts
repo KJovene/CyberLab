@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { expectNoPageScroll, missionReady, run, runSaved, startMission } from "./helpers";
+import { expectNoPageScroll, missionReady, openMissions, run, runSaved, startMission } from "./helpers";
 
 /**
  * Scripts bash écrits dans l'onglet Code d'une mission : copiés dans ~/scripts de la machine du joueur
@@ -20,7 +20,7 @@ const code = (page: Page) => page.getByRole("region", { name: "Code" });
 
 test("script bash : écrit dans l'onglet Code, enregistré, chmod +x, exécuté, restauré au rechargement", async ({ page }, info) => {
   test.setTimeout(120_000);
-  await page.goto("/");
+  await openMissions(page);
   await startMission(page, "Premier contact", "initiation");
 
   // Nouveau fichier verif.sh dans l'onglet Code.

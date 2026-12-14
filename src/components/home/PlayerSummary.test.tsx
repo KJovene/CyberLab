@@ -50,12 +50,22 @@ describe("PlayerSummary", () => {
     expect(bar.firstElementChild).toHaveClass("bg-sodium");
     expect(bar.firstElementChild).toHaveStyle({ width: "35%" });
   });
-  it("toutes terminées mais rang suivant encore atteignable (en rejouant) : objectif affiché", () => {
+  it("toutes terminées mais rang suivant encore atteignable (en rejouant) : objectif affiché, et « tout terminé »", () => {
     render(<PlayerSummary username="zoe" totalXp={600} rank={rankFor(600)} maxXp={956} allDone />);
     expect(screen.getByText("Encore 200 XP pour devenir Pentesteur")).toBeInTheDocument();
-    expect(screen.queryByText(/D'autres missions arriveront/)).toBeNull();
+    // L'accueil n'a plus la grille des missions : le message « tout terminé » est toujours donné.
+    expect(screen.getByText("Toutes les missions terminées. D'autres missions arriveront.")).toHaveClass("text-signal");
     const bar = screen.getByRole("progressbar");
     expect(bar.getAttribute("aria-valuetext")).toBeNull();
     expect(bar.firstElementChild).toHaveClass("bg-sodium");
+  });
+  it("toutes terminées au rang maximal : rang et « tout terminé »", () => {
+    render(<PlayerSummary username="zoe" totalXp={1600} rank={rankFor(1600)} maxXp={1819} allDone />);
+    expect(screen.getByText("Rang maximal atteint")).toBeInTheDocument();
+    expect(screen.getByText("Toutes les missions terminées. D'autres missions arriveront.")).toBeInTheDocument();
+  });
+  it("missions restantes : pas de message « tout terminé »", () => {
+    render(<PlayerSummary username="zoe" totalXp={600} rank={rankFor(600)} maxXp={956} />);
+    expect(screen.queryByText(/Toutes les missions terminées/)).toBeNull();
   });
 });

@@ -34,9 +34,9 @@ type Props = {
 };
 
 /**
- * Carte de mission : parcours (« Bases Linux · 3/6 »), thématique, niveau, format, résumé, étiquettes (4 au
- * plus, outils d'abord), statut (à faire, en cours, terminée), XP et actions associées. Toutes les missions
- * sont ouvertes.
+ * Carte de mission : parcours et format (« Bases Linux · 3/6 · Scénario »), thématique, niveau, résumé,
+ * étiquettes (4 au plus, outils d'abord), statut (à faire, en cours, terminée), XP et actions associées.
+ * Toutes les missions sont ouvertes.
  */
 export function MissionCard({ mission: m, completedOn }: Props) {
   const router = useRouter();
@@ -91,9 +91,13 @@ export function MissionCard({ mission: m, completedOn }: Props) {
       headingId={titleId}
       className="flex flex-col transition-colors hover:border-brume"
     >
-      {parcours ? (
-        <p className="text-sm text-brume">{`${parcours.parcours.titre} · ${parcours.position}/${parcours.total}`}</p>
-      ) : null}
+      {/* Parcours et format sur une ligne de texte : la rangée thématique / niveau reste sur une seule ligne
+          même dans une colonne étroite (le format y passait seul à la ligne). */}
+      <p className="text-sm text-brume">
+        {parcours
+          ? `${parcours.parcours.titre} · ${parcours.position}/${parcours.total} · ${FORMAT_LABEL[m.format]}`
+          : FORMAT_LABEL[m.format]}
+      </p>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <Badge>{THEMATIQUE_LABEL[m.thematique]}</Badge>
         <span className="flex items-center gap-1.5 text-sm">
@@ -105,7 +109,6 @@ export function MissionCard({ mission: m, completedOn }: Props) {
             {NIVEAU_LABEL[m.niveau]}
           </span>
         </span>
-        <span className="text-sm text-brume">{FORMAT_LABEL[m.format]}</span>
       </div>
       {/* Deux lignes au plus : la grille reste dense (le texte entier reste lu par les lecteurs d'écran). */}
       <p className="mt-3 line-clamp-2 text-base text-brume">{m.summary}</p>

@@ -43,11 +43,37 @@ export async function goHome(page: Page) {
   await expect(page).toHaveURL(/\/$/);
 }
 
-/** Carte d'une mission sur l'accueil, retrouvée par son titre. */
-export const card = (page: Page, title: string) =>
-  page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) });
+/** Page Missions affichée et hydratée (la recherche et les filtres répondent). */
+export async function missionsReady(page: Page) {
+  await expect(page.getByRole("heading", { level: 1, name: "Missions" })).toBeVisible();
+  await expect(page.locator("[data-hydrated=true]:visible")).toHaveCount(1);
+}
 
-/** Toutes les missions sont ouvertes : chaque carte propose « Commencer », aucune « Réussis d'abord ». */
+/** Page Missions par la navigation principale (barre latérale ou tiroir). */
+export async function goMissions(page: Page) {
+  await navigate(page, "Missions");
+  await expect(page).toHaveURL(/\/missions$/);
+  await missionsReady(page);
+}
+
+/** Page Missions ouverte par son adresse. */
+export async function openMissions(page: Page) {
+  await page.goto("/missions");
+  await missionsReady(page);
+}
+
+/**
+ * Carte d'une mission retrouvée par son titre : sur la page Missions, ou dans « Reprendre » sur l'accueil.
+ * Next garde les pages quittées, masquées : `getByRole` ne voit que la page affichée.
+ */
+export const card = (page: Page, title: string) =>
+  page.getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: title, exact: true }) });
+
+/** Accueil : un parcours (« Tes parcours »), retrouvé par son titre. */
+export const parcoursCard = (page: Page, title: string) =>
+  page.getByRole("region", { name: "Tes parcours" }).getByRole("group", { name: title, exact: true });
+
+/** Sur la page Missions : toutes les missions sont ouvertes, chaque carte propose « Commencer », aucune « Réussis d'abord ». */
 export async function expectAllOpen(page: Page, titles: readonly string[]) {
   for (const title of titles) await expect(card(page, title).getByRole("link", { name: "Commencer" })).toBeVisible();
   await expect(page.getByText(/Réussis d'abord/)).toHaveCount(0);
@@ -62,7 +88,7 @@ export async function missionReady(page: Page, slug?: string) {
   await expect(page.locator("[data-hydrated=true]:visible")).toHaveCount(1);
 }
 
-/** Depuis l'accueil affiché : « Commencer » sur la carte de la mission, puis attente de l'écran. */
+/** Depuis la page Missions affichée : « Commencer » sur la carte de la mission, puis attente de l'écran. */
 export async function startMission(page: Page, title: string, slug: string) {
   await card(page, title).getByRole("link", { name: "Commencer" }).click();
   await missionReady(page, slug);

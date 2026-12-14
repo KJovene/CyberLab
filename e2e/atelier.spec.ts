@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, hideNextDevOverlay, test } from "./fixtures";
-import { goHome, navigate, startMission } from "./helpers";
+import { goMissions, navigate, startMission } from "./helpers";
 
 /** Premier chargement de Pyodide (≈ 14 Mo depuis le serveur de dev, contexte de navigateur neuf). */
 const PYTHON_LOAD_TIMEOUT = 60_000;
@@ -175,7 +175,7 @@ test.describe("Atelier : même fichier ouvert ailleurs", () => {
     await expect(editor(page, BONJOUR)).toContainText("Bonjour depuis CyberLab");
 
     // Mission « Premier contact », onglet Code : le même fichier est modifié et enregistré.
-    await goHome(page);
+    await goMissions(page);
     // L'Atelier reste monté (masqué) : seul l'écran affiché compte.
     await startMission(page, "Premier contact", "initiation");
     const codeTab = page.getByRole("tab", { name: "Code" });

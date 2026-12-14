@@ -1,19 +1,13 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { MissionCard } from "@/components/home/MissionCard";
+import { ParcoursList } from "@/components/home/ParcoursList";
 import { PlayerSummary } from "@/components/home/PlayerSummary";
+import { ResumeList } from "@/components/home/ResumeList";
 import { MenuButton } from "@/components/shell/MenuButton";
 import { Logo } from "@/components/ui/Logo";
 import { getDb } from "@/server/db/client";
 import { getDashboard } from "@/server/progress";
 import { requireUser } from "@/server/session";
-
-const DATE_FORMAT = new Intl.DateTimeFormat("fr-FR", {
-  timeZone: "Europe/Paris",
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
 
 /** Partie dynamique (session, progression) : sous `<Suspense>` à cause de `cacheComponents`. */
 async function Dashboard() {
@@ -33,18 +27,9 @@ async function Dashboard() {
           allDone={dashboard.missions.every((m) => m.state === "terminee")}
         />
       </div>
-      <h2 className="mt-10 mb-3 text-lg font-bold text-papier">Missions</h2>
-      {/* Grille : autant de colonnes d'au moins 22 rem que la largeur le permet (une seule sur téléphone). */}
-      <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
-        {dashboard.missions.map((m) => (
-          <li key={m.id} className="grid">
-            <MissionCard
-              mission={m}
-              completedOn={m.completedAt ? DATE_FORMAT.format(new Date(m.completedAt)) : null}
-            />
-          </li>
-        ))}
-      </ol>
+      {/* La grille complète des missions vit sur /missions ; ici, la reprise et les parcours. */}
+      <ResumeList missions={dashboard.missions} />
+      <ParcoursList missions={dashboard.missions} />
     </>
   );
 }
