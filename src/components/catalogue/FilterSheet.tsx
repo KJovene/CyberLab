@@ -22,13 +22,15 @@ type Props = {
   active: boolean;
   /** Nombre de missions affichées avec les filtres actuels. */
   resultCount: number;
+  /** Reçoit le focus à la fermeture si le bouton « Filtres » n'est plus affiché (écran élargi). */
+  fallbackFocus?: () => HTMLElement | null;
 };
 
 /**
  * Filtres du téléphone : le bouton « Filtres » (nombre de valeurs choisies) ouvre un panneau qui monte du
  * bas. Chaque case s'applique tout de suite ; « Voir N missions » referme le panneau.
  */
-export function FilterSheet({ facets, filters, onToggle, onClear, active, resultCount }: Props) {
+export function FilterSheet({ facets, filters, onToggle, onClear, active, resultCount, fallbackFocus }: Props) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const chosen = shownCriteria(facets).reduce((n, c) => n + filters[c].length, 0);
@@ -57,6 +59,7 @@ export function FilterSheet({ facets, filters, onToggle, onClear, active, result
           resultCount={resultCount}
           onClose={() => setOpen(false)}
           returnFocus={opener}
+          fallbackFocus={fallbackFocus}
         />
       ) : null}
     </>
@@ -93,7 +96,8 @@ function Sheet({
   resultCount,
   onClose,
   returnFocus,
-}: Omit<Props, "facets"> & { facets: FacetCounts; onClose: () => void; returnFocus: RefObject<HTMLElement | null> }) {
+  fallbackFocus,
+}: Props & { onClose: () => void; returnFocus: RefObject<HTMLElement | null> }) {
   const panel = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -103,9 +107,11 @@ function Sheet({
     const opener = returnFocus.current;
     closeButton.current?.focus();
     return () => {
-      if (opener?.isConnected) opener.focus();
+      // Bouton « Filtres » masqué (écran passé en largeur tablette) : premier bouton de la barre de filtres.
+      const shown = opener?.isConnected && (opener.checkVisibility?.() ?? true);
+      (shown ? opener : fallbackFocus?.())?.focus();
     };
-  }, [returnFocus]);
+  }, [returnFocus, fallbackFocus]);
 
   useEffect(() => {
     const html = document.documentElement;

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MISSIONS, trackHistory } from "./testing";
@@ -81,6 +81,29 @@ describe("panneau de filtres (téléphone)", () => {
     expect(within(sheet).getByRole("button", { name: "Fermer les filtres" })).toHaveFocus();
     await user.tab({ shift: true });
     expect(voir).toHaveFocus();
+  });
+
+  it("écran élargi (rotation) : le panneau se ferme, le focus va au premier bouton de la barre de filtres", async () => {
+    const user = userEvent.setup();
+    let onChange: ((e: { matches: boolean }) => void) | undefined;
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: (_: string, l: (e: { matches: boolean }) => void) => {
+        onChange = l;
+      },
+      removeEventListener: () => {},
+    }));
+    try {
+      render(<Catalogue missions={MISSIONS} completedOn={{}} />);
+      await user.click(opener());
+      // Au-delà de `md`, le bouton « Filtres » est masqué.
+      opener().checkVisibility = () => false;
+      act(() => onChange?.({ matches: true }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("button", { name: /^Thématique/ })).toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("« Effacer les filtres » dans le panneau quand un filtre est actif", async () => {

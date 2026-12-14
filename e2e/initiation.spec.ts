@@ -165,5 +165,5 @@ test("phase de correction : rapport, correction validée, reprise et XP", async 
 
   // Accueil : 100 XP de base + 50 de correction + 10 de renforcement.
   await goHome(page);
-  await expect(card(page, "Premier contact").getByText("160 XP", { exact: true })).toBeVisible();
+  await expect(card(page, "Premier contact").getByText(/^160 \/ \d+ XP$/)).toBeVisible();
 });

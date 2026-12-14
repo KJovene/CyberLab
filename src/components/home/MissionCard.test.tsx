@@ -28,6 +28,7 @@ const base: DashboardMission = {
   updatedAt: null,
   completedAt: null,
   xp: 0,
+  maxXp: 175,
   paths: { found: 0, total: 1 },
   fix: "a-faire",
 };
@@ -73,6 +74,8 @@ describe("MissionCard", () => {
     const { rerender } = render(<MissionCard mission={base} />);
     expect(screen.getByText("Scénario")).toBeInTheDocument();
     expect(screen.getByText("À faire")).toBeInTheDocument();
+    // XP à gagner avant la réussite.
+    expect(screen.getByText("jusqu'à 175 XP")).toBeInTheDocument();
     expect(screen.getByText("Premiers pas · 1/3")).toBeInTheDocument();
     rerender(<MissionCard mission={{ ...base, id: "linux-droits", format: "outil" }} />);
     expect(screen.getByText("Atelier outil")).toBeInTheDocument();
@@ -80,6 +83,16 @@ describe("MissionCard", () => {
     // Hors parcours : pas de ligne de parcours.
     rerender(<MissionCard mission={{ ...base, id: "atelier-inconnu" }} />);
     expect(screen.queryByText(/·\s*\d+\/\d+$/)).toBeNull();
+  });
+
+  it("densité : statut en texte (pas une pastille) sur la ligne de l'action, résumé sur deux lignes", () => {
+    render(<MissionCard mission={base} />);
+    const status = screen.getByText("À faire");
+    expect(status.className).not.toMatch(/(^|\s)border/);
+    const row = status.closest("[data-pied]");
+    expect(row).not.toBeNull();
+    expect(row).toContainElement(screen.getByRole("link", { name: "Commencer" }));
+    expect(screen.getByText("Un résumé.")).toHaveClass("line-clamp-2");
   });
 
   it("étiquettes : 4 au plus, outils d'abord, le reste compté", () => {
@@ -112,6 +125,7 @@ describe("MissionCard", () => {
     const fetchMock = stubFetch();
     render(<MissionCard mission={{ ...base, state: "en-cours", run: { done: 2, total: 5, captured: false } }} />);
     expect(screen.getByText("En cours · 2/5 objectifs")).toBeInTheDocument();
+    expect(screen.getByText("jusqu'à 175 XP")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Reprendre" }).getAttribute("href")).toBe("/missions/initiation");
     await user.click(screen.getByRole("button", { name: "Recommencer" }));
     expect(fetchMock).not.toHaveBeenCalled();
@@ -159,8 +173,9 @@ describe("MissionCard", () => {
     const user = userEvent.setup();
     const fetchMock = stubFetch();
     render(<MissionCard mission={done} completedOn="08/12/2026" />);
-    expect(screen.getByText("✓ Terminée le 08/12/2026")).toBeInTheDocument();
-    expect(screen.getByText("100 XP")).toBeInTheDocument();
+    expect(screen.getByText("Terminée le 08/12/2026")).toBeInTheDocument();
+    expect(screen.getByText("100 / 175 XP")).toBeInTheDocument();
+    expect(screen.queryByText(/jusqu'à/)).toBeNull();
     expect(screen.getByRole("link", { name: "Revoir" }).getAttribute("href")).toBe("/missions/initiation");
     expect(screen.queryByRole("link", { name: "Reprendre" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Rejouer" }));
@@ -170,8 +185,8 @@ describe("MissionCard", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/missions/initiation"));
     expect(fetchMock).toHaveBeenCalledWith("/api/missions/initiation/run", { method: "DELETE" });
     // La réussite et l'XP restent affichées.
-    expect(screen.getByText("✓ Terminée le 08/12/2026")).toBeInTheDocument();
-    expect(screen.getByText("100 XP")).toBeInTheDocument();
+    expect(screen.getByText("Terminée le 08/12/2026")).toBeInTheDocument();
+    expect(screen.getByText("100 / 175 XP")).toBeInTheDocument();
   });
 
   it("Rejouer : Annuler n'efface rien", async () => {
@@ -205,7 +220,7 @@ describe("MissionCard", () => {
     render(
       <MissionCard mission={{ ...done, run: { done: 1, total: 5, captured: false } }} completedOn="08/12/2026" />,
     );
-    expect(screen.getByText("✓ Terminée le 08/12/2026")).toBeInTheDocument();
+    expect(screen.getByText("Terminée le 08/12/2026")).toBeInTheDocument();
     expect(screen.getByText("En cours · 1/5 objectifs")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Reprendre" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Recommencer" })).toBeInTheDocument();

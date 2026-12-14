@@ -44,8 +44,8 @@ test("parcours Bases Linux : ouvert d'emblée ; « Les journaux du serveur » jo
   // Accueil : la mission est terminée, un chemin sur deux.
   await goHome(page);
   const c = card(page, "Les journaux du serveur");
-  await expect(c.getByText(/✓ Terminée/)).toBeVisible();
-  await expect(c.getByText("100 XP", { exact: true })).toBeVisible();
+  await expect(c.getByText(/^Terminée le/)).toBeVisible();
+  await expect(c.getByText(/^100 \/ \d+ XP$/)).toBeVisible();
   await expect(c.getByText("Chemins trouvés : 1/2")).toBeVisible();
 });
 
@@ -130,6 +130,6 @@ test("« Automatiser » jouée de bout en bout : script écrit dans l'onglet Cod
   // Accueil : terminée, un chemin sur deux.
   await goHome(page);
   const c = card(page, "Automatiser");
-  await expect(c.getByText(/✓ Terminée/)).toBeVisible();
+  await expect(c.getByText(/^Terminée le/)).toBeVisible();
   await expect(c.getByText("Chemins trouvés : 1/2")).toBeVisible();
 });

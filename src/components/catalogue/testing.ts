@@ -42,6 +42,7 @@ const base: Omit<DashboardMission, "id" | "title" | "order" | "thematique" | "ni
   updatedAt: null,
   completedAt: null,
   xp: 0,
+  maxXp: 175,
   paths: { found: 0, total: 1 },
   fix: null,
 };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   applyFilters,
   CRITERIA,
@@ -89,10 +89,18 @@ export function Catalogue({ missions, completedOn }: Props) {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  // Recherche pas encore écrite : écrite ~200 ms après la dernière touche, ou tout de suite au premier clic
+  // (phase de capture, avant le lien : `<Link>`, barre latérale, « Commencer »). Écrite plus tard, pendant
+  // une navigation qui attend le serveur, elle l'annulerait (Next fond le `replaceState` dans son routeur).
   useEffect(() => {
     if (text === written) return;
-    const timer = window.setTimeout(() => commit({ ...addressFilters(), q: text }, "replace"), TYPING_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    const flush = () => commit({ ...addressFilters(), q: text }, "replace");
+    const timer = window.setTimeout(flush, TYPING_DELAY_MS);
+    document.addEventListener("click", flush, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("click", flush, true);
+    };
   }, [text, written, commit]);
 
   const toggle: ToggleFilter = (c, v) => {
@@ -111,6 +119,8 @@ export function Catalogue({ missions, completedOn }: Props) {
   const results = useMemo(() => (active ? applyFilters(missions, filters) : missions), [active, missions, filters]);
   const facets = useMemo(() => facetCounts(missions, filters), [missions, filters]);
   const grouped = useMemo(() => sections(missions), [missions]);
+  const bar = useRef<HTMLDivElement>(null);
+  const firstFilterButton = useCallback(() => bar.current?.querySelector<HTMLElement>("button") ?? null, []);
   const chosen = CRITERIA.flatMap((c) => (filters[c] as CriterionValue[]).map((v) => ({ c, v })));
 
   return (
@@ -124,12 +134,16 @@ export function Catalogue({ missions, completedOn }: Props) {
           onClear={clear}
           active={active}
           resultCount={results.length}
+          fallbackFocus={firstFilterButton}
         />
       </div>
       <div className="mt-3">
-        <FilterBar facets={facets} filters={filters} onToggle={toggle} />
+        <FilterBar rootRef={bar} facets={facets} filters={filters} onToggle={toggle} />
       </div>
-      {active ? <ActiveFilters chosen={chosen} onRemove={toggle} onClear={clear} /> : null}
+      {active ? (
+        // Sans résultat, « Effacer les filtres » est proposé par le message (un seul bouton).
+        <ActiveFilters chosen={chosen} onRemove={toggle} onClear={results.length > 0 ? clear : undefined} />
+      ) : null}
       <p role="status" aria-live="polite" className="mt-4 text-sm text-brume">
         {active && results.length === 0 ? "Aucune mission" : missionCount(results.length)}
       </p>
@@ -152,7 +166,7 @@ function ActiveFilters({
 }: {
   chosen: { c: Criterion; v: CriterionValue }[];
   onRemove: ToggleFilter;
-  onClear: () => void;
+  onClear?: () => void;
 }) {
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -178,9 +192,11 @@ function ActiveFilters({
           })}
         </ul>
       ) : null}
-      <Button variant="ghost" onClick={onClear}>
-        Effacer les filtres
-      </Button>
+      {onClear ? (
+        <Button variant="ghost" onClick={onClear}>
+          Effacer les filtres
+        </Button>
+      ) : null}
     </div>
   );
 }

@@ -10,12 +10,12 @@ type GridProps = {
 };
 
 /**
- * Grille de cartes : autant de colonnes d'au moins 22 rem que la largeur le permet (une seule sur
- * téléphone) ; une carte seule garde la largeur d'une colonne.
+ * Grille de cartes : autant de colonnes d'au moins 19 rem que la largeur le permet — trois à 1280 px barre
+ * latérale dépliée, une seule sur téléphone ; une carte seule garde la largeur d'une colonne.
  */
 export function MissionGrid({ missions, completedOn, className = "" }: GridProps) {
   return (
-    <ol className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4 ${className}`}>
+    <ol className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4 ${className}`}>
       {missions.map((m) => (
         <li key={m.id} className="grid">
           <MissionCard mission={m} completedOn={completedOn[m.id] ?? null} />

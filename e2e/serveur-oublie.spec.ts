@@ -64,5 +64,5 @@ test("compte neuf, mission 2 ouverte directement : par la clé oubliée dans le 
 
   // Accueil : 250 XP de base + 150 de correction et de renforcement.
   await goHome(page);
-  await expect(card(page, "Le serveur oublié").getByText("400 XP", { exact: true })).toBeVisible();
+  await expect(card(page, "Le serveur oublié").getByText(/^400 \/ \d+ XP$/)).toBeVisible();
 });

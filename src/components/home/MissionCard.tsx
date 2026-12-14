@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
 import { ETIQUETTES } from "@/catalogue/etiquettes";
-import { STATUT_LABEL } from "@/catalogue/filters";
+import { STATUT_LABEL, type Statut } from "@/catalogue/filters";
 import { parcoursOf } from "@/catalogue/parcours";
 import { FORMAT_LABEL, NIVEAU_LABEL, THEMATIQUE_LABEL } from "@/catalogue/thematiques";
 import type { DashboardMission } from "@/server/progress";
@@ -22,6 +22,10 @@ const ETIQUETTE_RANK = new Map(
   [...ETIQUETTES.filter((e) => e.type === "outil"), ...ETIQUETTES.filter((e) => e.type === "notion")].map((e, i) => [e.id, i]),
 );
 const ETIQUETTE_LABEL = new Map(ETIQUETTES.map((e) => [e.id, e.label]));
+
+/** Statut sur la carte : un point de couleur et un texte (pas une pastille, qu'on prendrait pour un bouton). */
+const STATUS_DOT: Record<Statut, string> = { nouvelle: "bg-brume", "en-cours": "bg-sodium", terminee: "bg-signal" };
+const STATUS_TEXT: Record<Statut, string> = { nouvelle: "text-papier", "en-cours": "text-sodium", terminee: "text-signal" };
 
 type Props = {
   mission: DashboardMission;
@@ -76,6 +80,7 @@ export function MissionCard({ mission: m, completedOn }: Props) {
   const parcours = parcoursOf(m.id);
   const etiquettes = [...m.etiquettes].sort((a, b) => (ETIQUETTE_RANK.get(a) ?? 0) - (ETIQUETTE_RANK.get(b) ?? 0));
   const hidden = etiquettes.length - MAX_ETIQUETTES;
+  const status: Statut = finished ? "terminee" : inProgress ? "en-cours" : "nouvelle";
 
   return (
     // Carte jouable : sa bordure s'éclaire au survol (les actions ont leur propre survol).
@@ -84,7 +89,7 @@ export function MissionCard({ mission: m, completedOn }: Props) {
       title={m.title}
       headingLevel={3}
       headingId={titleId}
-      className="transition-colors hover:border-brume"
+      className="flex flex-col transition-colors hover:border-brume"
     >
       {parcours ? (
         <p className="text-sm text-brume">{`${parcours.parcours.titre} · ${parcours.position}/${parcours.total}`}</p>
@@ -102,7 +107,8 @@ export function MissionCard({ mission: m, completedOn }: Props) {
         </span>
         <span className="text-sm text-brume">{FORMAT_LABEL[m.format]}</span>
       </div>
-      <p className="mt-3 text-base text-brume">{m.summary}</p>
+      {/* Deux lignes au plus : la grille reste dense (le texte entier reste lu par les lecteurs d'écran). */}
+      <p className="mt-3 line-clamp-2 text-base text-brume">{m.summary}</p>
       {etiquettes.length > 0 ? (
         <ul aria-label="Étiquettes" className="mt-3 flex flex-wrap gap-1.5">
           {etiquettes.slice(0, MAX_ETIQUETTES).map((id) => (
@@ -119,67 +125,77 @@ export function MissionCard({ mission: m, completedOn }: Props) {
         </ul>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
-        {!finished && !inProgress ? <Badge>{STATUT_LABEL.nouvelle}</Badge> : null}
-        {finished ? (
-          <>
-            <Badge tone="success">✓ Terminée{completedOn ? ` le ${completedOn}` : ""}</Badge>
-            <span className="text-papier">{m.xp} XP</span>
-            <span className="text-brume">
-              Chemins trouvés : {m.paths.found}/{m.paths.total}
-            </span>
-            {m.fix === "validee" ? (
-              <span className="text-signal">Correction ✓</span>
-            ) : m.fix === "a-faire" ? (
-              <span className="text-sodium">Correction à faire</span>
-            ) : null}
-          </>
-        ) : null}
-        {inProgress && m.run ? (
-          <span className="text-sodium">
-            En cours · {m.run.done}/{m.run.total} objectifs
+      {finished ? (
+        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          <span className="text-brume">
+            Chemins trouvés : {m.paths.found}/{m.paths.total}
           </span>
-        ) : null}
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        {inProgress ? (
-          <>
-            <Button variant="primary" href={href} aria-describedby={titleId}>
-              Reprendre
-            </Button>
-            <RestartButton onConfirm={resetAndOpen} />
-          </>
-        ) : finished ? (
-          <>
-            {reviewable ? (
-              <Button variant="secondary" href={href} aria-describedby={titleId}>
-                Revoir
-              </Button>
-            ) : null}
-            {m.run ? (
-              // La partie terminée conservée (« Revoir ») serait effacée : confirmation en deux temps.
-              // La réussite et l'XP acquises restent.
-              <RestartButton
-                onConfirm={resetAndOpen}
-                label="Rejouer"
-                question="Effacer ta partie terminée et rejouer ?"
-                confirmLabel="Oui, rejouer"
-                variant="primary"
-                disabled={pending}
-                aria-describedby={titleId}
-              />
-            ) : (
-              // Rien à effacer : la mission s'ouvre sur une partie neuve.
+          {m.fix === "validee" ? (
+            <span className="text-signal">Correction ✓</span>
+          ) : m.fix === "a-faire" ? (
+            <span className="text-sodium">Correction à faire</span>
+          ) : null}
+        </p>
+      ) : null}
+      {/* Pied : statut et XP (texte, pas une pastille) sur la ligne des actions. */}
+      <div data-pied="" className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-3 pt-4">
+        {/* Statut puis XP sur deux lignes courtes : le bouton tient à côté même dans une colonne étroite. */}
+        <div className="min-w-0 text-sm">
+          <p className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${STATUS_DOT[status]}`} />
+            <span className={STATUS_TEXT[status]}>
+              {finished
+                ? `${STATUT_LABEL.terminee}${completedOn ? ` le ${completedOn}` : ""}`
+                : inProgress && m.run
+                  ? `${STATUT_LABEL["en-cours"]} · ${m.run.done}/${m.run.total} objectifs`
+                  : STATUT_LABEL.nouvelle}
+            </span>
+          </p>
+          <p className="pl-3.5 text-papier">{finished ? `${m.xp} / ${m.maxXp} XP` : `jusqu'à ${m.maxXp} XP`}</p>
+          {finished && inProgress && m.run ? (
+            <p className="pl-3.5 text-sodium">{`${STATUT_LABEL["en-cours"]} · ${m.run.done}/${m.run.total} objectifs`}</p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {inProgress ? (
+            <>
               <Button variant="primary" href={href} aria-describedby={titleId}>
-                Rejouer
+                Reprendre
               </Button>
-            )}
-          </>
-        ) : (
-          <Button variant="primary" href={href} aria-describedby={titleId}>
-            Commencer
-          </Button>
-        )}
+              <RestartButton onConfirm={resetAndOpen} />
+            </>
+          ) : finished ? (
+            <>
+              {reviewable ? (
+                <Button variant="secondary" href={href} aria-describedby={titleId}>
+                  Revoir
+                </Button>
+              ) : null}
+              {m.run ? (
+                // La partie terminée conservée (« Revoir ») serait effacée : confirmation en deux temps.
+                // La réussite et l'XP acquises restent.
+                <RestartButton
+                  onConfirm={resetAndOpen}
+                  label="Rejouer"
+                  question="Effacer ta partie terminée et rejouer ?"
+                  confirmLabel="Oui, rejouer"
+                  variant="primary"
+                  disabled={pending}
+                  aria-describedby={titleId}
+                />
+              ) : (
+                // Rien à effacer : la mission s'ouvre sur une partie neuve.
+                <Button variant="primary" href={href} aria-describedby={titleId}>
+                  Rejouer
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button variant="primary" href={href} aria-describedby={titleId}>
+              Commencer
+            </Button>
+          )}
+        </div>
       </div>
       {error ? (
         <p role="alert" className="mt-2 text-sm text-alerte">

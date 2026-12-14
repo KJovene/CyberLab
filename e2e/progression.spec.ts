@@ -91,8 +91,8 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await expect(page.getByRole("heading", { name: "Mission accomplie" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sauvegardé" })).toBeVisible();
   await goHome(page);
-  await expect(card(page).getByText(/✓ Terminée le \d{2}\/\d{2}\/\d{4}/)).toBeVisible();
-  await expect(card(page).getByText("100 XP", { exact: true })).toBeVisible();
+  await expect(card(page).getByText(/^Terminée le \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+  await expect(card(page).getByText(/^100 \/ \d+ XP$/)).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "67");
   await expect(page.getByText("Encore 50 XP pour devenir Apprenti").locator("visible=true")).toBeVisible();
 
@@ -111,8 +111,8 @@ test("parcours complet : inscription, reprise, déconnexion, réussite, revoir, 
   await goTab(page, "Terminal");
   await expect(page.getByRole("log").locator("div")).toHaveCount(0);
   await goHome(page);
-  await expect(card(page).getByText(/✓ Terminée le/)).toBeVisible();
-  await expect(card(page).getByText("100 XP", { exact: true })).toBeVisible();
+  await expect(card(page).getByText(/^Terminée le/)).toBeVisible();
+  await expect(card(page).getByText(/^100 \/ \d+ XP$/)).toBeVisible();
 
   expect(errors.filter((e) => /hydrat/i.test(e)), "erreurs d'hydratation").toEqual([]);
 });

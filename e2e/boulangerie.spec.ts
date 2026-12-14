@@ -62,5 +62,5 @@ test("mission 1 par la sauvegarde exposée, puis correction validée", async ({ 
 
   // Accueil : 150 XP de base + 75 de correction + 15 de renforcement (nouveau mot de passe robuste).
   await goHome(page);
-  await expect(card(page, "La boulangerie en ligne").getByText("240 XP", { exact: true })).toBeVisible();
+  await expect(card(page, "La boulangerie en ligne").getByText(/^240 \/ \d+ XP$/)).toBeVisible();
 });

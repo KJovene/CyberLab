@@ -141,8 +141,8 @@ describe("Catalogue", () => {
     await user.type(search(), "kerberos");
     expect(status()).toHaveTextContent("Aucune mission");
     expect(screen.getByText(/Aucune mission ne correspond/)).toBeInTheDocument();
-    const clear = screen.getAllByRole("button", { name: "Effacer les filtres" });
-    await user.click(clear[clear.length - 1]);
+    // Un seul « Effacer les filtres » : celui du message.
+    await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     expect(search()).toHaveValue("");
     expect(status()).toHaveTextContent("9 missions");
   });
@@ -154,9 +154,9 @@ describe("Catalogue", () => {
     cleanup();
     renderAt("?niveau=4");
     expect(screen.getByText(/Aucune mission ne correspond/)).toBeInTheDocument();
-    const clear = screen.getAllByRole("button", { name: "Effacer les filtres" });
-    expect(clear.length).toBeGreaterThan(0);
-    await user.click(clear[0]);
+    // La valeur choisie reste rappelée (et retirable) ; un seul bouton pour tout effacer.
+    expect(screen.getByRole("button", { name: "Retirer le filtre Expert" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     expect(address()).toBe("");
     expect(status()).toHaveTextContent("9 missions");
   });
@@ -204,6 +204,32 @@ describe("Catalogue", () => {
     expect(search()).toHaveValue("journaux");
     await waitFor(() => expect(address()).toBe("?q=journaux"));
     expect(search()).toHaveValue("journaux");
+  });
+
+  it("recherche pas encore écrite : un clic (lien, navigation) l'écrit d'abord dans l'adresse", async () => {
+    const user = userEvent.setup();
+    renderAt();
+    const seen: string[] = [];
+    const elsewhere = document.createElement("a");
+    elsewhere.href = "#ailleurs";
+    elsewhere.textContent = "Ailleurs";
+    elsewhere.addEventListener("click", (e) => {
+      e.preventDefault();
+      seen.push(window.location.search);
+    });
+    document.body.append(elsewhere);
+    try {
+      await user.type(search(), "journaux");
+      expect(address()).toBe("");
+      await user.click(elsewhere);
+      // Écrite avant que le lien ne réagisse : l'écriture différée ne peut plus annuler sa navigation.
+      expect(seen).toEqual(["?q=journaux"]);
+      // Plus rien en attente.
+      await new Promise((r) => setTimeout(r, 300));
+      expect(address()).toBe("?q=journaux");
+    } finally {
+      elsewhere.remove();
+    }
   });
 
   it("champ de recherche limité à 100 caractères", () => {

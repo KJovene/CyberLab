@@ -819,6 +819,9 @@ describe("mission 1 (boulangerie) : ouverte d'emblée, chemins trouvés", () => 
       ["linux-script", { found: 0, total: 2 }, null],
     ]);
     expect(d.maxXp).toBe(missions.reduce((n, m) => n + maxMissionXp(m), 0));
+    // XP maximale de chaque mission (affichée sur la carte avant la réussite), quel que soit l'état.
+    expect(d.missions.map((m) => [m.id, m.maxXp])).toEqual(missions.map((m) => [m.id, maxMissionXp(m)]));
+    expect(d.missions.reduce((n, m) => n + m.maxXp, 0)).toBe(d.maxXp);
   });
 });
 

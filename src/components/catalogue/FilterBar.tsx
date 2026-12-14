@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { CRITERIA, type Criterion, type FacetCounts, type Filters } from "@/catalogue/filters";
 import { ChevronDownIcon } from "@/components/shell/icons";
 import { CRITERION_LABEL, missionCount, valueLabel, type CriterionValue } from "./labels";
@@ -59,6 +59,8 @@ export function FacetOptions({
 export const shownCriteria = (facets: FacetCounts) => CRITERIA.filter((c) => facets[c].length > 0);
 
 type Props = {
+  /** Racine de la barre (le panneau du téléphone y rend le focus quand l'écran s'élargit). */
+  rootRef?: RefObject<HTMLDivElement | null>;
   facets: FacetCounts;
   filters: Filters;
   onToggle: ToggleFilter;
@@ -68,10 +70,16 @@ type Props = {
  * Filtres de la tablette et de l'ordinateur : une liste déroulante à cases à cocher par critère, une seule
  * ouverte à la fois. Échap la referme (focus rendu à son bouton), comme un clic ou un focus ailleurs.
  */
-export function FilterBar({ facets, filters, onToggle }: Props) {
+export function FilterBar({ rootRef, facets, filters, onToggle }: Props) {
   const [open, setOpen] = useState<Criterion | null>(null);
+  // Stable : les écouteurs de la liste ouverte ne sont pas réinscrits à chaque rendu. Fermer une liste ne
+  // referme pas celle qui vient de s'ouvrir.
+  const onOpenChange = useCallback(
+    (c: Criterion, next: boolean) => setOpen((current) => (next ? c : current === c ? null : current)),
+    [],
+  );
   return (
-    <div role="group" aria-label="Filtres" className="hidden flex-wrap items-center gap-2 md:flex">
+    <div ref={rootRef} role="group" aria-label="Filtres" className="hidden flex-wrap items-center gap-2 md:flex">
       {shownCriteria(facets).map((c) => (
         <FilterMenu
           key={c}
@@ -80,7 +88,7 @@ export function FilterBar({ facets, filters, onToggle }: Props) {
           selected={filters[c]}
           onToggle={onToggle}
           open={open === c}
-          onOpenChange={(next) => setOpen(next ? c : null)}
+          onOpenChange={onOpenChange}
         />
       ))}
     </div>
@@ -100,7 +108,7 @@ function FilterMenu({
   selected: readonly CriterionValue[];
   onToggle: ToggleFilter;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange: (c: Criterion, open: boolean) => void;
 }) {
   const wrapper = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -112,12 +120,12 @@ function FilterMenu({
   useEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
-      if (e.target instanceof Node && !wrapper.current?.contains(e.target)) onOpenChange(false);
+      if (e.target instanceof Node && !wrapper.current?.contains(e.target)) onOpenChange(criterion, false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      onOpenChange(false);
+      onOpenChange(criterion, false);
       button.current?.focus();
     };
     document.addEventListener("pointerdown", outside);
@@ -128,7 +136,7 @@ function FilterMenu({
       document.removeEventListener("focusin", outside);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onOpenChange]);
+  }, [open, onOpenChange, criterion]);
 
   return (
     <div ref={wrapper} className="relative">
@@ -140,7 +148,7 @@ function FilterMenu({
         onClick={(e) => {
           // Près du bord droit, la liste s'ouvre vers la gauche (jamais de défilement horizontal).
           setAlignRight(e.currentTarget.getBoundingClientRect().left + MENU_WIDTH > window.innerWidth - 16);
-          onOpenChange(!open);
+          onOpenChange(criterion, !open);
         }}
         className={`inline-flex min-h-11 items-center gap-2 rounded-control border px-3 text-base text-papier transition-colors hover:border-brume hover:bg-trait/20 ${
           n > 0 ? "border-sodium" : "border-trait"

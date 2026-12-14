@@ -95,6 +95,30 @@ test("filtres Linux + Débutant, aucun résultat puis Retour du navigateur", asy
   await expect(page.getByRole("button", { name: "Effacer les filtres" })).toBeHidden();
 });
 
+test("recherche pas encore écrite et réseau lent : la navigation lancée aussitôt n'est pas annulée", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "latence réseau émulée par CDP (Chromium)");
+  await page.goto("/missions");
+  await catalogueReady(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 400, downloadThroughput: -1, uploadThroughput: -1 });
+
+  // Clic sur « Commencer » moins de 200 ms après la frappe (écriture différée de la recherche pas encore faite).
+  await searchBox(page).fill("journaux");
+  const card = page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Les journaux du serveur" }) });
+  await card.getByRole("link", { name: "Commencer" }).click();
+  await expect(page).toHaveURL(/\/missions\/linux-journaux$/, { timeout: 15_000 });
+  // La recherche a bien été gardée dans l'entrée quittée.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/missions\?q=journaux$/, { timeout: 15_000 });
+  await expect(searchBox(page)).toHaveValue("journaux");
+
+  // Même chose avec un lien de la barre latérale.
+  await searchBox(page).fill("web");
+  await navigate(page, "Atelier");
+  await expect(page).toHaveURL(/\/atelier$/, { timeout: 15_000 });
+});
+
 test("lien partagé rechargé : recherche et filtres conservés, adresse fabriquée sans erreur", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -171,6 +195,13 @@ test("pas de défilement horizontal, capture", async ({ page }, info) => {
   await catalogueReady(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+  // Densité : trois colonnes à 1280 px barre latérale dépliée, une seule sur téléphone.
+  const lefts = new Set(
+    await page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3 }) })
+      .evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().left))),
+  );
+  if (info.project.name === "desktop") expect(lefts.size, "colonnes à 1280 px").toBeGreaterThanOrEqual(3);
+  if (isPhone(page)) expect(lefts.size, "colonnes sur téléphone").toBe(1);
   await page.screenshot({ path: `test-results/visuel-catalogue-${info.project.name}.png`, fullPage: true, animations: "disabled" });
   await page.goto("/missions");
   await catalogueReady(page);

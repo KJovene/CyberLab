@@ -66,7 +66,7 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
   await expect(debrief.getByRole("link", { name: "Mission suivante : La boulangerie en ligne" })).toBeVisible();
   await home();
   const initiation = card(page, "Premier contact");
-  await expect(initiation.getByText("160 XP", { exact: true })).toBeVisible();
+  await expect(initiation.getByText(/^160 \/ \d+ XP$/)).toBeVisible();
   await expect(initiation.getByText("Chemins trouvés : 1/1")).toBeVisible();
   await expect(initiation.getByText("Correction ✓")).toBeVisible();
 
@@ -142,8 +142,9 @@ test("campagne complète : initiation, boulangerie, serveur oublié, reprise dis
     ["Le serveur oublié", 400, "1/2"],
   ] as const) {
     const c = card(page, title);
-    await expect(c.getByText(/✓ Terminée/)).toBeVisible();
-    await expect(c.getByText(`${xp} XP`, { exact: true })).toBeVisible();
+    await expect(c.getByText(/^Terminée le/)).toBeVisible();
+    // XP gagnée sur l'XP maximale de la mission.
+    await expect(c.getByText(new RegExp(`^${xp} / \\d+ XP$`))).toBeVisible();
     await expect(c.getByText(`Chemins trouvés : ${paths}`)).toBeVisible();
     await expect(c.getByText("Correction ✓")).toBeVisible();
   }

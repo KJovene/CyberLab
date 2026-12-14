@@ -215,6 +215,8 @@ export type DashboardMission = {
   updatedAt: number | null;
   completedAt: string | null;
   xp: number;
+  /** XP maximale de la mission (partie sans indice, tous les chemins, correction et renforcements). */
+  maxXp: number;
   /** Chemins vers le flag trouvés (encore définis par la mission) sur le nombre de chemins de la mission. */
   paths: { found: number; total: number };
   /** Correction de la faille : validée, à faire, ou `null` (mission sans phase de correction). */
@@ -467,11 +469,12 @@ export async function getDashboard(
         updatedAt: r ? r.updatedAt.getTime() : null,
         completedAt: p ? p.firstCompletedAt.toISOString() : null,
         xp: progressXp(def, record),
+        maxXp: maxMissionXp(def),
         paths: { found: knownPaths(def, record).length, total: def.paths.length },
         fix: def.correction ? (p?.fixValidated ? "validee" : "a-faire") : null,
       };
     });
   const totalXp = rows.reduce((s, m) => s + m.xp, 0);
-  const maxXp = list.reduce((s, def) => s + maxMissionXp(def), 0);
+  const maxXp = rows.reduce((s, m) => s + m.maxXp, 0);
   return { totalXp, rank: rankFor(totalXp), missions: rows, maxXp };
 }
