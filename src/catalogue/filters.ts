@@ -39,8 +39,14 @@ const VALUES: { [C in Criterion]: readonly Filters[C][number][] } = {
   statut: ["nouvelle", "en-cours", "terminee"],
 };
 
-/** Autres écritures acceptées dans l'adresse (`statut=a-faire`, libellé « À faire »). */
-const ALIASES: Partial<Record<Criterion, Record<string, string>>> = { statut: { "a-faire": "nouvelle" } };
+/**
+ * Écriture d'une valeur dans l'adresse quand elle diffère de l'identifiant (Ruling P9-R3 : `statut=a-faire`,
+ * libellé « À faire », pour l'état `nouvelle`). L'identifiant reste lu (`statut=nouvelle`).
+ */
+const URL_VALUE: Partial<Record<Criterion, Record<string, string>>> = { statut: { nouvelle: "a-faire" } };
+const urlValue = (c: Criterion, v: string) => URL_VALUE[c]?.[v] ?? v;
+const fromUrl = (c: Criterion, s: string) =>
+  Object.entries(URL_VALUE[c] ?? {}).find(([, written]) => written === s)?.[0] ?? s;
 
 export function emptyFilters(): Filters {
   return { q: "", thematique: [], niveau: [], format: [], outil: [], notion: [], statut: [] };
@@ -71,7 +77,7 @@ export function parseFilters(params: URLSearchParams): Filters {
       .getAll(c)
       .flatMap((v) => v.split(","))
       .map((s) => s.trim().toLowerCase())
-      .map((s) => ALIASES[c]?.[s] ?? s);
+      .map((s) => fromUrl(c, s));
     Object.assign(f, { [c]: canonical(c, new Set(raw)) });
   }
   return f;
@@ -79,7 +85,8 @@ export function parseFilters(params: URLSearchParams): Filters {
 
 /**
  * Écrit les filtres pour l'adresse (sans « ? », chaîne vide sans filtre) : paramètres dans l'ordre de
- * `CRITERIA` après `q`, valeurs connues dans l'ordre du catalogue séparées par des virgules.
+ * `CRITERIA` après `q`, valeurs connues dans l'ordre du catalogue séparées par des virgules (`nouvelle` écrit
+ * `a-faire`).
  * `parseFilters(new URLSearchParams(serializeFilters(f)))` redonne `f` (rangé).
  */
 export function serializeFilters(f: Filters): string {
@@ -88,7 +95,7 @@ export function serializeFilters(f: Filters): string {
   if (q !== "") parts.push(`q=${encodeURIComponent(q)}`);
   for (const c of CRITERIA) {
     const values = canonical(c, new Set(f[c].map(String)));
-    if (values.length > 0) parts.push(`${c}=${values.join(",")}`);
+    if (values.length > 0) parts.push(`${c}=${values.map((v) => urlValue(c, String(v))).join(",")}`);
   }
   return parts.join("&");
 }
@@ -127,8 +134,8 @@ export function applyFilters<T extends CatalogueItem>(items: readonly T[], f: Fi
 export type FacetCounts = { [C in Criterion]: { value: Filters[C][number]; count: number }[] };
 
 /**
- * Pour chaque critère, les valeurs présentes dans au moins une mission de `items` (dans l'ordre du catalogue)
- * et le nombre de missions qui l'ont parmi celles qui passent la recherche et les autres critères (peut être
+ * Pour chaque critère, les valeurs présentes dans au moins une mission de `items` ou choisies dans `f` (une
+ * valeur tapée dans l'adresse que nulle mission n'a reste décochable), dans l'ordre du catalogue, et le nombre de missions qui l'ont parmi celles qui passent la recherche et les autres critères (peut être
  * 0 : une valeur choisie reste proposée).
  */
 export function facetCounts<T extends CatalogueItem>(items: readonly T[], f: Filters): FacetCounts {
@@ -137,7 +144,7 @@ export function facetCounts<T extends CatalogueItem>(items: readonly T[], f: Fil
   for (const c of CRITERIA) {
     const others = found.filter((item) => passes(item, f, c));
     counts[c] = VALUES[c]
-      .filter((v) => items.some((item) => has(item, c, v)))
+      .filter((v) => (f[c] as readonly unknown[]).includes(v) || items.some((item) => has(item, c, v)))
       .map((value) => ({ value, count: others.filter((item) => has(item, c, value)).length }));
   }
   return counts as FacetCounts;

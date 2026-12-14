@@ -108,7 +108,27 @@ interface Field {
   tokens: string[];
 }
 
-function fieldsOf(item: CatalogueItem, vocab: ReadonlyMap<string, Etiquette>): Field[] {
+/**
+ * Champs normalisés, gardés par vocabulaire puis par mission : la page Missions cherche à chaque frappe (liste
+ * et nombres par valeur) sans renormaliser tout le catalogue. Les missions sont traitées comme immuables.
+ */
+const fieldCache = new WeakMap<readonly Etiquette[], { byId: Map<string, Etiquette>; fields: WeakMap<CatalogueItem, Field[]> }>();
+
+function fieldsOf(item: CatalogueItem, vocab: readonly Etiquette[]): Field[] {
+  let cache = fieldCache.get(vocab);
+  if (!cache) {
+    cache = { byId: new Map(vocab.map((e) => [e.id, e])), fields: new WeakMap() };
+    fieldCache.set(vocab, cache);
+  }
+  let fields = cache.fields.get(item);
+  if (!fields) {
+    fields = buildFields(item, cache.byId);
+    cache.fields.set(item, fields);
+  }
+  return fields;
+}
+
+function buildFields(item: CatalogueItem, vocab: ReadonlyMap<string, Etiquette>): Field[] {
   const labels = [THEMATIQUE_LABEL[item.thematique] ?? ""];
   const synonymes: string[] = [];
   for (const id of item.etiquettes) {
@@ -163,10 +183,9 @@ export function searchMissions<T extends CatalogueItem>(
     b.score - a.score || a.item.order - b.item.order;
   if (words.length === 0) return items.map((item) => ({ item, score: 0 })).sort(byOrder);
 
-  const byId = new Map<string, Etiquette>(vocab.map((e) => [e.id, e]));
   const results: { item: T; score: number }[] = [];
   for (const item of items) {
-    const fields = fieldsOf(item, byId);
+    const fields = fieldsOf(item, vocab);
     let score = 0;
     for (const w of words) {
       const s = wordScore(w, fields);

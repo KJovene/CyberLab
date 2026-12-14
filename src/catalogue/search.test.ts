@@ -170,6 +170,19 @@ describe("searchMissions : correspondances", () => {
     }
   });
 
+  it("champs gardés en cache : résultats identiques d'un appel à l'autre, et propres à chaque vocabulaire", () => {
+    const first = searchMissions(items, "sqli", VOCAB);
+    expect(searchMissions(items, "sqli", VOCAB)).toEqual(first);
+    // Mêmes éléments, vocabulaire réel : « injection-sql » n'y existe pas, « nmap » si.
+    expect(ids(searchMissions(items, "sqli"))).toEqual([]);
+    expect(ids(searchMissions(items, "nmap"))).toEqual(["scan"]);
+    expect(ids(searchMissions(items, "sqli", VOCAB))).toEqual(["sql"]);
+    // Missions réelles : deux passes donnent la même chose.
+    for (const q of ["s", "su", "reseau", "permision", "grep"]) {
+      expect(searchMissions(missions, q), q).toEqual(searchMissions(missions, q));
+    }
+  });
+
   it("mots répétés comptés une fois ; requête très longue sans erreur", () => {
     expect(searchMissions(items, "sqli sqli", VOCAB)).toEqual(searchMissions(items, "sqli", VOCAB));
     expect(() => searchMissions(items, "x".repeat(100_000), VOCAB)).not.toThrow();

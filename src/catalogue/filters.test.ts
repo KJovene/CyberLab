@@ -68,6 +68,8 @@ describe("parseFilters / serializeFilters", () => {
     expect(parse("outil=ssh,nmap,droits").outil).toEqual(["nmap", "ssh"]); // « droits » est une notion
     expect(parse("notion=droits,nmap,reconnaissance").notion).toEqual(["reconnaissance", "droits"]);
     expect(parse("statut=terminee,a-faire,en-cours").statut).toEqual(["nouvelle", "en-cours", "terminee"]);
+    expect(parse("statut=nouvelle").statut).toEqual(["nouvelle"]); // ancienne écriture, toujours lue
+    expect(parse("statut=a-faire,nouvelle").statut).toEqual(["nouvelle"]);
   });
 
   it("sérialisation : ordre fixe des paramètres, virgules lisibles, q encodé", () => {
@@ -81,7 +83,7 @@ describe("parseFilters / serializeFilters", () => {
       statut: ["nouvelle"],
     });
     expect(serializeFilters(full)).toBe(
-      "q=scan%20%26%20ports%3D1%2C%20ok&thematique=reseau,web&niveau=1,2&format=outil&outil=nmap&notion=reconnaissance&statut=nouvelle",
+      "q=scan%20%26%20ports%3D1%2C%20ok&thematique=reseau,web&niveau=1,2&format=outil&outil=nmap&notion=reconnaissance&statut=a-faire",
     );
   });
 
@@ -101,6 +103,14 @@ describe("parseFilters / serializeFilters", () => {
     // Une sélection dans le désordre est rangée.
     const messy = f({ thematique: ["web", "reseau", "web"], niveau: [3, 1] });
     expect(parse(serializeFilters(messy))).toEqual(f({ thematique: ["reseau", "web"], niveau: [1, 3] }));
+  });
+
+  it("statut dans l'adresse (Ruling P9-R3) : a-faire, en-cours, terminee", () => {
+    const all = f({ statut: ["nouvelle", "en-cours", "terminee"] });
+    expect(serializeFilters(all)).toBe("statut=a-faire,en-cours,terminee");
+    expect(serializeFilters(f({ statut: ["nouvelle"] }))).toBe("statut=a-faire");
+    expect(parse(serializeFilters(all))).toEqual(all);
+    expect(parse(serializeFilters(f({ statut: ["nouvelle"] })))).toEqual(f({ statut: ["nouvelle"] }));
   });
 
   it("hasFilters : une recherche sans mot ne compte pas", () => {
@@ -197,6 +207,22 @@ describe("facetCounts", () => {
       { value: "en-cours", count: 1 },
       { value: "terminee", count: 1 },
     ]);
+  });
+
+  it("une valeur choisie qu'aucune mission n'a (adresse tapée à la main) reste listée, à 0", () => {
+    const c = facetCounts(ITEMS, f({ thematique: ["windows"], niveau: [4], outil: ["kill"], statut: ["en-cours"] }));
+    expect(c.thematique).toEqual([
+      { value: "linux", count: 0 }, // niveau 4 : aucune mission
+      { value: "reseau", count: 0 },
+      { value: "web", count: 0 },
+      { value: "windows", count: 0 },
+    ]);
+    expect(c.niveau.map((x) => x.value)).toEqual([1, 2, 3, 4]);
+    expect(c.niveau.find((x) => x.value === 4)).toEqual({ value: 4, count: 0 });
+    expect(c.outil.map((x) => x.value)).toEqual(["nmap", "curl", "ssh", "grep", "kill"]);
+    // Non choisie et absente : jamais proposée.
+    expect(c.thematique.map((x) => x.value)).not.toContain("defense");
+    expect(c.format.map((x) => x.value)).toEqual(["scenario", "outil"]);
   });
 
   it("la recherche compte aussi", () => {
