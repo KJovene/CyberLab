@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { Group, Panel, usePanelRef } from "react-resizable-panels";
 import { scriptCommandLine } from "@/engine/game/runActions";
 import { CodeRunner, isCodeRunnerSupported, type RunnerStatus } from "@/runtime/CodeRunner";
 import { EXIT_INTERRUPTED } from "@/runtime/protocol";
 import { MenuButton } from "@/components/shell/MenuButton";
 import { Button } from "@/components/ui/Button";
+import { useSavedLayout } from "@/components/ui/panelLayout";
+import { ResizeHandle } from "@/components/ui/ResizeHandle";
+import { useDesktopLayout } from "@/components/ui/useDesktopLayout";
 import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { ConflictBar } from "./ConflictBar";
 import { FileTree } from "./FileTree";
@@ -50,6 +54,73 @@ function AtelierTabs({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }
   );
 }
 
+/** Panneaux de l'Atelier (clés des tailles mémorisées) : groupe fichiers | travail, puis code | sortie dans « travail ». */
+const OUTER_PANELS = ["panneau-fichiers", "panneau-travail"] as const;
+const WORK_PANELS = ["panneau-code", "panneau-sortie"] as const;
+/** Tailles par défaut : celles de la mise en page en CSS (`lg:w-72`, sortie `lg:h-2/5` / `xl:w-2/5`). */
+const FILES_WIDTH = "18rem";
+const OUTPUT_SIZE = "40%";
+
+/**
+ * Ordinateur (au-dessus de `lg`) : fichiers | (code + sortie). La sortie reste en bas en `lg` et passe à droite
+ * en `xl`, comme avant ; chaque disposition a ses tailles (`atelier-lg`, `atelier-xl`). Minimums : fichiers
+ * 12 rem (arborescence lisible), zone de travail 50 %, code 30 %, sortie 15 % (quelques lignes).
+ */
+function AtelierPanels({ layout, files, editor, output }: { layout: "lg" | "xl"; files: ReactNode; editor: ReactNode; output: ReactNode }) {
+  const id = layout === "lg" ? "atelier-lg" : "atelier-xl";
+  const outer = useSavedLayout(id, OUTER_PANELS);
+  const work = useSavedLayout(id, WORK_PANELS);
+  const filesPanel = usePanelRef();
+  const outputPanel = usePanelRef();
+  const stacked = layout === "lg";
+  return (
+    <Group id={`panneaux-${id}`} orientation="horizontal" defaultLayout={outer.defaultLayout} onLayoutChanged={outer.onLayoutChanged}>
+      {/* `relative` : les textes `sr-only` restent contenus dans le panneau qui défile. */}
+      <Panel id="panneau-fichiers" panelRef={filesPanel} defaultSize={FILES_WIDTH} minSize="12rem" className="relative min-h-0">
+        {files}
+      </Panel>
+      <ResizeHandle
+        label="Redimensionner la bibliothèque"
+        orientation="horizontal"
+        onReset={() => {
+          outer.forget();
+          filesPanel.current?.resize(FILES_WIDTH);
+        }}
+      />
+      <Panel id="panneau-travail" minSize="50%" className="flex min-h-0 min-w-0" style={{ overflow: "hidden" }}>
+        <Group
+          id={`panneaux-${id}-travail`}
+          orientation={stacked ? "vertical" : "horizontal"}
+          defaultLayout={work.defaultLayout}
+          onLayoutChanged={work.onLayoutChanged}
+        >
+          <Panel id="panneau-code" minSize="30%" className="flex min-h-0 min-w-0 flex-col" style={{ overflow: "hidden" }}>
+            {editor}
+          </Panel>
+          <ResizeHandle
+            label="Redimensionner la sortie"
+            orientation={stacked ? "vertical" : "horizontal"}
+            onReset={() => {
+              work.forget();
+              outputPanel.current?.resize(OUTPUT_SIZE);
+            }}
+          />
+          <Panel
+            id="panneau-sortie"
+            panelRef={outputPanel}
+            defaultSize={OUTPUT_SIZE}
+            minSize="15%"
+            className="flex min-h-0 min-w-0 flex-col"
+            style={{ overflow: "hidden" }}
+          >
+            {output}
+          </Panel>
+        </Group>
+      </Panel>
+    </Group>
+  );
+}
+
 function runStatusText(status: RunnerStatus, lang: string | null, exitCode: number | null): string {
   if (status === "loading") return lang === "python" ? "Chargement de Python…" : "Chargement…";
   if (status === "running") return "Exécution en cours…";
@@ -60,7 +131,7 @@ function runStatusText(status: RunnerStatus, lang: string | null, exitCode: numb
 /**
  * L'Atelier : bibliothèque de scripts, éditeur et exécution (Python, JavaScript) hors mission —
  * pas de réseau simulé ici. Ordinateur : fichiers à gauche, éditeur au centre, sortie en bas
- * (à droite sur grand écran). Mobile : onglets Fichiers / Code / Sortie.
+ * (à droite sur grand écran), sections redimensionnables. Mobile : onglets Fichiers / Code / Sortie.
  */
 export function Atelier() {
   const lib = useLibrary();
@@ -68,6 +139,8 @@ export function Atelier() {
   const editor = useRef<CodeEditorHandle>(null);
   /** `null` au rendu serveur et avant l'hydratation. */
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
+  /** Au-dessus de `lg` : sections redimensionnables (sinon onglets ; `null` aussi avant l'hydratation). */
+  const desktop = useDesktopLayout();
   const [status, setStatus] = useState<RunnerStatus>("idle");
   const [runLang, setRunLang] = useState<string | null>(null);
   const [exitCode, setExitCode] = useState<number | null>(null);
@@ -169,6 +242,86 @@ export function Atelier() {
 
   const runStatus = runStatusText(status, runLang, exitCode);
 
+  // Contenus des trois sections : les mêmes en onglets (sous `lg`) et en sections redimensionnables (au-dessus).
+  const filesContent = lib.loadError ? (
+    <div className="grid gap-2">
+      <p role="alert" className="text-base text-alerte">
+        {lib.loadError}
+      </p>
+      <Button onClick={() => void lib.reload()}>Réessayer</Button>
+    </div>
+  ) : lib.files === null ? (
+    <p className="text-base text-brume">Chargement de tes fichiers…</p>
+  ) : (
+    <FileTree
+      files={lib.files}
+      current={file?.path ?? null}
+      onOpen={(path) => {
+        setTab("code");
+        void lib.open(path);
+      }}
+      creating={creating}
+      onCreate={async (path) => {
+        const failure = await lib.create(path);
+        if (!failure) {
+          setCreating(false);
+          setTab("code");
+        }
+        return failure;
+      }}
+      onCancelCreate={() => setCreating(false)}
+      onRename={lib.rename}
+      onDelete={lib.remove}
+      unsaved={lib.unsaved}
+      unsavedErrors={lib.unsavedErrors}
+    />
+  );
+  const editorContent = (
+    <>
+      {file ? <ConflictBar conflict={lib.conflict} onResolve={(choice) => void lib.resolveConflict(choice)} /> : null}
+      {file ? (
+        <CodeEditor
+          key={file.path}
+          ref={editor}
+          value={file.content}
+          onChange={lib.edit}
+          language={file.language}
+          label={`Code de ${file.path}`}
+          className="flex-1"
+        />
+      ) : (
+        <p className="p-4 text-base text-brume">
+          {lib.files?.length === 0 || lib.files === null
+            ? "Crée un fichier pour commencer à coder."
+            : "Choisis un fichier dans la bibliothèque."}
+        </p>
+      )}
+      {file ? <SymbolBar language={file.language} onInsert={(text) => editor.current?.insert(text)} /> : null}
+    </>
+  );
+  const outputContent = (
+    <>
+      <div className="flex shrink-0 items-center gap-3 border-b border-trait/60 bg-ardoise px-3 py-1">
+        <h2 id="atelier-sortie" className="shrink-0 text-base font-bold text-papier">
+          Sortie
+        </h2>
+        <p role="status" aria-label="Exécution" className="min-w-0 flex-1 truncate text-sm text-brume">
+          {runStatus}
+        </p>
+        <Button variant="ghost" onClick={() => setOutput(EMPTY_OUTPUT)} disabled={busy || output.lines.length === 0}>
+          Effacer
+        </Button>
+      </div>
+      <OutputPanel
+        lines={output.lines}
+        dropped={output.dropped}
+        pendingPrompt={prompt}
+        onSubmitInput={submitInput}
+        className="flex-1"
+      />
+    </>
+  );
+
   return (
     <div
       data-hydrated={supported !== null}
@@ -224,99 +377,57 @@ export function Atelier() {
       ) : null}
 
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside
-          aria-label="Bibliothèque"
-          className={`relative min-h-0 flex-1 overflow-y-auto p-2 lg:block lg:w-72 lg:flex-none lg:border-r lg:border-trait ${
-            tab === "fichiers" ? "" : "hidden"
-          }`}
-        >
-          {lib.loadError ? (
-            <div className="grid gap-2">
-              <p role="alert" className="text-base text-alerte">
-                {lib.loadError}
-              </p>
-              <Button onClick={() => void lib.reload()}>Réessayer</Button>
-            </div>
-          ) : lib.files === null ? (
-            <p className="text-base text-brume">Chargement de tes fichiers…</p>
-          ) : (
-            <FileTree
-              files={lib.files}
-              current={file?.path ?? null}
-              onOpen={(path) => {
-                setTab("code");
-                void lib.open(path);
-              }}
-              creating={creating}
-              onCreate={async (path) => {
-                const failure = await lib.create(path);
-                if (!failure) {
-                  setCreating(false);
-                  setTab("code");
-                }
-                return failure;
-              }}
-              onCancelCreate={() => setCreating(false)}
-              onRename={lib.rename}
-              onDelete={lib.remove}
-              unsaved={lib.unsaved}
-              unsavedErrors={lib.unsavedErrors}
-            />
-          )}
-        </aside>
+        {desktop ? (
+          <AtelierPanels
+            // Une disposition, ses tailles : passer de `lg` à `xl` monte le groupe de l'autre disposition.
+            key={desktop === "lg" ? "lg" : "xl"}
+            layout={desktop === "lg" ? "lg" : "xl"}
+            files={
+              <aside aria-label="Bibliothèque" className="p-2">
+                {filesContent}
+              </aside>
+            }
+            editor={
+              <section aria-label="Éditeur" className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {editorContent}
+              </section>
+            }
+            output={
+              <section aria-labelledby="atelier-sortie" className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {outputContent}
+              </section>
+            }
+          />
+        ) : (
+          <>
+            <aside
+              aria-label="Bibliothèque"
+              className={`relative min-h-0 flex-1 overflow-y-auto p-2 lg:block lg:w-72 lg:flex-none lg:border-r lg:border-trait ${
+                tab === "fichiers" ? "" : "hidden"
+              }`}
+            >
+              {filesContent}
+            </aside>
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
-          <section
-            aria-label="Éditeur"
-            className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${tab === "code" ? "flex" : "hidden"}`}
-          >
-            {file ? <ConflictBar conflict={lib.conflict} onResolve={(choice) => void lib.resolveConflict(choice)} /> : null}
-            {file ? (
-              <CodeEditor
-                key={file.path}
-                ref={editor}
-                value={file.content}
-                onChange={lib.edit}
-                language={file.language}
-                label={`Code de ${file.path}`}
-                className="flex-1"
-              />
-            ) : (
-              <p className="p-4 text-base text-brume">
-                {lib.files?.length === 0 || lib.files === null
-                  ? "Crée un fichier pour commencer à coder."
-                  : "Choisis un fichier dans la bibliothèque."}
-              </p>
-            )}
-            {file ? <SymbolBar language={file.language} onInsert={(text) => editor.current?.insert(text)} /> : null}
-          </section>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col xl:flex-row">
+              <section
+                aria-label="Éditeur"
+                className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${tab === "code" ? "flex" : "hidden"}`}
+              >
+                {editorContent}
+              </section>
 
-          <section
-            aria-labelledby="atelier-sortie"
-            className={`min-h-0 min-w-0 flex-col border-trait lg:flex lg:h-2/5 lg:flex-none lg:border-t xl:h-auto xl:w-2/5 xl:border-t-0 xl:border-l ${
-              tab === "sortie" ? "flex flex-1" : "hidden"
-            }`}
-          >
-            <div className="flex shrink-0 items-center gap-3 border-b border-trait/60 bg-ardoise px-3 py-1">
-              <h2 id="atelier-sortie" className="shrink-0 text-base font-bold text-papier">
-                Sortie
-              </h2>
-              <p role="status" aria-label="Exécution" className="min-w-0 flex-1 truncate text-sm text-brume">
-                {runStatus}
-              </p>
-              <Button variant="ghost" onClick={() => setOutput(EMPTY_OUTPUT)} disabled={busy || output.lines.length === 0}>
-                Effacer
-              </Button>
+              <section
+                aria-labelledby="atelier-sortie"
+                className={`min-h-0 min-w-0 flex-col border-trait lg:flex lg:h-2/5 lg:flex-none lg:border-t xl:h-auto xl:w-2/5 xl:border-t-0 xl:border-l ${
+                  tab === "sortie" ? "flex flex-1" : "hidden"
+                }`}
+              >
+                {outputContent}
+              </section>
             </div>
-            <OutputPanel
-              lines={output.lines}
-              dropped={output.dropped}
-              pendingPrompt={prompt}
-              onSubmitInput={submitInput}
-              className="flex-1"
-            />
-          </section>
-        </div>
+          </>
+        )}
       </main>
 
       <AtelierTabs tab={tab} onChange={setTab} />
