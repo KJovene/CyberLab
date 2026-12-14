@@ -52,7 +52,7 @@ export const EXAMPLE_FILES: readonly { path: string; content: string }[] = [
   {
     path: "exemples/bonjour.py",
     content: `# Premier script Python de l'Atelier.
-# Lance-le avec le bouton « Exécuter » : la sortie s'affiche en dessous.
+# Lance-le avec le bouton « Exécuter » : la sortie s'affiche dans le panneau Sortie.
 
 # print() écrit une ligne dans la sortie.
 print("Bonjour depuis CyberLab !")

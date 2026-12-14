@@ -545,9 +545,12 @@ const MISSION_PANELS = ["panneau-principal", "panneau-lateral"] as const;
 /** Largeurs par défaut du panneau latéral : celles de la mise en page en CSS (`lg:w-80 xl:w-[26rem] 2xl:w-[30rem]`). */
 const SIDE_WIDTH: Record<DesktopLayout, string> = { lg: "20rem", xl: "26rem", "2xl": "30rem" };
 
+/** Largeur minimale de la zone principale : ~41 colonnes de terminal une fois le remplissage retiré, quelle que soit la fenêtre. */
+const MAIN_MIN_WIDTH = "26rem";
+
 /**
  * Ordinateur (au-dessus de `lg`) : zone principale | panneau latéral, séparés par une poignée. Minimums : la
- * zone principale garde 40 % (au moins ~40 colonnes de terminal), le panneau 16 rem (objectifs lisibles).
+ * zone principale garde 26 rem (au moins ~40 colonnes de terminal, même à 1024 px), le panneau 16 rem (objectifs lisibles).
  * Le terminal suit la largeur de sa zone : retour à la ligne du journal, bas du journal gardé (`TerminalView`).
  */
 function MissionPanels({ layout, main, side }: { layout: DesktopLayout; main: ReactNode; side: ReactNode }) {
@@ -561,7 +564,7 @@ function MissionPanels({ layout, main, side }: { layout: DesktopLayout; main: Re
       defaultLayout={saved.defaultLayout}
       onLayoutChanged={saved.onLayoutChanged}
     >
-      <Panel id="panneau-principal" minSize="40%" className="relative flex min-h-0 min-w-0 flex-col p-3" style={{ overflow: "hidden" }}>
+      <Panel id="panneau-principal" minSize={MAIN_MIN_WIDTH} className="relative flex min-h-0 min-w-0 flex-col p-3" style={{ overflow: "hidden" }}>
         {main}
       </Panel>
       <ResizeHandle

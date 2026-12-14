@@ -8,6 +8,9 @@ export type TreeNode =
   | { kind: "folder"; name: string; path: string; children: TreeNode[] }
   | { kind: "file"; name: string; path: string; language: LibraryFile["language"] };
 
+/** Étiquette de langage affichée à droite de chaque fichier. */
+const LANGUAGE_LABELS: Record<LibraryFile["language"], string> = { python: "Python", js: "JS", bash: "Bash" };
+
 const compare = (a: TreeNode, b: TreeNode) =>
   a.kind !== b.kind ? (a.kind === "folder" ? -1 : 1) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 
@@ -269,7 +272,7 @@ export function FileTree({
                     non enregistré
                   </span>
                 ) : null}
-                <span className="ml-auto shrink-0 text-sm text-brume">{n.language === "python" ? "Python" : "JS"}</span>
+                <span className="ml-auto shrink-0 text-sm text-brume">{LANGUAGE_LABELS[n.language]}</span>
               </button>
               {isCurrent ? <div style={{ paddingLeft: `${depth + 1.5}rem` }}>{fileActions(n.path)}</div> : null}
             </li>

@@ -36,6 +36,21 @@ describe("buildTree", () => {
 });
 
 describe("FileTree", () => {
+  it("étiquette chaque fichier selon son langage : Python, JS, Bash", () => {
+    setup({
+      files: [
+        { path: "a.py", language: "python" },
+        { path: "b.js", language: "js" },
+        { path: "c.sh", language: "bash" },
+      ],
+      current: "a.py",
+    });
+    const label = (name: string) => within(screen.getByRole("button", { name: new RegExp(`^${name}`) })).getByText(/^(Python|JS|Bash)$/).textContent;
+    expect(label("a.py")).toBe("Python");
+    expect(label("b.js")).toBe("JS");
+    expect(label("c.sh")).toBe("Bash");
+  });
+
   it("affiche dossiers et fichiers ; le fichier ouvert est marqué", () => {
     setup();
     const nav = screen.getByRole("navigation", { name: "Fichiers" });

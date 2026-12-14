@@ -98,6 +98,13 @@ describe("ThemePicker", () => {
     expect(screen.getByRole("radio", { name: "Nord" })).toBeChecked();
   });
 
+  it("le message d'enregistrement est placé avant la liste des thèmes (visible dès le choix)", () => {
+    render(<ThemePicker initialTheme="cyberlab" />);
+    const status = screen.getByRole("status");
+    const firstRadio = screen.getAllByRole("radio")[0];
+    expect(status.compareDocumentPosition(firstRadio) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("échec de l'enregistrement : le dit, le thème reste appliqué sur l'appareil", async () => {
     fetchMock.mockImplementation(async () => new Response("{}", { status: 500 }));
     render(<ThemePicker initialTheme="cyberlab" />);

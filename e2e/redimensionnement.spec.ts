@@ -101,10 +101,19 @@ test.describe("ordinateur", () => {
     await run(page, "nmap 10.10.0.10");
     const log = page.getByRole("log", { name: "Sortie du terminal" });
     await expect(log).toContainText("open");
+    await page.setViewportSize({ width: 1024, height: 768 });
     await drag(page, handle, -2000);
-    const group = await page.locator("#panneaux-mission").evaluate((el) => el.getBoundingClientRect().width);
-    const main = await size(page, "panneau-principal");
-    expect(main / group).toBeGreaterThanOrEqual(0.39);
+    // Au moins ~40 colonnes de terminal (largeur utile du journal / largeur d'un caractère).
+    const columns = await log.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+      probe.textContent = "0".repeat(100);
+      el.appendChild(probe);
+      const char = probe.getBoundingClientRect().width / 100;
+      probe.remove();
+      return el.clientWidth / char;
+    });
+    expect(columns).toBeGreaterThanOrEqual(40);
     expect(await size(page, "panneau-lateral")).toBeGreaterThan(16 * REM);
     await expect.poll(() => log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     const metrics = await log.evaluate((el) => ({ x: el.scrollWidth - el.clientWidth, bottom: el.scrollHeight - el.scrollTop - el.clientHeight }));
@@ -208,8 +217,7 @@ test.describe("ordinateur", () => {
       localStorage.setItem(`${p}atelier-xl`, '{"panneau-fichiers":2,"panneau-travail":98,"panneau-code":97,"panneau-sortie":3}');
     }, STORAGE);
     await openMission(page);
-    const group = await page.locator("#panneaux-mission").evaluate((el) => el.getBoundingClientRect().width);
-    expect((await size(page, "panneau-principal")) / group).toBeGreaterThanOrEqual(0.39);
+    expect(await size(page, "panneau-principal")).toBeGreaterThanOrEqual(26 * REM - 1);
     await openAtelier(page);
     expect(await size(page, "panneau-fichiers")).toBeGreaterThanOrEqual(12 * REM - 1);
     expect((await size(page, "panneau-sortie")) / (await size(page, "panneau-travail"))).toBeGreaterThanOrEqual(0.14);

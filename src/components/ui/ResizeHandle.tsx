@@ -12,7 +12,7 @@ export type HandleOrientation = "horizontal" | "vertical";
  */
 export function resizeHandleClasses(orientation: HandleOrientation): string {
   const size = orientation === "horizontal" ? "w-2 cursor-col-resize" : "h-2 cursor-row-resize";
-  return `group/poignee relative flex shrink-0 items-center justify-center bg-transparent transition-colors hover:bg-trait/30 focus-visible:bg-sodium/20 data-[separator=hover]:bg-trait/30 data-[separator=focus]:bg-sodium/20 data-[separator=active]:bg-sodium/20 ${size}`;
+  return `group/poignee relative flex shrink-0 items-center justify-center bg-transparent transition-colors hover:bg-trait/30 focus-visible:bg-sodium/20 focus-visible:outline-offset-[-2px] data-[separator=hover]:bg-trait/30 data-[separator=focus]:bg-sodium/20 data-[separator=active]:bg-sodium/20 ${size}`;
 }
 
 /** Ligne de séparation (couleur des bordures : contraste ≥ 3:1 dans tous les thèmes, clairs compris). */

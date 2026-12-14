@@ -77,6 +77,8 @@ describe("bibliothèque", () => {
     expect(sh.ok && sh.file.content).toMatch(/^#!\/bin\/bash\n# Premier script bash/);
     expect(sh.ok && sh.file.content).toContain("${1:-toi}");
     const py = await readFile(t.db, A, "exemples/bonjour.py");
+    expect(py.ok && py.file.content).toContain("dans le panneau Sortie");
+    expect(py.ok && py.file.content).not.toContain("en dessous");
     expect(py.ok && py.file.content).toContain("input(");
     const js = await readFile(t.db, A, "exemples/requete_http.js");
     expect(js.ok && js.file.content).toContain("fetch(");

@@ -64,7 +64,7 @@ const OUTPUT_SIZE = "40%";
 /**
  * Ordinateur (au-dessus de `lg`) : fichiers | (code + sortie). La sortie reste en bas en `lg` et passe à droite
  * en `xl`, comme avant ; chaque disposition a ses tailles (`atelier-lg`, `atelier-xl`). Minimums : fichiers
- * 12 rem (arborescence lisible), zone de travail 50 %, code 30 %, sortie 15 % (quelques lignes).
+ * 12 rem (arborescence lisible), zone de travail 50 %, code 30 %, sortie 9 rem (en-tête et ~4 lignes).
  */
 function AtelierPanels({ layout, files, editor, output }: { layout: "lg" | "xl"; files: ReactNode; editor: ReactNode; output: ReactNode }) {
   const id = layout === "lg" ? "atelier-lg" : "atelier-xl";
@@ -109,7 +109,7 @@ function AtelierPanels({ layout, files, editor, output }: { layout: "lg" | "xl";
             id="panneau-sortie"
             panelRef={outputPanel}
             defaultSize={OUTPUT_SIZE}
-            minSize="15%"
+            minSize="9rem"
             className="flex min-h-0 min-w-0 flex-col"
             style={{ overflow: "hidden" }}
           >

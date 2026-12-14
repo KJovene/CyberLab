@@ -42,6 +42,13 @@ export function ThemePicker({ initialTheme }: { initialTheme: ThemeId }) {
       <p className="mt-1 max-w-prose text-base text-brume">
         Le thème suit ton compte : tu le retrouves sur tous tes appareils.
       </p>
+      {/* Message d'enregistrement juste sous l'intro : visible dès le choix, sans descendre la liste. */}
+      <p
+        role="status"
+        className={`mt-3 min-h-6 text-base ${status === "error" ? "text-alerte" : "text-brume"}`}
+      >
+        {MESSAGES[status]}
+      </p>
       {/* Un seul groupe de boutons radio (même `name`) : les flèches passent aussi d'un sous-groupe à l'autre. */}
       <div role="radiogroup" aria-labelledby={headingId} className="mt-4 flex flex-col gap-6">
         {GROUPS.map((group) => (
@@ -54,12 +61,6 @@ export function ThemePicker({ initialTheme }: { initialTheme: ThemeId }) {
           </ThemeGroup>
         ))}
       </div>
-      <p
-        role="status"
-        className={`mt-3 min-h-6 text-base ${status === "error" ? "text-alerte" : "text-brume"}`}
-      >
-        {MESSAGES[status]}
-      </p>
     </section>
   );
 }

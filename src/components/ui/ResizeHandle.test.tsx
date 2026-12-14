@@ -64,7 +64,9 @@ describe("ResizeHandle", () => {
     // État de la bibliothèque (pointeur au-dessus de la zone de saisie élargie, glissement, focus).
     for (const state of ["hover", "active", "focus"]) expect(classes).toContain(`data-[separator=${state}]:`);
     // Seulement des jetons du design system (les thèmes les redéfinissent).
-    const colors = classes.match(/\b(?:bg|text|border|outline|ring)-[a-z]+(?:\/\d+)?/g) ?? [];
+    const colors = (classes.match(/\b(?:bg|text|border|outline|ring)-[a-z]+(?:\/\d+)?/g) ?? []).filter((c) => c !== "outline-offset");
+    // Le contour du focus reste visible, rentré dans la poignée (le panneau voisin ne le masque pas).
+    expect(classes).toContain("focus-visible:outline-offset-[-2px]");
     for (const c of colors) expect(c, c).toMatch(/-(encre|ardoise|trait|brume|papier|sodium|signal|alerte|none|transparent)(\/\d+)?$/);
   });
 
