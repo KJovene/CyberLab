@@ -8,7 +8,7 @@ test("parcours Bases Linux : ouvert d'emblée ; « Les journaux du serveur » jo
   await page.goto("/");
   // Compte neuf : les six missions du parcours se commencent directement.
   await expectAllOpen(page, LINUX);
-  for (const title of LINUX) await expect(card(page, title).getByText("Linux", { exact: true })).toBeVisible();
+  for (const title of LINUX) await expect(card(page, title).getByText("Linux et système", { exact: true })).toBeVisible();
 
   await startMission(page, "Les journaux du serveur", "linux-journaux");
   await goTab(page, "Terminal");

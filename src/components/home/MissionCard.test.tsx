@@ -17,12 +17,15 @@ afterEach(() => {
 const base: DashboardMission = {
   id: "initiation",
   title: "Premier contact",
-  domain: "bases",
-  difficulty: 1,
+  thematique: "decouverte",
+  niveau: 1,
+  format: "scenario",
+  etiquettes: ["reconnaissance"],
   summary: "Un résumé.",
   order: 1,
   state: "nouvelle",
   run: null,
+  updatedAt: null,
   completedAt: null,
   xp: 0,
   paths: { found: 0, total: 1 },
@@ -43,14 +46,27 @@ describe("MissionCard", () => {
   });
 
   it("aucun verrou : toute mission nouvelle se commence, sans « Réussis d'abord »", () => {
-    render(<MissionCard mission={{ ...base, id: "serveur-oublie", title: "Le serveur oublié", order: 2, domain: "reseau" }} />);
+    render(<MissionCard mission={{ ...base, id: "serveur-oublie", title: "Le serveur oublié", order: 2, thematique: "reseau" }} />);
     expect(screen.getByRole("link", { name: "Commencer" }).getAttribute("href")).toBe("/missions/serveur-oublie");
     expect(screen.queryByText(/Réussis d'abord/)).toBeNull();
   });
 
-  it("domaine Linux : badge « Linux »", () => {
-    render(<MissionCard mission={{ ...base, domain: "linux" }} />);
-    expect(screen.getByText("Linux")).toBeInTheDocument();
+  it("thématique : badge avec son libellé", () => {
+    const { rerender } = render(<MissionCard mission={base} />);
+    expect(screen.getByText("Découverte")).toBeInTheDocument();
+    rerender(<MissionCard mission={{ ...base, thematique: "linux" }} />);
+    expect(screen.getByText("Linux et système")).toBeInTheDocument();
+  });
+
+  it("niveau : libellé et pastilles sur 4, annoncé « Niveau n sur 4 »", () => {
+    const { rerender } = render(<MissionCard mission={base} />);
+    expect(screen.getByText("Débutant")).toBeInTheDocument();
+    expect(screen.getByText("●○○○")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText(/Niveau 1 sur 4/)).toBeInTheDocument();
+    rerender(<MissionCard mission={{ ...base, niveau: 4 }} />);
+    expect(screen.getByText("Expert")).toBeInTheDocument();
+    expect(screen.getByText("●●●●")).toBeInTheDocument();
+    expect(screen.queryByText(/Difficulté/)).toBeNull();
   });
 
   it("en cours : progression, Reprendre, Recommencer en deux temps puis navigation", async () => {

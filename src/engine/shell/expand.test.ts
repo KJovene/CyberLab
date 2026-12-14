@@ -372,7 +372,7 @@ describe("bornes de taille et de temps du développement", () => {
     const { MissionRun } = await import("../game/missionRun");
     const { makeTestWorld } = await import("../testing/fixtures");
     const def = {
-      id: "fake", order: 1, title: "t", domain: "bases", difficulty: 1, xp: 10, summary: "s", briefing: "b", scope: [],
+      id: "fake", order: 1, title: "t", thematique: "decouverte", niveau: 1, format: "scenario", etiquettes: ["reconnaissance"], xp: 10, summary: "s", briefing: "b", scope: [],
       objectives: [{ id: "f", label: "f", isDone: () => false, hints: ["a", "b", "c"] }],
       flag: "X", paths: [], debrief: "d", createWorld: (clock: () => Date) => makeTestWorld(clock),
     } as unknown as Parameters<typeof MissionRun.restore>[0];

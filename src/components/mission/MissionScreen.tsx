@@ -222,7 +222,7 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
   const lib = useLibrary({
     enabled: codeOpened,
     onSaved: (path, content) => savedScript.current(path, content),
-    preferredLanguage: def.domain === "linux" ? "bash" : undefined,
+    preferredLanguage: def.thematique === "linux" ? "bash" : undefined,
   });
   const copies = useWorldScripts(run, lib);
   useEffect(() => {

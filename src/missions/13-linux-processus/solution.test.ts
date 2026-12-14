@@ -30,7 +30,7 @@ function allFiles(run: MissionRun): string[] {
 
 describe("Bases Linux 4 — processus et services", () => {
   it("est enregistrée dans le parcours Linux, ouverte, sans correction", () => {
-    expect(def).toMatchObject({ order: 13, domain: "linux", difficulty: 2, xp: 120, scope: ["10.10.13.10"] });
+    expect(def).toMatchObject({ order: 13, thematique: "linux", niveau: 2, xp: 120, scope: ["10.10.13.10"] });
     expect(def).not.toHaveProperty("requires");
     expect(def.correction).toBeUndefined();
     expect(missions.indexOf(def)).toBe(6);

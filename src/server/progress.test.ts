@@ -508,8 +508,10 @@ describe("RunActionsSchema et saveRun : file-write (scripts bash de l'onglet Cod
     id: "script-bash",
     order: 1,
     title: "Script",
-    domain: "bases",
-    difficulty: 1,
+    thematique: "decouverte",
+    niveau: 1,
+    format: "scenario",
+    etiquettes: ["reconnaissance"],
     xp: 10,
     summary: "s",
     briefing: "b",
@@ -716,6 +718,28 @@ describe("getDashboard", () => {
     await clearRun(t.db, A, "initiation");
     d = await getDashboard(t.db, A, list);
     expect(d.missions[0]).toMatchObject({ state: "terminee", run: null });
+  });
+
+  it("expose le classement du catalogue et la date de dernière mise à jour de la partie en cours", async () => {
+    const later = new Date(NOW.getTime() + 60_000);
+    let d = await getDashboard(t.db, A, list);
+    expect(d.missions[0]).toMatchObject({
+      thematique: missions[0].thematique,
+      niveau: missions[0].niveau,
+      format: missions[0].format,
+      etiquettes: missions[0].etiquettes,
+      updatedAt: null,
+    });
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 1), NOW);
+    await saveRun(t.db, A, "initiation", SOLUTION.slice(0, 2), later);
+    d = await getDashboard(t.db, A, list);
+    expect(d.missions.map((m) => [m.id, m.updatedAt])).toEqual([
+      ["initiation", later.getTime()],
+      ["suite", null],
+    ]);
+    // Partie effacée : plus de date (la mission n'est plus « en cours »).
+    await clearRun(t.db, A, "initiation");
+    expect((await getDashboard(t.db, A, list)).missions[0].updatedAt).toBeNull();
   });
 });
 

@@ -9,10 +9,10 @@ describe("registre des missions", () => {
     for (const addr of m.scope) expect(addr.trim()).not.toBe("");
   });
 
-  // Toute mission livrée hors du domaine « linux » a une phase de correction (le type la garde facultative :
+  // Toute mission livrée hors de la thématique « linux » a une phase de correction (le type la garde facultative :
   // missions de tests, missions Linux sans faille à corriger).
-  const withCorrection = missions.filter((m) => m.domain !== "linux");
-  it("toute mission dont le domaine n'est pas « linux » a une correction", () => {
+  const withCorrection = missions.filter((m) => m.thematique !== "linux");
+  it("toute mission dont la thématique n'est pas « linux » a une correction", () => {
     for (const m of withCorrection) expect(m.correction, m.id).toBeDefined();
   });
 
@@ -33,8 +33,8 @@ describe("registre des missions", () => {
   });
 
   it("ordre : les missions d'attaque (0 à 2), puis le parcours Bases Linux (10 à 15), sans correction", () => {
-    expect(missions.map((m) => [m.id, m.order, m.domain])).toEqual([
-      ["initiation", 0, "bases"],
+    expect(missions.map((m) => [m.id, m.order, m.thematique])).toEqual([
+      ["initiation", 0, "decouverte"],
       ["boulangerie", 1, "web"],
       ["serveur-oublie", 2, "reseau"],
       ["linux-reperes", 10, "linux"],
@@ -44,7 +44,7 @@ describe("registre des missions", () => {
       ["linux-donnees", 14, "linux"],
       ["linux-script", 15, "linux"],
     ]);
-    for (const m of missions.filter((x) => x.domain === "linux")) {
+    for (const m of missions.filter((x) => x.thematique === "linux")) {
       expect(m.correction, m.id).toBeUndefined();
       expect(m.paths.length, m.id).toBeGreaterThanOrEqual(2);
       expect(m.objectives.length, m.id).toBeGreaterThanOrEqual(4);
@@ -118,7 +118,7 @@ describe("registre des missions", () => {
     expect(run.pathsAchieved()).toEqual([plan.path]);
   });
 
-  it.each(missions.filter((m) => m.domain === "linux").map((m) => [m.id, m] as const))("%s : /usr/bin et /bin s'accordent avec which (programmes installés, fusion de /usr)", (_id, m) => {
+  it.each(missions.filter((m) => m.thematique === "linux").map((m) => [m.id, m] as const))("%s : /usr/bin et /bin s'accordent avec which (programmes installés, fusion de /usr)", (_id, m) => {
     const run = new MissionRun(m, { clock: () => new Date("2026-12-10T09:00:00Z") });
     expect(run.execute("which cat").stdout).toBe("/usr/bin/cat\n");
     expect(run.execute("ls /usr/bin").stdout.split("\n")).toEqual(expect.arrayContaining(["cat", "grep", "chmod", "find"]));

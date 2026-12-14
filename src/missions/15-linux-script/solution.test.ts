@@ -23,7 +23,7 @@ const report = (run: MissionRun) => run.session.world.attacker.vfs.read("/home/r
 
 describe("Bases Linux 6 — automatiser", () => {
   it("est enregistrée dans le parcours Linux, ouverte, sans correction", () => {
-    expect(def).toMatchObject({ order: 15, domain: "linux", difficulty: 2, xp: 150, scope: ["192.168.10.5"] });
+    expect(def).toMatchObject({ order: 15, thematique: "linux", niveau: 2, xp: 150, scope: ["192.168.10.5"] });
     expect(def).not.toHaveProperty("requires");
     expect(def.correction).toBeUndefined();
     expect(missions.indexOf(def)).toBe(8);

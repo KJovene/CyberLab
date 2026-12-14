@@ -22,7 +22,7 @@ const out = (run: MissionRun, line: string) => {
 
 describe("Bases Linux 1 — premiers pas sur le poste", () => {
   it("est enregistrée dans le parcours Linux, ouverte, sans correction", () => {
-    expect(def).toMatchObject({ order: 10, domain: "linux", difficulty: 1, xp: 80, scope: ["10.10.10.10"] });
+    expect(def).toMatchObject({ order: 10, thematique: "linux", niveau: 1, xp: 80, scope: ["10.10.10.10"] });
     expect(def).not.toHaveProperty("requires");
     expect(def.correction).toBeUndefined();
     expect(missions.indexOf(def)).toBe(3);

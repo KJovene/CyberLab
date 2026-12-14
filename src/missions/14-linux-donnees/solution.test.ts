@@ -22,7 +22,7 @@ const file = (run: MissionRun, path: string) => run.session.world.attacker.vfs.r
 
 describe("Bases Linux 5 — transformer des données", () => {
   it("est enregistrée dans le parcours Linux, ouverte, sans correction", () => {
-    expect(def).toMatchObject({ order: 14, domain: "linux", difficulty: 2, xp: 120, scope: ["10.10.14.10"] });
+    expect(def).toMatchObject({ order: 14, thematique: "linux", niveau: 2, xp: 120, scope: ["10.10.14.10"] });
     expect(def).not.toHaveProperty("requires");
     expect(def.correction).toBeUndefined();
     expect(missions.indexOf(def)).toBe(7);

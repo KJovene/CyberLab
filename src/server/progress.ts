@@ -203,12 +203,16 @@ export type SavedRunState = {
 export type DashboardMission = {
   id: string;
   title: string;
-  domain: MissionDefinition["domain"];
-  difficulty: MissionDefinition["difficulty"];
+  thematique: MissionDefinition["thematique"];
+  niveau: MissionDefinition["niveau"];
+  format: MissionDefinition["format"];
+  etiquettes: MissionDefinition["etiquettes"];
   summary: string;
   order: number;
   state: "nouvelle" | "en-cours" | "terminee";
   run: { done: number; total: number; captured: boolean } | null;
+  /** Dernière mise à jour de la partie conservée (ms depuis l'époque Unix), `null` sans partie. */
+  updatedAt: number | null;
   completedAt: string | null;
   xp: number;
   /** Chemins vers le flag trouvés (encore définis par la mission) sur le nombre de chemins de la mission. */
@@ -452,12 +456,15 @@ export async function getDashboard(
       return {
         id: def.id,
         title: def.title,
-        domain: def.domain,
-        difficulty: def.difficulty,
+        thematique: def.thematique,
+        niveau: def.niveau,
+        format: def.format,
+        etiquettes: [...def.etiquettes],
         summary: def.summary,
         order: def.order,
         state: p ? "terminee" : r ? "en-cours" : "nouvelle",
         run: r ? { done: r.done, total: r.total, captured: r.captured } : null,
+        updatedAt: r ? r.updatedAt.getTime() : null,
         completedAt: p ? p.firstCompletedAt.toISOString() : null,
         xp: progressXp(def, record),
         paths: { found: knownPaths(def, record).length, total: def.paths.length },

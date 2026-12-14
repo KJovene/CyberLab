@@ -6,9 +6,9 @@ import { RestartButton } from "@/components/mission/RestartButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
+import { NIVEAU_LABEL, THEMATIQUE_LABEL } from "@/catalogue/thematiques";
 import type { DashboardMission } from "@/server/progress";
 
-const DOMAIN_LABEL: Record<DashboardMission["domain"], string> = { bases: "Bases", web: "Web", reseau: "Réseau", linux: "Linux" };
 const FAILED = "Impossible d'effacer la partie — vérifie ta connexion et réessaie.";
 
 type Props = {
@@ -69,10 +69,15 @@ export function MissionCard({ mission: m, completedOn }: Props) {
     >
       <p className="text-sm text-brume">Mission {m.order}</p>
       <div className="mt-2 flex items-center gap-3">
-        <Badge>{DOMAIN_LABEL[m.domain]}</Badge>
-        <span className="text-sm text-sodium" role="img" aria-label={`Difficulté ${m.difficulty} sur 3`}>
-          {"★".repeat(m.difficulty)}
-          {"☆".repeat(3 - m.difficulty)}
+        <Badge>{THEMATIQUE_LABEL[m.thematique]}</Badge>
+        <span className="flex items-center gap-1.5 text-sm">
+          <span className="text-sodium" aria-hidden="true">
+            {"●".repeat(m.niveau) + "○".repeat(4 - m.niveau)}
+          </span>
+          <span className="text-brume">
+            <span className="sr-only">Niveau {m.niveau} sur 4 : </span>
+            {NIVEAU_LABEL[m.niveau]}
+          </span>
         </span>
       </div>
       <p className="mt-3 text-base text-brume">{m.summary}</p>

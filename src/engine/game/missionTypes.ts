@@ -1,7 +1,7 @@
+import type { EtiquetteId } from "../../catalogue/etiquettes";
+import type { Format, Niveau, ThematiqueId } from "../../catalogue/thematiques";
 import type { EventLog, GameEvent } from "../events/eventLog";
 import type { World } from "../world/types";
-
-export type Domain = "bases" | "web" | "reseau" | "linux";
 
 /**
  * Objectif d'une mission. `isDone` ne lit que les événements, et aucun objectif, chemin ou événement ne
@@ -39,8 +39,12 @@ export interface MissionDefinition {
   id: string;
   order: number;
   title: string;
-  domain: Domain;
-  difficulty: 1 | 2 | 3;
+  /** Thématique du catalogue (une seule). `"linux"` : pas de phase de correction, onglet Code sur bash. */
+  thematique: ThematiqueId;
+  niveau: Niveau;
+  format: Format;
+  /** Outils et notions pratiqués (1 à 8, sans doublon), tirés de `src/catalogue/etiquettes.ts`. */
+  etiquettes: EtiquetteId[];
   xp: number;
   summary: string;
   briefing: string;
@@ -53,7 +57,7 @@ export interface MissionDefinition {
   /** L'horloge n'alimente que l'affichage : aucun événement ne doit en dépendre. */
   createWorld: (clock: () => Date) => World;
   /**
-   * Phase de correction (après la capture). Toute mission livrée hors du domaine `"linux"` en a une
+   * Phase de correction (après la capture). Toute mission livrée hors de la thématique `"linux"` en a une
    * (vérifié par `src/missions/missions.test.ts`) ; le type la garde facultative pour les missions Linux
    * (sans faille à corriger) et les missions factices des tests : sans `correction`, les actions `fix-*`
    * sont refusées, sans bonus possible.

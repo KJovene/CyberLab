@@ -31,7 +31,7 @@ function allFiles(run: MissionRun): Record<string, string> {
 
 describe("Bases Linux 2 — les journaux du serveur", () => {
   it("est enregistrée dans le parcours Linux, ouverte, sans correction", () => {
-    expect(def).toMatchObject({ order: 11, domain: "linux", difficulty: 2, xp: 100, scope: ["10.10.11.10"], flag: IP });
+    expect(def).toMatchObject({ order: 11, thematique: "linux", niveau: 2, xp: 100, scope: ["10.10.11.10"], flag: IP });
     expect(def).not.toHaveProperty("requires");
     expect(def.correction).toBeUndefined();
     expect(missions.indexOf(def)).toBe(4);
