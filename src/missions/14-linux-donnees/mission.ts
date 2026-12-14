@@ -171,7 +171,7 @@ export const linuxDonnees: MissionDefinition = {
   thematique: "linux",
   niveau: 2,
   format: "scenario",
-  etiquettes: ["integrite", "sauvegardes", "extraction-donnees", "tubes", "sha256sum", "awk", "sed", "sort"],
+  etiquettes: ["integrite", "sauvegardes", "extraction-donnees", "tubes", "sha256sum", "grep", "awk", "sed"],
   xp: 120,
   summary: SUMMARY,
   briefing: BRIEFING,
