@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Group, Panel, usePanelRef } from "react-resizable-panels";
 import { filePathLang, scriptCommandLine, type SavedAction } from "@/engine/game/runActions";
 import { MissionRun } from "@/engine/game/missionRun";
 import { fixXpAvailable, mergeCapturedRun, progressXp, type CapturedRun, type MissionProgress } from "@/engine/game/scoring";
@@ -10,6 +11,9 @@ import { useLibrary, type OpenFile } from "@/components/atelier/useLibrary";
 import { TerminalView } from "@/components/terminal/Terminal";
 import { useTerminal } from "@/components/terminal/useTerminal";
 import { Button } from "@/components/ui/Button";
+import { useSavedLayout } from "@/components/ui/panelLayout";
+import { ResizeHandle } from "@/components/ui/ResizeHandle";
+import { useDesktopLayout, type DesktopLayout } from "@/components/ui/useDesktopLayout";
 import { CodePanel } from "./CodePanel";
 import { DebriefPanel } from "./DebriefPanel";
 import { FixPanel } from "./FixPanel";
@@ -210,6 +214,8 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
   const [briefingAutoClosed, setBriefingAutoClosed] = useState(false);
   /** `null` au rendu serveur et avant l'hydratation. */
   const supported = useSyncExternalStore(subscribeNothing, isCodeRunnerSupported, () => null);
+  /** Au-dessus de `lg` : sections redimensionnables (sinon onglets ; `null` aussi avant l'hydratation). */
+  const desktop = useDesktopLayout();
   // Scripts bash : chaque enregistrement est copié dans ~/scripts de la machine (`useWorldScripts`).
   const savedScript = useRef<(path: string, content: string) => void>(() => {});
   // Missions Linux : l'onglet Code s'ouvre sur un script bash (exemples/bonjour.sh), les autres sur l'exemple Python.
@@ -394,6 +400,106 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
   const busyLabel =
     scripts.status === "loading" ? "Chargement de Python… (Ctrl+C pour annuler)" : "Script en cours — Ctrl+C pour l'arrêter";
 
+  // Zone principale (bascule Terminal / Code, terminal, éditeur) et panneau latéral : mêmes contenus en
+  // onglets (sous `lg`) et en sections redimensionnables (au-dessus).
+  const mainZone = (
+    <>
+      <div role="group" aria-label="Zone principale" className="mb-2 hidden shrink-0 gap-1 lg:flex">
+        {(["terminal", "code"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            onClick={() => showView(v)}
+            className={`min-h-11 rounded-control border px-4 text-base transition-colors hover:bg-trait/20 hover:text-papier ${
+              view === v ? "border-sodium font-bold text-papier" : "border-trait text-brume"
+            }`}
+          >
+            {v === "terminal" ? "Terminal" : "Code"}
+          </button>
+        ))}
+      </div>
+      {captured && view === "terminal" && (
+        <p className="mb-2 rounded-control border border-signal bg-ardoise px-3 py-2 text-base text-signal lg:hidden">
+          {correcting
+            ? "Mission accomplie ! Lis le débrief (onglet Mission), puis corrige la faille (onglet Correction)."
+            : "Mission accomplie ! Lis le débrief (onglet Mission)."}
+        </p>
+      )}
+      <div className={`min-h-0 flex-1 flex-col ${view === "terminal" ? "flex" : "hidden"}`}>
+        <TerminalView t={term} busyLabel={busyLabel} inputRef={terminalInput} className="min-h-0 flex-1" />
+      </div>
+      {codeOpened && (
+        <div className={`min-h-0 flex-1 flex-col ${view === "code" ? "flex" : "hidden"}`}>
+          <CodePanel
+            lib={lib}
+            supported={supported}
+            busy={scripts.busy}
+            blocked={run.scriptBlocked()}
+            world={worldCopy}
+            onOpened={(f) => {
+              if (f.language === "bash") copies.copy(f.path, f.content, { quiet: true });
+            }}
+            onRun={runFromEditor}
+            onStop={scripts.stop}
+            className="min-h-0 flex-1"
+          />
+        </div>
+      )}
+    </>
+  );
+  const sideZone = (
+    <div className="space-y-4">
+      {captured && (
+        <div className={show("mission")}>
+          <DebriefPanel
+            def={def}
+            xp={progressXp(def, record)}
+            fixXp={fixXpAvailable(def, earlier, thisRun)}
+            fixedBefore={earlier?.fixValidated ?? false}
+            next={next ? { id: next.id, title: next.title } : null}
+            pathsFound={record?.pathsFound ?? []}
+            fixed={phase === "fixed"}
+            showReference={fixState.validated || fixState.revealed}
+            onOpenCorrection={def.correction ? openCorrection : undefined}
+            onReplay={restart}
+          />
+        </div>
+      )}
+      <div className={show("objectifs", "correction")}>
+        <ObjectivesPanel objectives={objectives} />
+      </div>
+      {captured ? (
+        def.correction && (
+          <div className={show("correction")}>
+            <FixPanel def={def} run={run} editor={fixEditor} headingRef={fixHeading} />
+          </div>
+        )
+      ) : (
+        <div className={show("objectifs")}>
+          <HintPanel
+            hint={hint}
+            canHint={!!current}
+            // Pendant un script, le moteur refuse l'indice (ordre du rejeu) : le bouton le dit.
+            unavailable={scripts.busy ? HINT_DURING_SCRIPT : null}
+            onHint={() => {
+              const h = run.requestHint();
+              setHintState(h && current ? { ...h, objectiveId: current.id } : null);
+            }}
+          />
+        </div>
+      )}
+      {guide && (
+        <div className={show("mission")}>
+          <GuidePanel guide={guide} />
+        </div>
+      )}
+      <div className={show("mission")}>
+        <BriefingPanel def={def} open={briefingOpen} onToggle={() => setBriefingOpen((o) => !o)} />
+      </div>
+    </div>
+  );
+
   return (
     <div
       data-hydrated={hydrated}
@@ -410,108 +516,66 @@ function MissionView({ missionId, hydrated, initialActions, startedAt, rebuilt, 
         }
       />
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className={`relative min-h-0 min-w-0 flex-1 flex-col p-2 lg:flex lg:p-3 ${mainTab ? "flex" : "hidden"}`}>
-          <div role="group" aria-label="Zone principale" className="mb-2 hidden shrink-0 gap-1 lg:flex">
-            {(["terminal", "code"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => showView(v)}
-                className={`min-h-11 rounded-control border px-4 text-base transition-colors hover:bg-trait/20 hover:text-papier ${
-                  view === v ? "border-sodium font-bold text-papier" : "border-trait text-brume"
-                }`}
-              >
-                {v === "terminal" ? "Terminal" : "Code"}
-              </button>
-            ))}
-          </div>
-          {captured && view === "terminal" && (
-            <p className="mb-2 rounded-control border border-signal bg-ardoise px-3 py-2 text-base text-signal lg:hidden">
-              {correcting
-                ? "Mission accomplie ! Lis le débrief (onglet Mission), puis corrige la faille (onglet Correction)."
-                : "Mission accomplie ! Lis le débrief (onglet Mission)."}
-            </p>
-          )}
-          <div className={`min-h-0 flex-1 flex-col ${view === "terminal" ? "flex" : "hidden"}`}>
-            <TerminalView t={term} busyLabel={busyLabel} inputRef={terminalInput} className="min-h-0 flex-1" />
-          </div>
-          {codeOpened && (
-            <div className={`min-h-0 flex-1 flex-col ${view === "code" ? "flex" : "hidden"}`}>
-              <CodePanel
-                lib={lib}
-                supported={supported}
-                busy={scripts.busy}
-                blocked={run.scriptBlocked()}
-                world={worldCopy}
-                onOpened={(f) => {
-                  if (f.language === "bash") copies.copy(f.path, f.content, { quiet: true });
-                }}
-                onRun={runFromEditor}
-                onStop={scripts.stop}
-                className="min-h-0 flex-1"
-              />
+        {desktop ? (
+          <MissionPanels layout={desktop} main={mainZone} side={sideZone} />
+        ) : (
+          <>
+            <div className={`relative min-h-0 min-w-0 flex-1 flex-col p-2 lg:flex lg:p-3 ${mainTab ? "flex" : "hidden"}`}>
+              {mainZone}
             </div>
-          )}
-        </div>
-        <aside
-          // `relative` : les éléments en position absolue (ex. textes `sr-only`) restent
-          // contenus dans le panneau qui défile au lieu d'agrandir toute la page.
-          // Largeur bornée (le terminal prend le reste) : lignes de texte lisibles, même à côté de la barre latérale.
-          className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-80 lg:flex-none lg:border-l lg:border-trait xl:w-[26rem] 2xl:w-[30rem] ${mainTab ? "hidden" : ""}`}
-        >
-          <div className="space-y-4">
-            {captured && (
-              <div className={show("mission")}>
-                <DebriefPanel
-                  def={def}
-                  xp={progressXp(def, record)}
-                  fixXp={fixXpAvailable(def, earlier, thisRun)}
-                  fixedBefore={earlier?.fixValidated ?? false}
-                  next={next ? { id: next.id, title: next.title } : null}
-                  pathsFound={record?.pathsFound ?? []}
-                  fixed={phase === "fixed"}
-                  showReference={fixState.validated || fixState.revealed}
-                  onOpenCorrection={def.correction ? openCorrection : undefined}
-                  onReplay={restart}
-                />
-              </div>
-            )}
-            <div className={show("objectifs", "correction")}>
-              <ObjectivesPanel objectives={objectives} />
-            </div>
-            {captured ? (
-              def.correction && (
-                <div className={show("correction")}>
-                  <FixPanel def={def} run={run} editor={fixEditor} headingRef={fixHeading} />
-                </div>
-              )
-            ) : (
-              <div className={show("objectifs")}>
-                <HintPanel
-                  hint={hint}
-                  canHint={!!current}
-                  // Pendant un script, le moteur refuse l'indice (ordre du rejeu) : le bouton le dit.
-                  unavailable={scripts.busy ? HINT_DURING_SCRIPT : null}
-                  onHint={() => {
-                    const h = run.requestHint();
-                    setHintState(h && current ? { ...h, objectiveId: current.id } : null);
-                  }}
-                />
-              </div>
-            )}
-            {guide && (
-              <div className={show("mission")}>
-                <GuidePanel guide={guide} />
-              </div>
-            )}
-            <div className={show("mission")}>
-              <BriefingPanel def={def} open={briefingOpen} onToggle={() => setBriefingOpen((o) => !o)} />
-            </div>
-          </div>
-        </aside>
+            <aside
+              // `relative` : les éléments en position absolue (ex. textes `sr-only`) restent
+              // contenus dans le panneau qui défile au lieu d'agrandir toute la page.
+              // Largeur bornée (le terminal prend le reste) : lignes de texte lisibles, même à côté de la barre latérale.
+              className={`relative min-h-0 flex-1 overflow-y-auto p-3 lg:block lg:w-80 lg:flex-none lg:border-l lg:border-trait xl:w-[26rem] 2xl:w-[30rem] ${mainTab ? "hidden" : ""}`}
+            >
+              {sideZone}
+            </aside>
+          </>
+        )}
       </main>
       <MobileTabs tab={activeTab} onChange={changeTab} correcting={correcting} />
     </div>
+  );
+}
+
+/** Identifiants des panneaux de l'écran de mission (clés de la taille mémorisée, `mission`). */
+const MISSION_PANELS = ["panneau-principal", "panneau-lateral"] as const;
+
+/** Largeurs par défaut du panneau latéral : celles de la mise en page en CSS (`lg:w-80 xl:w-[26rem] 2xl:w-[30rem]`). */
+const SIDE_WIDTH: Record<DesktopLayout, string> = { lg: "20rem", xl: "26rem", "2xl": "30rem" };
+
+/**
+ * Ordinateur (au-dessus de `lg`) : zone principale | panneau latéral, séparés par une poignée. Minimums : la
+ * zone principale garde 40 % (au moins ~40 colonnes de terminal), le panneau 16 rem (objectifs lisibles).
+ * Le terminal suit la largeur de sa zone : retour à la ligne du journal, bas du journal gardé (`TerminalView`).
+ */
+function MissionPanels({ layout, main, side }: { layout: DesktopLayout; main: ReactNode; side: ReactNode }) {
+  const saved = useSavedLayout("mission", MISSION_PANELS);
+  const sidePanel = usePanelRef();
+  const sideWidth = SIDE_WIDTH[layout];
+  return (
+    <Group
+      id="panneaux-mission"
+      orientation="horizontal"
+      defaultLayout={saved.defaultLayout}
+      onLayoutChanged={saved.onLayoutChanged}
+    >
+      <Panel id="panneau-principal" minSize="40%" className="relative flex min-h-0 min-w-0 flex-col p-3" style={{ overflow: "hidden" }}>
+        {main}
+      </Panel>
+      <ResizeHandle
+        label="Redimensionner le panneau latéral"
+        orientation="horizontal"
+        onReset={() => {
+          saved.forget();
+          sidePanel.current?.resize(sideWidth);
+        }}
+      />
+      {/* `relative` : les textes `sr-only` restent contenus dans le panneau qui défile. */}
+      <Panel id="panneau-lateral" panelRef={sidePanel} defaultSize={sideWidth} minSize="16rem" className="relative min-h-0">
+        <aside className="p-3">{side}</aside>
+      </Panel>
+    </Group>
   );
 }
