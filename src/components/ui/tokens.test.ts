@@ -3,7 +3,19 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, THEME_IDS, themes } from "@/lib/themes";
 import { blend, contrastRatio, luminance } from "./contrast";
-import { colors, palettes, SCRIM, scrimCss, TOKEN_NAMES, type TokenName } from "./tokens";
+import {
+  CODE_TOKEN_NAMES,
+  codeColors,
+  codePalettes,
+  colors,
+  EDITOR_TINTS,
+  editorTintCss,
+  palettes,
+  SCRIM,
+  scrimCss,
+  TOKEN_NAMES,
+  type TokenName,
+} from "./tokens";
 
 describe("contrastRatio", () => {
   it("vaut 21 entre noir et blanc", () => {
@@ -80,6 +92,27 @@ const uiPairs: [TokenName, Surface][] = [
 
 describe.each(THEME_IDS)("thème %s", (id) => {
   const palette = palettes[id];
+  // Coloration syntaxique : chaque couleur lisible sur le fond de l'éditeur (ardoise).
+  it.each(CODE_TOKEN_NAMES)("couleur de code %s sur ardoise atteint 4,5", (nom) => {
+    expect(contrastRatio(codePalettes[id][nom], palette.ardoise)).toBeGreaterThanOrEqual(4.5);
+  });
+  // Éditeur : ligne du curseur (4,5:1, on y tape) et sélection (3:1), teintes translucides posées sur ardoise.
+  const { ligneActive, selection } = EDITOR_TINTS[id];
+  const activeBg = blend(palette[ligneActive.token], palette.ardoise, ligneActive.alpha / 100);
+  const selectionBg = blend(palette[selection.token], palette.ardoise, selection.alpha / 100);
+  const editorText: [string, string][] = [
+    ["papier", palette.papier],
+    ...CODE_TOKEN_NAMES.map((n): [string, string] => [n, codePalettes[id][n]]),
+  ];
+  it.each(editorText)("%s sur la ligne active atteint 4,5", (_n, color) => {
+    expect(contrastRatio(color, activeBg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(editorText)("%s sur la sélection atteint 3", (_n, color) => {
+    expect(contrastRatio(color, selectionBg)).toBeGreaterThanOrEqual(3);
+  });
+  it("la sélection se détache du fond de l'éditeur (1,3:1)", () => {
+    expect(contrastRatio(selectionBg, palette.ardoise)).toBeGreaterThanOrEqual(1.3);
+  });
   it.each(textPairs.map(([fg, bg]) => [fg, label(bg), bg] as const))("texte %s sur %s atteint 4,5", (fg, _l, bg) => {
     expect(contrastRatio(palette[fg], surfaceOf(palette, bg))).toBeGreaterThanOrEqual(4.5);
   });
@@ -125,8 +158,97 @@ describe("jetons", () => {
     expect(palettes["clair-contraste"].encre).toBe("#FFFFFF");
     expect(palettes["clair-contraste"].papier).toBe("#000000");
   });
-  it("chaque thème définit les huit jetons", () => {
-    for (const id of THEME_IDS) expect(Object.keys(palettes[id]).sort()).toEqual([...TOKEN_NAMES].sort());
+  it("chaque thème définit les huit jetons et les six couleurs de code", () => {
+    for (const id of THEME_IDS) {
+      expect(Object.keys(palettes[id]).sort()).toEqual([...TOKEN_NAMES].sort());
+      expect(Object.keys(codePalettes[id]).sort()).toEqual([...CODE_TOKEN_NAMES].sort());
+      for (const v of [...Object.values(palettes[id]), ...Object.values(codePalettes[id])]) expect(v).toMatch(/^#[0-9A-F]{6}$/);
+    }
+  });
+  it("Pitch Black : fond noir pur", () => {
+    expect(palettes["pitch-black"].encre).toBe("#000000");
+  });
+  it("les cinq thèmes d'origine gardent exactement leurs couleurs", () => {
+    const { cyberlab, noir, minuit, clair } = palettes;
+    expect({ cyberlab, noir, minuit, clair, "clair-contraste": palettes["clair-contraste"] }).toEqual({
+      cyberlab: {
+        encre: "#0F1B2D",
+        ardoise: "#17263C",
+        trait: "#5D7290",
+        brume: "#A9B7C9",
+        papier: "#E8EDF3",
+        sodium: "#F2A93B",
+        signal: "#6CCB9F",
+        alerte: "#F07167",
+      },
+      noir: {
+        encre: "#000000",
+        ardoise: "#0E0E0E",
+        trait: "#7C7C7C",
+        brume: "#C9C9C9",
+        papier: "#F5F5F5",
+        sodium: "#FFB020",
+        signal: "#3EE6A0",
+        alerte: "#FF6B5E",
+      },
+      minuit: {
+        encre: "#1E1F22",
+        ardoise: "#28292D",
+        trait: "#777A81",
+        brume: "#A8ABB2",
+        papier: "#DEE0E4",
+        sodium: "#E3A857",
+        signal: "#80C7A2",
+        alerte: "#EC8B80",
+      },
+      clair: {
+        encre: "#F2F4F7",
+        ardoise: "#FFFFFF",
+        trait: "#7B8698",
+        brume: "#475569",
+        papier: "#0F1B2D",
+        sodium: "#8F4F00",
+        signal: "#17704A",
+        alerte: "#B3261E",
+      },
+      "clair-contraste": {
+        encre: "#FFFFFF",
+        ardoise: "#F3F4F6",
+        trait: "#5B5F66",
+        brume: "#2E3238",
+        papier: "#000000",
+        sodium: "#6B3500",
+        signal: "#0B5A35",
+        alerte: "#8F1A14",
+      },
+    });
+  });
+  it.each(["cyberlab", "noir", "minuit", "clair", "clair-contraste"] as const)(
+    "%s : les couleurs de code reproduisent la coloration d'origine",
+    (id) => {
+      const p = palettes[id];
+      expect(codePalettes[id]).toEqual({
+        "code-mot": p.sodium,
+        "code-chaine": p.signal,
+        "code-nombre": p.sodium,
+        "code-commentaire": p.brume,
+        "code-fonction": p.papier,
+        "code-type": p.papier,
+      });
+    },
+  );
+  it.each(["cyberlab", "noir", "minuit", "clair", "clair-contraste"] as const)(
+    "%s : sélection et ligne active de l'éditeur inchangées (trait à 55 % et 16 %)",
+    (id) => {
+      expect(EDITOR_TINTS[id]).toEqual({ selection: { token: "trait", alpha: 55 }, ligneActive: { token: "trait", alpha: 16 } });
+    },
+  );
+  it("editorTintCss : jeton translucide en CSS, comme tint()", () => {
+    expect(editorTintCss({ token: "trait", alpha: 55 })).toBe("color-mix(in srgb, var(--color-trait) 55%, transparent)");
+  });
+  it("codeColors renvoie les variables CSS des couleurs de code (suivent le thème actif)", () => {
+    expect(codeColors["code-mot"]).toBe("var(--color-code-mot)");
+    expect(Object.keys(codeColors).sort()).toEqual([...CODE_TOKEN_NAMES].sort());
   });
   it("colors renvoie les variables CSS (suivent le thème actif)", () => {
     expect(colors.sodium).toBe("var(--color-sodium)");
@@ -146,18 +268,30 @@ describe("globals.css", () => {
     expect(block(":root {")).toContain(`--voile: ${scrimCss("dark")};`);
   });
 
+  it(":root déclare la sélection et la ligne active de l'éditeur du thème par défaut", () => {
+    expect(block(":root {")).toContain(`--selection: ${editorTintCss(EDITOR_TINTS[DEFAULT_THEME].selection)};`);
+    expect(block(":root {")).toContain(`--ligne-active: ${editorTintCss(EDITOR_TINTS[DEFAULT_THEME].ligneActive)};`);
+  });
+
   it.each(TOKEN_NAMES)("@theme déclare --color-%s du thème par défaut", (nom) => {
     expect(block("@theme {")).toContain(`--color-${nom}: ${palettes[DEFAULT_THEME][nom]};`);
   });
 
+  it.each(CODE_TOKEN_NAMES)("@theme déclare --color-%s du thème par défaut", (nom) => {
+    expect(block("@theme {")).toContain(`--color-${nom}: ${codePalettes[DEFAULT_THEME][nom]};`);
+  });
+
   // CyberLab aussi : un aperçu `data-theme="cyberlab"` doit retrouver ses couleurs dans une page d'un autre thème.
   it.each(themes.map((t) => [t.id, t] as const))(
-    "[data-theme=%s] redéfinit les huit jetons et son schéma de couleurs",
+    "[data-theme=%s] redéfinit les huit jetons, les couleurs de code et son schéma de couleurs",
     (id, theme) => {
       const b = block(`[data-theme="${id}"] {`);
       for (const nom of TOKEN_NAMES) expect(b).toContain(`--color-${nom}: ${palettes[id][nom]};`);
+      for (const nom of CODE_TOKEN_NAMES) expect(b).toContain(`--color-${nom}: ${codePalettes[id][nom]};`);
       expect(b).toContain(`color-scheme: ${theme.colorScheme};`);
       expect(b).toContain(`--voile: ${scrimCss(theme.colorScheme)};`);
+      expect(b).toContain(`--selection: ${editorTintCss(EDITOR_TINTS[id].selection)};`);
+      expect(b).toContain(`--ligne-active: ${editorTintCss(EDITOR_TINTS[id].ligneActive)};`);
     },
   );
 });

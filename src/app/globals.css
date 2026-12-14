@@ -11,6 +11,13 @@
   --color-sodium: #F2A93B;
   --color-signal: #6CCB9F;
   --color-alerte: #F07167;
+  /* Coloration syntaxique (éditeur, aperçus) : text-code-mot… ; chaque thème la redéfinit. */
+  --color-code-mot: #F2A93B;
+  --color-code-chaine: #6CCB9F;
+  --color-code-nombre: #F2A93B;
+  --color-code-commentaire: #A9B7C9;
+  --color-code-fonction: #E8EDF3;
+  --color-code-type: #E8EDF3;
   --font-sans: var(--font-atkinson), Arial, Helvetica, sans-serif;
   --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
   --radius-control: 6px;
@@ -19,13 +26,16 @@
 
 /*
  * Thèmes : `data-theme` sur <html>, posé avant l'affichage par le script de src/app/layout.tsx.
- * Chaque thème redéfinit les huit jetons ; les composants gardent bg-encre, text-papier…
+ * Chaque thème redéfinit les huit jetons et les six couleurs de code ; les composants gardent bg-encre, text-papier…
  * Sans attribut (ou `cyberlab`) : valeurs de @theme. Miroir de src/components/ui/tokens.ts (tests).
  */
 :root {
   color-scheme: dark;
   /* Voile sous le tiroir (miroir de SCRIM dans tokens.ts) : assombrit la page, en clair comme en sombre. */
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  /* Sélection et ligne du curseur de l'éditeur (miroir de EDITOR_TINTS dans tokens.ts). */
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 /* Répète @theme : un aperçu `data-theme="cyberlab"` dans une page d'un autre thème retrouve ses couleurs. */
@@ -38,8 +48,16 @@
   --color-sodium: #F2A93B;
   --color-signal: #6CCB9F;
   --color-alerte: #F07167;
+  --color-code-mot: #F2A93B;
+  --color-code-chaine: #6CCB9F;
+  --color-code-nombre: #F2A93B;
+  --color-code-commentaire: #A9B7C9;
+  --color-code-fonction: #E8EDF3;
+  --color-code-type: #E8EDF3;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="noir"] {
@@ -51,8 +69,16 @@
   --color-sodium: #FFB020;
   --color-signal: #3EE6A0;
   --color-alerte: #FF6B5E;
+  --color-code-mot: #FFB020;
+  --color-code-chaine: #3EE6A0;
+  --color-code-nombre: #FFB020;
+  --color-code-commentaire: #C9C9C9;
+  --color-code-fonction: #F5F5F5;
+  --color-code-type: #F5F5F5;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="minuit"] {
@@ -64,8 +90,16 @@
   --color-sodium: #E3A857;
   --color-signal: #80C7A2;
   --color-alerte: #EC8B80;
+  --color-code-mot: #E3A857;
+  --color-code-chaine: #80C7A2;
+  --color-code-nombre: #E3A857;
+  --color-code-commentaire: #A8ABB2;
+  --color-code-fonction: #DEE0E4;
+  --color-code-type: #DEE0E4;
   color-scheme: dark;
   --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="clair"] {
@@ -77,8 +111,16 @@
   --color-sodium: #8F4F00;
   --color-signal: #17704A;
   --color-alerte: #B3261E;
+  --color-code-mot: #8F4F00;
+  --color-code-chaine: #17704A;
+  --color-code-nombre: #8F4F00;
+  --color-code-commentaire: #475569;
+  --color-code-fonction: #0F1B2D;
+  --color-code-type: #0F1B2D;
   color-scheme: light;
   --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
 [data-theme="clair-contraste"] {
@@ -90,10 +132,189 @@
   --color-sodium: #6B3500;
   --color-signal: #0B5A35;
   --color-alerte: #8F1A14;
+  --color-code-mot: #6B3500;
+  --color-code-chaine: #0B5A35;
+  --color-code-nombre: #6B3500;
+  --color-code-commentaire: #2E3238;
+  --color-code-fonction: #000000;
+  --color-code-type: #000000;
   color-scheme: light;
   --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 55%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
 }
 
+/*
+ * Thèmes inspirés de VS Code (palettes publiques des thèmes libres, ajustées pour les contrastes).
+ * Miroir de `palettes` et `codePalettes` dans src/components/ui/tokens.ts.
+ */
+[data-theme="pitch-black"] {
+  --color-encre: #000000;
+  --color-ardoise: #0A0A0A;
+  --color-trait: #808080;
+  --color-brume: #CCCCCC;
+  --color-papier: #FFFFFF;
+  --color-sodium: #4FC1FF;
+  --color-signal: #4EE89A;
+  --color-alerte: #FF6E6E;
+  --color-code-mot: #C586C0;
+  --color-code-chaine: #CE9178;
+  --color-code-nombre: #B5CEA8;
+  --color-code-commentaire: #6A9955;
+  --color-code-fonction: #DCDCAA;
+  --color-code-type: #4EC9B0;
+  color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 16%, transparent);
+}
+
+[data-theme="one-dark"] {
+  --color-encre: #21252B;
+  --color-ardoise: #282C34;
+  --color-trait: #7F848E;
+  --color-brume: #ABB2BF;
+  --color-papier: #D7DAE0;
+  --color-sodium: #61AFEF;
+  --color-signal: #98C379;
+  --color-alerte: #E5838B;
+  --color-code-mot: #CB84E0;
+  --color-code-chaine: #98C379;
+  --color-code-nombre: #D19A66;
+  --color-code-commentaire: #9B9FA7;
+  --color-code-fonction: #61AFEF;
+  --color-code-type: #E5C07B;
+  color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 40%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
+}
+
+[data-theme="dracula"] {
+  --color-encre: #21222C;
+  --color-ardoise: #282A36;
+  --color-trait: #6272A4;
+  --color-brume: #BFC3D9;
+  --color-papier: #F8F8F2;
+  --color-sodium: #BD93F9;
+  --color-signal: #50FA7B;
+  --color-alerte: #FF6F6F;
+  --color-code-mot: #FF79C6;
+  --color-code-chaine: #F1FA8C;
+  --color-code-nombre: #BD93F9;
+  --color-code-commentaire: #8F9BBE;
+  --color-code-fonction: #50FA7B;
+  --color-code-type: #8BE9FD;
+  color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
+}
+
+[data-theme="monokai"] {
+  --color-encre: #1E1F1C;
+  --color-ardoise: #272822;
+  --color-trait: #75715E;
+  --color-brume: #CFCFC2;
+  --color-papier: #F8F8F2;
+  --color-sodium: #FD971F;
+  --color-signal: #A6E22E;
+  --color-alerte: #FB6299;
+  --color-code-mot: #FB6299;
+  --color-code-chaine: #E6DB74;
+  --color-code-nombre: #AE81FF;
+  --color-code-commentaire: #9C9884;
+  --color-code-fonction: #A6E22E;
+  --color-code-type: #66D9EF;
+  color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
+}
+
+[data-theme="tokyo-night"] {
+  --color-encre: #16161E;
+  --color-ardoise: #1A1B26;
+  --color-trait: #5B6592;
+  --color-brume: #9AA5CE;
+  --color-papier: #C0CAF5;
+  --color-sodium: #7AA2F7;
+  --color-signal: #9ECE6A;
+  --color-alerte: #F7768E;
+  --color-code-mot: #BB9AF7;
+  --color-code-chaine: #9ECE6A;
+  --color-code-nombre: #FF9E64;
+  --color-code-commentaire: #828AB0;
+  --color-code-fonction: #7AA2F7;
+  --color-code-type: #2AC3DE;
+  color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
+}
+
+[data-theme="nord"] {
+  --color-encre: #242933;
+  --color-ardoise: #2E3440;
+  --color-trait: #6F7D98;
+  --color-brume: #D8DEE9;
+  --color-papier: #ECEFF4;
+  --color-sodium: #88C0D0;
+  --color-signal: #A3BE8C;
+  --color-alerte: #E8929B;
+  --color-code-mot: #8DAAC7;
+  --color-code-chaine: #A3BE8C;
+  --color-code-nombre: #BF9DB8;
+  --color-code-commentaire: #9EA7BA;
+  --color-code-fonction: #88C0D0;
+  --color-code-type: #8FBCBB;
+  color-scheme: dark;
+  --voile: color-mix(in srgb, var(--color-encre) 80%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
+}
+
+[data-theme="github-clair"] {
+  --color-encre: #F6F8FA;
+  --color-ardoise: #FFFFFF;
+  --color-trait: #87919B;
+  --color-brume: #59636E;
+  --color-papier: #1F2328;
+  --color-sodium: #0862CB;
+  --color-signal: #1A7D36;
+  --color-alerte: #C8212D;
+  --color-code-mot: #CF222E;
+  --color-code-chaine: #0A3069;
+  --color-code-nombre: #0550AE;
+  --color-code-commentaire: #59636E;
+  --color-code-fonction: #8250DF;
+  --color-code-type: #953800;
+  color-scheme: light;
+  --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
+}
+
+[data-theme="solarized-clair"] {
+  --color-encre: #EEE8D5;
+  --color-ardoise: #FDF6E3;
+  --color-trait: #768888;
+  --color-brume: #4C5F65;
+  --color-papier: #073642;
+  --color-sodium: #1A5F8F;
+  --color-signal: #606F00;
+  --color-alerte: #B7211F;
+  --color-code-mot: #617000;
+  --color-code-chaine: #1F756E;
+  --color-code-nombre: #C02A73;
+  --color-code-commentaire: #5D6B6B;
+  --color-code-fonction: #1E6DA6;
+  --color-code-type: #856400;
+  color-scheme: light;
+  --voile: color-mix(in srgb, var(--color-papier) 50%, transparent);
+  --selection: color-mix(in srgb, var(--color-trait) 45%, transparent);
+  --ligne-active: color-mix(in srgb, var(--color-trait) 12%, transparent);
+}
 @layer base {
   body {
     background: var(--color-encre);

@@ -1,7 +1,8 @@
 import { completionStatus, currentCompletions } from "@codemirror/autocomplete";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createEditor, type EditorHandle, type EditorLanguage } from "./codemirror";
+import { codeHighlight, createEditor, type EditorHandle, type EditorLanguage } from "./codemirror";
+import { CODE_TOKEN_NAMES } from "@/components/ui/tokens";
 import { setKeyboardBand } from "@/components/input/keyboard";
 
 // jsdom ne mesure rien : CodeMirror a besoin de rectangles (vides) pour placer le curseur.
@@ -110,6 +111,45 @@ describe("autocomplétion dans l'éditeur", () => {
     handle!.setLanguage("python");
     typeText(view, "pri");
     await vi.waitFor(() => expect(completionStatus(view.state)).toBe("active"));
+  });
+});
+
+describe("coloration propre au thème", () => {
+  const rules = () => codeHighlight.module!.getRules();
+  /** Règle CSS de la classe posée sur le texte `text` dans l'éditeur. */
+  const ruleFor = (view: EditorView, text: string) => {
+    const span = [...view.contentDOM.querySelectorAll("span")].find((s) => s.textContent === text);
+    expect(span, text).toBeDefined();
+    const cls = span!.className.split(/\s+/).find((c) => rules().includes(`.${c} `) || rules().includes(`.${c}{`));
+    expect(cls, `classe de « ${text} »`).toBeDefined();
+    return rules()
+      .split("\n")
+      .find((r) => r.startsWith(`.${cls}`))!;
+  };
+
+  it("sélection et ligne active : teintes propres au thème (variables --selection, --ligne-active)", () => {
+    open("python", "x = 1");
+    const sheets = [
+      ...[...document.querySelectorAll("style")].map((s) => s.textContent ?? ""),
+      ...(document.adoptedStyleSheets ?? []).flatMap((s) => [...s.cssRules].map((r) => r.cssText)),
+    ].join("\n");
+    expect(sheets).toMatch(/cm-selectionBackground[^}]*var\(--selection\)/);
+    expect(sheets).toMatch(/cm-activeLine[^}]*var\(--ligne-active\)/);
+  });
+
+  it("le style de coloration référence les six variables CSS de code", () => {
+    for (const nom of CODE_TOKEN_NAMES) expect(rules()).toContain(`var(--color-${nom})`);
+  });
+
+  it("Python : mot-clé, fonction définie (gras), chaîne, nombre, commentaire (italique), classe", () => {
+    const view = open("python", 'class Port:\n    pass\ndef scan(n):\n    return "ok", 22, True  # vu\n');
+    expect(ruleFor(view, "def")).toContain("var(--color-code-mot)");
+    expect(ruleFor(view, "scan")).toMatch(/var\(--color-code-fonction\).*bold/);
+    expect(ruleFor(view, '"ok"')).toContain("var(--color-code-chaine)");
+    expect(ruleFor(view, "22")).toContain("var(--color-code-nombre)");
+    expect(ruleFor(view, "True")).toContain("var(--color-code-nombre)");
+    expect(ruleFor(view, "# vu")).toMatch(/var\(--color-code-commentaire\).*italic/);
+    expect(ruleFor(view, "Port")).toContain("var(--color-code-type)");
   });
 });
 
