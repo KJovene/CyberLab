@@ -77,7 +77,7 @@ describe("Catalogue", () => {
     expect(within(screen.getByRole("region", { name: "Web" })).getByRole("heading", { level: 3 })).toHaveTextContent("Atelier curl");
   });
 
-  it("section de thématique longue : 6 cartes, « Voir les 8 missions Web » applique le filtre (nouvelle entrée)", async () => {
+  it("section de thématique longue : 6 cartes, « Voir toutes les missions Web » applique le filtre (nouvelle entrée)", async () => {
     const user = userEvent.setup();
     const outside = Array.from({ length: 8 }, (_, i) => ({ ...MISSIONS[1], id: `web-${i + 1}`, title: `Web ${i + 1}`, order: 30 + i }));
     window.history.replaceState(null, "", "/missions");
@@ -87,7 +87,7 @@ describe("Catalogue", () => {
     // Les parcours restent complets.
     expect(within(screen.getByRole("region", { name: "Bases Linux" })).getAllByRole("heading", { level: 3 })).toHaveLength(6);
     const push = vi.spyOn(window.history, "pushState");
-    await user.click(within(section).getByRole("link", { name: "Voir les 8 missions Web" }));
+    await user.click(within(section).getByRole("link", { name: "Voir toutes les missions Web" }));
     expect(push).toHaveBeenCalledTimes(1);
     expect(address()).toBe("?thematique=web");
     // Liste plate : les 8 missions hors parcours et la boulangerie (parcours Premiers pas).

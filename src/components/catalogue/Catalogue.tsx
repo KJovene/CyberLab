@@ -196,7 +196,7 @@ export function Catalogue({ missions, completedOn }: Props) {
     commit({ ...f, q: text, [c]: values.includes(v) ? values.filter((x) => x !== v) : [...values, v] }, "push");
   };
 
-  // « Voir les N missions … » d'une section : le filtre de la thématique, comme la case cochée. Le lien
+  // « Voir toutes les missions … » d'une section : le filtre de la thématique, comme la case cochée. Le lien
   // disparaît avec les sections : le focus va sur la pastille qui défait le filtre, une fois affichée.
   const chipToFocus = useRef<string | null>(null);
   const showThematique = (id: ThematiqueId) => {

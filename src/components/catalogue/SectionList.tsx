@@ -8,7 +8,7 @@ import { MissionGrid } from "./ResultList";
 type Props = {
   sections: readonly Section<DashboardMission>[];
   completedOn: Readonly<Record<string, string>>;
-  /** Applique le filtre de la thématique (lien « Voir les N missions … »), comme la case cochée. */
+  /** Applique le filtre de la thématique (lien « Voir toutes les missions … »), comme la case cochée. */
   onShowThematique: (id: ThematiqueId) => void;
 };
 
@@ -27,7 +27,7 @@ export const parcoursSectionId = (id: string) => `parcours-${id}`;
 /**
  * Vue sans recherche ni filtre : les parcours (avec leur progression, « 2/6 terminées »), complets, puis une
  * section par thématique pour les missions hors parcours : `SECTION_LIMIT` cartes au plus, suivies du lien
- * « Voir les N missions <thématique> » qui applique le filtre de la thématique (nouvelle entrée d'historique).
+ * « Voir toutes les missions <thématique> » qui applique le filtre de la thématique (nouvelle entrée d'historique).
  */
 export function SectionList({ sections, completedOn, onShowThematique }: Props) {
   return (
@@ -69,7 +69,7 @@ export function SectionList({ sections, completedOn, onShowThematique }: Props) 
                 }}
                 className="-ml-2 mt-3 inline-flex min-h-11 items-center gap-1 rounded-control px-2 text-base text-sodium underline-offset-4 transition-colors hover:bg-trait/20 hover:underline"
               >
-                {`Voir les ${s.items.length} missions ${s.titre}`}
+                {`Voir toutes les missions ${s.titre}`}
                 <ChevronDownIcon aria-hidden="true" className="size-4 -rotate-90" />
               </a>
             ) : null}
