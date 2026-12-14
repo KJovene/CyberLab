@@ -5,8 +5,9 @@ type ColorScheme = ThemeInfo["colorScheme"];
 /**
  * Jetons de couleur, par rôle : `encre` fond de page, `ardoise` fond de panneau, `trait` bordures,
  * `brume` texte secondaire, `papier` texte principal, `sodium` accent et action principale (texte
- * `encre` dessus), `signal` succès, `alerte` erreur. Chaque thème redéfinit leurs valeurs ; miroir de
- * `src/app/globals.css` (vérifié par les tests, avec les contrastes de chaque thème).
+ * `encre` dessus), `signal` succès, `alerte` erreur. Chaque thème redéfinit leurs valeurs, et celles des
+ * couleurs de code (`codePalettes`) ; miroir de `src/app/globals.css` (vérifié par les tests, avec les
+ * contrastes de chaque thème).
  */
 export const TOKEN_NAMES = ["encre", "ardoise", "trait", "brume", "papier", "sodium", "signal", "alerte"] as const;
 export type TokenName = (typeof TOKEN_NAMES)[number];
@@ -68,6 +69,194 @@ export const palettes: Record<ThemeId, Palette> = {
     signal: "#0B5A35",
     alerte: "#8F1A14",
   },
+  // Thèmes inspirés de VS Code : palettes publiques de chaque thème, éclaircies (sombres) ou assombries
+  // (clairs) seulement là où un contraste manquait. `encre` = barre latérale, `ardoise` = éditeur.
+  // Noir pur et blanc, accent bleu de VS Code : contraste maximal.
+  "pitch-black": {
+    encre: "#000000",
+    ardoise: "#0A0A0A",
+    trait: "#808080",
+    brume: "#CCCCCC",
+    papier: "#FFFFFF",
+    sodium: "#4FC1FF",
+    signal: "#4EE89A",
+    alerte: "#FF6E6E",
+  },
+  // One Dark (Atom) : rouge #E06C75 éclairci, bordure = commentaires d'One Dark Pro.
+  "one-dark": {
+    encre: "#21252B",
+    ardoise: "#282C34",
+    trait: "#7F848E",
+    brume: "#ABB2BF",
+    papier: "#D7DAE0",
+    sodium: "#61AFEF",
+    signal: "#98C379",
+    alerte: "#E5838B",
+  },
+  // Dracula : accent violet, rouge #FF5555 éclairci.
+  dracula: {
+    encre: "#21222C",
+    ardoise: "#282A36",
+    trait: "#6272A4",
+    brume: "#BFC3D9",
+    papier: "#F8F8F2",
+    sodium: "#BD93F9",
+    signal: "#50FA7B",
+    alerte: "#FF6F6F",
+  },
+  // Monokai : accent orange, rose #F92672 éclairci pour l'erreur.
+  monokai: {
+    encre: "#1E1F1C",
+    ardoise: "#272822",
+    trait: "#75715E",
+    brume: "#CFCFC2",
+    papier: "#F8F8F2",
+    sodium: "#FD971F",
+    signal: "#A6E22E",
+    alerte: "#FB6299",
+  },
+  // Tokyo Night : bordure #565F89 éclaircie.
+  "tokyo-night": {
+    encre: "#16161E",
+    ardoise: "#1A1B26",
+    trait: "#5B6592",
+    brume: "#9AA5CE",
+    papier: "#C0CAF5",
+    sodium: "#7AA2F7",
+    signal: "#9ECE6A",
+    alerte: "#F7768E",
+  },
+  // Nord : Polar Night (fond un ton sous nord0), Snow Storm, Frost ; rouge Aurora éclairci.
+  nord: {
+    encre: "#242933",
+    ardoise: "#2E3440",
+    trait: "#6F7D98",
+    brume: "#D8DEE9",
+    papier: "#ECEFF4",
+    sodium: "#88C0D0",
+    signal: "#A3BE8C",
+    alerte: "#E8929B",
+  },
+  // GitHub Light : bleu, vert et rouge à peine assombris, bordure renforcée (« emphasis »).
+  "github-clair": {
+    encre: "#F6F8FA",
+    ardoise: "#FFFFFF",
+    trait: "#87919B",
+    brume: "#59636E",
+    papier: "#1F2328",
+    sodium: "#0862CB",
+    signal: "#1A7D36",
+    alerte: "#C8212D",
+  },
+  // Solarized Light : base2/base3 en fond, base02 en texte ; accents assombris (Solarized est peu contrasté).
+  "solarized-clair": {
+    encre: "#EEE8D5",
+    ardoise: "#FDF6E3",
+    trait: "#768888",
+    brume: "#4C5F65",
+    papier: "#073642",
+    sodium: "#1A5F8F",
+    signal: "#606F00",
+    alerte: "#B7211F",
+  },
+};
+
+/**
+ * Couleurs de la coloration syntaxique (éditeur, aperçus) : mots-clés, chaînes, nombres (et booléens),
+ * commentaires, fonctions, types et classes. Lisibles sur `ardoise`, le fond de l'éditeur (testé).
+ */
+export const CODE_TOKEN_NAMES = ["code-mot", "code-chaine", "code-nombre", "code-commentaire", "code-fonction", "code-type"] as const;
+export type CodeTokenName = (typeof CODE_TOKEN_NAMES)[number];
+export type CodePalette = Record<CodeTokenName, string>;
+
+/** Thèmes d'origine : un seul accent (sodium) pour mots-clés et nombres, signal pour les chaînes. */
+const fromPalette = (p: Palette): CodePalette => ({
+  "code-mot": p.sodium,
+  "code-chaine": p.signal,
+  "code-nombre": p.sodium,
+  "code-commentaire": p.brume,
+  "code-fonction": p.papier,
+  "code-type": p.papier,
+});
+
+export const codePalettes: Record<ThemeId, CodePalette> = {
+  cyberlab: fromPalette(palettes.cyberlab),
+  noir: fromPalette(palettes.noir),
+  minuit: fromPalette(palettes.minuit),
+  clair: fromPalette(palettes.clair),
+  "clair-contraste": fromPalette(palettes["clair-contraste"]),
+  // Coloration « Dark+ » de VS Code sur noir.
+  "pitch-black": {
+    "code-mot": "#C586C0",
+    "code-chaine": "#CE9178",
+    "code-nombre": "#B5CEA8",
+    "code-commentaire": "#6A9955",
+    "code-fonction": "#DCDCAA",
+    "code-type": "#4EC9B0",
+  },
+  // Commentaire #5C6370 éclairci.
+  "one-dark": {
+    "code-mot": "#C678DD",
+    "code-chaine": "#98C379",
+    "code-nombre": "#D19A66",
+    "code-commentaire": "#8F939C",
+    "code-fonction": "#61AFEF",
+    "code-type": "#E5C07B",
+  },
+  // Commentaire #6272A4 éclairci.
+  dracula: {
+    "code-mot": "#FF79C6",
+    "code-chaine": "#F1FA8C",
+    "code-nombre": "#BD93F9",
+    "code-commentaire": "#8390B7",
+    "code-fonction": "#50FA7B",
+    "code-type": "#8BE9FD",
+  },
+  // Mot-clé #F92672 et commentaire #75715E éclaircis.
+  monokai: {
+    "code-mot": "#FB6299",
+    "code-chaine": "#E6DB74",
+    "code-nombre": "#AE81FF",
+    "code-commentaire": "#928E78",
+    "code-fonction": "#A6E22E",
+    "code-type": "#66D9EF",
+  },
+  // Commentaire #565F89 éclairci.
+  "tokyo-night": {
+    "code-mot": "#BB9AF7",
+    "code-chaine": "#9ECE6A",
+    "code-nombre": "#FF9E64",
+    "code-commentaire": "#7982AB",
+    "code-fonction": "#7AA2F7",
+    "code-type": "#2AC3DE",
+  },
+  // Nombre #B48EAD (à peine) et commentaire #616E88 éclaircis.
+  nord: {
+    "code-mot": "#81A1C1",
+    "code-chaine": "#A3BE8C",
+    "code-nombre": "#B690AF",
+    "code-commentaire": "#919CB1",
+    "code-fonction": "#88C0D0",
+    "code-type": "#8FBCBB",
+  },
+  // Coloration de GitHub Light telle quelle.
+  "github-clair": {
+    "code-mot": "#CF222E",
+    "code-chaine": "#0A3069",
+    "code-nombre": "#0550AE",
+    "code-commentaire": "#59636E",
+    "code-fonction": "#8250DF",
+    "code-type": "#953800",
+  },
+  // Teintes Solarized (vert, cyan, magenta, base1, bleu, jaune) assombries jusqu'à 4,5:1.
+  "solarized-clair": {
+    "code-mot": "#687800",
+    "code-chaine": "#217E77",
+    "code-nombre": "#CF2D7C",
+    "code-commentaire": "#657474",
+    "code-fonction": "#2076B3",
+    "code-type": "#8F6C00",
+  },
 };
 
 /**
@@ -75,6 +264,12 @@ export const palettes: Record<ThemeId, Palette> = {
  * elles suivent le thème actif sans rien recalculer.
  */
 export const colors = Object.fromEntries(TOKEN_NAMES.map((n) => [n, `var(--color-${n})`])) as Record<TokenName, string>;
+
+/** Couleurs de code sous forme de variables CSS (coloration de l'éditeur), comme `colors`. */
+export const codeColors = Object.fromEntries(CODE_TOKEN_NAMES.map((n) => [n, `var(--color-${n})`])) as Record<
+  CodeTokenName,
+  string
+>;
 
 /** Jeton translucide (`alpha` en %), équivalent de `bg-trait/20` en Tailwind, pour les styles en JavaScript. */
 export const tint = (token: TokenName, alpha: number) => `color-mix(in srgb, var(--color-${token}) ${alpha}%, transparent)`;

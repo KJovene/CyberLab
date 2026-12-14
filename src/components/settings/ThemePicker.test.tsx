@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { THEME_STORAGE_KEY } from "@/lib/themes";
+import { CODE_TOKEN_NAMES } from "@/components/ui/tokens";
+import { THEME_STORAGE_KEY, themes } from "@/lib/themes";
 import { ThemePicker } from "./ThemePicker";
 
 const fetchMock = vi.fn();
@@ -24,23 +25,47 @@ describe("ThemePicker", () => {
     render(<ThemePicker initialTheme="minuit" />);
     const group = screen.getByRole("radiogroup", { name: "Thème" });
     const radios = within(group).getAllByRole("radio");
-    expect(radios).toHaveLength(5);
-    for (const name of ["CyberLab", "Noir absolu", "Minuit", "Clair", "Clair contrasté"]) {
-      expect(within(group).getByRole("radio", { name })).toBeInTheDocument();
-    }
+    expect(radios).toHaveLength(13);
+    for (const t of themes) expect(within(group).getByRole("radio", { name: t.name })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Minuit" })).toBeChecked();
   });
 
-  it("chaque aperçu est rendu avec les couleurs de son thème", () => {
+  it("thèmes groupés et titrés : 9 « Sombres » puis 4 « Clairs », selon leur schéma de couleurs", () => {
     render(<ThemePicker initialTheme="cyberlab" />);
-    const previews = document.querySelectorAll("[data-theme-preview]");
-    expect([...previews].map((p) => p.getAttribute("data-theme"))).toEqual([
+    const dark = screen.getByRole("group", { name: "Sombres" });
+    const light = screen.getByRole("group", { name: "Clairs" });
+    expect(screen.getByRole("heading", { name: "Sombres" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Clairs" })).toBeInTheDocument();
+    const names = (g: HTMLElement) => within(g).getAllByRole("radio").map((r) => r.getAttribute("value"));
+    expect(names(dark)).toEqual(themes.filter((t) => t.colorScheme === "dark").map((t) => t.id));
+    expect(names(light)).toEqual(themes.filter((t) => t.colorScheme === "light").map((t) => t.id));
+    expect(names(dark)).toHaveLength(9);
+    expect(names(light)).toEqual(["clair", "clair-contraste", "github-clair", "solarized-clair"]);
+  });
+
+  it("chaque aperçu est rendu avec les couleurs de son thème, avec une ligne de code colorée", () => {
+    render(<ThemePicker initialTheme="cyberlab" />);
+    const previews = [...document.querySelectorAll<HTMLElement>("[data-theme-preview]")];
+    expect(previews.map((p) => p.getAttribute("data-theme"))).toEqual([
       "cyberlab",
       "noir",
       "minuit",
+      "pitch-black",
+      "one-dark",
+      "dracula",
+      "monokai",
+      "tokyo-night",
+      "nord",
       "clair",
       "clair-contraste",
+      "github-clair",
+      "solarized-clair",
     ]);
+    for (const p of previews) {
+      for (const nom of CODE_TOKEN_NAMES) expect(p.querySelector(`.text-${nom}`), `${p.dataset.theme} ${nom}`).not.toBeNull();
+      expect(p.querySelector(".bg-sodium")).not.toBeNull();
+      expect(p.closest("[aria-hidden='true']")).not.toBeNull();
+    }
   });
 
   it("choisir un thème l'applique tout de suite et l'enregistre", async () => {
@@ -60,6 +85,17 @@ describe("ThemePicker", () => {
     await userEvent.keyboard("{ArrowDown}");
     expect(screen.getByRole("radio", { name: "Noir absolu" })).toBeChecked();
     expect(document.documentElement.dataset.theme).toBe("noir");
+  });
+
+  it("au clavier : les flèches passent d'un groupe à l'autre (un seul groupe de boutons radio)", async () => {
+    document.documentElement.dataset.theme = "nord";
+    render(<ThemePicker initialTheme="nord" />);
+    screen.getByRole("radio", { name: "Nord" }).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("radio", { name: "Clair" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Clair" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(screen.getByRole("radio", { name: "Nord" })).toBeChecked();
   });
 
   it("échec de l'enregistrement : le dit, le thème reste appliqué sur l'appareil", async () => {

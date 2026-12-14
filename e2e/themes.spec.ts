@@ -77,3 +77,35 @@ test("le thème du compte l'emporte sur le cache au chargement", async ({ page }
   await expect(page.locator("html")).toHaveAttribute("data-theme", "minuit");
   expect(await page.evaluate(() => localStorage.getItem("cyberlab-theme"))).toBe("minuit");
 });
+
+test("thèmes inspirés de VS Code : groupes Sombres et Clairs, Pitch Black en noir pur, code coloré par thème", async ({
+  page,
+}) => {
+  await page.goto("/parametres");
+  const group = page.getByRole("radiogroup", { name: "Thème" });
+  await expect(group.getByRole("radio")).toHaveCount(13);
+  await expect(group.getByRole("group", { name: "Sombres" }).getByRole("radio")).toHaveCount(9);
+  await expect(group.getByRole("group", { name: "Clairs" }).getByRole("radio")).toHaveCount(4);
+
+  // Chaque aperçu colore son code avec ses propres couleurs (mot-clé de GitHub Light : #CF222E).
+  const keyword = page.locator('[data-theme-preview][data-theme="github-clair"] .text-code-mot').first();
+  expect(await keyword.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(207, 34, 46)");
+
+  await group.getByText("Pitch Black", { exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "pitch-black");
+  await expect(page.getByText("Thème enregistré sur ton compte.")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(0, 0, 0)");
+
+  // L'éditeur de l'Atelier suit : commentaire (#6A9955) et chaîne (#CE9178) aux couleurs de Pitch Black.
+  await page.goto("/atelier");
+  await expect(page.locator("[data-hydrated=true]")).toBeVisible();
+  const editor = page.getByRole("textbox", { name: "Code de exemples/bonjour.py" });
+  await expect(editor).toContainText("Bonjour depuis CyberLab");
+  const colorOf = (text: string) =>
+    editor.evaluate(
+      (el, t) => [...el.querySelectorAll("span")].filter((s) => s.textContent?.startsWith(t)).map((s) => getComputedStyle(s).color),
+      text,
+    );
+  expect(await colorOf("# Premier script")).toContain("rgb(106, 153, 85)");
+  expect(await colorOf('"Bonjour depuis')).toContain("rgb(206, 145, 120)");
+});

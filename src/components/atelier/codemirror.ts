@@ -1,6 +1,6 @@
 /**
  * Éditeur CodeMirror 6 de l'Atelier, chargé à la demande (import dynamique, navigateur seulement) :
- * thème aux couleurs CyberLab, police mono 16 px (pas de zoom iOS), numéros de ligne, indentation
+ * thème aux couleurs du thème actif (coloration comprise), police mono 16 px (pas de zoom iOS), numéros de ligne, indentation
  * de 4 espaces, coloration Python / JavaScript, bash (mode shell de @codemirror/legacy-modes), et légère
  * (analyseurs ligne à ligne) pour le HTML et les fichiers de configuration ; texte brut sans coloration. Sous `lg` (téléphone, tablette), ou sur demande
  * (`wrap`), les longues lignes sont renvoyées à la ligne : pas de défilement horizontal du code au doigt.
@@ -36,7 +36,7 @@ import {
 import { tags as t } from "@lezer/highlight";
 import type { FixLanguage } from "@/engine/game/missionTypes";
 import type { FileLang } from "@/engine/game/runActions";
-import { colors, tint } from "@/components/ui/tokens";
+import { codeColors, colors, tint } from "@/components/ui/tokens";
 import { DEFAULT_THEME, isThemeId, themes } from "@/lib/themes";
 
 /** Langage d'un fichier ouvert dans l'éditeur : script du joueur ou fichier de la cible (correction). */
@@ -79,14 +79,22 @@ function activeIsDark(): boolean {
   return theme?.colorScheme !== "light";
 }
 
-/** Coloration : un seul accent (Sodium) pour les mots-clés, Signal pour les chaînes, Brume pour les commentaires. */
-const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.moduleKeyword], color: colors.sodium },
-  { tag: [t.bool, t.null, t.number, t.atom], color: colors.sodium },
-  { tag: [t.string, t.special(t.string), t.regexp, t.character], color: colors.signal },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: colors.brume, fontStyle: "italic" },
-  { tag: [t.function(t.definition(t.variableName)), t.definition(t.className)], color: colors.papier, fontWeight: "bold" },
-  { tag: [t.tagName, t.heading], color: colors.sodium },
+/**
+ * Coloration aux couleurs de code du thème actif (variables CSS `--color-code-*`, redéfinies par chaque
+ * thème) : mots-clés, nombres et booléens, chaînes, commentaires en italique, fonctions (définitions en
+ * gras), types et classes (définitions en gras). Les thèmes d'origine retrouvent leur coloration : un seul
+ * accent (Sodium) pour mots-clés et nombres, Signal pour les chaînes, Brume pour les commentaires.
+ */
+export const codeHighlight = HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.moduleKeyword], color: codeColors["code-mot"] },
+  { tag: [t.bool, t.null, t.number, t.atom], color: codeColors["code-nombre"] },
+  { tag: [t.string, t.special(t.string), t.regexp, t.character], color: codeColors["code-chaine"] },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: codeColors["code-commentaire"], fontStyle: "italic" },
+  { tag: t.function(t.definition(t.variableName)), color: codeColors["code-fonction"], fontWeight: "bold" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: codeColors["code-fonction"] },
+  { tag: t.definition(t.className), color: codeColors["code-type"], fontWeight: "bold" },
+  { tag: [t.className, t.typeName], color: codeColors["code-type"] },
+  { tag: [t.tagName, t.heading], color: codeColors["code-mot"] },
   { tag: t.invalid, color: colors.alerte },
 ]);
 
@@ -318,7 +326,7 @@ export function createEditor(options: {
         indentUnit.of("    "),
         // Tab indente (ou accepte la proposition ouverte) ; Échap puis Tab sort de l'éditeur au clavier.
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-        syntaxHighlighting(highlight),
+        syntaxHighlighting(codeHighlight),
         theme,
         scheme.of(EditorView.darkTheme.of(activeIsDark())),
         completionTheme,
