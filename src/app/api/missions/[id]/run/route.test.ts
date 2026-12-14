@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@/server/db/client";
 import { ReplayBudgetError } from "@/engine/game/missionRun";
 import { user } from "@/server/db/schema";
+import { RunRestartedError } from "@/server/progress";
+import { getReplayPool, ReplayAbortedError, ReplayBusyError, ReplayUnavailableError } from "@/server/replay/pool";
 
 let t: ReturnType<typeof createTestDb>;
 let current: { id: string; username: string; email: string } | null;
@@ -142,17 +144,14 @@ describe("/api/missions/[id]/run", () => {
     expect(sessionCalls).toEqual([{ refresh: true }, { refresh: true }, { refresh: true }]);
   });
 
-  it("403 : sauvegarde d'une mission verrouillée (boulangerie avant l'initiation), rien n'est enregistré", async () => {
+  it("compte neuf : la sauvegarde d'une mission est acceptée sans avoir réussi les précédentes", async () => {
     const actions = [{ type: "cmd", line: "nmap 10.10.1.10" }];
-    const r = await put({ actions }, "boulangerie");
-    expect(r.status).toBe(403);
-    expect(await r.json()).toEqual({ error: "Cette mission n'est pas encore débloquée." });
-    expect(await (await GET(new Request(url("boulangerie")), ctx("boulangerie"))).json()).toBeNull();
-    // Initiation réussie : la mission 1 s'ouvre.
-    expect((await put({ actions: SOLUTION })).status).toBe(200);
-    const ok = await put({ actions }, "boulangerie");
-    expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ done: 1, total: 6, captured: false });
+    for (const id of ["boulangerie", "serveur-oublie"]) {
+      const r = await put({ actions }, id);
+      expect(r.status, id).toBe(200);
+      expect(await r.json(), id).toMatchObject({ captured: false });
+      expect(await (await GET(new Request(url(id)), ctx(id))).json(), id).toMatchObject({ readable: true, actions });
+    }
   });
 
   it("404 mission inconnue", async () => {
@@ -187,6 +186,20 @@ describe("/api/missions/[id]/run", () => {
     expect(t.client.prepare("select count(*) n from mission_progress").get()).toEqual({ n: 0 });
   });
 
+  it("startedAt du navigateur : retenu à la première sauvegarde, puis ignoré ; mal formé : 400", async () => {
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
+    expect((await put({ actions: SOLUTION.slice(0, 1), startedAt })).status).toBe(200);
+    expect((await (await GET(new Request(url()), ctx())).json()).startedAt).toBe(startedAt);
+    const later = new Date(Date.now() - 1_000).toISOString();
+    expect((await put({ actions: SOLUTION.slice(0, 2), startedAt: later })).status).toBe(200);
+    expect((await (await GET(new Request(url()), ctx())).json()).startedAt).toBe(startedAt);
+    for (const bad of ["hier", 12, null, "2026-13-45T00:00:00Z"]) {
+      const r = await put({ actions: SOLUTION.slice(0, 2), startedAt: bad });
+      expect(r.status, String(bad)).toBe(400);
+      expect(await r.json()).toEqual({ error: expect.any(String) });
+    }
+  });
+
   it("422 si le rejeu dépasse le budget", async () => {
     saveHook = async () => {
       throw new ReplayBudgetError();
@@ -194,6 +207,52 @@ describe("/api/missions/[id]/run", () => {
     const r = await put({ actions: [] });
     expect(r.status).toBe(422);
     expect(await r.json()).toEqual({ error: "Cette partie est trop lourde à vérifier." });
+  });
+
+  it.each(["memory", "timeout", "crash"] as const)("422 si le processus de rejeu est arrêté (%s), rien n'est enregistré", async (reason) => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    saveHook = async () => {
+      throw new ReplayAbortedError(reason);
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(422);
+    expect(await r.json()).toEqual({ error: "Cette partie est trop lourde à vérifier." });
+    expect(await (await GET(new Request(url()), ctx())).json()).toBeNull();
+    spy.mockRestore();
+  });
+
+  it("503 si la file des rejeux est pleine (serveur occupé), avec Retry-After", async () => {
+    saveHook = async () => {
+      throw new ReplayBusyError();
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(503);
+    expect(r.headers.get("retry-after")).toBe("2");
+    expect(await r.json()).toEqual({ error: "Le serveur est occupé, réessaie dans un instant." });
+  });
+
+  it("503 aussi si le processus de rejeu est indisponible", async () => {
+    saveHook = async () => {
+      throw new ReplayUnavailableError();
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "Le serveur est occupé, réessaie dans un instant." });
+  });
+
+  it("409 si la partie a été recommencée pendant le rejeu", async () => {
+    saveHook = async () => {
+      throw new RunRestartedError();
+    };
+    const r = await put({ actions: SOLUTION });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "Cette partie a été recommencée entre-temps.", code: "restarted" });
+  });
+
+  it("le rejeu d'une sauvegarde passe par le processus de rejeu de production", async () => {
+    const before = getReplayPool().stats().completed;
+    expect((await put({ actions: SOLUTION })).status).toBe(200);
+    expect(getReplayPool().stats().completed).toBe(before + 1);
   });
 
   it("500 JSON français sur erreur interne", async () => {

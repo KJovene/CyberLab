@@ -143,10 +143,10 @@ describe("ssh : shell distant", () => {
     s.execute("cd notes");
     loginWeb01(s);
     expect(s.execute("exit")).toMatchObject({ stdout: "logout\nConnection to 10.10.0.10 closed.\n", exitCode: 0 });
-    expect(s.prompt()).toBe("recrue@kali:/home/recrue/notes$ ");
+    expect(s.prompt()).toBe("recrue@kali:~/notes$ ");
     expect(s.currentHost).toBe(s.world.attacker);
-    expect(s.execute("exit")).toMatchObject({ stdout: "logout\n(CyberLab) Tu es déjà sur ta machine.\n", exitCode: 0 });
-    expect(s.prompt()).toBe("recrue@kali:/home/recrue/notes$ ");
+    expect(s.execute("exit")).toMatchObject({ stdout: "(CyberLab) Tu es déjà sur ta machine.\n", exitCode: 0 });
+    expect(s.prompt()).toBe("recrue@kali:~/notes$ ");
   });
 
   it("ssh imbriqué depuis la cible vers une autre machine, puis deux exit", () => {

@@ -10,6 +10,9 @@ import { SAVE_DELAY_MS } from "@/components/atelier/useLibrary";
 import { FixPanel } from "./FixPanel";
 import { useFixEditor } from "./useFixEditor";
 
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
+
 // CodeMirror n'est pas utilisable dans jsdom : un champ de texte contrôlé le remplace.
 vi.mock("@/components/atelier/CodeEditor", () => ({
   CodeEditor: ({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) => (
@@ -24,7 +27,7 @@ afterEach(() => {
 
 const def = makeFixMission();
 const CAPTURE: RunAction[] = [{ type: "cmd", line: "curl http://10.10.0.10/secret.txt" }, { type: "cmd", line: `submit ${FIX_SECRET}` }];
-const captured = (extra: RunAction[] = []) => MissionRun.restore(def, [...CAPTURE, ...extra]);
+const captured = (extra: RunAction[] = []) => MissionRun.restore(def, [...CAPTURE, ...extra], AT);
 const fixActions = (run: MissionRun) => run.actions().filter((a) => a.type.startsWith("fix-"));
 
 function Harness({ run }: { run: MissionRun }) {

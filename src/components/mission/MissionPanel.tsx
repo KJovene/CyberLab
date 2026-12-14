@@ -19,7 +19,7 @@ export function BriefingPanel({ def, open, onToggle }: BriefingProps) {
   return (
     <details open={open} className="rounded-panel border border-trait bg-ardoise">
       <summary
-        className="min-h-11 cursor-pointer px-4 py-3 text-base font-bold text-papier"
+        className="min-h-11 cursor-pointer rounded-panel px-4 py-3 text-base font-bold text-papier transition-colors hover:bg-trait/20"
         onClick={(e) => {
           e.preventDefault();
           onToggle();

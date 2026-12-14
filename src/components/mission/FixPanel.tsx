@@ -6,7 +6,7 @@ import type { MissionRun } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { fixBonusXp } from "@/engine/game/scoring";
 import { CodeEditor, type CodeEditorHandle } from "@/components/atelier/CodeEditor";
-import { SymbolBar } from "@/components/atelier/SymbolBar";
+import { SymbolBar } from "@/components/input/SymbolBar";
 import { Button } from "@/components/ui/Button";
 import { ReferenceFix } from "./DebriefPanel";
 import { FixReportView } from "./FixReportView";
@@ -92,7 +92,7 @@ export function FixPanel({ def, run, editor, headingRef }: Props) {
               aria-pressed={f === file}
               onClick={() => setSelected(i)}
               className={`min-h-11 rounded-control border px-3 py-1.5 text-left transition-colors ${
-                f === file ? "border-sodium bg-sodium/15 text-papier" : "border-trait text-brume hover:bg-trait/20 hover:text-papier"
+                f === file ? "border-sodium bg-sodium/15 text-papier hover:bg-sodium/25" : "border-trait text-brume hover:bg-trait/20 hover:text-papier"
               }`}
             >
               <span className="block text-base font-bold">

@@ -9,6 +9,9 @@ import { TerminalView } from "@/components/terminal/Terminal";
 import { useTerminal } from "@/components/terminal/useTerminal";
 import { useScriptRunner, type ScriptRunnerLike } from "./useScriptRunner";
 
+/** Date de début des parties de test (horloge simulée). */
+const AT = { startedAt: new Date("2026-12-08T13:32:00Z") };
+
 afterEach(cleanup);
 
 /** CodeRunner simulé : chaque `run` est piloté par le test (sortie, réseau, fin). */
@@ -44,7 +47,7 @@ class FakeRunner implements ScriptRunnerLike {
 const getRoot: NetCall = { kind: "http", host: "10.10.0.10", port: 80, method: "GET", path: "/", headers: { Host: "10.10.0.10" }, body: "" };
 
 function setup() {
-  const run = new MissionRun(getMission("initiation")!);
+  const run = new MissionRun(getMission("initiation")!, AT);
   const runner = new FakeRunner();
   const written: [string, string][] = [];
   const write = (kind: "stdout" | "stderr", text: string) => written.push([kind, text]);
@@ -222,7 +225,7 @@ describe("terminal pendant un script", () => {
   }
 
   it("la saisie est désactivée pendant l'exécution, Ctrl+C arrête le script et rend la main", async () => {
-    const run = new MissionRun(getMission("initiation")!);
+    const run = new MissionRun(getMission("initiation")!, AT);
     const runner = new FakeRunner();
     const user = userEvent.setup();
     render(<Screen run={run} runner={runner} />);

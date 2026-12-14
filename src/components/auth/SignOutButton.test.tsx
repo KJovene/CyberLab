@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({ signOut: vi.fn(), assign: vi.fn() }));
 
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: mocks.signOut } }));
 
+import { THEME_STORAGE_KEY } from "@/lib/themes";
 import { SignOutButton } from "./SignOutButton";
 
 beforeEach(() => {
@@ -24,6 +25,25 @@ describe("SignOutButton", () => {
     await userEvent.click(screen.getByRole("button", { name: "Se déconnecter" }));
     await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith("http://localhost:3000/connexion"));
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("oublie le thème mis en cache : sur un appareil partagé, /connexion revient au thème par défaut", async () => {
+    localStorage.setItem(THEME_STORAGE_KEY, "clair");
+    mocks.signOut.mockResolvedValue({ data: { success: true }, error: null });
+    render(<SignOutButton />);
+    await userEvent.click(screen.getByRole("button", { name: "Se déconnecter" }));
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+
+  it("déconnexion échouée : le thème en cache reste", async () => {
+    localStorage.setItem(THEME_STORAGE_KEY, "clair");
+    mocks.signOut.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<SignOutButton />);
+    await userEvent.click(screen.getByRole("button", { name: "Se déconnecter" }));
+    await screen.findByRole("alert");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("clair");
+    localStorage.clear();
   });
 
   it("signale un échec et reste sur la page", async () => {

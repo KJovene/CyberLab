@@ -89,7 +89,9 @@ Une mission est un dossier dans `src/missions/` qui exporte une `MissionDefiniti
 - `createWorld` construit les machines, leurs fichiers et leurs services ;
 - `objectives` et `paths` (chemins vers le flag) ne lisent que les événements du moteur ;
 - `correction` décrit les fichiers modifiables, une attaque par chemin, les tests de bon fonctionnement,
-  les renforcements et le correctif de référence ;
+  les renforcements et le correctif de référence ; elle est obligatoire, sauf pour le domaine `linux`
+  (missions d'apprentissage du terminal, sans faille à corriger) ;
+- aucune mission n'en exige une autre : toutes sont ouvertes dès l'inscription ;
 - les textes (briefing, indices, débrief) sont en français, au tutoiement.
 
 Les règles communes de vérification des corrections (comptes, mots de passe, fuites dans les pages) sont

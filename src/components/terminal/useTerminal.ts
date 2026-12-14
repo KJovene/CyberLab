@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyCompletion, complete } from "@/engine/shell/complete";
+import { expandHistory } from "@/engine/shell/expand";
+import { outputChunks, type ExecOutput } from "@/engine/shell/session";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import type { MissionRun } from "@/engine/game/missionRun";
 import { MAX_TRANSCRIPT_ENTRIES, type TranscriptEntry } from "@/engine/game/runActions";
@@ -23,10 +25,13 @@ export type OutputStream = "stdout" | "stderr";
  * - `intercept` : ligne prise en charge par l'interface plutôt que par le moteur ; renvoie l'action à
  *   lancer une fois la ligne d'invite affichée (la sortie arrive ensuite par `write`), ou `null` ;
  * - `busy` : un script s'exécute, la saisie est bloquée sauf Ctrl+C (`onInterrupt`) ;
- * - `inputPrompt` : le script attend une saisie (`input()`) ; Entrée l'envoie à `onInput`.
+ * - `inputPrompt` : le script attend une saisie (`input()`) ; Entrée l'envoie à `onInput` ;
+ * - `beforeLine` : appelé juste avant qu'une ligne du shell s'exécute (hors programme interactif) :
+ *   l'onglet Code y copie dans la machine un script bash modifié mais pas encore enregistré.
  */
 export type TerminalOptions = {
   intercept?: (line: string) => (() => void) | null;
+  beforeLine?: () => void;
   busy?: boolean;
   inputPrompt?: string | null;
   onInput?: (value: string) => void;
@@ -39,6 +44,11 @@ function toLines(kind: "stdout" | "stderr", out: string, nextId: () => number): 
   if (out === "") return [];
   const body = out.endsWith("\n") ? out.slice(0, -1) : out;
   return body.split("\n").map((text) => ({ id: nextId(), kind, text }));
+}
+
+/** Lignes d'une sortie du shell, dans l'ordre où les commandes les ont produites. */
+function outputLines(out: ExecOutput, nextId: () => number): TerminalLine[] {
+  return outputChunks(out).flatMap((c) => toLines(c.stream, c.text, nextId));
 }
 
 /** Longueur affichée d'une ligne de sortie de script (au-delà : coupée, avec `LINE_TRUNCATED`). */
@@ -89,16 +99,10 @@ export function linesFromTranscript(transcript: readonly TranscriptEntry[]): Ter
   const nextId = () => id++;
   let lines: TerminalLine[] = [];
   for (const { prompt, line, output } of transcript) {
-    if (output.clear) {
-      lines = [];
-      continue;
-    }
-    lines = cap([
-      ...lines,
-      { id: nextId(), kind: "prompt", prompt, text: line },
-      ...toLines("stdout", output.stdout, nextId),
-      ...toLines("stderr", output.stderr, nextId),
-    ]);
+    // `clear` : l'écran repart de zéro, avec ce qui suit l'effacement sur la même ligne (`clear; ls`).
+    lines = output.clear
+      ? cap(outputLines(output, nextId))
+      : cap([...lines, { id: nextId(), kind: "prompt", prompt, text: line }, ...outputLines(output, nextId)]);
   }
   return lines;
 }
@@ -150,6 +154,24 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setInputState(value.slice(0, MAX_COMMAND_LENGTH));
   }, []);
 
+  /** Exécute `line` par le moteur et affiche l'invite (`promptLine`, déjà affichée si `null`) puis la sortie. */
+  const executeShown = useCallback(
+    (line: string, promptLine: TerminalLine | null) => {
+      let out: ReturnType<typeof run.execute>;
+      try {
+        out = run.execute(line);
+      } catch (e) {
+        console.error(e);
+        out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
+      }
+      setLines((l) => (out.clear ? cap(outputLines(out, nextId)) : cap([...l, ...(promptLine ? [promptLine] : []), ...outputLines(out, nextId)])));
+      setPrompt(run.session.prompt());
+      setMasked(run.session.inputMasked());
+      setInMode(run.session.inMode());
+    },
+    [run, nextId],
+  );
+
   const submit = useCallback(() => {
     const { busy: running, inputPrompt, onInput, intercept } = opts.current;
     if (running) {
@@ -173,30 +195,38 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
       setLines((l) => cap([...l, promptLine]));
       return;
     }
-    const handler = inMode ? null : (intercept?.(line) ?? null);
+    // `!!`/`!n` qui redonne une ligne prise en charge par l'interface (python x.py, ls ~/scripts) : même
+    // chemin que si elle avait été tapée, après l'affichage de la ligne développée (comme bash). Sinon
+    // (pas de développement, ou erreur), le moteur s'en charge.
+    const expanded = inMode || !intercept ? null : expandHistory(line, run.session.history);
+    const target = expanded?.ok && expanded.changed ? expanded.line : line;
+    if (!inMode) opts.current.beforeLine?.();
+    const handler = inMode ? null : (intercept?.(target) ?? null);
     if (handler) {
-      // Pris en charge par l'interface (script) : pas d'action `cmd` ; l'historique garde la ligne tapée.
-      run.session.history.push(line);
-      setLines((l) => cap([...l, promptLine]));
+      // Pris en charge par l'interface (script) : pas d'action `cmd` ; l'historique garde la ligne (développée).
+      run.session.history.push(target);
+      const echo: TerminalLine[] = target === line ? [] : [{ id: nextId(), kind: "stderr", text: target }];
+      setLines((l) => cap([...l, promptLine, ...echo]));
       handler();
       return;
     }
-    let out: ReturnType<typeof run.execute>;
-    try {
-      out = run.execute(line);
-    } catch (e) {
-      console.error(e);
-      out = { stdout: "", stderr: "bash: erreur interne du simulateur (CyberLab)", exitCode: 1, clear: false };
-    }
-    setLines((l) =>
-      out.clear
-        ? []
-        : cap([...l, promptLine, ...toLines("stdout", out.stdout, nextId), ...toLines("stderr", out.stderr, nextId)]),
-    );
-    setPrompt(run.session.prompt());
-    setMasked(run.session.inputMasked());
-    setInMode(run.session.inMode());
-  }, [input, run, nextId]);
+    executeShown(line, promptLine);
+  }, [input, run, nextId, executeShown]);
+
+  /**
+   * Ligne exécutée comme si elle avait été tapée (« Exécuter » d'un script bash de l'onglet Code : `bash
+   * ~/scripts/…`) : action `cmd` journalisée, historique, invite et sortie. Sans effet pendant un script ou
+   * un programme interactif (la ligne serait lue comme une réponse).
+   */
+  const runLine = useCallback(
+    (line: string) => {
+      if (opts.current.busy || run.session.inMode()) return;
+      const promptLine: TerminalLine = { id: nextId(), kind: "prompt", prompt: run.session.prompt(), text: line };
+      opts.current.beforeLine?.();
+      executeShown(line, promptLine);
+    },
+    [run, nextId, executeShown],
+  );
 
   const historyUp = useCallback(() => {
     if (opts.current.busy || run.session.inMode()) return;
@@ -285,8 +315,7 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
         cap([
           ...l,
           { id: nextId(), kind: "prompt", prompt: shownPrompt, text: `${typed}^C` },
-          ...toLines("stdout", out.stdout, nextId),
-          ...toLines("stderr", out.stderr, nextId),
+          ...outputLines(out, nextId),
         ]),
       );
       setInputState("");
@@ -304,6 +333,20 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     setSuggestions([]);
   }, []);
 
+  /**
+   * Ligne prise en charge par l'interface (`intercept`, invite déjà affichée) puis rendue au moteur : la
+   * copie d'un script bash de la bibliothèque faite, elle s'exécute comme tapée (action `cmd`), sans
+   * doublon dans l'historique.
+   */
+  const resume = useCallback(
+    (line: string) => {
+      const h = run.session.history;
+      if (h[h.length - 1] === line) h.pop();
+      executeShown(line, null);
+    },
+    [run, executeShown],
+  );
+
   return {
     lines,
     input,
@@ -318,6 +361,8 @@ export function useTerminal(run: MissionRun, options: TerminalOptions = {}) {
     awaitingInput,
     write,
     echo,
+    runLine,
+    resume,
     suggestions,
     submit,
     historyUp,

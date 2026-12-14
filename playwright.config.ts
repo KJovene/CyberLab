@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_ONLY_SECRET } from "./src/server/public-secrets";
 
-const BASE_URL = "http://localhost:3000";
+// E2E_PORT : plusieurs copies du dépôt (worktrees) peuvent lancer leurs tests en même temps.
+const PORT = process.env.E2E_PORT ?? "3000";
+const BASE_URL = `http://localhost:${PORT}`;
 const E2E_DB = "./data/e2e.db";
 
 export default defineConfig({
@@ -16,6 +18,7 @@ export default defineConfig({
     // Toujours un serveur neuf : un serveur de dev déjà lancé utiliserait la base de développement.
     reuseExistingServer: false,
     env: {
+      PORT,
       DATABASE_URL: `file:${E2E_DB}`,
       BETTER_AUTH_SECRET: E2E_ONLY_SECRET,
       BETTER_AUTH_URL: BASE_URL,

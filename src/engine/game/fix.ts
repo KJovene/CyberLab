@@ -35,7 +35,10 @@ export interface FixDeps {
   shouldStop?: () => boolean;
 }
 
-/** Horloge des mondes de vérification : fixe, le rapport ne dépend jamais de l'heure. */
+/**
+ * Horloge des mondes de vérification : fixe (pas l'horloge simulée de la partie), le rapport ne dépend
+ * jamais de l'heure ni du nombre d'actions de la partie.
+ */
 export const FIX_CLOCK = () => new Date("2026-01-01T00:00:00Z");
 
 /** Messages des actions de correction refusées (sans effet ni journal). */
@@ -71,7 +74,7 @@ function fixWorld(def: MissionDefinition, edits: readonly FixEdit[]): World {
     if (!host) continue;
     try {
       if (isDeletion(e.content)) {
-        if (host.vfs.stat(e.path) === "file") host.vfs.remove(e.path);
+        if (host.vfs.kind(e.path) === "file") host.vfs.remove(e.path);
         continue;
       }
       host.vfs.mkdirp(e.path.replace(/\/[^/]*$/, "") || "/");

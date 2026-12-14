@@ -6,12 +6,21 @@ export type SyncState = { status: SyncStatus; message?: string };
 
 const RETRY_LATER = "Sauvegarde momentanément impossible — nouvel essai à ta prochaine commande.";
 const TOO_LONG = "Cette partie est trop longue pour être sauvegardée. Recommence-la pour continuer à sauvegarder.";
+/** 422 : le rejeu serveur a dépassé son budget (ou son processus a été arrêté) ; le journal ne fait que grandir. */
+const TOO_HEAVY =
+  "Cette partie est devenue trop longue à vérifier pour être sauvegardée : recommence la mission pour sauvegarder à nouveau ta progression.";
 const INVALID = "Une commande de cette partie est invalide : la sauvegarde est suspendue. Recommence la partie pour la reprendre.";
 const RESTART_FAILED = "Impossible de recommencer — vérifie ta connexion et réessaie.";
+const RESTARTED_ELSEWHERE = "Cette partie a été recommencée dans un autre onglet : recharge la page pour continuer à sauvegarder.";
 const RETRY_429_DELAY_MS = 400;
 /** Budget d'une requête `keepalive` (64 Ko pour toutes celles en cours, marge pour l'enveloppe), comme l'Atelier. */
 const KEEPALIVE_BUDGET_BYTES = 60_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/**
+ * Corps d'une sauvegarde : le journal et la date de début de la partie (départ de son horloge simulée),
+ * retenue par le serveur à la première sauvegarde seulement.
+ */
+const saveBody = (run: MissionRun, json: string) => `{"actions":${json},"startedAt":${JSON.stringify(run.startedAt.toISOString())}}`;
 
 /**
  * Le journal contient la capture : flag accepté et aucun script en cours (les événements d'un script
@@ -20,7 +29,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const hasCapture = (run: MissionRun) => run.phase() !== "attack" && !run.scriptRunning();
 
 /**
- * Sauvegarde automatique de la partie : après chaque événement, envoie TOUTE la liste d'actions.
+ * Sauvegarde automatique de la partie : après chaque événement, envoie TOUTE la liste d'actions (et la
+ * date de début de la partie).
  * Une requête à la fois ; si la liste change pendant l'envoi, la plus récente part ensuite.
  * `restart` attend la fin de l'envoi en cours puis supprime la sauvegarde (aucune écriture après).
  *
@@ -30,22 +40,50 @@ const hasCapture = (run: MissionRun) => run.phase() !== "attack" && !run.scriptR
  * budget ; sinon il part dès que possible, et `beforeunload` avertit si `beforeExit` avait des brouillons.
  *
  * `captureSaved` : le serveur a enregistré un journal qui contient la capture du flag (partie restaurée
- * déjà capturée, ou envoi réussi après la capture). Avant, la mission suivante peut encore y être verrouillée.
+ * déjà capturée, ou envoi réussi après la capture). Avant, la réussite n'est pas encore acquise côté serveur.
+ *
+ * Date de début : chaque réponse donne celle que le serveur a retenue pour la partie (son rejeu en part).
+ * Si elle diffère de celle de `run` (date refusée, partie recréée entre-temps par un autre onglet ou par
+ * un envoi tardif), `onStartedAt` la reçoit : la partie doit être rejouée avec elle (`MissionView`).
+ *
+ * `resumed` : état de la sauvegarde d'une partie rejouée ainsi (dernier journal enregistré, capture
+ * enregistrée) ; sans lui, le journal de `run` est supposé enregistré (partie restaurée depuis le serveur).
  */
-export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExit?: () => boolean } = {}) {
+export function useRunSync(
+  run: MissionRun,
+  missionId: string,
+  opts: {
+    beforeExit?: () => boolean;
+    onStartedAt?: (startedAt: string) => void;
+    resumed?: { savedJson: string | null; captureSaved: boolean };
+  } = {},
+) {
   const [state, setState] = useState<SyncState>({ status: "idle" });
   // Partie restaurée : son journal est celui du serveur.
-  const [captureSaved, setCaptureSaved] = useState(() => hasCapture(run));
-  const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false, exiting: false });
+  const [captureSaved, setCaptureSaved] = useState(() => opts.resumed?.captureSaved ?? hasCapture(run));
+  // `restartedElsewhere` : partie recommencée dans un autre onglet (409) ; cet onglet n'envoie plus rien.
+  const ctl = useRef({ busy: null as Promise<void> | null, dirty: false, stopped: false, exiting: false, restartedElsewhere: false });
   /** JSON confié à une requête `keepalive` (pas de second envoi au même départ). */
   const exitSent = useRef<string | null>(null);
   const beforeExit = useRef(opts.beforeExit);
+  const onStartedAt = useRef(opts.onStartedAt);
   useEffect(() => {
     beforeExit.current = opts.beforeExit;
+    onStartedAt.current = opts.onStartedAt;
   });
   /** JSON du dernier journal enregistré côté serveur (au départ : celui de la partie restaurée). */
-  const saved = useRef<string | null>(null);
+  const saved = useRef<string | null>(opts.resumed ? opts.resumed.savedJson : null);
   const url = `/api/missions/${encodeURIComponent(missionId)}/run`;
+
+  /** Réponse d'une sauvegarde réussie : date de début retenue par le serveur, comparée à celle de la partie. */
+  const checkStart = useCallback(
+    async (res: Response) => {
+      const body: unknown = await res.json().catch(() => null);
+      const startedAt = typeof body === "object" && body !== null ? (body as { startedAt?: unknown }).startedAt : undefined;
+      if (typeof startedAt === "string" && startedAt !== run.startedAt.toISOString()) onStartedAt.current?.(startedAt);
+    },
+    [run],
+  );
 
   const loop = useCallback(async () => {
     const c = ctl.current;
@@ -67,11 +105,12 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
         const res = await fetch(url, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: `{"actions":${json}}`,
+          body: saveBody(run, json),
         });
         if (res.ok) {
           saved.current = json;
           if (captured) setCaptureSaved(true);
+          await checkStart(res);
           next = { status: "saved" };
         } else if (res.status === 401) {
           setState({ status: "expired" });
@@ -82,9 +121,18 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
           c.dirty = true;
           await sleep(RETRY_429_DELAY_MS);
           continue;
-        } // Rejeu serveur hors budget (serveur chargé) : la commande suivante renvoie toute la liste.
-        else if (res.status === 422) next = { status: "error", message: RETRY_LATER };
-        else if (res.status === 413) next = { status: "error", message: TOO_LONG };
+        } // Rejeu serveur refusé (hors budget, processus de rejeu arrêté) : le journal ne fait que grandir, la
+        // partie ne sera sans doute plus sauvegardable ; la commande suivante renvoie quand même toute la liste
+        // (un arrêt du processus de rejeu peut être passager).
+        else if (res.status === 422) next = { status: "error", message: TOO_HEAVY };
+        // Serveur occupé (503) : la commande suivante renvoie toute la liste.
+        else if (res.status === 503) next = { status: "error", message: RETRY_LATER };
+        // Partie recommencée ailleurs pendant la vérification : cet onglet n'est plus à jour, il n'envoie plus rien
+        // (un nouvel envoi recréerait la partie effacée).
+        else if (res.status === 409) {
+          c.stopped = c.restartedElsewhere = true;
+          next = { status: "error", message: RESTARTED_ELSEWHERE };
+        } else if (res.status === 413) next = { status: "error", message: TOO_LONG };
         else if (res.status === 400) next = { status: "error", message: INVALID };
         else next = { status: "error" };
       } catch {
@@ -95,7 +143,7 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
         return;
       }
     }
-  }, [run, url]);
+  }, [run, url, checkStart]);
 
   const kick = useCallback(
     function kickLoop() {
@@ -117,11 +165,16 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
     [loop],
   );
 
+  /** Le journal de départ est-il connu du serveur ? Fixé au premier montage (partie restaurée : oui). */
+  const started = useRef(opts.resumed !== undefined);
   useEffect(() => {
     const current = JSON.stringify(run.actions());
-    if (saved.current === null) saved.current = current;
-    // Retour à l'écran (Activity) : ce qui a changé pendant qu'il était masqué (fin d'un script
-    // interrompu, envoi échoué) part tout de suite.
+    if (!started.current) {
+      started.current = true;
+      saved.current = current;
+    }
+    // Retour à l'écran (Activity), partie rejouée avec une autre date : ce qui n'est pas encore enregistré
+    // (fin d'un script interrompu, envoi échoué, envoi en cours au moment du rejeu) part tout de suite.
     else if (current !== saved.current) kick();
     return run.subscribe(kick);
   }, [run, kick]);
@@ -140,7 +193,7 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
       if (c.stopped) return { sent: true, drafts };
       const json = JSON.stringify(run.actions());
       if (json === saved.current || json === exitSent.current) return { sent: true, drafts };
-      const body = `{"actions":${json}}`;
+      const body = saveBody(run, json);
       // Une requête en cours (l'ordre ne serait plus garanti) ou un journal trop gros : envoi normal.
       if (c.busy || new TextEncoder().encode(body).length > KEEPALIVE_BUDGET_BYTES) {
         kick();
@@ -149,11 +202,16 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
       exitSent.current = json;
       const captured = hasCapture(run);
       const p = fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body, keepalive: true })
-        .then((res) => {
+        .then(async (res) => {
           if (res.ok) {
             saved.current = json;
             if (captured) setCaptureSaved(true);
             setState({ status: "saved" });
+            await checkStart(res);
+          } else if (res.status === 409) {
+            // Partie recommencée ailleurs : aucun nouvel envoi (il recréerait la partie effacée).
+            c.stopped = c.restartedElsewhere = true;
+            setState({ status: "error", message: RESTARTED_ELSEWHERE });
           }
         })
         .catch(() => {})
@@ -184,7 +242,7 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [run, url, kick]);
+  }, [run, url, kick, checkStart]);
 
   /** Supprime la sauvegarde (après l'envoi en cours). `true` si c'est fait. */
   const restart = useCallback(async (): Promise<boolean> => {
@@ -199,7 +257,8 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
     } catch {
       failure = { status: "error", message: RESTART_FAILED };
     }
-    c.stopped = false;
+    // Échec : la sauvegarde reprend, sauf si la partie a été recommencée dans un autre onglet (409).
+    c.stopped = c.restartedElsewhere;
     // Ce qui a changé pendant l'attente (fin d'un script, commande) n'a pas pu partir : envoyé d'abord,
     // puis l'échec de « Recommencer » est affiché (il ne doit pas être remplacé par « Sauvegardé »).
     if (JSON.stringify(run.actions()) !== saved.current) {
@@ -210,5 +269,8 @@ export function useRunSync(run: MissionRun, missionId: string, opts: { beforeExi
     return false;
   }, [run, url, kick]);
 
-  return { ...state, captureSaved, restart };
+  /** Dernier journal enregistré côté serveur (JSON), pour reprendre la sauvegarde d'une partie rejouée. */
+  const savedJson = useCallback(() => saved.current, []);
+
+  return { ...state, captureSaved, restart, savedJson };
 }

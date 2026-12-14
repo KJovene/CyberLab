@@ -76,6 +76,10 @@ export function createServeurOublieWorld(clock: () => Date): World {
     // Remplacé ci-dessous par une lecture du fichier des mots de passe (corrigeable).
     accounts: [],
   };
+  // Droits : fichiers du système à root (0644, dossiers 0755), dossiers personnels à leur compte (0750,
+  // `.ssh` 0700, `authorized_keys` 0600 : préparation du monde) ; les mots de passe en clair ne sont lisibles
+  // que par root.
+  target.vfs.setAttrs(PASSWORDS_PATH, { mode: 0o600 });
   // Comptes relus à chaque connexion : un mot de passe changé dans le fichier prend effet aussitôt. Le
   // fichier n'est analysé qu'à chaque changement de contenu (les tests de correction en font des milliers).
   let cache: { text: string | null; accounts: Account[] } = { text: null, accounts: [] };

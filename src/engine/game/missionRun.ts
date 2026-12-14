@@ -1,7 +1,8 @@
 import { createDefaultRegistry } from "../commands/registry";
 import type { GameHooks } from "../commands/types";
 import { EventLog } from "../events/eventLog";
-import { ShellSession, type ExecOutput } from "../shell/session";
+import { SimClock } from "../world/clock";
+import { outputChunks, ShellSession, type ExecOutput } from "../shell/session";
 import { performNetCall } from "../net/netCalls";
 import {
   INVALID_CALL_MESSAGE,
@@ -15,11 +16,15 @@ import {
   type NetCall,
   type NetResult,
 } from "../net/types";
+import { VfsError, vfsMessage } from "../world/vfs";
 import { checkFix as runFixCheck, FIX_REFUSED, fixOriginals, type FixReport } from "./fix";
 import type { FixEdit, FixFile, MissionDefinition, MissionPhase } from "./missionTypes";
 import {
   asRunAction,
+  isBashScriptPath,
   MAX_FIX_CONTENT_BYTES,
+  fileWriteBytes,
+  MAX_RUN_FILE_BYTES,
   MAX_RUN_FIX_CHARS,
   MAX_RUN_SCRIPT_CHARS,
   MAX_TRANSCRIPT_ENTRIES,
@@ -38,6 +43,18 @@ import { ReplayBudgetError } from "../shell/budget";
 
 type ScriptAction = Extract<RunAction, { type: "script" }>;
 type FixEditAction = Extract<RunAction, { type: "fix-edit" }>;
+type FileWriteAction = Extract<RunAction, { type: "file-write" }>;
+
+/** Écriture d'un fichier de l'onglet Code dans la machine : `changed` faux si le fichier avait déjà ce contenu. */
+export type FileWriteResult = { ok: true; changed: boolean } | { ok: false; message: string };
+
+/** Messages d'une écriture refusée (`writeFile`). */
+export const FILE_WRITE_REFUSED = {
+  path: "(CyberLab) nom de script invalide : un fichier .sh de ~/scripts (lettres, chiffres, _ . / -).",
+  tooLarge: `(CyberLab) script trop volumineux pour ta machine (${MAX_FIX_CONTENT_BYTES / 1000} Ko au plus).`,
+  logFull: "(CyberLab) journal des fichiers de la partie plein : recommence la mission pour repartir de zéro.",
+  scriptRunning: "(CyberLab) un script est en cours d'exécution — attends sa fin ou arrête-le (Ctrl+C).",
+} as const;
 /** Action journalisée par une entrée du joueur (le script a son propre chemin : `endScript`). */
 type PlayerAction = Exclude<RunAction, ScriptAction>;
 
@@ -81,6 +98,32 @@ export type FixActionResult = { ok: true } | { ok: false; message: string };
 
 const fixKey = (host: string, path: string) => `${host}\n${path}`;
 
+/**
+ * Options d'une partie (neuve ou rejouée). `startedAt` est obligatoire (le moteur ne lit jamais l'heure
+ * réelle), sauf avec une horloge imposée `clock`.
+ */
+export type RunOptions = { keepTranscript?: boolean; shouldStop?: () => boolean } & (
+  | {
+      /**
+       * Date de début de la partie : départ de l'horloge simulée (`SimClock`), la même au navigateur et au
+       * serveur (enregistrée avec la partie).
+       */
+      startedAt: Date;
+      clock?: undefined;
+    }
+  | {
+      /**
+       * Horloge imposée, pour les tests uniquement (jamais en production) : remplace l'horloge simulée ;
+       * `startedAt` vaut alors par défaut sa première lecture.
+       */
+      clock: () => Date;
+      startedAt?: Date;
+    }
+);
+
+/** Les modifications de correction ne lisent jamais l'heure : elles n'avancent pas l'horloge (voir `tick`). */
+const advancesClock = (a: SavedAction) => a.type !== "fix-edit";
+
 /** Taille du JSON d'une action `script` sans appels ni sortie (code de sortie à 3 chiffres au pire). */
 function scriptSkeletonChars(lang: ScriptLang, file: string): number {
   return JSON.stringify({ type: "script", lang, file, calls: [], stdout: "", stderr: "", exitCode: 255 } satisfies ScriptAction)
@@ -95,6 +138,8 @@ export class MissionRun implements GameHooks {
   /** Transcript depuis le dernier `clear`, limité aux `MAX_TRANSCRIPT_ENTRIES` dernières entrées. */
   private entries: TranscriptEntry[] = [];
   private depth = 0;
+  /** Rejeu d'un journal (`restore`) : les lignes journalisées sont déjà développées (`!!`, `!n`). */
+  private replaying = false;
   private readonly keepTranscript: boolean;
   private script: ActiveScript | null = null;
   /** Appels réseau des actions `script` du journal (sans le script en cours). */
@@ -104,6 +149,14 @@ export class MissionRun implements GameHooks {
   /** Abonnés de `subscribe` : prévenus à chaque événement, à la fin d'un script et à chaque action de correction. */
   private readonly listeners = new Set<() => void>();
   private readonly shouldStop?: () => boolean;
+  /** Date de début de la partie, en millisecondes (départ de l'horloge simulée). */
+  private readonly startMs: number;
+  private readonly clock: SimClock;
+  /** Actions du journal qui avancent l'horloge (toutes sauf `fix-edit`, voir `tick`). */
+  private clockSteps = 0;
+
+  /** Poids cumulé des actions `file-write` du journal (`fileWriteBytes`). */
+  private fileBytes = 0;
 
   /** Phase de correction : dernière version de chaque fichier modifié (ordre de première modification). */
   private readonly edits = new Map<string, FixEdit>();
@@ -123,19 +176,31 @@ export class MissionRun implements GameHooks {
 
   constructor(
     private readonly def: MissionDefinition,
-    opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
+    opts: RunOptions,
   ) {
     this.keepTranscript = opts.keepTranscript ?? true;
     this.shouldStop = opts.shouldStop;
-    const clock = opts.clock ?? (() => new Date());
+    this.startMs = (opts.startedAt ?? opts.clock!()).getTime();
+    const sim = new SimClock(new Date(this.startMs));
+    this.clock = sim;
     this.events = new EventLog();
     this.session = new ShellSession({
-      world: def.createWorld(clock),
+      world: def.createWorld(opts.clock ?? (() => sim.now())),
       events: this.events,
       registry: createDefaultRegistry(),
       game: this,
       shouldStop: opts.shouldStop,
     });
+  }
+
+  /** Partie neuve commencée à `startedAt` (le navigateur l'envoie à la première sauvegarde). */
+  static create(def: MissionDefinition, opts: RunOptions & { startedAt: Date }): MissionRun {
+    return new MissionRun(def, opts);
+  }
+
+  /** Date de début de la partie (copie). */
+  get startedAt(): Date {
+    return new Date(this.startMs);
   }
 
   phase(): MissionPhase {
@@ -173,9 +238,12 @@ export class MissionRun implements GameHooks {
     if (line.trim() === "" && !this.session.inMode()) return this.nested(() => this.session.execute(line));
     return this.journaled(
       () => {
-        const output = this.session.execute(line);
+        // Ligne du joueur : `!!`/`!n` développés ici, et c'est la ligne développée qui est journalisée.
+        // Le rejeu ne dépend donc jamais de l'historique (qui contient aussi les lignes prises en charge
+        // par l'interface, absentes du journal) ; il ne redéveloppe rien.
+        const { output, line: executed } = this.session.executeLine(line, { history: outer && !this.replaying });
         if (outer && this.keepTranscript) this.record({ prompt, line: shown, output });
-        return { result: output, action: { type: "cmd", line } };
+        return { result: output, action: executed === null ? null : { type: "cmd", line: executed } };
       },
       () => ({ stdout: "", stderr: SCRIPT_RUNNING_MESSAGE, exitCode: 1, clear: false }),
     );
@@ -221,14 +289,36 @@ export class MissionRun implements GameHooks {
   private journaled<T>(perform: () => { result: T; action: PlayerAction | null }, refused: () => T): T {
     const outer = this.depth === 0;
     if (outer && this.script !== null) return refused();
+    if (outer) this.tick();
     const { result, action } = this.nested(perform);
-    if (outer && action) this.log.push(action);
+    if (outer && action) this.append(action);
     return result;
+  }
+
+  /**
+   * Horloge de l'action du joueur qui commence : un pas après la dernière action du journal qui avance
+   * l'horloge. L'heure ne dépend que de `startedAt` et du nombre d'actions du journal autres que `fix-edit`
+   * (la n-ième s'exécute à `startedAt` + n pas), au navigateur comme au rejeu : une entrée finalement non
+   * journalisée (ligne refusée, Ctrl+C sans programme) n'avance pas l'heure des actions suivantes. Les
+   * `fix-edit` ne comptent pas : `editFix` les fusionne ou les retire du journal après coup, y compris au
+   * milieu (une commande peut les suivre) ; elles ne lisent jamais l'heure (la vérification tourne à
+   * `FIX_CLOCK`).
+   */
+  private tick(): void {
+    this.clock.rewind(this.clockSteps);
+    this.clock.tick();
+  }
+
+  /** Ajoute une action au journal (le seul ajout en fin de journal). */
+  private append(action: SavedAction): void {
+    this.log.push(action);
+    if (advancesClock(action)) this.clockSteps++;
   }
 
   private record(entry: TranscriptEntry): void {
     if (entry.output.clear) {
-      this.entries = [];
+      // Écran effacé : seule reste la sortie qui suit `clear` sur la même ligne (`clear; ls`).
+      this.entries = outputChunks(entry.output).length > 0 ? [entry] : [];
       return;
     }
     this.entries.push(entry);
@@ -259,6 +349,8 @@ export class MissionRun implements GameHooks {
     const blocked = this.scriptBlocked();
     if (blocked !== null) throw new Error(blocked);
     if (scriptPathLang(file) !== lang) throw new Error(`Chemin de script invalide : ${file}`);
+    // Le script est une action : ses appels voient l'heure de l'action qu'il ajoutera au journal.
+    this.tick();
     this.script = { lang, file, calls: [], callChars: 0 };
   }
 
@@ -311,13 +403,14 @@ export class MissionRun implements GameHooks {
   }
 
   private logScript(action: ScriptAction): void {
-    this.log.push(action);
+    this.append(action);
     this.runCalls += action.calls.length;
     this.scriptChars += JSON.stringify(action).length;
   }
 
   /** Rejoue les appels réseau enregistrés d'un script (jamais son code). */
   private replayScript(action: ScriptAction, shouldStop?: () => boolean): void {
+    this.tick();
     for (const call of action.calls) {
       if (shouldStop?.()) throw new ReplayBudgetError();
       performNetCall(this.session.world, this.events, call);
@@ -350,14 +443,15 @@ export class MissionRun implements GameHooks {
   static restore(
     def: MissionDefinition,
     actions: readonly SavedAction[],
-    opts: { clock?: () => Date; keepTranscript?: boolean; shouldStop?: () => boolean } = {},
+    opts: RunOptions,
   ): MissionRun {
     const run = new MissionRun(def, opts);
+    run.replaying = true;
     for (const a of actions) {
       if (opts.shouldStop?.()) throw new ReplayBudgetError();
       const known = asRunAction(a);
       if (known === null) {
-        run.log.push(a);
+        run.append(a);
         continue;
       }
       switch (known.type) {
@@ -369,6 +463,10 @@ export class MissionRun implements GameHooks {
           break;
         case "interrupt":
           run.interrupt();
+          break;
+        // Une écriture refusée (chemin invalide, trop gros…) est écartée du journal, sans effet.
+        case "file-write":
+          run.writeFile(known.path, known.content);
           break;
         case "script":
           run.replayScript(known, opts.shouldStop);
@@ -387,7 +485,21 @@ export class MissionRun implements GameHooks {
           assertNever(known);
       }
     }
+    run.replaying = false;
     return run;
+  }
+
+  /** Décision de la porte pour un journal de cette longueur (il ne fait que grandir) : une boucle de submit la relit une fois. */
+  private gateMemo: { length: number; result: string | null } | null = null;
+
+  submitGate(): string | null {
+    if (!this.def.submitGate) return null;
+    const all = this.events.all();
+    if (this.gateMemo?.length !== all.length) {
+      const open = !all.some((e) => e.type === "flag_submitted" && e.correct);
+      this.gateMemo = { length: all.length, result: open ? this.def.submitGate(all) : null };
+    }
+    return this.gateMemo.result;
   }
 
   submitFlag(flag: string): boolean {
@@ -415,6 +527,111 @@ export class MissionRun implements GameHooks {
     const level = Math.min(used + 1, 3);
     this.events.emit({ type: "hint_used", objectiveId: current.id, level });
     return { objectiveLabel: def.label, level, text: def.hints[level - 1] };
+  }
+
+  // --- Fichiers de l'onglet Code (scripts bash) ---
+
+  /** Contenu de `~/scripts/<path>` sur la machine du joueur, ou `null` (absent, dossier, illisible). */
+  scriptFile(path: string): string | null {
+    const { cred, home } = this.session.login;
+    const vfs = this.session.world.attacker.vfs;
+    const abs = `${home}/scripts/${path}`;
+    try {
+      return vfs.stat(abs, cred)?.kind === "file" ? vfs.read(abs, cred) : null;
+    } catch (e) {
+      if (e instanceof VfsError) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Contenu de la dernière action `file-write` du journal pour `path` (`null` : jamais écrit par l'onglet
+   * Code). Si la machine a encore ce contenu, sa copie n'a pas été modifiée au terminal depuis.
+   */
+  lastFileWrite(path: string): string | null {
+    for (let i = this.log.length - 1; i >= 0; i--) {
+      const a = asRunAction(this.log[i]);
+      if (a?.type === "file-write" && a.path === path) return a.content;
+    }
+    return null;
+  }
+
+  /**
+   * Écrit `content` dans `~/scripts/<path>` de la machine du joueur, avec son identité (action `file-write`) :
+   * dossiers manquants créés (0755), fichier créé en 0644, fichier existant réécrit (droits gardés). Comme
+   * une action du joueur, elle avance l'horloge. Sans changement (même contenu) : rien n'est journalisé, sauf
+   * au rejeu, qui applique chaque écriture du journal à sa place (voir plus bas).
+   * Plusieurs enregistrements du même fichier à la suite, sans autre action entre eux, n'en font qu'une : la
+   * dernière action du journal est remplacée sur place, au même instant, sans nouvel événement (son rejeu
+   * donne le même monde : rien ne s'est passé entre elles). Refusée sans effet : chemin hors des règles
+   * (`.sh` sous `~/scripts`), plus de 100 000 octets, journal des fichiers plein, script en cours, écriture
+   * impossible dès le premier dossier (droits).
+   */
+  writeFile(path: string, content: string): FileWriteResult {
+    const refuse = (message: string): FileWriteResult => ({ ok: false, message });
+    if (this.depth === 0 && this.script !== null) return refuse(FILE_WRITE_REFUSED.scriptRunning);
+    if (!isBashScriptPath(path)) return refuse(FILE_WRITE_REFUSED.path);
+    if (utf8Bytes(content) > MAX_FIX_CONTENT_BYTES) return refuse(FILE_WRITE_REFUSED.tooLarge);
+    // Au rejeu, toute écriture journalisée est appliquée, même sans changement : une écriture fusionnée en
+    // direct (W, commande, W+a, puis W remplace W+a sur place) retrouve un fichier qui contient déjà W ;
+    // l'écarter décalerait l'horloge de toutes les actions suivantes et perdrait l'événement de W+a.
+    if (!this.replaying && this.scriptFile(path) === content) return { ok: true, changed: false };
+    const action: FileWriteAction = { type: "file-write", path, content };
+    const size = fileWriteBytes(action);
+    const last = this.log[this.log.length - 1];
+    const previous = !this.replaying && last?.type === "file-write" && asRunAction(last) !== null && (last as FileWriteAction).path === path ? (last as FileWriteAction) : null;
+    const bytes = this.fileBytes - (previous ? fileWriteBytes(previous) : 0) + size;
+    if (bytes > MAX_RUN_FILE_BYTES) return refuse(FILE_WRITE_REFUSED.logFull);
+    // Même instant que l'action remplacée ; sinon le pas suivant de l'horloge.
+    if (previous) {
+      this.clock.rewind(this.clockSteps - 1);
+      this.clock.tick();
+    } else this.tick();
+    const done = this.depositFile(path, content, previous === null);
+    if (!done.changed) return refuse(done.message!);
+    if (previous) this.log[this.log.length - 1] = action;
+    else this.append(action);
+    this.fileBytes = bytes;
+    this.notify();
+    return done.message === undefined ? { ok: true, changed: true } : refuse(done.message);
+  }
+
+  /**
+   * Écrit le fichier dans le monde ; `changed` : le monde a changé (même si l'écriture du fichier a échoué
+   * après la création d'un dossier : l'action est alors journalisée, son rejeu refait la même chose).
+   */
+  private depositFile(path: string, content: string, emit: boolean): { changed: boolean; message?: string } {
+    const { cred, home } = this.session.login;
+    const host = this.session.world.attacker;
+    const vfs = host.vfs;
+    const shown = `scripts/${path}`;
+    const created: string[] = [];
+    const report = (changed: boolean, message?: string) => {
+      if (emit) for (const p of created) this.events.emit({ type: "file_created", host: host.ip, path: p });
+      return { changed, message };
+    };
+    try {
+      let dir = home;
+      for (const seg of ["scripts", ...path.split("/").slice(0, -1)]) {
+        dir += `/${seg}`;
+        const kind = vfs.stat(dir, cred)?.kind;
+        if (kind === undefined) {
+          vfs.mkdir(dir, { cred, mode: 0o755 });
+          created.push(dir);
+        } else if (kind !== "dir") throw new VfsError("ENOTDIR", dir);
+      }
+      const abs = `${home}/scripts/${path}`;
+      const existed = vfs.stat(abs, cred) !== null;
+      vfs.write(abs, content, { cred, mode: 0o644 });
+      if (emit) {
+        report(true);
+        this.events.emit({ type: existed ? "file_modified" : "file_created", host: host.ip, path: abs });
+      }
+      return { changed: true };
+    } catch (e) {
+      if (!(e instanceof VfsError)) throw e;
+      return report(created.length > 0, `(CyberLab) impossible de copier ${shown} dans ta machine : ${vfsMessage(e.code)}`);
+    }
   }
 
   // --- Phase de correction ---
@@ -486,7 +703,7 @@ export class MissionRun implements GameHooks {
         const current = this.edits.get(key)?.content ?? this.originalContent(host, path);
         if (content === current) return { result: { ok: true }, action: null };
         const action: FixEditAction = { type: "fix-edit", host, path, content };
-        const size = JSON.stringify(action).length;
+        const size = fileWriteBytes(action);
         // Fusion : seulement pour une modification du joueur (journalisée), pas pour une étape interne.
         const pending = this.depth === 1 ? this.pendingEdits.get(key) : undefined;
         if (pending) {

@@ -113,7 +113,7 @@ describe("MissionScreen", () => {
     expect(within(merged).getByRole("button", { name: "Revoir ma correction (+30 XP possibles)" })).toBeInTheDocument();
   });
 
-  it("débrief : « Mission suivante » vers la mission débloquée par cette réussite", () => {
+  it("débrief : « Mission suivante » vers la suivante dans l'ordre, pas encore réussie", () => {
     const capture = [
       "curl http://10.10.1.10/gestion/LISEZMOI.txt",
       'curl -d "identifiant=admin&motdepasse=admin123" http://10.10.1.10/gestion/connexion.php',

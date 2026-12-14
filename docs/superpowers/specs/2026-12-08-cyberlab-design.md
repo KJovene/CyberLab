@@ -179,14 +179,14 @@ Les options supportées pour chaque outil sont un sous-ensemble réaliste ; une 
 - XP de base par mission selon la difficulté ; bonus pour la correction validée ; bonus pour chaque chemin supplémentaire découvert.
 - Les indices réduisent légèrement l'XP de la partie, sans jamais la rendre nulle (on ne veut pas dissuader un débutant de demander de l'aide).
 - **Rejouer** : l'XP n'est pas regagnée deux fois pour la même chose, mais un nouveau chemin trouvé ou une correction validée pour la première fois rapportent leur bonus. Cela récompense le fait de rejouer pour explorer.
-- Rangs (ex. de « Recrue » à « Expert »), et déblocage des missions par prérequis.
+- Rangs (ex. de « Recrue » à « Expert »). Plus de déblocage par prérequis : toutes les missions sont ouvertes (décision de l'utilisateur, 10 déc. 2026).
 
 ## 8. Interface
 
 ### 8.1 Écrans
 
 1. **Connexion / inscription.**
-2. **Tableau de bord** : rang, XP, mission suggérée, carte des missions (verrouillées / disponibles / terminées, chemins trouvés x/y, correction ✓).
+2. **Tableau de bord** : rang, XP, mission suggérée, carte des missions (disponibles / en cours / terminées — aucune verrouillée depuis le 10 déc. 2026, chemins trouvés x/y, correction ✓).
 3. **Mission** : briefing, objectifs, indices, **Terminal**, **Code**, puis phase **Correction** (éditeur des fichiers de la cible + bouton « Vérifier ma correction » + résultat test par test).
 4. **Débrief** : chemins trouvés / restants, explication de la faille, correctif de référence, XP gagnée, boutons Rejouer / Mission suivante.
 5. **Atelier** : arborescence des fichiers, éditeur, sortie.

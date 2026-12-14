@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectQuick } from "../../testing/timing";
 import { makeSession } from "../../testing/fixtures";
 
 describe("nmap", () => {
@@ -141,7 +142,7 @@ describe("nmap", () => {
     const first = s.execute("nmap -p- 10.10.0.0/24");
     const t = performance.now();
     for (let i = 0; i < 2000; i++) s.execute("nmap -p- 10.10.0.0/24");
-    expect(performance.now() - t).toBeLessThan(1000);
+    expectQuick(performance.now() - t, 1000);
     expect(first.stdout).toContain("Not shown: 65533 closed tcp ports (reset)");
   });
 });
