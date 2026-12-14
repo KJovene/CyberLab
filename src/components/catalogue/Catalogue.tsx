@@ -1,0 +1,206 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  applyFilters,
+  CRITERIA,
+  emptyFilters,
+  facetCounts,
+  hasFilters,
+  parseFilters,
+  sections,
+  serializeFilters,
+  type Criterion,
+  type Filters,
+} from "@/catalogue/filters";
+import { Button } from "@/components/ui/Button";
+import type { DashboardMission } from "@/server/progress";
+import { FilterBar, type ToggleFilter } from "./FilterBar";
+import { FilterSheet } from "./FilterSheet";
+import { missionCount, valueLabel, type CriterionValue } from "./labels";
+import { ResultList } from "./ResultList";
+import { SearchBox } from "./SearchBox";
+import { SectionList } from "./SectionList";
+
+/** Délai entre la dernière frappe et l'écriture de la recherche dans l'adresse. */
+export const TYPING_DELAY_MS = 200;
+
+type Props = {
+  missions: DashboardMission[];
+  /** Date de réussite de chaque mission terminée, déjà formatée par le serveur. */
+  completedOn: Record<string, string>;
+};
+
+const noSubscription = () => () => {};
+
+/** Filtres de l'adresse actuelle (lue au moment de l'action, jamais en retard d'un rendu). */
+const addressFilters = () => parseFilters(new URLSearchParams(window.location.search));
+
+/**
+ * Page Missions : recherche, filtres et résultats, filtrés dans le navigateur. L'état vit dans l'adresse
+ * (`?q=…&thematique=…`) : Retour, rechargement et lien partagé le conservent.
+ *
+ * L'adresse est écrite avec l'API History, que Next intègre à son routeur (`useSearchParams` suit) : pas
+ * d'aller-retour serveur ni de nouvelle instance de la page à chaque changement — les résultats sont
+ * immédiats et le focus reste sur la case cochée. Pendant la frappe, l'entrée d'historique est remplacée
+ * (~200 ms après la dernière touche) ; un changement de filtre en ajoute une (Retour le défait).
+ *
+ * Le champ de recherche a son propre état (les résultats suivent la frappe sans attendre l'adresse) ; il
+ * reprend la valeur de l'adresse quand elle change sans lui (Retour et Avant, lien « Missions »).
+ */
+export function Catalogue({ missions, completedOn }: Props) {
+  // Repère des tests de bout en bout : la page répond (React a pris la main sur le HTML du serveur).
+  const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
+  const params = useSearchParams();
+  const fromAddress = useMemo(() => parseFilters(new URLSearchParams(params.toString())), [params]);
+  const [text, setText] = useState(fromAddress.q);
+  // Recherche écrite (ou à écrire) dans l'adresse par ce composant.
+  const [written, setWritten] = useState(fromAddress.q);
+  // Recherche de l'adresse au rendu précédent : distingue un changement d'adresse d'un rendu en avance sur elle.
+  const [seen, setSeen] = useState(fromAddress.q);
+  if (fromAddress.q !== seen) {
+    setSeen(fromAddress.q);
+    if (fromAddress.q !== written) {
+      setText(fromAddress.q);
+      setWritten(fromAddress.q);
+    }
+  }
+
+  /** Écrit `f` dans l'adresse : nouvelle entrée d'historique (`push`) ou remplacement de l'actuelle. */
+  const commit = useCallback((f: Filters, mode: "push" | "replace") => {
+    const query = serializeFilters(f);
+    setWritten(parseFilters(new URLSearchParams(query)).q);
+    const url = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    if (url === `${window.location.pathname}${window.location.search}`) return;
+    if (mode === "push") window.history.pushState(null, "", url);
+    else window.history.replaceState(null, "", url);
+  }, []);
+
+  // Retour / Avant : le champ reprend la recherche de l'entrée retrouvée, lue directement dans l'adresse
+  // (la valeur de `useSearchParams` peut sauter une étape quand l'entrée quittée venait d'être écrite).
+  useEffect(() => {
+    const onPopState = () => {
+      const q = addressFilters().q;
+      setText(q);
+      setWritten(q);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (text === written) return;
+    const timer = window.setTimeout(() => commit({ ...addressFilters(), q: text }, "replace"), TYPING_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [text, written, commit]);
+
+  const toggle: ToggleFilter = (c, v) => {
+    const f = addressFilters();
+    const values = f[c] as CriterionValue[];
+    commit({ ...f, q: text, [c]: values.includes(v) ? values.filter((x) => x !== v) : [...values, v] }, "push");
+  };
+
+  const clear = () => {
+    setText("");
+    commit(emptyFilters(), "push");
+  };
+
+  const filters = useMemo<Filters>(() => ({ ...fromAddress, q: text }), [fromAddress, text]);
+  const active = hasFilters(filters);
+  const results = useMemo(() => (active ? applyFilters(missions, filters) : missions), [active, missions, filters]);
+  const facets = useMemo(() => facetCounts(missions, filters), [missions, filters]);
+  const grouped = useMemo(() => sections(missions), [missions]);
+  const chosen = CRITERIA.flatMap((c) => (filters[c] as CriterionValue[]).map((v) => ({ c, v })));
+
+  return (
+    <div data-hydrated={hydrated} className="mt-6">
+      <div className="flex max-w-3xl items-center gap-2">
+        <SearchBox value={text} onChange={setText} />
+        <FilterSheet
+          facets={facets}
+          filters={filters}
+          onToggle={toggle}
+          onClear={clear}
+          active={active}
+          resultCount={results.length}
+        />
+      </div>
+      <div className="mt-3">
+        <FilterBar facets={facets} filters={filters} onToggle={toggle} />
+      </div>
+      {active ? <ActiveFilters chosen={chosen} onRemove={toggle} onClear={clear} /> : null}
+      <p role="status" aria-live="polite" className="mt-4 text-sm text-brume">
+        {active && results.length === 0 ? "Aucune mission" : missionCount(results.length)}
+      </p>
+      {!active ? (
+        <SectionList sections={grouped} completedOn={completedOn} />
+      ) : results.length > 0 ? (
+        <ResultList missions={results} completedOn={completedOn} />
+      ) : (
+        <NoResult filters={filters} onClear={clear} />
+      )}
+    </div>
+  );
+}
+
+/** Valeurs choisies, chacune retirable, et « Effacer les filtres » (tant qu'une recherche ou un filtre est actif). */
+function ActiveFilters({
+  chosen,
+  onRemove,
+  onClear,
+}: {
+  chosen: { c: Criterion; v: CriterionValue }[];
+  onRemove: ToggleFilter;
+  onClear: () => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      {chosen.length > 0 ? (
+        <ul aria-label="Filtres choisis" className="flex flex-wrap gap-2">
+          {chosen.map(({ c, v }) => {
+            const label = valueLabel(c, v);
+            return (
+              <li key={`${c}-${v}`}>
+                <button
+                  type="button"
+                  aria-label={`Retirer le filtre ${label}`}
+                  onClick={() => onRemove(c, v)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-sodium px-3 text-base text-papier transition-colors hover:bg-trait/20"
+                >
+                  {label}
+                  <span aria-hidden="true" className="text-brume">
+                    ×
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <Button variant="ghost" onClick={onClear}>
+        Effacer les filtres
+      </Button>
+    </div>
+  );
+}
+
+function NoResult({ filters, onClear }: { filters: Filters; onClear: () => void }) {
+  const q = filters.q.trim();
+  const criteria = CRITERIA.some((c) => filters[c].length > 0);
+  return (
+    <div className="mt-4 max-w-3xl rounded-panel border border-trait bg-ardoise p-6">
+      <p className="text-base text-papier">
+        Aucune mission ne correspond
+        {q !== "" ? ` à « ${q} »` : ""}
+        {criteria ? (q !== "" ? " avec ces filtres" : " à ces filtres") : ""}.
+      </p>
+      <p className="mt-1 text-base text-brume">
+        {q !== "" ? "Vérifie l'orthographe ou essaie un autre mot" : "Retire un filtre"}, ou repars de toutes les missions.
+      </p>
+      <Button variant="secondary" onClick={onClear} className="mt-4">
+        Effacer les filtres
+      </Button>
+    </div>
+  );
+}

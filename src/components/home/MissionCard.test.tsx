@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -67,6 +67,44 @@ describe("MissionCard", () => {
     expect(screen.getByText("Expert")).toBeInTheDocument();
     expect(screen.getByText("●●●●")).toBeInTheDocument();
     expect(screen.queryByText(/Difficulté/)).toBeNull();
+  });
+
+  it("format, statut « À faire » et parcours (« Premiers pas · 1/3 »)", () => {
+    const { rerender } = render(<MissionCard mission={base} />);
+    expect(screen.getByText("Scénario")).toBeInTheDocument();
+    expect(screen.getByText("À faire")).toBeInTheDocument();
+    expect(screen.getByText("Premiers pas · 1/3")).toBeInTheDocument();
+    rerender(<MissionCard mission={{ ...base, id: "linux-droits", format: "outil" }} />);
+    expect(screen.getByText("Atelier outil")).toBeInTheDocument();
+    expect(screen.getByText("Bases Linux · 3/6")).toBeInTheDocument();
+    // Hors parcours : pas de ligne de parcours.
+    rerender(<MissionCard mission={{ ...base, id: "atelier-inconnu" }} />);
+    expect(screen.queryByText(/·\s*\d+\/\d+$/)).toBeNull();
+  });
+
+  it("étiquettes : 4 au plus, outils d'abord, le reste compté", () => {
+    render(
+      <MissionCard
+        mission={{
+          ...base,
+          etiquettes: ["reconnaissance", "http", "fuite-information", "identifiants-faibles", "durcissement", "nmap", "curl"],
+        }}
+      />,
+    );
+    const list = screen.getByRole("list", { name: "Étiquettes" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.slice(0, 4).map((li) => li.textContent)).toEqual(["nmap", "curl", "Reconnaissance", "Requêtes HTTP"]);
+    expect(items).toHaveLength(5);
+    expect(within(list).getByText("+3")).toHaveAttribute("aria-hidden", "true");
+    expect(within(list).getByText("et 3 autres")).toHaveClass("sr-only");
+  });
+
+  it("étiquettes : 4 au plus sans compteur quand tout tient", () => {
+    render(<MissionCard mission={{ ...base, etiquettes: ["arborescence", "find"] }} />);
+    expect(within(screen.getByRole("list", { name: "Étiquettes" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "find",
+      "Arborescence et fichiers",
+    ]);
   });
 
   it("en cours : progression, Reprendre, Recommencer en deux temps puis navigation", async () => {

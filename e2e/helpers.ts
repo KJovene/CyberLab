@@ -32,14 +32,14 @@ export async function openNavigation(page: Page): Promise<Locator> {
 }
 
 /** Va sur une page par la navigation principale (barre latérale ou tiroir). */
-export async function navigate(page: Page, item: "Missions" | "Atelier" | "Paramètres") {
+export async function navigate(page: Page, item: "Accueil" | "Missions" | "Atelier" | "Paramètres") {
   const nav = await openNavigation(page);
   await nav.getByRole("navigation", { name: "Navigation principale" }).getByRole("link", { name: item, exact: true }).click();
 }
 
-/** Retour à l'accueil (liste des missions) depuis n'importe quelle page connectée. */
+/** Retour à l'accueil depuis n'importe quelle page connectée. */
 export async function goHome(page: Page) {
-  await navigate(page, "Missions");
+  await navigate(page, "Accueil");
   await expect(page).toHaveURL(/\/$/);
 }
 

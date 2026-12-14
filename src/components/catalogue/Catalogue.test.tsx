@@ -1,0 +1,213 @@
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MISSIONS, trackHistory } from "./testing";
+
+vi.mock("next/navigation", async () => {
+  const React = await import("react");
+  const { subscribeAddress } = await import("./testing");
+  return {
+    useRouter: () => ({ push: vi.fn() }),
+    useSearchParams: () => {
+      const search = React.useSyncExternalStore(subscribeAddress, () => window.location.search);
+      return React.useMemo(() => new URLSearchParams(search), [search]);
+    },
+  };
+});
+
+import { Catalogue } from "./Catalogue";
+
+let restoreHistory: () => void;
+beforeEach(() => {
+  window.history.replaceState(null, "", "/missions");
+  restoreHistory = trackHistory();
+});
+afterEach(() => {
+  cleanup();
+  restoreHistory();
+  vi.restoreAllMocks();
+});
+
+const renderAt = (search = "") => {
+  window.history.replaceState(null, "", `/missions${search}`);
+  return render(<Catalogue missions={MISSIONS} completedOn={{ "linux-reperes": "08/12/2026" }} />);
+};
+
+const search = () => screen.getByRole("searchbox", { name: "Rechercher une mission" });
+const status = () => screen.getByRole("status");
+const cardTitles = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+const address = () => window.location.search;
+
+/** Ouvre la liste déroulante d'un critère (barre de filtres de l'ordinateur). */
+async function openMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+  return screen.getByRole("group", { name });
+}
+
+describe("Catalogue", () => {
+  it("sans recherche ni filtre : sections des parcours (avec progression) puis des thématiques", () => {
+    renderAt();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual(["Premiers pas", "Bases Linux"]);
+    const linux = screen.getByRole("region", { name: "Bases Linux" });
+    expect(within(linux).getByText("2/6")).toBeInTheDocument();
+    expect(within(linux).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Premiers pas sur le poste",
+      "Les journaux du serveur",
+      "Droits et comptes",
+      "Processus et services",
+      "Transformer des données",
+      "Automatiser",
+    ]);
+    expect(within(screen.getByRole("region", { name: "Premiers pas" })).getByText("0/3")).toBeInTheDocument();
+    expect(status()).toHaveTextContent("9 missions");
+    expect(status()).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByRole("button", { name: "Effacer les filtres" })).toBeNull();
+  });
+
+  it("missions hors parcours : une section par thématique, après les parcours", () => {
+    const outside = { ...MISSIONS[1], id: "atelier-curl", title: "Atelier curl", order: 30, format: "outil" as const };
+    window.history.replaceState(null, "", "/missions");
+    render(<Catalogue missions={[...MISSIONS, outside]} completedOn={{}} />);
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual(["Premiers pas", "Bases Linux", "Web"]);
+    expect(within(screen.getByRole("region", { name: "Web" })).getByRole("heading", { level: 3 })).toHaveTextContent("Atelier curl");
+  });
+
+  it("saisie : résultats pendant la frappe, nombre annoncé, adresse remplacée (pas d'entrée d'historique)", async () => {
+    const user = userEvent.setup();
+    const push = vi.spyOn(window.history, "pushState");
+    const replace = vi.spyOn(window.history, "replaceState");
+    renderAt();
+    await user.type(search(), "nmap");
+    // Liste plate, par pertinence, sans attendre l'adresse.
+    expect(screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent)).not.toContain("Premiers pas");
+    expect(cardTitles()).toEqual(["Premier contact", "La boulangerie en ligne", "Le serveur oublié"]);
+    expect(status()).toHaveTextContent("3 missions");
+    await waitFor(() => expect(address()).toBe("?q=nmap"));
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Effacer les filtres" })).toBeInTheDocument();
+  });
+
+  it("filtre coché : adresse poussée (nouvelle entrée), critères combinés en « et »", async () => {
+    const user = userEvent.setup();
+    const push = vi.spyOn(window.history, "pushState");
+    renderAt();
+    const thematique = await openMenu(user, "Thématique");
+    const linux = within(thematique).getByRole("checkbox", { name: /Linux et système/ });
+    expect(linux.closest("label")).toHaveTextContent("6");
+    // Seules les thématiques présentes sont proposées.
+    expect(within(thematique).queryByRole("checkbox", { name: /Windows/ })).toBeNull();
+    await user.click(linux);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(address()).toBe("?thematique=linux");
+    expect(linux).toBeChecked();
+    // Le focus reste sur la case (la page n'est pas remontée).
+    expect(linux).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: /^Thématique/ })).toHaveFocus();
+
+    const niveau = await openMenu(user, "Niveau");
+    await user.click(within(niveau).getByRole("checkbox", { name: /Débutant/ }));
+    expect(address()).toBe("?thematique=linux&niveau=1");
+    expect(cardTitles()).toEqual(["Premiers pas sur le poste"]);
+    expect(status()).toHaveTextContent("1 mission");
+  });
+
+  it("filtre de statut : écrit « a-faire » pour les missions à faire", async () => {
+    const user = userEvent.setup();
+    renderAt();
+    const statut = await openMenu(user, "Statut");
+    await user.click(within(statut).getByRole("checkbox", { name: /À faire/ }));
+    expect(address()).toBe("?statut=a-faire");
+    expect(cardTitles()).toHaveLength(6);
+  });
+
+  it("Effacer les filtres : vide la recherche et les critères, sections de retour", async () => {
+    const user = userEvent.setup();
+    renderAt("?q=journaux&thematique=linux");
+    expect(search()).toHaveValue("journaux");
+    await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
+    expect(address()).toBe("");
+    expect(search()).toHaveValue("");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Premiers pas", "Bases Linux"]);
+    expect(screen.queryByRole("button", { name: "Effacer les filtres" })).toBeNull();
+  });
+
+  it("aucun résultat : message qui l'explique et bouton pour effacer", async () => {
+    const user = userEvent.setup();
+    renderAt();
+    await user.type(search(), "kerberos");
+    expect(status()).toHaveTextContent("Aucune mission");
+    expect(screen.getByText(/Aucune mission ne correspond/)).toBeInTheDocument();
+    const clear = screen.getAllByRole("button", { name: "Effacer les filtres" });
+    await user.click(clear[clear.length - 1]);
+    expect(search()).toHaveValue("");
+    expect(status()).toHaveTextContent("9 missions");
+  });
+
+  it("adresse fabriquée : valeurs inconnues ignorées ; un filtre sans mission reste effaçable", async () => {
+    const user = userEvent.setup();
+    renderAt("?niveau=9&thematique=xx,web&q=");
+    expect(cardTitles()).toEqual(["La boulangerie en ligne"]);
+    cleanup();
+    renderAt("?niveau=4");
+    expect(screen.getByText(/Aucune mission ne correspond/)).toBeInTheDocument();
+    const clear = screen.getAllByRole("button", { name: "Effacer les filtres" });
+    expect(clear.length).toBeGreaterThan(0);
+    await user.click(clear[0]);
+    expect(address()).toBe("");
+    expect(status()).toHaveTextContent("9 missions");
+  });
+
+  it("valeurs actives rappelées en pastilles, chacune retirable", async () => {
+    const user = userEvent.setup();
+    renderAt("?thematique=linux&niveau=1");
+    await user.click(screen.getByRole("button", { name: "Retirer le filtre Débutant" }));
+    expect(address()).toBe("?thematique=linux");
+    expect(screen.queryByRole("button", { name: "Retirer le filtre Débutant" })).toBeNull();
+  });
+
+  it("bouton Retour : l'état précédent revient, recherche comprise", async () => {
+    const user = userEvent.setup();
+    renderAt();
+    await user.type(search(), "linux");
+    await waitFor(() => expect(address()).toBe("?q=linux"));
+    const thematique = await openMenu(user, "Thématique");
+    await user.click(within(thematique).getByRole("checkbox", { name: /Découverte/ }));
+    expect(address()).toBe("?q=linux&thematique=decouverte");
+    expect(screen.getByText(/Aucune mission ne correspond/)).toBeInTheDocument();
+    // Nouvelle recherche sur cette entrée (remplacée, pas ajoutée).
+    await user.keyboard("{Escape}");
+    await user.clear(search());
+    await user.type(search(), "web");
+    await waitFor(() => expect(address()).toBe("?q=web&thematique=decouverte"));
+
+    await act(async () => {
+      const popped = new Promise((r) => window.addEventListener("popstate", r, { once: true }));
+      window.history.back();
+      await popped;
+    });
+    expect(address()).toBe("?q=linux");
+    expect(search()).toHaveValue("linux");
+    expect(cardTitles()).toHaveLength(6);
+    expect(within(await openMenu(user, "Thématique")).getByRole("checkbox", { name: /Découverte/ })).not.toBeChecked();
+  });
+
+  it("frappe en cours : l'adresse écrite avec retard n'efface pas ce qui vient d'être tapé", async () => {
+    const user = userEvent.setup();
+    renderAt();
+    await user.type(search(), "jour");
+    await waitFor(() => expect(address()).toBe("?q=jour"));
+    await user.type(search(), "naux");
+    expect(search()).toHaveValue("journaux");
+    await waitFor(() => expect(address()).toBe("?q=journaux"));
+    expect(search()).toHaveValue("journaux");
+  });
+
+  it("champ de recherche limité à 100 caractères", () => {
+    renderAt();
+    expect(search()).toHaveAttribute("maxlength", "100");
+  });
+});

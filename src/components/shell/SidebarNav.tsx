@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
-import { AtelierIcon, MissionsIcon, SettingsIcon } from "./icons";
+import { AtelierIcon, HomeIcon, MissionsIcon, SettingsIcon } from "./icons";
 import { NAV_ICON, NAV_ITEM, NAV_LABEL } from "./navClasses";
 
 type Item = {
@@ -16,7 +16,9 @@ type Item = {
 const within = (base: string) => (p: string) => p === base || p.startsWith(`${base}/`);
 
 export const NAV_ITEMS: Item[] = [
-  { href: "/", label: "Missions", icon: MissionsIcon, matches: (p) => p === "/" || p.startsWith("/missions/") },
+  { href: "/", label: "Accueil", icon: HomeIcon, matches: (p) => p === "/" },
+  // Le catalogue et chaque mission (`/missions/<id>`).
+  { href: "/missions", label: "Missions", icon: MissionsIcon, matches: within("/missions") },
   { href: "/atelier", label: "Atelier", icon: AtelierIcon, matches: within("/atelier") },
   { href: "/parametres", label: "Paramètres", icon: SettingsIcon, matches: within("/parametres") },
 ];

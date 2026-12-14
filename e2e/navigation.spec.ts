@@ -23,7 +23,9 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
     const bar = sidebar(page);
     await expect(bar).toBeVisible();
     const nav = bar.getByRole("navigation", { name: "Navigation principale" });
-    await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/missions");
+    await expect(nav.getByRole("link", { name: "Missions" })).not.toHaveAttribute("aria-current");
     await expect(nav.getByRole("link", { name: "Atelier" })).not.toHaveAttribute("aria-current");
     await expect(nav.getByRole("link", { name: "Paramètres" })).toHaveAttribute("href", "/parametres");
     await expect(bar.getByRole("button", { name: "Se déconnecter" })).toBeEnabled();
@@ -74,6 +76,24 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
     expect(await width(page)).toBeGreaterThan(200);
   });
 
+  test("Missions mène au catalogue et reste actif sur une mission ; Accueil ramène à l'accueil", async ({ page }) => {
+    await page.goto("/");
+    const nav = sidebar(page).getByRole("navigation", { name: "Navigation principale" });
+    await navigate(page, "Missions");
+    await expect(page).toHaveURL(/\/missions$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Missions" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Accueil" })).not.toHaveAttribute("aria-current");
+
+    await page.goto("/missions/initiation");
+    await missionReady(page, "initiation");
+    await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
+
+    await navigate(page, "Accueil");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(nav.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+  });
+
   test("mission : pleine largeur à droite de la barre, sans défilement de page (dépliée et réduite)", async ({ page }) => {
     await page.goto("/missions/initiation");
     await missionReady(page, "initiation");
@@ -98,7 +118,8 @@ test.describe("tiroir de navigation (téléphone)", () => {
     await menu.click();
     const drawer = page.getByRole("dialog", { name: "Menu" });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/missions");
     await expect(drawer.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
     await expect(drawer.getByRole("button", { name: "Fermer le menu" })).toBeFocused();
     await page.keyboard.press("Escape");
@@ -114,6 +135,13 @@ test.describe("tiroir de navigation (téléphone)", () => {
     await expect(drawer).toBeHidden();
     await expect(page.locator("[data-hydrated=true]:visible")).toHaveCount(1);
     await expectNoPageScroll(page, "Atelier");
+
+    // Le catalogue, depuis le tiroir ; « Missions » actif.
+    await navigate(page, "Missions");
+    await expect(page).toHaveURL(/\/missions$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Missions" })).toBeVisible();
+    await page.getByRole("button", { name: "Menu" }).locator("visible=true").click();
+    await expect(drawer.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
   });
 
   test("mission : le bouton menu est dans la barre du haut, les onglets du bas restent", async ({ page }) => {

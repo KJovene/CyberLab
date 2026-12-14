@@ -6,10 +6,22 @@ import { RestartButton } from "@/components/mission/RestartButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Panel } from "@/components/ui/Panel";
-import { NIVEAU_LABEL, THEMATIQUE_LABEL } from "@/catalogue/thematiques";
+import { ETIQUETTES } from "@/catalogue/etiquettes";
+import { STATUT_LABEL } from "@/catalogue/filters";
+import { parcoursOf } from "@/catalogue/parcours";
+import { FORMAT_LABEL, NIVEAU_LABEL, THEMATIQUE_LABEL } from "@/catalogue/thematiques";
 import type { DashboardMission } from "@/server/progress";
 
 const FAILED = "Impossible d'effacer la partie — vérifie ta connexion et réessaie.";
+
+/** Étiquettes affichées sur une carte, au plus ; les suivantes sont seulement comptées. */
+const MAX_ETIQUETTES = 4;
+
+/** Rang de chaque étiquette : outils d'abord (plus concrets), puis notions, dans l'ordre du vocabulaire. */
+const ETIQUETTE_RANK = new Map(
+  [...ETIQUETTES.filter((e) => e.type === "outil"), ...ETIQUETTES.filter((e) => e.type === "notion")].map((e, i) => [e.id, i]),
+);
+const ETIQUETTE_LABEL = new Map(ETIQUETTES.map((e) => [e.id, e.label]));
 
 type Props = {
   mission: DashboardMission;
@@ -17,7 +29,11 @@ type Props = {
   completedOn?: string | null;
 };
 
-/** Carte de mission : état (nouvelle, en cours, terminée) et actions associées. Toutes les missions sont ouvertes. */
+/**
+ * Carte de mission : parcours (« Bases Linux · 3/6 »), thématique, niveau, format, résumé, étiquettes (4 au
+ * plus, outils d'abord), statut (à faire, en cours, terminée), XP et actions associées. Toutes les missions
+ * sont ouvertes.
+ */
 export function MissionCard({ mission: m, completedOn }: Props) {
   const router = useRouter();
   const [error, setError] = useState(false);
@@ -57,6 +73,9 @@ export function MissionCard({ mission: m, completedOn }: Props) {
   const finished = m.state === "terminee";
   const inProgress = m.run !== null && !m.run.captured;
   const reviewable = finished && m.run?.captured === true;
+  const parcours = parcoursOf(m.id);
+  const etiquettes = [...m.etiquettes].sort((a, b) => (ETIQUETTE_RANK.get(a) ?? 0) - (ETIQUETTE_RANK.get(b) ?? 0));
+  const hidden = etiquettes.length - MAX_ETIQUETTES;
 
   return (
     // Carte jouable : sa bordure s'éclaire au survol (les actions ont leur propre survol).
@@ -67,8 +86,10 @@ export function MissionCard({ mission: m, completedOn }: Props) {
       headingId={titleId}
       className="transition-colors hover:border-brume"
     >
-      <p className="text-sm text-brume">Mission {m.order}</p>
-      <div className="mt-2 flex items-center gap-3">
+      {parcours ? (
+        <p className="text-sm text-brume">{`${parcours.parcours.titre} · ${parcours.position}/${parcours.total}`}</p>
+      ) : null}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         <Badge>{THEMATIQUE_LABEL[m.thematique]}</Badge>
         <span className="flex items-center gap-1.5 text-sm">
           <span className="text-sodium" aria-hidden="true">
@@ -79,32 +100,47 @@ export function MissionCard({ mission: m, completedOn }: Props) {
             {NIVEAU_LABEL[m.niveau]}
           </span>
         </span>
+        <span className="text-sm text-brume">{FORMAT_LABEL[m.format]}</span>
       </div>
       <p className="mt-3 text-base text-brume">{m.summary}</p>
-
-      {finished || inProgress ? (
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
-          {finished ? (
-            <>
-              <Badge tone="success">✓ Terminée{completedOn ? ` le ${completedOn}` : ""}</Badge>
-              <span className="text-papier">{m.xp} XP</span>
-              <span className="text-brume">
-                Chemins trouvés : {m.paths.found}/{m.paths.total}
-              </span>
-              {m.fix === "validee" ? (
-                <span className="text-signal">Correction ✓</span>
-              ) : m.fix === "a-faire" ? (
-                <span className="text-sodium">Correction à faire</span>
-              ) : null}
-            </>
+      {etiquettes.length > 0 ? (
+        <ul aria-label="Étiquettes" className="mt-3 flex flex-wrap gap-1.5">
+          {etiquettes.slice(0, MAX_ETIQUETTES).map((id) => (
+            <li key={id} className="rounded-control bg-trait/25 px-2 py-0.5 text-sm text-papier">
+              {ETIQUETTE_LABEL.get(id) ?? id}
+            </li>
+          ))}
+          {hidden > 0 ? (
+            <li className="px-1 py-0.5 text-sm text-brume">
+              <span aria-hidden="true">+{hidden}</span>
+              <span className="sr-only">{`et ${hidden} ${hidden > 1 ? "autres" : "autre"}`}</span>
+            </li>
           ) : null}
-          {inProgress && m.run ? (
-            <span className="text-sodium">
-              En cours · {m.run.done}/{m.run.total} objectifs
-            </span>
-          ) : null}
-        </div>
+        </ul>
       ) : null}
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-base">
+        {!finished && !inProgress ? <Badge>{STATUT_LABEL.nouvelle}</Badge> : null}
+        {finished ? (
+          <>
+            <Badge tone="success">✓ Terminée{completedOn ? ` le ${completedOn}` : ""}</Badge>
+            <span className="text-papier">{m.xp} XP</span>
+            <span className="text-brume">
+              Chemins trouvés : {m.paths.found}/{m.paths.total}
+            </span>
+            {m.fix === "validee" ? (
+              <span className="text-signal">Correction ✓</span>
+            ) : m.fix === "a-faire" ? (
+              <span className="text-sodium">Correction à faire</span>
+            ) : null}
+          </>
+        ) : null}
+        {inProgress && m.run ? (
+          <span className="text-sodium">
+            En cours · {m.run.done}/{m.run.total} objectifs
+          </span>
+        ) : null}
+      </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {inProgress ? (
           <>

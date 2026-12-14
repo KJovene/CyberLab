@@ -34,10 +34,12 @@ const rail = () => document.getElementById(RAIL_ID) as HTMLElement;
 const railNav = () => within(rail()).getByRole("navigation", { name: "Navigation principale" });
 
 describe("barre latérale", () => {
-  it("affiche Missions, Atelier et Paramètres, puis le joueur et la déconnexion", () => {
+  it("affiche Accueil, Missions, Atelier et Paramètres, puis le joueur et la déconnexion", () => {
     renderShell();
     const nav = railNav();
-    expect(within(nav).getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/");
+    expect(within(nav).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Accueil", "Missions", "Atelier", "Paramètres"]);
+    expect(within(nav).getByRole("link", { name: "Accueil" })).toHaveAttribute("href", "/");
+    expect(within(nav).getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/missions");
     expect(within(nav).getByRole("link", { name: "Atelier" })).toHaveAttribute("href", "/atelier");
     expect(within(nav).getByRole("link", { name: "Paramètres" })).toHaveAttribute("href", "/parametres");
     expect(within(rail()).getByText("alice")).toBeInTheDocument();
@@ -45,7 +47,8 @@ describe("barre latérale", () => {
   });
 
   it.each([
-    ["/", "Missions"],
+    ["/", "Accueil"],
+    ["/missions", "Missions"],
     ["/missions/initiation", "Missions"],
     ["/atelier", "Atelier"],
     ["/parametres", "Paramètres"],
