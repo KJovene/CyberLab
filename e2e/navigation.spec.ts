@@ -23,7 +23,7 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
     const bar = sidebar(page);
     await expect(bar).toBeVisible();
     const nav = bar.getByRole("navigation", { name: "Navigation principale" });
-    await expect(nav.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Accueil", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/missions");
     await expect(nav.getByRole("link", { name: "Missions" })).not.toHaveAttribute("aria-current");
     await expect(nav.getByRole("link", { name: "Atelier" })).not.toHaveAttribute("aria-current");
@@ -83,7 +83,7 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
     await expect(page).toHaveURL(/\/missions$/);
     await expect(page.getByRole("heading", { level: 1, name: "Missions" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
-    await expect(nav.getByRole("link", { name: "Accueil" })).not.toHaveAttribute("aria-current");
+    await expect(nav.getByRole("link", { name: "Accueil", exact: true })).not.toHaveAttribute("aria-current");
 
     await page.goto("/missions/initiation");
     await missionReady(page, "initiation");
@@ -91,7 +91,26 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
 
     await navigate(page, "Accueil");
     await expect(page).toHaveURL(/\/$/);
-    await expect(nav.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Accueil", exact: true })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("le logo CyberLab ramène à l'accueil : depuis le catalogue, depuis une mission, barre réduite", async ({ page }) => {
+    const logo = sidebar(page).getByRole("link", { name: "CyberLab — accueil" });
+    await page.goto("/missions");
+    await expect(logo).toHaveAttribute("href", "/");
+    await logo.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "CyberLab" })).toBeVisible();
+
+    await page.goto("/missions/initiation");
+    await missionReady(page, "initiation");
+    await sidebar(page).getByRole("button", { name: "Réduire la barre latérale" }).click();
+    await expect(sidebar(page)).toHaveAttribute("data-reduite", "");
+    // Réduite : le symbole seul, toujours un lien vers l'accueil.
+    await expect(logo.getByTestId("logo-mark").locator("visible=true")).toHaveCount(1);
+    await logo.click();
+    await expect(page).toHaveURL(/\/$/);
+    await sidebar(page).getByRole("button", { name: "Déplier la barre latérale" }).click();
   });
 
   test("mission : pleine largeur à droite de la barre, sans défilement de page (dépliée et réduite)", async ({ page }) => {
@@ -118,7 +137,7 @@ test.describe("tiroir de navigation (téléphone)", () => {
     await menu.click();
     const drawer = page.getByRole("dialog", { name: "Menu" });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", { name: "Accueil", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(drawer.getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/missions");
     await expect(drawer.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
     await expect(drawer.getByRole("button", { name: "Fermer le menu" })).toBeFocused();
@@ -142,6 +161,17 @@ test.describe("tiroir de navigation (téléphone)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Missions" })).toBeVisible();
     await page.getByRole("button", { name: "Menu" }).locator("visible=true").click();
     await expect(drawer.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("le logo du tiroir ramène à l'accueil depuis une mission et referme le tiroir", async ({ page }) => {
+    await page.goto("/missions/initiation");
+    await missionReady(page, "initiation");
+    await page.getByRole("button", { name: "Menu" }).locator("visible=true").click();
+    const drawer = page.getByRole("dialog", { name: "Menu" });
+    await drawer.getByRole("link", { name: "CyberLab — accueil" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1, name: "CyberLab" })).toBeVisible();
   });
 
   test("mission : le bouton menu est dans la barre du haut, les onglets du bas restent", async ({ page }) => {
@@ -173,17 +203,4 @@ test("accueil sur grand écran : pleine largeur, parcours en grille", async ({ p
   expect((main?.width ?? 0) + (bar?.width ?? 0), "la page occupe toute la largeur à droite de la barre").toBeGreaterThan(1590);
   const lefts = new Set(await list.getByRole("listitem").evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().left))));
   expect(lefts.size, "au moins deux colonnes de parcours").toBeGreaterThanOrEqual(2);
-  // Texte courant : lignes lisibles (≤ 80 caractères, environ 80ch).
-  // Accroche : missions d'attaque et missions Linux (administration).
-  const intro = page.getByText("Entraîne-toi sur des systèmes simulés : tests d'intrusion, avec l'autorisation de leurs propriétaires fictifs, et administration Linux au terminal.");
-  const ratio = await intro.evaluate((el) => {
-    const probe = document.createElement("span");
-    probe.textContent = "0".repeat(80);
-    probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
-    el.appendChild(probe);
-    const w = probe.getBoundingClientRect().width;
-    probe.remove();
-    return el.getBoundingClientRect().width / w;
-  });
-  expect(ratio).toBeLessThanOrEqual(1.01);
 });

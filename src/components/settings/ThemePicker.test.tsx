@@ -30,6 +30,15 @@ describe("ThemePicker", () => {
     expect(screen.getByRole("radio", { name: "Minuit" })).toBeChecked();
   });
 
+  it("chaque tuile a un survol visible, la tuile cochée aussi (fond plus marqué, comme le fichier ouvert)", () => {
+    document.documentElement.dataset.theme = "minuit";
+    render(<ThemePicker initialTheme="minuit" />);
+    const tile = (name: string) => screen.getByRole("radio", { name }).closest("label")!;
+    expect(tile("Minuit").className).toMatch(/(^|\s)hover:bg-trait\/40(\s|$)/);
+    expect(tile("Clair").className).toMatch(/(^|\s)hover:bg-trait\/20(\s|$)/);
+    for (const name of ["Minuit", "Clair"]) expect(tile(name).className).toMatch(/(^|\s)cursor-pointer(\s|$)/);
+  });
+
   it("thèmes groupés et titrés : 9 « Sombres » puis 4 « Clairs », selon leur schéma de couleurs", () => {
     render(<ThemePicker initialTheme="cyberlab" />);
     const dark = screen.getByRole("group", { name: "Sombres" });

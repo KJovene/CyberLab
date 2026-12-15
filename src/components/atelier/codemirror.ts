@@ -210,6 +210,8 @@ const completionTheme = EditorView.theme({
   },
   [`${OPTION}:hover`]: { backgroundColor: "color-mix(in srgb, var(--color-trait) 35%, transparent)" },
   [`${OPTION}[aria-selected]`]: { backgroundColor: "var(--color-sodium)", color: "var(--color-encre)" },
+  // L'option choisie se survole aussi : Sodium mêlé d'un peu d'Encre (plus sombre en thème sombre, plus clair en clair).
+  [`${OPTION}[aria-selected]:hover`]: { backgroundColor: "color-mix(in srgb, var(--color-sodium) 88%, var(--color-encre))" },
   ".cm-completionLabel": { flex: "1 1 auto" },
   ".cm-completionMatchedText": { textDecoration: "none", fontWeight: "bold" },
   ".cm-completionDetail": { marginLeft: "auto", fontStyle: "normal", fontFamily: "var(--font-sans)", fontSize: "14px", color: "var(--color-brume)" },

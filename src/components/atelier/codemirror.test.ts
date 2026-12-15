@@ -198,3 +198,20 @@ describe("clavier virtuel : la barre de symboles ne cache pas la ligne du curseu
     expect(view.contentDOM.style.paddingBottom).toBe("");
   });
 });
+
+describe("survol de la liste d'autocomplétion", () => {
+  /** Règles CSS injectées par CodeMirror (feuilles adoptées ou balises `<style>` selon le navigateur). */
+  const injectedCss = () =>
+    [...document.adoptedStyleSheets, ...[...document.querySelectorAll("style")].map((s) => s.sheet).filter((s) => s !== null)]
+      .flatMap((sheet) => [...sheet.cssRules].map((r) => r.cssText))
+      .join("\n");
+
+  it("chaque option se survole, l'option choisie aussi (jetons du thème seulement)", () => {
+    open("python");
+    const css = injectedCss();
+    const rule = (selector: RegExp) => css.split("\n").find((r) => selector.test(r)) ?? "";
+    expect(rule(/> li:hover\s*\{/)).toMatch(/background-color:.*var\(--color-trait\)/);
+    const selected = rule(/> li\[aria-selected\]:hover\s*\{/);
+    expect(selected).toMatch(/background-color:.*var\(--color-sodium\).*var\(--color-encre\)/);
+  });
+});

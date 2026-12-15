@@ -63,6 +63,23 @@ describe("barre latérale", () => {
     }
   });
 
+  it("le logo CyberLab ramène à l'accueil (dépliée comme réduite), avec un survol", async () => {
+    mocks.pathname = "/missions";
+    const user = userEvent.setup();
+    renderShell();
+    const home = within(rail()).getByRole("link", { name: "CyberLab — accueil" });
+    expect(home).toHaveAttribute("href", "/");
+    expect(home.className).toMatch(/(^|\s)hover:/);
+    // Hors de la navigation principale : « Accueil » y reste le seul élément actif.
+    expect(railNav()).not.toContainElement(home);
+    expect(home).toContainElement(within(home).getByText("CyberLab"));
+    await user.click(within(rail()).getByRole("button", { name: "Réduire la barre latérale" }));
+    // Réduite : le même lien, avec le symbole seul.
+    const reduced = within(rail()).getByRole("link", { name: "CyberLab — accueil" });
+    expect(reduced).toHaveAttribute("href", "/");
+    expect(within(reduced).getAllByTestId("logo-mark").length).toBeGreaterThan(0);
+  });
+
   it("chaque élément a un état de survol (classe hover:)", () => {
     renderShell();
     for (const el of within(rail()).getAllByRole("link").concat(within(rail()).getAllByRole("button"))) {
@@ -165,6 +182,21 @@ describe("tiroir (téléphone)", () => {
   it("un clic sur le fond ferme le tiroir", async () => {
     const { user } = await openDrawer();
     await user.click(screen.getByTestId("fond-du-tiroir"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("le logo du tiroir ramène à l'accueil et referme le tiroir", async () => {
+    mocks.pathname = "/atelier";
+    const { dialog } = await openDrawer();
+    const home = within(dialog).getByRole("link", { name: "CyberLab — accueil" });
+    expect(home).toHaveAttribute("href", "/");
+    expect(home.className).toMatch(/(^|\s)hover:/);
+    const cancel = (e: MouseEvent) => e.preventDefault();
+    document.addEventListener("click", cancel);
+    await act(async () => {
+      home.click();
+    });
+    document.removeEventListener("click", cancel);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
