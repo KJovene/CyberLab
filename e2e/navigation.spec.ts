@@ -137,7 +137,7 @@ test.describe("tiroir de navigation (téléphone)", () => {
     await menu.click();
     const drawer = page.getByRole("dialog", { name: "Menu" });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", { name: "Accueil", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(drawer.getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/missions");
     await expect(drawer.getByRole("button", { name: "Se déconnecter" })).toBeVisible();
     await expect(drawer.getByRole("button", { name: "Fermer le menu" })).toBeFocused();
