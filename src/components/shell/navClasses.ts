@@ -29,3 +29,12 @@ export const NAV_ALERT =
 /** Bouton icône seule (réduire la barre, menu, fermer le tiroir). */
 export const ICON_BUTTON =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-brume transition-colors hover:bg-trait/20 hover:text-papier";
+
+/**
+ * Logo « CyberLab » en tête de la barre latérale et du tiroir : lien vers l'accueil. Survol : le fond
+ * des éléments de la navigation ; le nom passe en ambre (visible en sombre comme en clair).
+ */
+export const LOGO_LINK =
+  "inline-flex min-w-0 max-w-full items-center rounded-control p-1 transition-colors hover:bg-trait/20 [&_span]:transition-colors hover:[&_span]:text-sodium";
+
+export const LOGO_LABEL = "CyberLab — accueil";

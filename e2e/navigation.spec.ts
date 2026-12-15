@@ -94,6 +94,25 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
     await expect(nav.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
   });
 
+  test("le logo CyberLab ramène à l'accueil : depuis le catalogue, depuis une mission, barre réduite", async ({ page }) => {
+    const logo = sidebar(page).getByRole("link", { name: "CyberLab — accueil" });
+    await page.goto("/missions");
+    await expect(logo).toHaveAttribute("href", "/");
+    await logo.click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "CyberLab" })).toBeVisible();
+
+    await page.goto("/missions/initiation");
+    await missionReady(page, "initiation");
+    await sidebar(page).getByRole("button", { name: "Réduire la barre latérale" }).click();
+    await expect(sidebar(page)).toHaveAttribute("data-reduite", "");
+    // Réduite : le symbole seul, toujours un lien vers l'accueil.
+    await expect(logo.getByTestId("logo-mark").locator("visible=true")).toHaveCount(1);
+    await logo.click();
+    await expect(page).toHaveURL(/\/$/);
+    await sidebar(page).getByRole("button", { name: "Déplier la barre latérale" }).click();
+  });
+
   test("mission : pleine largeur à droite de la barre, sans défilement de page (dépliée et réduite)", async ({ page }) => {
     await page.goto("/missions/initiation");
     await missionReady(page, "initiation");
@@ -142,6 +161,17 @@ test.describe("tiroir de navigation (téléphone)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Missions" })).toBeVisible();
     await page.getByRole("button", { name: "Menu" }).locator("visible=true").click();
     await expect(drawer.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("le logo du tiroir ramène à l'accueil depuis une mission et referme le tiroir", async ({ page }) => {
+    await page.goto("/missions/initiation");
+    await missionReady(page, "initiation");
+    await page.getByRole("button", { name: "Menu" }).locator("visible=true").click();
+    const drawer = page.getByRole("dialog", { name: "Menu" });
+    await drawer.getByRole("link", { name: "CyberLab — accueil" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole("heading", { level: 1, name: "CyberLab" })).toBeVisible();
   });
 
   test("mission : le bouton menu est dans la barre du haut, les onglets du bas restent", async ({ page }) => {
