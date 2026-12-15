@@ -55,7 +55,8 @@ export function SectionList({ sections, completedOn, onShowThematique }: Props) 
                 </p>
               ) : null}
             </div>
-            <p className="mt-1 max-w-[80ch] text-base text-brume">{s.description}</p>
+            {/* Toute la largeur de la section ; `text-pretty` évite un mot seul sur la dernière ligne. */}
+            <p className="mt-1 text-base text-pretty text-brume">{s.description}</p>
             <MissionGrid missions={more ? s.items.slice(0, SECTION_LIMIT) : s.items} completedOn={completedOn} className="mt-4" />
             {more ? (
               // Lien réel (nouvel onglet, sans JavaScript) ; un clic simple applique le filtre sur place.
