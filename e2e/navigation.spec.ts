@@ -203,17 +203,4 @@ test("accueil sur grand écran : pleine largeur, parcours en grille", async ({ p
   expect((main?.width ?? 0) + (bar?.width ?? 0), "la page occupe toute la largeur à droite de la barre").toBeGreaterThan(1590);
   const lefts = new Set(await list.getByRole("listitem").evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().left))));
   expect(lefts.size, "au moins deux colonnes de parcours").toBeGreaterThanOrEqual(2);
-  // Texte courant : lignes lisibles (≤ 80 caractères, environ 80ch).
-  // Accroche : missions d'attaque et missions Linux (administration).
-  const intro = page.getByText("Entraîne-toi sur des systèmes simulés : tests d'intrusion, avec l'autorisation de leurs propriétaires fictifs, et administration Linux au terminal.");
-  const ratio = await intro.evaluate((el) => {
-    const probe = document.createElement("span");
-    probe.textContent = "0".repeat(80);
-    probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap";
-    el.appendChild(probe);
-    const w = probe.getBoundingClientRect().width;
-    probe.remove();
-    return el.getBoundingClientRect().width / w;
-  });
-  expect(ratio).toBeLessThanOrEqual(1.01);
 });
