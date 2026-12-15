@@ -21,7 +21,7 @@ type Props = {
 
 /** `data-variant` : variante rendue (l'action principale d'un écran est `primary`), lisible par les tests. */
 export function Button({ variant = "secondary", href, type = "button", className = "", children, ...props }: Props) {
-  const classes = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-base transition-colors disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${className}`;
+  const classes = `inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 text-base transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed ${BUTTON_VARIANTS[variant]} ${className}`;
   if (href) {
     // Les props compatibles (aria-*, id, data-*, onClick…) sont transmises au lien.
     const { disabled, ...rest } = props;

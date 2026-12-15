@@ -11,7 +11,12 @@
  *   importées d'un module du projet), leur texte est ajouté avant la vérification ;
  * - une classe conditionnelle (`a ? b : c`, `a && b`, gabarit, tableau…) est développée en toutes ses
  *   variantes possibles : chacune doit porter `hover:` (dans sa branche ou dans la partie commune) ;
- * - `<Button>` (src/components/ui/Button.tsx) est couvert par ses variantes, vérifiées ici une à une.
+ * - `<Button>` (src/components/ui/Button.tsx) est couvert par ses variantes, vérifiées ici une à une ;
+ * - un élément non interactif (`<div>`, `<li>`…) avec un `onClick` est une zone cliquable : `hover:` et
+ *   `cursor-pointer`, sauf un voile `aria-hidden` (clic à côté d'un panneau) ou une zone de texte
+ *   `cursor-text` (clic qui place le focus dans un champ, comme la sortie du terminal) ;
+ * - curseurs : `cursor-pointer` sur une case à cocher ou un bouton radio visible, `cursor-not-allowed`
+ *   sur un bouton qui peut être désactivé (`disabled`).
  * Une classe calculée ailleurs (prop) ne peut pas être vérifiée : le test échoue plutôt que de l'ignorer.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -291,7 +296,46 @@ function nonTokenHoverColors(classes: string): string[] {
     });
 }
 
+/** Classes d'un élément (toutes variantes confondues), comme pour le survol. */
+function classesOf(sf: ts.SourceFile, node: ts.JsxOpeningLikeElement): { classes: string; variants: string[] } {
+  const init = attr(node, "className")?.initializer;
+  if (!init) return { classes: "", variants: [""] };
+  if (ts.isStringLiteral(init)) return { classes: init.text, variants: [init.text] };
+  const expr = ts.isJsxExpression(init) ? init.expression : undefined;
+  return expr ? { classes: expand(sf, expr, new Set()), variants: variants(sf, expr, new Set()) } : { classes: "", variants: [""] };
+}
+
+type Zone = { where: string; kind: "zone" | "case" | "désactivable"; classes: string; variants: string[]; ariaHidden: boolean };
+
+const INTERACTIVE_TAGS = ["button", "a", "Link", "summary", "label", "input", "select", "textarea", "option"];
+
+/** Zones cliquables non natives, cases à cocher et boutons radio, boutons désactivables. */
+function zones(path: string): Zone[] {
+  const sf = parse(path);
+  const out: Zone[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(sf);
+      const where = `${relative(ROOT, path)}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1} <${tag}>`;
+      const hidden = attr(node, "aria-hidden")?.initializer;
+      const ariaHidden = !!hidden && ((ts.isStringLiteral(hidden) && hidden.text === "true") || hidden.getText(sf) === "{true}");
+      const intrinsic = /^[a-z]/.test(tag);
+      if (intrinsic && !INTERACTIVE_TAGS.includes(tag) && attr(node, "onClick")) out.push({ where, kind: "zone", ariaHidden, ...classesOf(sf, node) });
+      const type = attr(node, "type")?.initializer;
+      if (tag === "input" && type && ts.isStringLiteral(type) && ["checkbox", "radio"].includes(type.text)) {
+        out.push({ where, kind: "case", ariaHidden, ...classesOf(sf, node) });
+      }
+      if (tag === "button" && attr(node, "disabled")) out.push({ where, kind: "désactivable", ariaHidden, ...classesOf(sf, node) });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
+}
+
 const all = SCANNED.flatMap(walk).flatMap(clickables);
+const allZones = SCANNED.flatMap(walk).flatMap(zones);
+const has = (variant: string, cls: string) => new RegExp(`(^|[\\s"'\`{:])${cls}(?=$|[\\s"'\`}])`).test(variant);
 const HOVER = /(^|[\s"'`{:])hover:/;
 
 describe("survol : chaque élément cliquable", () => {
@@ -331,6 +375,40 @@ describe("survol : chaque élément cliquable", () => {
   it("le détecteur de couleurs hors jetons fonctionne", () => {
     expect(nonTokenHoverColors("hover:bg-trait/20 hover:text-papier hover:underline hover:border-sodium hover:decoration-2")).toEqual([]);
     expect(nonTokenHoverColors("hover:bg-[#123456] hover:text-white hover:bg-slate-700")).toHaveLength(3);
+  });
+});
+
+describe("zones cliquables et curseurs", () => {
+  it("l'analyse trouve les zones, les cases et les boutons désactivables (garde-fou du test lui-même)", () => {
+    const kinds = new Set(allZones.map((z) => z.kind));
+    expect(kinds).toEqual(new Set(["zone", "case", "désactivable"]));
+    expect(allZones.some((z) => z.where.startsWith("src/components/terminal/Terminal.tsx"))).toBe(true);
+  });
+
+  it("un élément non interactif avec onClick a un survol et un curseur pointeur (sauf voile ou zone de texte)", () => {
+    const bad = allZones
+      .filter((z) => z.kind === "zone" && !z.ariaHidden)
+      .flatMap((z) => z.variants.filter((v) => !has(v, "cursor-text") && !(HOVER.test(v) && has(v, "cursor-pointer"))).slice(0, 1).map(() => z.where));
+    expect(bad).toEqual([]);
+  });
+
+  it("une case à cocher ou un bouton radio visible a un curseur pointeur", () => {
+    const bad = allZones
+      .filter((z) => z.kind === "case")
+      .flatMap((z) => z.variants.filter((v) => !has(v, "sr-only") && !has(v, "cursor-pointer")).slice(0, 1).map(() => z.where));
+    expect(bad).toEqual([]);
+  });
+
+  it("un bouton qui peut être désactivé a un curseur « interdit » une fois désactivé", () => {
+    const bad = allZones
+      .filter((z) => z.kind === "désactivable")
+      .flatMap((z) => z.variants.filter((v) => !has(v, "disabled:cursor-not-allowed")).slice(0, 1).map(() => z.where));
+    expect(bad).toEqual([]);
+  });
+
+  it("le bouton du kit (Button) a un curseur « interdit » une fois désactivé, pour toutes ses variantes", () => {
+    const source = readFileSync(join(SRC, "components/ui/Button.tsx"), "utf8");
+    expect(source).toMatch(/const classes = `[^`]*\bdisabled:cursor-not-allowed\b/);
   });
 });
 

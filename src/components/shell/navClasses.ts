@@ -7,7 +7,7 @@
 
 /** Lien ou bouton de la navigation ; actif : `aria-current="page"`. */
 export const NAV_ITEM =
-  "group/item relative flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-base text-brume transition-colors hover:bg-trait/20 hover:text-papier disabled:opacity-50 aria-[current=page]:bg-trait/25 aria-[current=page]:font-bold aria-[current=page]:text-papier aria-[current=page]:shadow-[inset_3px_0_0_var(--color-sodium)] aria-[current=page]:hover:bg-trait/40 group-data-reduite/rail:justify-center group-data-reduite/rail:px-0";
+  "group/item relative flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-base text-brume transition-colors hover:bg-trait/20 hover:text-papier disabled:cursor-not-allowed disabled:opacity-50 aria-[current=page]:bg-trait/25 aria-[current=page]:font-bold aria-[current=page]:text-papier aria-[current=page]:shadow-[inset_3px_0_0_var(--color-sodium)] aria-[current=page]:hover:bg-trait/40 group-data-reduite/rail:justify-center group-data-reduite/rail:px-0";
 
 /** Ligne non cliquable de la navigation (nom du joueur). */
 export const NAV_STATIC =
