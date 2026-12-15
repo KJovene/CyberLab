@@ -114,7 +114,8 @@ async function collect(page: Page, allowed: typeof ALLOWED): Promise<Candidate[]
       el.setAttribute("data-survol", id);
       const role = el.getAttribute("role");
       const tag = el.tagName.toLowerCase();
-      const name = (el.getAttribute("aria-label") ?? el.getAttribute("title") ?? (el as HTMLElement).innerText ?? el.textContent ?? "")
+      const labelText = el instanceof HTMLInputElement ? el.labels?.[0]?.innerText : undefined;
+      const name = (el.getAttribute("aria-label") ?? el.getAttribute("title") ?? labelText ?? (el as HTMLElement).innerText ?? el.textContent ?? "")
         .trim()
         .replace(/\s+/g, " ")
         .slice(0, 60);
