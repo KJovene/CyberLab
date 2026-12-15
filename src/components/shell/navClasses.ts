@@ -35,6 +35,6 @@ export const ICON_BUTTON =
  * des éléments de la navigation ; le nom passe en ambre (visible en sombre comme en clair).
  */
 export const LOGO_LINK =
-  "inline-flex min-w-0 max-w-full items-center rounded-control p-1 transition-colors hover:bg-trait/20 [&_span]:transition-colors hover:[&_span]:text-sodium";
+  "-m-1 inline-flex min-w-0 max-w-full items-center rounded-control p-1 transition-colors hover:bg-trait/20 [&_span]:transition-colors hover:[&_span]:text-sodium";
 
 export const LOGO_LABEL = "CyberLab — accueil";

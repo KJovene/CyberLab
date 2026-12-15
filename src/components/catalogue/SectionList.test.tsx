@@ -33,6 +33,10 @@ describe("SectionList", () => {
     const link = within(screen.getByRole("region", { name: "Web" })).getByRole("link", { name: "Voir toutes les missions Web" });
     // Sans JavaScript ou dans un nouvel onglet : l'adresse du filtre.
     expect(link).toHaveAttribute("href", "/missions?thematique=web");
+    // Survol visible (fond et soulignement) ; lien natif avec adresse : curseur pointeur du navigateur.
+    expect(link.tagName).toBe("A");
+    expect(link.className).toMatch(/(^|\s)hover:bg-trait\/20(\s|$)/);
+    expect(link.className).toMatch(/(^|\s)hover:underline(\s|$)/);
   });
 
   it("section de thématique de 6 missions ou moins : toutes, sans lien", () => {

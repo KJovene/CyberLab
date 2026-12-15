@@ -23,7 +23,7 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
     const bar = sidebar(page);
     await expect(bar).toBeVisible();
     const nav = bar.getByRole("navigation", { name: "Navigation principale" });
-    await expect(nav.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Accueil", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("href", "/missions");
     await expect(nav.getByRole("link", { name: "Missions" })).not.toHaveAttribute("aria-current");
     await expect(nav.getByRole("link", { name: "Atelier" })).not.toHaveAttribute("aria-current");
@@ -83,7 +83,7 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
     await expect(page).toHaveURL(/\/missions$/);
     await expect(page.getByRole("heading", { level: 1, name: "Missions" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Missions" })).toHaveAttribute("aria-current", "page");
-    await expect(nav.getByRole("link", { name: "Accueil" })).not.toHaveAttribute("aria-current");
+    await expect(nav.getByRole("link", { name: "Accueil", exact: true })).not.toHaveAttribute("aria-current");
 
     await page.goto("/missions/initiation");
     await missionReady(page, "initiation");
@@ -91,7 +91,7 @@ test.describe("barre latérale (tablette, ordinateur)", () => {
 
     await navigate(page, "Accueil");
     await expect(page).toHaveURL(/\/$/);
-    await expect(nav.getByRole("link", { name: "Accueil" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Accueil", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
   test("le logo CyberLab ramène à l'accueil : depuis le catalogue, depuis une mission, barre réduite", async ({ page }) => {

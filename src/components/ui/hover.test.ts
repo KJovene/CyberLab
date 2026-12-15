@@ -406,6 +406,14 @@ describe("zones cliquables et curseurs", () => {
     expect(bad).toEqual([]);
   });
 
+  it("règle globale : curseur pointeur sur les boutons actifs, onglets, rôles cliquables, summary et libellés de case", () => {
+    const css = readFileSync(join(SRC, "app/globals.css"), "utf8");
+    const rule = /@layer base\s*\{[\s\S]*?([^{}]*)\{\s*cursor:\s*pointer;?\s*\}/.exec(css);
+    expect(rule, "règle cursor: pointer dans @layer base").not.toBeNull();
+    const selectors = rule![1];
+    for (const s of ["button:not(:disabled)", '[role="tab"]', '[role="button"]', "summary", "label:has("]) expect(selectors).toContain(s);
+  });
+
   it("le bouton du kit (Button) a un curseur « interdit » une fois désactivé, pour toutes ses variantes", () => {
     const source = readFileSync(join(SRC, "components/ui/Button.tsx"), "utf8");
     expect(source).toMatch(/const classes = `[^`]*\bdisabled:cursor-not-allowed\b/);

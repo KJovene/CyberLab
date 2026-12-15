@@ -327,6 +327,28 @@
     outline: 2px solid var(--color-sodium);
     outline-offset: 2px;
   }
+
+  /*
+   * Curseur pointeur sur tout ce qui se clique (Tailwind 4 laisse la flèche aux boutons : elle se lit comme
+   * « pas de survol »). Couche de base : les utilitaires l'emportent (`disabled:cursor-not-allowed`,
+   * `cursor-text`…). Libellés : seulement ceux d'une case ou d'un bouton radio (un champ texte garde le
+   * curseur texte, qu'il hériterait sinon).
+   */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"],
+  summary,
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  label:has(input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

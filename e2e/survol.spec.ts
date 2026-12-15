@@ -8,12 +8,15 @@ import { INITIATION_SOLUTION, missionReady, openMissions, run, saveRun, sidebar 
  * visible qui se clique (liens, boutons, rôles interactifs, cases et leurs libellés, séparateurs, éléments
  * avec un gestionnaire de clic React, éléments focalisables, tout ce qui a `cursor: pointer`) est survolé à
  * la souris ; quelque chose doit changer visiblement (fond, texte, bordure, soulignement, ombre, opacité,
- * contour, tracé des icônes) sur l'élément, un descendant ou son parent direct. Une couleur qui change
- * trop peu (moins de 8/255 sur chaque canal une fois composée sur le fond réel) ne compte pas : le survol
- * doit se voir dans un thème sombre (`cyberlab`) comme dans un thème clair (`clair`).
+ * contour, tracé des icônes) sur l'élément lui-même ou un de ses descendants affichés — pas sur son parent,
+ * qui pourrait réagir à sa place. Une case à cocher dans un libellé est auditée par son libellé (la zone
+ * cliquable entière). Une couleur qui change trop peu (moins de 12/255 sur chaque canal une fois composée
+ * sur le fond réel) ne compte pas : le survol doit se voir dans un thème sombre (`cyberlab`) comme dans un
+ * thème clair (`clair`).
  *
- * En plus : une zone cliquable qui n'est ni un bouton ni un lien natif, et une case à cocher visible, ont
- * `cursor: pointer` (redimensionnement pour un séparateur) ; un élément désactivé a `cursor: not-allowed`.
+ * Curseurs : tout élément cliquable actif, natif compris, a `cursor: pointer` (une flèche sur un bouton se
+ * lit comme « pas de survol ») ; un séparateur, un curseur de redimensionnement ; un élément désactivé,
+ * `cursor: not-allowed`.
  *
  * Le survol n'existe qu'avec une souris : projet « desktop » seulement (Tailwind ne l'applique que sous
  * `@media (hover: hover)` ; la tablette et le téléphone émulés sont tactiles). Les composants du
@@ -39,12 +42,10 @@ const ALLOWED: Record<string, { reason: string; cursor?: string }> = {
 type Candidate = {
   id: string;
   label: string;
-  /** Bouton, lien, `<summary>` ou case native : le curseur par défaut du navigateur est accepté. */
-  native: boolean;
   disabled: boolean;
   separator: boolean;
-  /** Case à cocher ou bouton radio visible : curseur pointeur, comme son libellé. */
-  box: boolean;
+  /** Curseur de la case à cocher (ou du bouton radio) visible de l'élément, sinon `null`. */
+  boxCursor: string | null;
   cursor: string;
   allowed: { reason: string; cursor?: string } | null;
 };
@@ -74,7 +75,7 @@ async function collect(page: Page, allowed: typeof ALLOWED): Promise<Candidate[]
       const props = key ? (el as unknown as Record<string, Record<string, unknown>>)[key] : null;
       return !!props && ["onClick", "onMouseDown", "onPointerDown"].some((h) => typeof props[h] === "function");
     };
-    /** Case visuellement masquée : c'est son libellé qu'on survole. */
+    /** Case dans un libellé : c'est le libellé (la zone cliquable entière) qu'on survole. */
     const labelOf = (input: HTMLInputElement) => input.closest("label") ?? (input.id ? document.querySelector(`label[for="${input.id}"]`) : null);
 
     const found = new Set<Element>();
@@ -85,7 +86,7 @@ async function collect(page: Page, allowed: typeof ALLOWED): Promise<Candidate[]
       }
       if (el instanceof HTMLInputElement && ["checkbox", "radio"].includes(el.type)) {
         const label = labelOf(el);
-        if (label && (!visible(el) || el.getBoundingClientRect().width < 8)) {
+        if (label) {
           found.add(label);
           continue;
         }
@@ -100,10 +101,9 @@ async function collect(page: Page, allowed: typeof ALLOWED): Promise<Candidate[]
     const out: {
       id: string;
       label: string;
-      native: boolean;
       disabled: boolean;
       separator: boolean;
-      box: boolean;
+      boxCursor: string | null;
       cursor: string;
       allowed: { reason: string; cursor?: string } | null;
     }[] = [];
@@ -114,24 +114,28 @@ async function collect(page: Page, allowed: typeof ALLOWED): Promise<Candidate[]
       el.setAttribute("data-survol", id);
       const role = el.getAttribute("role");
       const tag = el.tagName.toLowerCase();
-      const labelText = el instanceof HTMLInputElement ? el.labels?.[0]?.innerText : undefined;
-      const name = (el.getAttribute("aria-label") ?? el.getAttribute("title") ?? labelText ?? (el as HTMLElement).innerText ?? el.textContent ?? "")
+      // Libellé d'une case : nom accessible de la case (aria-labelledby, sinon texte du libellé) et sa valeur
+      // (tuile de thème : « Clair (clair) » plutôt que tout le texte de l'aperçu).
+      const box = el instanceof HTMLInputElement ? el : el.tagName === "LABEL" ? el.querySelector<HTMLInputElement>("input[type=checkbox],input[type=radio]") : null;
+      const boxName = box
+        ? `${(box.getAttribute("aria-labelledby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ").trim() || box.labels?.[0]?.innerText || ""}${box.value && box.value !== "on" ? ` (${box.value})` : ""}`
+        : undefined;
+      const name = (el.getAttribute("aria-label") ?? el.getAttribute("title") ?? boxName ?? (el as HTMLElement).innerText ?? el.textContent ?? "")
         .trim()
         .replace(/\s+/g, " ")
         .slice(0, 60);
       const testid = el.getAttribute("data-testid");
       const where = el.closest("[aria-label], [id]");
       const context = where && where !== el ? ` dans ${where.getAttribute("aria-label") ? `« ${where.getAttribute("aria-label")} »` : `#${where.id}`}` : "";
-      const native = ["a", "button", "summary", "input", "select"].includes(tag);
       const disabled = (el as HTMLButtonElement).disabled === true || el.getAttribute("aria-disabled") === "true";
       const hit = Object.entries(allowedSelectors).find(([sel]) => el.matches(sel));
       out.push({
         id,
         label: `<${tag}${role ? ` role=${role}` : ""}${testid ? ` data-testid=${testid}` : ""}> « ${name} »${context}`,
-        native,
         disabled,
         separator: role === "separator",
-        box: el instanceof HTMLInputElement && ["checkbox", "radio"].includes(el.type),
+        // Curseur de la case visible d'un libellé (ou de la case seule) : pointeur, comme le libellé.
+        boxCursor: box && visible(box) && box.getBoundingClientRect().width >= 8 ? getComputedStyle(box).cursor : null,
         cursor: getComputedStyle(el).cursor,
         allowed: hit ? hit[1] : null,
       });
@@ -140,17 +144,18 @@ async function collect(page: Page, allowed: typeof ALLOWED): Promise<Candidate[]
   }, allowed);
 }
 
-type Snapshot = { changes: Record<string, string>; colors: Record<string, string> };
+type Snapshot = { changes: Record<string, string>; colors: Record<string, string>; outside: string[] };
 
 /**
- * Styles visibles de l'élément, de ses descendants (40 au plus) et de son parent direct ; les couleurs
- * sont composées sur le fond réel (canevas) pour mesurer l'écart perçu.
+ * Styles visibles de l'élément et de ses descendants affichés (40 au plus) ; les couleurs
+ * sont composées sur le fond réel (canevas) pour mesurer l'écart perçu. Les fonds des ancêtres (`outside`)
+ * sont ceux de l'instantané « avant » : un parent qui change au survol ne compte pas pour l'élément.
  */
-async function snapshot(page: Page, id: string): Promise<Snapshot> {
-  return page.evaluate(async (id) => {
+async function snapshot(page: Page, id: string, frozen?: string[]): Promise<Snapshot> {
+  return page.evaluate(async ({ id, frozen }) => {
     await new Promise((r) => requestAnimationFrame(() => r(null)));
     const el = document.querySelector(`[data-survol="${id}"]`);
-    if (!el) return { changes: {}, colors: {} };
+    if (!el) return { changes: {}, colors: {}, outside: [] };
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -165,20 +170,20 @@ async function snapshot(page: Page, id: string): Promise<Snapshot> {
       }
       return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(",");
     };
-    /** Fonds empilés de la racine jusqu'à `node` compris. */
-    const backgrounds = (node: Element | null) => {
+    /** Fonds empilés de `node` compris jusqu'à `stop` exclu (la racine si `stop` est nul). */
+    const backgrounds = (node: Element | null, stop: Element | null = null) => {
       const layers: string[] = [];
-      for (let n = node; n; n = n.parentElement) layers.unshift(getComputedStyle(n).backgroundColor);
+      for (let n = node; n && n !== stop; n = n.parentElement) layers.unshift(getComputedStyle(n).backgroundColor);
       return layers;
     };
+    const outside = frozen ?? backgrounds(el.parentElement);
     const changes: Record<string, string> = {};
     const colors: Record<string, string> = {};
     // Descendants affichés seulement (`display: none` exclu ; une opacité nulle compte : infobulle qui apparaît).
     const nodes = [el, ...[...el.querySelectorAll("*")].filter((n) => n.checkVisibility()).slice(0, 40)];
-    if (el.parentElement) nodes.push(el.parentElement);
     nodes.forEach((node, i) => {
       const cs = getComputedStyle(node);
-      const under = backgrounds(node.parentElement);
+      const under = [...outside, ...(node === el ? [] : backgrounds(node.parentElement, el.parentElement))];
       const own = [...under, cs.backgroundColor];
       colors[`${i}.bg`] = paint(own);
       colors[`${i}.color`] = paint([...own, cs.color]);
@@ -202,9 +207,12 @@ async function snapshot(page: Page, id: string): Promise<Snapshot> {
         if (ps.content !== "none") changes[`${i}${pseudo}`] = `${ps.backgroundColor} ${ps.opacity} ${ps.boxShadow} ${ps.borderColor}`;
       }
     });
-    return { changes, colors };
-  }, id);
+    return { changes, colors, outside };
+  }, { id, frozen });
 }
+
+/** Écart minimal (sur 255, canal le plus changé) pour qu'un changement de couleur se voie. */
+const MIN_DELTA = 12;
 
 /** Écart le plus grand entre deux instantanés ; `null` si rien ne change. */
 function difference(before: Snapshot, after: Snapshot): { visible: boolean; detail: string } | null {
@@ -224,7 +232,7 @@ function difference(before: Snapshot, after: Snapshot): { visible: boolean; deta
     }
   }
   if (best === 0) return null;
-  return { visible: best >= 8, detail: `${detail} Δ${best}` };
+  return { visible: best >= MIN_DELTA, detail: `${detail} Δ${best}` };
 }
 
 /** Zone neutre (coin haut gauche, au-dessus de tout) : la souris y est « hors de tout élément ». */
@@ -265,8 +273,8 @@ async function audit(page: Page, where: string, theme: Theme, options: { only?: 
       if (c.cursor !== "not-allowed") fail(c.label, `désactivé sans curseur « not-allowed » (${c.cursor})`);
       continue;
     }
-    if (!c.native && !c.separator && c.cursor !== "pointer") fail(c.label, `zone cliquable sans curseur pointeur (${c.cursor})`);
-    if (c.box && c.cursor !== "pointer") fail(c.label, `case sans curseur pointeur (${c.cursor})`);
+    if (!c.separator && c.cursor !== "pointer") fail(c.label, `élément cliquable sans curseur pointeur (${c.cursor})`);
+    if (c.boxCursor !== null && c.boxCursor !== "pointer") fail(c.label, `case sans curseur pointeur (${c.boxCursor})`);
     if (c.separator && !/resize/.test(c.cursor)) fail(c.label, `séparateur sans curseur de redimensionnement (${c.cursor})`);
 
     await loc.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
@@ -287,7 +295,7 @@ async function audit(page: Page, where: string, theme: Theme, options: { only?: 
       },
       { id: c.id, x, y },
     );
-    const after = await snapshot(page, c.id);
+    const after = await snapshot(page, c.id, before.outside);
     await page.mouse.move(2, 2);
     const diff = difference(before, after);
     if (process.env.SURVOL_DEBUG) trace.push(`${where} [${theme}] ${c.label} → ${diff ? diff.detail : "rien"}${covered ? ` (sous ${covered})` : ""}`);
