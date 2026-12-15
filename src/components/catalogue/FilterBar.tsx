@@ -40,7 +40,7 @@ export function FacetOptions({
                 type="checkbox"
                 checked={checked}
                 onChange={() => onToggle(criterion, value)}
-                className="size-5 shrink-0 accent-sodium"
+                className="size-5 shrink-0 cursor-pointer accent-sodium"
               />
               <span className="min-w-0 flex-1">{valueLabel(criterion, value)}</span>
               <span aria-hidden="true" className="font-mono text-sm text-brume">

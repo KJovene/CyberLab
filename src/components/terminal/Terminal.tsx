@@ -180,7 +180,8 @@ export function TerminalView({
         aria-label="Sortie du terminal"
         onClick={focusInput}
         onScroll={onLogScroll}
-        className="min-h-0 flex-1 overflow-y-auto p-3 text-sm"
+        // Zone de texte (sélection possible) : un clic place le focus sur la ligne de commande.
+        className="min-h-0 flex-1 cursor-text overflow-y-auto p-3 text-sm"
       >
         {t.lines.map((l) => (
           <div key={l.id} className={`whitespace-pre-wrap break-words ${l.kind === "stderr" ? "text-alerte" : ""}`}>

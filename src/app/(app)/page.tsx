@@ -44,10 +44,6 @@ export default function Home() {
           <Logo size="lg" />
         </h1>
       </header>
-      <p className="mt-3 max-w-[80ch] text-base text-brume">
-        Entraîne-toi sur des systèmes simulés : tests d&apos;intrusion, avec l&apos;autorisation de leurs propriétaires
-        fictifs, et administration Linux au terminal.
-      </p>
       <Suspense fallback={null}>
         <Dashboard />
       </Suspense>

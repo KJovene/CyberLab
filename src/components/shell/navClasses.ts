@@ -7,7 +7,7 @@
 
 /** Lien ou bouton de la navigation ; actif : `aria-current="page"`. */
 export const NAV_ITEM =
-  "group/item relative flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-base text-brume transition-colors hover:bg-trait/20 hover:text-papier disabled:opacity-50 aria-[current=page]:bg-trait/25 aria-[current=page]:font-bold aria-[current=page]:text-papier aria-[current=page]:shadow-[inset_3px_0_0_var(--color-sodium)] aria-[current=page]:hover:bg-trait/40 group-data-reduite/rail:justify-center group-data-reduite/rail:px-0";
+  "group/item relative flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-left text-base text-brume transition-colors hover:bg-trait/20 hover:text-papier disabled:cursor-not-allowed disabled:opacity-50 aria-[current=page]:bg-trait/25 aria-[current=page]:font-bold aria-[current=page]:text-papier aria-[current=page]:shadow-[inset_3px_0_0_var(--color-sodium)] aria-[current=page]:hover:bg-trait/40 group-data-reduite/rail:justify-center group-data-reduite/rail:px-0";
 
 /** Ligne non cliquable de la navigation (nom du joueur). */
 export const NAV_STATIC =
@@ -29,3 +29,12 @@ export const NAV_ALERT =
 /** Bouton icône seule (réduire la barre, menu, fermer le tiroir). */
 export const ICON_BUTTON =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-brume transition-colors hover:bg-trait/20 hover:text-papier";
+
+/**
+ * Logo « CyberLab » en tête de la barre latérale et du tiroir : lien vers l'accueil. Survol : le fond
+ * des éléments de la navigation ; le nom passe en ambre (visible en sombre comme en clair).
+ */
+export const LOGO_LINK =
+  "-m-1 inline-flex min-w-0 max-w-full items-center rounded-control p-1 transition-colors hover:bg-trait/20 [&_span]:transition-colors hover:[&_span]:text-sodium";
+
+export const LOGO_LABEL = "CyberLab — accueil";

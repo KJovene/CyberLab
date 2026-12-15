@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SignOutButton } from "@/components/auth/SignOutButton";
@@ -7,7 +8,7 @@ import { Logo, LogoMark } from "@/components/ui/Logo";
 import { Drawer } from "./Drawer";
 import { CollapseIcon } from "./icons";
 import { InlineScript } from "./InlineScript";
-import { ICON_BUTTON } from "./navClasses";
+import { ICON_BUTTON, LOGO_LABEL, LOGO_LINK } from "./navClasses";
 import { ShellContext } from "./shellContext";
 import { RAIL_ID, readCollapsed, setCollapsed, SIDEBAR_SCRIPT, subscribeCollapsed } from "./sidebarState";
 import { SidebarNav } from "./SidebarNav";
@@ -61,13 +62,11 @@ export function AppShell({ account, children }: Props) {
         >
           <InlineScript html={SIDEBAR_SCRIPT} />
           <div className="flex items-center justify-between gap-2 py-2 pr-2 pl-3 group-data-reduite/rail:flex-col group-data-reduite/rail:justify-center group-data-reduite/rail:gap-1 group-data-reduite/rail:px-2 group-data-reduite/rail:pt-3">
-            <p className="min-w-0 truncate group-data-reduite/rail:hidden">
-              <Logo size="sm" />
-            </p>
-            {/* Barre réduite : le symbole seul, nommé pour les lecteurs d'écran. */}
-            <p className="hidden group-data-reduite/rail:block" role="img" aria-label="CyberLab">
-              <LogoMark size={28} />
-            </p>
+            {/* Le logo ramène à l'accueil ; barre réduite : le symbole seul (même nom accessible). */}
+            <Link href="/" aria-label={LOGO_LABEL} title={LOGO_LABEL} className={LOGO_LINK}>
+              <Logo size="sm" className="min-w-0 truncate group-data-reduite/rail:hidden" />
+              <LogoMark size={28} className="hidden group-data-reduite/rail:block" />
+            </Link>
             <button
               type="button"
               aria-label={toggleLabel}
