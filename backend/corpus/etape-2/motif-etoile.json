@@ -176,6 +176,26 @@
     {
       "action": {
         "type": "cmd",
+        "line": "echo \".\"c* '.c'*"
+      },
+      "output": {
+        "stdout": ".cache.log .cache.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ".cache.log .cache.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
         "line": "echo .c* .c?che.log"
       },
       "output": {
@@ -247,6 +267,10 @@
       {
         "type": "cmd",
         "line": "echo .*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo \".\"c* '.c'*"
       },
       {
         "type": "cmd",

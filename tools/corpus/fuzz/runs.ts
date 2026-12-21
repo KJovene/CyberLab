@@ -3,8 +3,8 @@ import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { getMission } from "@/missions";
 import { Recorder, type CorpusFile } from "../record";
 import { TRIAL_MISSION } from "../trial/mission";
-import { randomOperations } from "../vfs/random";
-import { recordFileSuite, type FileSuiteFile } from "../vfs/record";
+import { randomFileSuite } from "../vfs/random";
+import type { FileSuiteFile } from "../vfs/record";
 import { randomAction } from "./actions";
 import { apacheConfig, configuredSiteLine } from "./apache";
 import { shellLine } from "./lines/shell";
@@ -88,7 +88,7 @@ function commonRun(random: Random, name: string): FuzzRun {
 }
 
 function extraRun(random: Random, name: string, kind: ExtraKind): TrialRun | FilesRun {
-  if (kind === "fichiers") return { kind, ...recordFileSuite({ name, operations: randomOperations(random) }, startDate(random)) };
+  if (kind === "fichiers") return { kind, ...randomFileSuite(random, name, startDate(random)) };
   const actions = trialActions(random);
   const startedAtMs = startDate(random);
   return { kind, name, startedAtMs, ...play(TRIAL_MISSION, startedAtMs, actions) };

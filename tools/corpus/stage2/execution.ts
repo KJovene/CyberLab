@@ -103,7 +103,7 @@ const REDIRECTIONS: Scenario[] = [
   ]),
   trial("redir-ecriture-refusee", "fichier plein pendant l'écriture", [
     "printf '%0262144d' 7 > plein; echo $?", "echo x >> plein", "printf x >> plein", "echo -n >> plein; echo $?", "printf '%0262145d' 7 > trop; echo $?",
-    "test -s trop; echo $?", "printf '%0262145d' 7 > trop 2>/dev/null; echo $?", "cat plein plein > trop", "for i in 1 2; do echo $i; done >> plein",
+    "test -s trop; echo $?", "printf '%0262145d' 7 > trop 2>/dev/null; echo $?", "cat plein plein > trop", "foo 2>> plein; echo $?", "test a -gt 1 2>> plein; echo $?", "for i in 1 2; do echo $i; done >> plein",
   ]),
 ];
 
@@ -111,7 +111,7 @@ const LOOPS: Scenario[] = [
   trial("boucle-simple", "mots, motifs, substitutions, liste vide", [
     "for i in 1 2 3; do echo n$i; done", "for f in logs/*.log; do cat -n \"$f\"; done", "for h in $(cat hotes.txt); do echo \"hôte $h\"; done",
     "for a in $VIDE; do echo jamais; done; echo $?", "for i in; do echo jamais; done", "for i in {1..3} x 'y z'; do echo \"<$i>\"; done",
-    "for a do echo $a; done",
+    "for a do echo $a; done", "for i in 1 2; do bash; done < bin/modele.sh", "cat bin/modele.sh | for i in 1; do bash; done",
   ]),
   trial("boucle-etat", "variable gardée, code de sortie, imbrication", [
     "for v in un deux; do :; done; echo $v", "for a in 1; do false; done; echo $?", "for a in 1 2; do for b in x y; do echo $a$b; done; done",

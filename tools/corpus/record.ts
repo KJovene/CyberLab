@@ -5,8 +5,9 @@
  *   npm run corpus         régénère les dossiers `etape-*` de `backend/corpus/`
  *   npm run corpus:check   échoue si un fichier n'est pas à jour
  *   npm run --silent corpus -- --state NOM [--steps N]
- *                          n'écrit aucun fichier : affiche les disques à la fin d'un scénario de l'étape 2, ou après
- *                          ses N premières étapes (le texte dont `final.disks` donne l'empreinte)
+ *   npm run --silent corpus -- --state parties.jsonl --run 12 [--steps N]
+ *                          n'écrit aucun fichier : affiche les disques à la fin d'un scénario de l'étape 2 ou d'une
+ *                          partie « essai » gardée par `corpus:fuzz -- --keep`, ou après ses N premières étapes
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -210,17 +211,43 @@ export function writeCorpus(): void {
   }
 }
 
-/** Disques d'un scénario après ses `steps` premières étapes (toutes par défaut). */
-function printState(name: string, steps?: number): void {
+/** Partie « essai » d'un fichier gardé par `npm run corpus:fuzz -- --keep` : `number` est celui de « partie N ». */
+function keptRun(file: string, number: string | undefined): Scenario {
+  if (number === undefined) throw new Error("--state attend aussi --run N avec un fichier de parties.");
+  const name = `partie ${number}`;
+  const line = readFileSync(file, "utf8").split("\n").find((l) => l.includes(`"name":"${name}"`));
+  if (line === undefined) throw new Error(`« ${name} » n'est pas dans ${file}.`);
+  const run = JSON.parse(line) as { kind?: string; startedAtMs: number; steps: CorpusStep[] };
+  if (run.kind !== TRIAL_MISSION.id) throw new Error(`« ${name} » n'est pas une partie « essai » : ses disques ne sont pas comparés.`);
+  const actions = run.steps.map((step) => step.action);
+  return { name, covers: "", mission: TRIAL_MISSION.id, startedAt: new Date(run.startedAtMs).toISOString(), actions };
+}
+
+function stage2Scenario(name: string): Scenario {
   const scenario = STAGE2_SCENARIOS.find((s) => s.name === name);
   if (!scenario) throw new Error(`Aucun scénario de l'étape 2 ne s'appelle « ${name} ».`);
-  const { run } = playScenario({ ...scenario, actions: scenario.actions.slice(0, steps) }).recorder;
-  for (const host of run.session.world.hosts) process.stdout.write(`# ${host.ip}\n${diskText(host.vfs)}`);
+  return scenario;
+}
+
+/**
+ * Disques à la fin d'un scénario (son nom) ou d'une partie gardée (un fichier `.jsonl` et `run`), ou après ses `steps`
+ * premières étapes : le texte haché par `final.disks`, après un titre par machine.
+ */
+export function stateText(source: string, options: { run?: string; steps?: string } = {}): string {
+  const { run, steps } = options;
+  if (steps !== undefined && !/^\d+$/.test(steps)) throw new Error(`--steps attend un nombre entier : ${steps}`);
+  const scenario = source.endsWith(".jsonl") ? keptRun(source, run) : stage2Scenario(source);
+  const actions = steps === undefined ? scenario.actions : scenario.actions.slice(0, Number(steps));
+  const { hosts } = playScenario({ ...scenario, actions }).recorder.run.session.world;
+  return hosts.map((host) => `# ${host.ip}\n${diskText(host.vfs)}`).join("");
 }
 
 function main(args: string[]): void {
-  const { values } = parseArgs({ args, options: { check: { type: "boolean" }, state: { type: "string" }, steps: { type: "string" } } });
-  if (values.state !== undefined) return printState(values.state, values.steps === undefined ? undefined : Number(values.steps));
+  const { values } = parseArgs({ args, options: { check: { type: "boolean" }, state: { type: "string" }, run: { type: "string" }, steps: { type: "string" } } });
+  if (values.state !== undefined) {
+    process.stdout.write(stateText(values.state, values));
+    return;
+  }
   if (!values.check) return writeCorpus();
   const problems = checkCorpus();
   for (const p of problems) console.error(p);

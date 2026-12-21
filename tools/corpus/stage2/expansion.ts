@@ -103,7 +103,7 @@ const WORDS: Scenario[] = [
       "printf '[%s]' ${@}; echo", "printf '[%s]' ${*}; echo", "printf '[%s]' \"${@}\"; echo", "printf '[%s]' \"${*}\"; echo", "IFS=",
       "printf '[%s]' \"$*\"; echo", "printf '[%s]' $*; echo", "IFS=-+", "printf '[%s]' \"$*\"; echo", "unset IFS", "X=\"$*\"; Y=$@; echo \"$X|$Y\"",
     ]),
-    "bash scripts/p.sh a 'b  c' d", "bash scripts/p.sh",
+    "bash scripts/p.sh a 'b  c' d", "bash scripts/p.sh", "bash scripts/p.sh a '' b",
   ]),
   trial("mots-lignes-vides", "lignes vides et tabulations à la suite : un seul séparateur", [
     "T=$'\\n\\na\\n\\n\\nb\\t\\tc \\t\\n'; printf '<%s>' $T; echo", "echo $(printf 'a\\n\\n\\nb\\t\\tc')", "IFS=$'\\n'; printf '<%s>' $T; echo",
@@ -125,7 +125,7 @@ const BRACES: Scenario[] = [
     "echo {1..3}{a..b} {Z..b}", "X=3; echo {1..$X}", "echo {1..}", "echo {99999999999999999999..1}",
   ]),
   trial("tilde", "~, ~/, ~utilisateur, ~+, ~- ; protégé ou au milieu d'un mot", [
-    'echo ~ ~/notes "~" x~ ~root ~recrue ~admin', "echo '~'/a \\~ ~\"/a\" ~/\"a b\"", "D=~/notes; echo $D", "P=~/a:~/b:x~; echo $P", "cd /tmp; echo ~+ ~-",
+    'echo ~ ~/notes "~" x~ ~root ~recrue ~admin', "echo '~'/a \\~ ~\"/a\" ~/\"a b\"", "D=~/notes; echo $D", "P=~/a:~/b:x~; echo $P", "X=a; Z=$X~/b; echo $Z; Z=$X:~/b; echo $Z", "cd /tmp; echo ~+ ~-",
     "HOME=/srv; echo ~ ~/x", "unset HOME; echo ~", "echo a=~ ~x/y", "echo {~,~/a}",
   ]),
   trial("ordre-des-developpements", "accolades avant variables, variables avant motifs", [
@@ -136,7 +136,7 @@ const BRACES: Scenario[] = [
 
 const PATTERNS: Scenario[] = [
   trial("motif-etoile", "* et ? : fichiers cachés exclus, motif gardé sans correspondance", [
-    "cat logs/*.log", "echo *", "cd logs; echo *", "echo *.log ?.txt ?.*", "echo *.inexistant x*y", "echo .*", "echo .c* .c?che.log",
+    "cat logs/*.log", "echo *", "cd logs; echo *", "echo *.log ?.txt ?.*", "echo *.inexistant x*y", "echo .*", "echo \".\"c* '.c'*", "echo .c* .c?che.log",
   ]),
   trial("motif-crochets", "ensembles, intervalles, négation, classes", [
     "cd logs; echo [ab].* [!a].log [^a].log", "echo [a-c]* [A-Z]*", "echo [[:lower:]].* [[:upper:]]* *[[:digit:]]*", "echo [ab *[ []*",

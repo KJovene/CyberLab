@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Random } from "../fuzz/random";
-import { randomOperations } from "./random";
-import { recordFileSuite, serializeFileSuite } from "./record";
+import { randomFileSuite } from "./random";
+import { DISK_STARTED_AT_MS, recordFileSuite, serializeFileSuite } from "./record";
 import { FILE_SUITES } from "./suites";
 
 const files = FILE_SUITES.map((suite) => recordFileSuite(suite));
@@ -35,12 +35,16 @@ describe("suites d'opérations de fichiers", () => {
   it("opérations tirées au sort : mêmes tirages avec la même graine, erreurs et réussites mêlées", () => {
     const draw = (seed: number) => {
       const random = new Random(seed);
-      return Array.from({ length: 50 }, () => recordFileSuite({ name: "x", operations: randomOperations(random) }));
+      return Array.from({ length: 50 }, () => randomFileSuite(random, "x", DISK_STARTED_AT_MS));
     };
     expect(draw(3)).toEqual(draw(3));
     const drawn = draw(3).flatMap((file) => file.operations);
     const failed = drawn.filter((o) => "error" in o).length / drawn.length;
     expect(failed).toBeGreaterThan(0.3);
     expect(failed).toBeLessThan(0.8);
+    // Composants parcourus : demandés souvent, jamais après une opération dont le compte peut différer.
+    const counted = drawn.flatMap((o, k) => (o.name === "walkSteps" ? [drawn[k - 1]] : []));
+    expect(counted.length).toBeGreaterThan(100);
+    expect(counted.filter((o) => "error" in o && ["ELOOP", "ENAMETOOLONG"].includes(o.error))).toEqual([]);
   });
 });

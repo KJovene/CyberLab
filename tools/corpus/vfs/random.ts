@@ -1,6 +1,7 @@
 /** Suites d'opérations de fichiers tirées au sort (`npm run corpus:fuzz -- --with fichiers`). */
 import type { Random } from "../fuzz/random";
-import type { OperationCall, OperationName, UserName } from "./record";
+import type { VfsErrorCode } from "@/engine/world/vfs";
+import { recordFileSuite, type FileSuiteFile, type OperationCall, type OperationName, type UserName } from "./record";
 
 const USERS: readonly UserName[] = ["recrue", "recrue", "recrue", "root", "root", "admin", "stagiaire"];
 /** Peu de noms : les opérations se croisent souvent sur les mêmes nœuds. */
@@ -48,7 +49,26 @@ const SETUP: readonly OperationCall[] = [
   { name: "write", arguments: { path: "/tmp/a/b", content: "départ\n", mode: "666" }, who: "recrue" },
 ];
 
-export const randomOperations = (random: Random): OperationCall[] => [...SETUP, ...random.list(5, 40, () => randomOperation(random))];
+const WALK_STEPS: OperationCall = { name: "walkSteps", arguments: {}, who: "root" };
+
+/** Le nombre de composants parcourus est demandé après une opération sur trois. */
+export const randomOperations = (random: Random): OperationCall[] => [
+  ...SETUP,
+  ...random.list(5, 40, () => [randomOperation(random), ...(random.oneIn(3) ? [WALK_STEPS] : [])]).flat(),
+];
+
+/** Les deux moteurs peuvent parcourir un nombre différent de composants au-delà de 40 liens et pour un nom trop long. */
+const UNCOUNTED: readonly string[] = ["ELOOP", "ENAMETOOLONG"] satisfies VfsErrorCode[];
+
+/** Suite tirée au sort, sans les `walkSteps` qui suivent une opération dont le compte peut différer. */
+export function randomFileSuite(random: Random, name: string, startedAtMs: number): FileSuiteFile {
+  const drawn = recordFileSuite({ name, operations: randomOperations(random) }, startedAtMs);
+  const kept = drawn.operations.filter((operation, k) => {
+    const before = drawn.operations[k - 1];
+    return operation.name !== "walkSteps" || !("error" in before && UNCOUNTED.includes(before.error));
+  });
+  return recordFileSuite({ name, operations: kept as OperationCall[] }, startedAtMs);
+}
 
 function randomOperation(random: Random): OperationCall {
   const who = random.pick(USERS);

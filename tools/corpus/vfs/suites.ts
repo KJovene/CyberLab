@@ -115,7 +115,7 @@ export const FILE_SUITES: FileSuite[] = [
     recrue.rename("/srv/f", "/absent/x"), recrue.rename("/srv/f", "/home/recrue/d"), recrue.rename("/srv/d", "/home/recrue/f"), recrue.rename("/srv/d", "/srv/d/e/x"), recrue.rename("/srv/d", "/home/recrue/d"),
     recrue.rename("/home/recrue/d", "/srv/d"), recrue.rename("/home/recrue/f", "/srv/f"), recrue.rename("/srv/f", "/srv/f"), recrue.rename("/home/recrue/f", "/srv/d"), root.mkdir("/tmp/plein"),
     root.write("/tmp/plein/x", ""), recrue.rename("/home/recrue/d", "/tmp/plein"), recrue.mkdir("/tmp/r", "500"), root.mkdir("/tmp/r/s"), recrue.rename("/tmp/r", "/home/recrue/d"), recrue.rename("/", "/"),
-    recrue.rename("/absent", "/"),
+    recrue.rename("/absent", "/"), admin.write("/tmp/a", "a"), recrue.rename("/tmp/a", "/srv/a"), recrue.rename("/srv/f", "/tmp/a"),
   ]),
   suite("renommage-refuse", "droits des deux dossiers, dossier qu'on ne peut pas écrire, bit sticky", [
     ...HOME, root.mkdir("/srv"), root.write("/srv/f", "f"), recrue.rename("/srv/f", "/home/recrue/f"), recrue.write("/home/recrue/g", "g"), recrue.rename("/home/recrue/g", "/srv/g"),

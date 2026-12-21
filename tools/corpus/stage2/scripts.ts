@@ -1,6 +1,6 @@
 /** Scripts bash : lancement, arguments, erreurs situées, limites. */
 import { saveFile, trial, type Scenario } from "../scenario";
-import { TO_ADMIN } from "../trial/passwords";
+import { passwordOf, TO_ADMIN } from "../trial/passwords";
 
 /** Commandes internes qui arrêtent un script. */
 const STOPPERS = [
@@ -71,6 +71,9 @@ const RUNNING: Scenario[] = [
     saveFile("lu.sh", ["echo \"lu $0 $1 $#\""]),
     saveFile("appelle.sh", ["source scripts/lu.sh", ". scripts/lu.sh x y z", "echo \"après $1 $#\"", "bash scripts/lu.sh"]), "bash scripts/appelle.sh un deux",
     "source scripts/appelle.sh un", "source scripts/lu.sh", "bash -c 'source scripts/lu.sh' zero un",
+  ]),
+  trial("script-umask-herite", "un script hérite de l'umask ; un shell ouvert par su ou sudo repart de 0022", [
+    "umask 077; bash -c 'umask; echo a > /tmp/p'", ...TO_ADMIN, "umask", "cat /tmp/p", "exit", "umask; echo $(umask); umask | cat", "sudo -u admin -s", passwordOf("recrue"), "umask",
   ]),
 ];
 

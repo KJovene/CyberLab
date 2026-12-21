@@ -425,6 +425,76 @@
     },
     {
       "action": {
+        "type": "cmd",
+        "line": "submit non > f"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) trop d'événements dans cette partie : recommence la mission",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit non | cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) trop d'événements dans cette partie : recommence la mission",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1 submit non"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) trop d'événements dans cette partie : recommence la mission",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit $X"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) trop d'événements dans cette partie : recommence la mission",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) trop d'événements dans cette partie : recommence la mission",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
         "type": "file-write",
         "path": "a.sh",
         "content": "echo a\n"
@@ -583,6 +653,26 @@
         "line": "submit non"
       },
       {
+        "type": "cmd",
+        "line": "submit non > f"
+      },
+      {
+        "type": "cmd",
+        "line": "submit non | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "X=1 submit non"
+      },
+      {
+        "type": "cmd",
+        "line": "submit $X"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      {
         "type": "file-write",
         "path": "a.sh",
         "content": "echo a\n"
@@ -600,7 +690,7 @@
       }
     ],
     "disks": {
-      "10.10.0.2": "593b32cd",
+      "10.10.0.2": "7ebc356d",
       "10.10.0.10": "93e07891"
     }
   }

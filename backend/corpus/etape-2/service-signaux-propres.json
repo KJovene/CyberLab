@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "name": "service-signaux-propres",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -PIPE 600; ps -C sshd"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 600,
+          "command": "sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups",
+          "signal": "PIPE"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "ssh",
+          "action": "killed",
+          "state": "inactive"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -INT 618; ps -C nginx"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 618,
+          "command": "nginx: master process /usr/sbin/nginx -g daemon on; master_process on;",
+          "signal": "INT"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "nginx",
+          "action": "killed",
+          "state": "inactive"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -USR1 608; ps -C apache2"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1368 ?        00:00:00 apache2\n   1369 ?        00:00:00 apache2\n   1370 ?        00:00:00 apache2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1368 ?        00:00:00 apache2\n   1369 ?        00:00:00 apache2\n   1370 ?        00:00:00 apache2\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 608,
+          "command": "/usr/sbin/apache2 -k start",
+          "signal": "USR1"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "apache2",
+          "action": "killed",
+          "state": "active"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -ABRT 512; ps -C cron"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1372 ?        00:00:00 cron\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1372 ?        00:00:00 cron\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 512,
+          "command": "/usr/sbin/cron -f",
+          "signal": "ABRT"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "cron",
+          "action": "killed",
+          "state": "active"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -PIPE 262; ps -C systemd-udevd"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1374 ?        00:00:00 systemd-udevd\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1374 ?        00:00:00 systemd-udevd\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 262,
+          "command": "/lib/systemd/systemd-udevd",
+          "signal": "PIPE"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "systemd-udevd",
+          "action": "killed",
+          "state": "active"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -PIPE 600; ps -C sshd"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -INT 618; ps -C nginx"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -USR1 608; ps -C apache2"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -ABRT 512; ps -C cron"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -PIPE 262; ps -C systemd-udevd"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}
