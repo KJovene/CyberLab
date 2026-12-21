@@ -1,0 +1,346 @@
+{
+  "version": 1,
+  "name": "nmap-nom-inconnu",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap inconnu"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"inconnu\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"inconnu\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap inconnu 10.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nNot shown: 998 closed tcp ports (reset)\nPORT   STATE SERVICE\n22/tcp open  ssh\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n",
+        "stderr": "Failed to resolve \"inconnu\".",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"inconnu\"."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nNot shown: 998 closed tcp ports (reset)\nPORT   STATE SERVICE\n22/tcp open  ssh\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.10"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 22
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap inconnu autre"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"inconnu\".\nFailed to resolve \"autre\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"inconnu\".\nFailed to resolve \"autre\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap localhost"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"localhost\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"localhost\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 127.0.0.1"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNote: Host seems down. If it is really up, but blocking our ping probes, try -Pn\nNmap done: 1 IP address (0 hosts up) scanned in 3.10 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNote: Host seems down. If it is really up, but blocking our ping probes, try -Pn\nNmap done: 1 IP address (0 hosts up) scanned in 3.10 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap \"\""
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"-\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"-\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"10.10.0\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"10.10.0\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.256"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"10.10.0.256\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"10.10.0.256\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap café.local"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"café.local\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"café.local\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "nmap inconnu"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap inconnu 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap inconnu autre"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap localhost"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 127.0.0.1"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap \"\""
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.256"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap café.local"
+      }
+    ]
+  }
+}

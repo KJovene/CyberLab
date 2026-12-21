@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "name": "cat-trop-de-fichiers",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory\ncat: a: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /usr/bin/cat: Argument list too long",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /usr/bin/cat: Argument list too long"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a"
+      },
+      {
+        "type": "cmd",
+        "line": "cat a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a"
+      }
+    ]
+  }
+}

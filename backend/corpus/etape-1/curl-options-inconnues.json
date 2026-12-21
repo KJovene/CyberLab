@@ -1,0 +1,386 @@
+{
+  "version": 1,
+  "name": "curl-options-inconnues",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -o page.html http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '-o' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '-o' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -O http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '-O' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '-O' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -k http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '-k' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '-k' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -v http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '-v' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '-v' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -u admin:admin http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '-u' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '-u' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -iv http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '-v' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '-v' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl --data=x http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '--data=x' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '--data=x' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl --compressed http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '--compressed' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '--compressed' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl --manual"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '--manual' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '--manual' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d @mission.txt http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '-d @fichier' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '-d @fichier' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ -d"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option -d: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option -d: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ -X"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option -X: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option -X: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ --header"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option -H: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option -H: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl --"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: option '--' non simulée dans CyberLab. Tape « man curl » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: option '--' non simulée dans CyberLab. Tape « man curl » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl -o page.html http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -O http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -k http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -v http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -u admin:admin http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -iv http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl --data=x http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl --compressed http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl --manual"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d @mission.txt http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ -d"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ -X"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ --header"
+      },
+      {
+        "type": "cmd",
+        "line": "curl --"
+      }
+    ]
+  }
+}

@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "name": "nmap-ports-invalides",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p abc 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 0 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 65536 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 90-80 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 80, 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p ,80 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 1-2-3 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p \"\" 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p \"80 443\" 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.10 -p"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 99999999999999999999 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "nmap -p abc 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 0 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 65536 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 90-80 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 80, 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p ,80 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 1-2-3 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p \"\" 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p \"80 443\" 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.10 -p"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 99999999999999999999 10.10.0.10"
+      }
+    ]
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "name": "cat-comptes",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/passwd"
+      },
+      "output": {
+        "stdout": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nrecrue:x:1000:1000:recrue,,,:/home/recrue:/bin/bash\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nrecrue:x:1000:1000:recrue,,,:/home/recrue:/bin/bash\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/group"
+      },
+      "output": {
+        "stdout": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:\ntty:x:5:\ndisk:x:6:\nsudo:x:27:recrue\nwww-data:x:33:\nshadow:x:42:\nusers:x:100:\ncrontab:x:101:\nnogroup:x:65534:\nrecrue:x:1000:\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "root:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:\ntty:x:5:\ndisk:x:6:\nsudo:x:27:recrue\nwww-data:x:33:\nshadow:x:42:\nusers:x:100:\ncrontab:x:101:\nnogroup:x:65534:\nrecrue:x:1000:\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/shadow"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /etc/shadow: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /etc/shadow: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/passwd /etc/shadow /etc/group"
+      },
+      "output": {
+        "stdout": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nrecrue:x:1000:1000:recrue,,,:/home/recrue:/bin/bash\nroot:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:\ntty:x:5:\ndisk:x:6:\nsudo:x:27:recrue\nwww-data:x:33:\nshadow:x:42:\nusers:x:100:\ncrontab:x:101:\nnogroup:x:65534:\nrecrue:x:1000:\n",
+        "stderr": "cat: /etc/shadow: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /etc/shadow: Permission denied"
+          },
+          {
+            "stream": "stdout",
+            "text": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nrecrue:x:1000:1000:recrue,,,:/home/recrue:/bin/bash\nroot:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:\ntty:x:5:\ndisk:x:6:\nsudo:x:27:recrue\nwww-data:x:33:\nshadow:x:42:\nusers:x:100:\ncrontab:x:101:\nnogroup:x:65534:\nrecrue:x:1000:\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat /etc/passwd"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/group"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/shadow"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/passwd /etc/shadow /etc/group"
+      }
+    ]
+  }
+}

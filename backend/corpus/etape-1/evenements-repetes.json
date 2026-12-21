@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "name": "evenements-repetes",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt /etc/hosts mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\nORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\nORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/hosts"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -s http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 80 10.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.10"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 80 10.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.10"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit faux"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit faux"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 3,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "scanner",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt /etc/hosts mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -s http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 80 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 80 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "submit faux"
+      },
+      {
+        "type": "cmd",
+        "line": "submit faux"
+      }
+    ]
+  }
+}

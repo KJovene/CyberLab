@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "name": "nmap-aide",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  nmap [-sV] [-sn] [-Pn] [-p ports] cible...\nScanne les ports et services d'une machine ou d'un réseau.\nTape « man nmap » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  nmap [-sV] [-sn] [-Pn] [-p ports] cible...\nScanne les ports et services d'une machine ou d'un réseau.\nTape « man nmap » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap"
+      },
+      "output": {
+        "stdout": "Nmap 7.94SVN ( https://nmap.org )\nUsage: nmap [Scan Type(s)] [Options] {target specification}\nTARGET SPECIFICATION:\n  Can pass hostnames, IP addresses, networks (/24 only here)\n  Ex: web01.test.local, 10.10.0.10, 10.10.0.0/24\nPORT SPECIFICATION:\n  -p <port ranges>: Only scan specified ports\n    Ex: -p22; -p 22,80; -p 1-1024; -p-\nSCAN TECHNIQUES / OPTIONS:\n  -sV: Probe open ports to determine service/version info\n  -sn: Ping Scan - disable port scan\n  -Pn: Treat all hosts as online -- skip host discovery\n(CyberLab) Tape « man nmap » pour l'aide en français.\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Nmap 7.94SVN ( https://nmap.org )\nUsage: nmap [Scan Type(s)] [Options] {target specification}\nTARGET SPECIFICATION:\n  Can pass hostnames, IP addresses, networks (/24 only here)\n  Ex: web01.test.local, 10.10.0.10, 10.10.0.0/24\nPORT SPECIFICATION:\n  -p <port ranges>: Only scan specified ports\n    Ex: -p22; -p 22,80; -p 1-1024; -p-\nSCAN TECHNIQUES / OPTIONS:\n  -sV: Probe open ports to determine service/version info\n  -sn: Ping Scan - disable port scan\n  -Pn: Treat all hosts as online -- skip host discovery\n(CyberLab) Tape « man nmap » pour l'aide en français.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -sV"
+      },
+      "output": {
+        "stdout": "Nmap 7.94SVN ( https://nmap.org )\nUsage: nmap [Scan Type(s)] [Options] {target specification}\nTARGET SPECIFICATION:\n  Can pass hostnames, IP addresses, networks (/24 only here)\n  Ex: web01.test.local, 10.10.0.10, 10.10.0.0/24\nPORT SPECIFICATION:\n  -p <port ranges>: Only scan specified ports\n    Ex: -p22; -p 22,80; -p 1-1024; -p-\nSCAN TECHNIQUES / OPTIONS:\n  -sV: Probe open ports to determine service/version info\n  -sn: Ping Scan - disable port scan\n  -Pn: Treat all hosts as online -- skip host discovery\n(CyberLab) Tape « man nmap » pour l'aide en français.\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Nmap 7.94SVN ( https://nmap.org )\nUsage: nmap [Scan Type(s)] [Options] {target specification}\nTARGET SPECIFICATION:\n  Can pass hostnames, IP addresses, networks (/24 only here)\n  Ex: web01.test.local, 10.10.0.10, 10.10.0.0/24\nPORT SPECIFICATION:\n  -p <port ranges>: Only scan specified ports\n    Ex: -p22; -p 22,80; -p 1-1024; -p-\nSCAN TECHNIQUES / OPTIONS:\n  -sV: Probe open ports to determine service/version info\n  -sn: Ping Scan - disable port scan\n  -Pn: Treat all hosts as online -- skip host discovery\n(CyberLab) Tape « man nmap » pour l'aide en français.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -v"
+      },
+      "output": {
+        "stdout": "Nmap 7.94SVN ( https://nmap.org )\nUsage: nmap [Scan Type(s)] [Options] {target specification}\nTARGET SPECIFICATION:\n  Can pass hostnames, IP addresses, networks (/24 only here)\n  Ex: web01.test.local, 10.10.0.10, 10.10.0.0/24\nPORT SPECIFICATION:\n  -p <port ranges>: Only scan specified ports\n    Ex: -p22; -p 22,80; -p 1-1024; -p-\nSCAN TECHNIQUES / OPTIONS:\n  -sV: Probe open ports to determine service/version info\n  -sn: Ping Scan - disable port scan\n  -Pn: Treat all hosts as online -- skip host discovery\n(CyberLab) Tape « man nmap » pour l'aide en français.\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Nmap 7.94SVN ( https://nmap.org )\nUsage: nmap [Scan Type(s)] [Options] {target specification}\nTARGET SPECIFICATION:\n  Can pass hostnames, IP addresses, networks (/24 only here)\n  Ex: web01.test.local, 10.10.0.10, 10.10.0.0/24\nPORT SPECIFICATION:\n  -p <port ranges>: Only scan specified ports\n    Ex: -p22; -p 22,80; -p 1-1024; -p-\nSCAN TECHNIQUES / OPTIONS:\n  -sV: Probe open ports to determine service/version info\n  -sn: Ping Scan - disable port scan\n  -Pn: Treat all hosts as online -- skip host discovery\n(CyberLab) Tape « man nmap » pour l'aide en français.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "nmap --help"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -sV"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -v"
+      }
+    ]
+  }
+}

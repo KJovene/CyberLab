@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "name": "cat-option-inconnue",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -z mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: option '-z' non simulée dans CyberLab. Tape « man cat » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: option '-z' non simulée dans CyberLab. Tape « man cat » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -nz mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: option '-z' non simulée dans CyberLab. Tape « man cat » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: option '-z' non simulée dans CyberLab. Tape « man cat » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat --zero mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: option '--zero' non simulée dans CyberLab. Tape « man cat » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: option '--zero' non simulée dans CyberLab. Tape « man cat » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat --number=3 mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: option '--number=3' non simulée dans CyberLab. Tape « man cat » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: option '--number=3' non simulée dans CyberLab. Tape « man cat » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat ---"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: option '---' non simulée dans CyberLab. Tape « man cat » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: option '---' non simulée dans CyberLab. Tape « man cat » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -é mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: option '-é' non simulée dans CyberLab. Tape « man cat » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: option '-é' non simulée dans CyberLab. Tape « man cat » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat -z mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat -nz mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat --zero mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat --number=3 mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat ---"
+      },
+      {
+        "type": "cmd",
+        "line": "cat -é mission.txt"
+      }
+    ]
+  }
+}

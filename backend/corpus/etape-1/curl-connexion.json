@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "name": "curl-connexion",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d 'user=webadmin&pass=Pixel2024!' http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d user=webadmin -d pass=Pixel2024! http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl --data \"user=webadmin&pass=Pixel2024%21\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d\"user=web%61dmin&pass=Pixel2024%21\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -i -d 'pass=Pixel2024!&user=webadmin' http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:06 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 242\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:06 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 242\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=x&user=webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d '&&user=webadmin&&pass=Pixel2024!&vide' http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/login -d \"user=webadmin&pass=Pixel2024!\""
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "commentaire-html"
+    ],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d 'user=webadmin&pass=Pixel2024!' http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d user=webadmin -d pass=Pixel2024! http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl --data \"user=webadmin&pass=Pixel2024%21\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d\"user=web%61dmin&pass=Pixel2024%21\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -i -d 'pass=Pixel2024!&user=webadmin' http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=x&user=webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d '&&user=webadmin&&pass=Pixel2024!&vide' http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/login -d \"user=webadmin&pass=Pixel2024!\""
+      }
+    ]
+  }
+}

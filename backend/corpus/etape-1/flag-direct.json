@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "name": "flag-direct",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB{premier_contact_reussi}"
+      },
+      "output": {
+        "stdout": "[+] Flag valide ! Mission accomplie.",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[+] Flag valide ! Mission accomplie."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 1,
+        "text": "Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?"
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 2/3 – Lire ton ordre de mission] La commande « ls » liste les fichiers du dossier courant, et « cat » en affiche le contenu. Le fichier s'appelle mission.txt.",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 2/3 – Lire ton ordre de mission] La commande « ls » liste les fichiers du dossier courant, et « cat » en affiche le contenu. Le fichier s'appelle mission.txt."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 2,
+    "total": 5,
+    "captured": true,
+    "hintsUsed": 2,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": true,
+        "current": false
+      }
+    ],
+    "xp": 80,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB{premier_contact_reussi}"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      }
+    ]
+  }
+}

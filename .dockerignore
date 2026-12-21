@@ -25,6 +25,11 @@ playwright-report
 .vitest
 e2e
 docs
+tools
+
+# Refonte (serveur Rust, interface Vite) : hors de l'image actuelle
+backend
+frontend
 
 # Dépôt, éditeurs, agents
 .git

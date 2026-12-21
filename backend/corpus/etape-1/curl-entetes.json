@@ -1,0 +1,341 @@
+{
+  "version": 1,
+  "name": "curl-entetes",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -i http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:02 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:02 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:03 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 392\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:03 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 392\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -iI http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:04 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:04 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl --include http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:05 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 392\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:05 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 392\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl --head http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:06 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:06 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -i http://10.10.0.10/absent"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 404 Not Found\r\nDate: Tue, 08 Dec 2026 13:32:07 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 280\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 404 Not Found\r\nDate: Tue, 08 Dec 2026 13:32:07 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 280\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/absent",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/absent"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 404 Not Found\r\nDate: Tue, 08 Dec 2026 13:32:08 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 280\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 404 Not Found\r\nDate: Tue, 08 Dec 2026 13:32:08 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 280\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/absent",
+          "status": 404
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl -i http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -iI http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl --include http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl --head http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -i http://10.10.0.10/absent"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/absent"
+      }
+    ]
+  }
+}

@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "name": "nmap-masques",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.0/16"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "nmap: masque '/16' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "nmap: masque '/16' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.0/32"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "nmap: masque '/32' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "nmap: masque '/32' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.0/024"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "nmap: masque '/024' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "nmap: masque '/024' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.300/24"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"10.10.0.300/24\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"10.10.0.300/24\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0/24"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n",
+        "stderr": "Failed to resolve \"10.10.0/24\".\nWARNING: No targets were specified, so 0 hosts scanned.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Failed to resolve \"10.10.0/24\".\nWARNING: No targets were specified, so 0 hosts scanned."
+          },
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.10 10.10.0.0/8"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "nmap: masque '/8' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "nmap: masque '/8' non simulé dans CyberLab (seul /24 est disponible). Tape « man nmap » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.0/16"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.0/32"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.0/024"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.300/24"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0/24"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.10 10.10.0.0/8"
+      }
+    ]
+  }
+}

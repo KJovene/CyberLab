@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "name": "submit-sans-flag",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "usage: submit <flag>",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "usage: submit <flag>"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit \"\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "usage: submit <flag>",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "usage: submit <flag>"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit '   '"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "usage: submit <flag>",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "usage: submit <flag>"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  submit flag\nSoumet le flag trouvé pour valider la mission.\nTape « man submit » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  submit flag\nSoumet le flag trouvé pour valider la mission.\nTape « man submit » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit --help faux"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  submit flag\nSoumet le flag trouvé pour valider la mission.\nTape « man submit » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  submit flag\nSoumet le flag trouvé pour valider la mission.\nTape « man submit » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit faux --help"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "submit"
+      },
+      {
+        "type": "cmd",
+        "line": "submit \"\""
+      },
+      {
+        "type": "cmd",
+        "line": "submit '   '"
+      },
+      {
+        "type": "cmd",
+        "line": "submit --help"
+      },
+      {
+        "type": "cmd",
+        "line": "submit --help faux"
+      },
+      {
+        "type": "cmd",
+        "line": "submit faux --help"
+      }
+    ]
+  }
+}

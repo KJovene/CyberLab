@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "name": "cat-erreur-et-contenu",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt absent"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/hosts absent /etc/hosts /etc/shadow"
+      },
+      "output": {
+        "stdout": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n",
+        "stderr": "cat: absent: No such file or directory\ncat: /etc/shadow: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory\ncat: /etc/shadow: Permission denied"
+          },
+          {
+            "stream": "stdout",
+            "text": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/hosts"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -n absent /etc/hosts"
+      },
+      "output": {
+        "stdout": "     1\t127.0.0.1 localhost\n     2\t10.10.0.2 kali\n     3\t10.10.0.10 web01.studiopixel.local\n",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "     1\t127.0.0.1 localhost\n     2\t10.10.0.2 kali\n     3\t10.10.0.10 web01.studiopixel.local\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat absent mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt absent"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/hosts absent /etc/hosts /etc/shadow"
+      },
+      {
+        "type": "cmd",
+        "line": "cat -n absent /etc/hosts"
+      }
+    ]
+  }
+}

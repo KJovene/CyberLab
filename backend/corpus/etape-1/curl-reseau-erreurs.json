@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "name": "curl-reseau-erreurs",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://inconnu/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (6) Could not resolve host: inconnu",
+        "exitCode": 6,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (6) Could not resolve host: inconnu"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl inconnu"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (6) Could not resolve host: inconnu",
+        "exitCode": 6,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (6) Could not resolve host: inconnu"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:8080/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (7) Failed to connect to 10.10.0.10 port 8080 after 0 ms: Couldn't connect to server",
+        "exitCode": 7,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (7) Failed to connect to 10.10.0.10 port 8080 after 0 ms: Couldn't connect to server"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:22/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (7) Failed to connect to 10.10.0.10 port 22 after 0 ms: Couldn't connect to server",
+        "exitCode": 7,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (7) Failed to connect to 10.10.0.10 port 22 after 0 ms: Couldn't connect to server"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.99/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (7) Failed to connect to 10.10.0.99 port 80 after 0 ms: Couldn't connect to server",
+        "exitCode": 7,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (7) Failed to connect to 10.10.0.99 port 80 after 0 ms: Couldn't connect to server"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.99:8080/x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (7) Failed to connect to 10.10.0.99 port 8080 after 0 ms: Couldn't connect to server",
+        "exitCode": 7,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (7) Failed to connect to 10.10.0.99 port 8080 after 0 ms: Couldn't connect to server"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://localhost/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (7) Failed to connect to localhost port 80 after 0 ms: Couldn't connect to server",
+        "exitCode": 7,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (7) Failed to connect to localhost port 80 after 0 ms: Couldn't connect to server"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://127.0.0.1:8080/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Couldn't connect to server",
+        "exitCode": 7,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (7) Failed to connect to 127.0.0.1 port 8080 after 0 ms: Couldn't connect to server"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://kali/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (7) Failed to connect to kali port 80 after 0 ms: Couldn't connect to server",
+        "exitCode": 7,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (7) Failed to connect to kali port 80 after 0 ms: Couldn't connect to server"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://café.local/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (6) Could not resolve host: café.local",
+        "exitCode": 6,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (6) Could not resolve host: café.local"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl http://inconnu/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl inconnu"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:8080/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:22/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.99/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.99:8080/x"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://localhost/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://127.0.0.1:8080/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://kali/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://café.local/"
+      }
+    ]
+  }
+}

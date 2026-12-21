@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "name": "indices-lire-ordre",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 1,
+        "text": "Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?"
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 2,
+        "text": "La commande « ls » liste les fichiers du dossier courant, et « cat » en affiche le contenu. Le fichier s'appelle mission.txt."
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 3,
+        "text": "Tape exactement : cat mission.txt"
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 3,
+        "text": "Tape exactement : cat mission.txt"
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 3
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 4,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "hint"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "hint"
+      }
+    ]
+  }
+}

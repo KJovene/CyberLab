@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "name": "cat-numeros",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -n mission.txt"
+      },
+      "output": {
+        "stdout": "     1\tORDRE DE MISSION - Studio Pixel\n     2\t================================\n     3\t\n     4\tBienvenue, recrue.\n     5\t\n     6\tStudio Pixel est une petite agence web. Elle vient de refaire son site et\n     7\telle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\n     8\tAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\n     9\tentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n    10\t\n    11\tPÉRIMÈTRE AUTORISÉ\n    12\t  Une seule machine : web01.studiopixel.local (10.10.0.10)\n    13\t  Tout le reste est hors limites.\n    14\t\n    15\tOBJECTIF\n    16\t  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n    17\t  rapporter le flag. Un flag est une phrase secrète de la forme\n    18\t  CYBERLAB{...} : le trouver prouve que tu as réussi.\n    19\t\n    20\tPAR OÙ COMMENCER ?\n    21\t  - Tape « help » pour voir les commandes disponibles.\n    22\t  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    23\t    (par exemple « man nmap »).\n    24\t  - Avance pas à pas. Le panneau des objectifs te guide.\n    25\t\n    26\tQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n    27\t\n    28\tBonne chance !\n    29\t-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\tORDRE DE MISSION - Studio Pixel\n     2\t================================\n     3\t\n     4\tBienvenue, recrue.\n     5\t\n     6\tStudio Pixel est une petite agence web. Elle vient de refaire son site et\n     7\telle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\n     8\tAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\n     9\tentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n    10\t\n    11\tPÉRIMÈTRE AUTORISÉ\n    12\t  Une seule machine : web01.studiopixel.local (10.10.0.10)\n    13\t  Tout le reste est hors limites.\n    14\t\n    15\tOBJECTIF\n    16\t  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n    17\t  rapporter le flag. Un flag est une phrase secrète de la forme\n    18\t  CYBERLAB{...} : le trouver prouve que tu as réussi.\n    19\t\n    20\tPAR OÙ COMMENCER ?\n    21\t  - Tape « help » pour voir les commandes disponibles.\n    22\t  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    23\t    (par exemple « man nmap »).\n    24\t  - Avance pas à pas. Le panneau des objectifs te guide.\n    25\t\n    26\tQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n    27\t\n    28\tBonne chance !\n    29\t-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -b mission.txt"
+      },
+      "output": {
+        "stdout": "     1\tORDRE DE MISSION - Studio Pixel\n     2\t================================\n\n     3\tBienvenue, recrue.\n\n     4\tStudio Pixel est une petite agence web. Elle vient de refaire son site et\n     5\telle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\n     6\tAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\n     7\tentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\n     8\tPÉRIMÈTRE AUTORISÉ\n     9\t  Une seule machine : web01.studiopixel.local (10.10.0.10)\n    10\t  Tout le reste est hors limites.\n\n    11\tOBJECTIF\n    12\t  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n    13\t  rapporter le flag. Un flag est une phrase secrète de la forme\n    14\t  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\n    15\tPAR OÙ COMMENCER ?\n    16\t  - Tape « help » pour voir les commandes disponibles.\n    17\t  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    18\t    (par exemple « man nmap »).\n    19\t  - Avance pas à pas. Le panneau des objectifs te guide.\n\n    20\tQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\n    21\tBonne chance !\n    22\t-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\tORDRE DE MISSION - Studio Pixel\n     2\t================================\n\n     3\tBienvenue, recrue.\n\n     4\tStudio Pixel est une petite agence web. Elle vient de refaire son site et\n     5\telle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\n     6\tAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\n     7\tentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\n     8\tPÉRIMÈTRE AUTORISÉ\n     9\t  Une seule machine : web01.studiopixel.local (10.10.0.10)\n    10\t  Tout le reste est hors limites.\n\n    11\tOBJECTIF\n    12\t  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n    13\t  rapporter le flag. Un flag est une phrase secrète de la forme\n    14\t  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\n    15\tPAR OÙ COMMENCER ?\n    16\t  - Tape « help » pour voir les commandes disponibles.\n    17\t  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    18\t    (par exemple « man nmap »).\n    19\t  - Avance pas à pas. Le panneau des objectifs te guide.\n\n    20\tQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\n    21\tBonne chance !\n    22\t-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -s mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat -n /etc/hosts"
+      },
+      "output": {
+        "stdout": "     1\t127.0.0.1 localhost\n     2\t10.10.0.2 kali\n     3\t10.10.0.10 web01.studiopixel.local\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\t127.0.0.1 localhost\n     2\t10.10.0.2 kali\n     3\t10.10.0.10 web01.studiopixel.local\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/hosts"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat -n mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat -b mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat -s mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat -n /etc/hosts"
+      }
+    ]
+  }
+}

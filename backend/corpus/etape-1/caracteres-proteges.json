@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "name": "caracteres-proteges",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat '$HOME' \"\\$HOME\" \\$HOME"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: $HOME: No such file or directory\ncat: $HOME: No such file or directory\ncat: $HOME: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: $HOME: No such file or directory\ncat: $HOME: No such file or directory\ncat: $HOME: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat '*' \"*\" \\* '?' \"[a]\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: *: No such file or directory\ncat: *: No such file or directory\ncat: *: No such file or directory\ncat: ?: No such file or directory\ncat: [a]: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: *: No such file or directory\ncat: *: No such file or directory\ncat: *: No such file or directory\ncat: ?: No such file or directory\ncat: [a]: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat 'a|b' \"a;b\" a\\&b 'a>b' \"a<b\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: a|b: No such file or directory\ncat: a;b: No such file or directory\ncat: a&b: No such file or directory\ncat: a>b: No such file or directory\ncat: a<b: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: a|b: No such file or directory\ncat: a;b: No such file or directory\ncat: a&b: No such file or directory\ncat: a>b: No such file or directory\ncat: a<b: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat '#a' \"#b\" \\#c d#e"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: #a: No such file or directory\ncat: #b: No such file or directory\ncat: #c: No such file or directory\ncat: d#e: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: #a: No such file or directory\ncat: #b: No such file or directory\ncat: #c: No such file or directory\ncat: d#e: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat '{a,b}' \"{a,b}\" \\{a,b\\}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: {a,b}: No such file or directory\ncat: {a,b}: No such file or directory\ncat: {a,b}: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: {a,b}: No such file or directory\ncat: {a,b}: No such file or directory\ncat: {a,b}: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat '!!' '!cat'"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: !!: No such file or directory\ncat: !cat: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: !!: No such file or directory\ncat: !cat: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat '`x`' '$(x)' '(x)'"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: `x`: No such file or directory\ncat: $(x): No such file or directory\ncat: (x): No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: `x`: No such file or directory\ncat: $(x): No such file or directory\ncat: (x): No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat '$HOME' \"\\$HOME\" \\$HOME"
+      },
+      {
+        "type": "cmd",
+        "line": "cat '*' \"*\" \\* '?' \"[a]\""
+      },
+      {
+        "type": "cmd",
+        "line": "cat 'a|b' \"a;b\" a\\&b 'a>b' \"a<b\""
+      },
+      {
+        "type": "cmd",
+        "line": "cat '#a' \"#b\" \\#c d#e"
+      },
+      {
+        "type": "cmd",
+        "line": "cat '{a,b}' \"{a,b}\" \\{a,b\\}"
+      },
+      {
+        "type": "cmd",
+        "line": "cat '!!' '!cat'"
+      },
+      {
+        "type": "cmd",
+        "line": "cat '`x`' '$(x)' '(x)'"
+      }
+    ]
+  }
+}

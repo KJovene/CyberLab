@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "name": "espaces",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "  cat   mission.txt  "
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "\tcat\t/etc/hosts"
+      },
+      "output": {
+        "stdout": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/hosts"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat \t /etc/hosts\t"
+      },
+      "output": {
+        "stdout": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap  -p  80  10.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.10"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 80
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 2,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "scanner",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "  cat   mission.txt  "
+      },
+      {
+        "type": "cmd",
+        "line": "\tcat\t/etc/hosts"
+      },
+      {
+        "type": "cmd",
+        "line": "cat \t /etc/hosts\t"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap  -p  80  10.10.0.10"
+      }
+    ]
+  }
+}

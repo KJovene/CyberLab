@@ -73,6 +73,11 @@ export default defineConfig(({ mode }) => ({
               },
             },
             {
+              // Corpus de référence et base d'essai de la refonte (`backend/` et `frontend/` ont leurs propres tests).
+              resolve: { alias: serverAlias },
+              test: { name: "tools", environment: "node", include: ["tools/**/*.test.ts"], testTimeout },
+            },
+            {
               plugins: [react()],
               resolve: { alias },
               test: {

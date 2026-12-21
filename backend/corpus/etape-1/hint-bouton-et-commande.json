@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "name": "hint-bouton-et-commande",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 1/3 – Lire ton ordre de mission] Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 1/3 – Lire ton ordre de mission] Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 2,
+        "text": "La commande « ls » liste les fichiers du dossier courant, et « cat » en affiche le contenu. Le fichier s'appelle mission.txt."
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 3,
+        "text": "Tape exactement : cat mission.txt"
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 3
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 4,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "hint"
+      }
+    ]
+  }
+}

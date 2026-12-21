@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "name": "nmap-durees",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn 10.10.0.1"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 10.10.0.1\nHost is up.\nAll 1000 scanned ports on 10.10.0.1 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 10.10.0.1\nHost is up.\nAll 1000 scanned ports on 10.10.0.1 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn 10.10.0.77"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 10.10.0.77\nHost is up.\nAll 1000 scanned ports on 10.10.0.77 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.28 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 10.10.0.77\nHost is up.\nAll 1000 scanned ports on 10.10.0.77 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.28 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn 192.168.1.254"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 192.168.1.254\nHost is up.\nAll 1000 scanned ports on 192.168.1.254 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.39 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 192.168.1.254\nHost is up.\nAll 1000 scanned ports on 192.168.1.254 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.39 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn 8.8.8.8"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 8.8.8.8\nHost is up.\nAll 1000 scanned ports on 8.8.8.8 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.33 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 8.8.8.8\nHost is up.\nAll 1000 scanned ports on 8.8.8.8 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.33 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn 010.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 010.10.0.10\nHost is up.\nAll 1000 scanned ports on 010.10.0.10 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.27 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 010.10.0.10\nHost is up.\nAll 1000 scanned ports on 010.10.0.10 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.27 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn 255.255.255.255"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 255.255.255.255\nHost is up.\nAll 1000 scanned ports on 255.255.255.255 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.21 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 255.255.255.255\nHost is up.\nAll 1000 scanned ports on 255.255.255.255 are in ignored states.\nNot shown: 1000 filtered tcp ports (no-response)\n\nNmap done: 1 IP address (1 host up) scanned in 0.21 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn -sn 172.16.0.1 172.16.0.2 172.16.0.3"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 172.16.0.1\nHost is up.\nNmap scan report for 172.16.0.2\nHost is up.\nNmap scan report for 172.16.0.3\nHost is up.\nNmap done: 3 IP addresses (3 hosts up) scanned in 0.12 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 172.16.0.1\nHost is up.\nNmap scan report for 172.16.0.2\nHost is up.\nNmap scan report for 172.16.0.3\nHost is up.\nNmap done: 3 IP addresses (3 hosts up) scanned in 0.12 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -Pn -p 80 10.0.0.1 10.0.0.2 10.0.0.3 10.0.0.4 10.0.0.5"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 10.0.0.1\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.2\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.3\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.4\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.5\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap done: 5 IP addresses (5 hosts up) scanned in 0.80 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for 10.0.0.1\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.2\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.3\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.4\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap scan report for 10.0.0.5\nHost is up.\nPORT   STATE    SERVICE\n80/tcp filtered http\n\nNmap done: 5 IP addresses (5 hosts up) scanned in 0.80 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "nmap -Pn 10.10.0.1"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -Pn 10.10.0.77"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -Pn 192.168.1.254"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -Pn 8.8.8.8"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -Pn 010.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -Pn 255.255.255.255"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -Pn -sn 172.16.0.1 172.16.0.2 172.16.0.3"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -Pn -p 80 10.0.0.1 10.0.0.2 10.0.0.3 10.0.0.4 10.0.0.5"
+      }
+    ]
+  }
+}

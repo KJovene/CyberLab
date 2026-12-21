@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "name": "curl-url-invalides",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl https://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: HTTPS non simulé dans cette mission",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: HTTPS non simulé dans cette mission"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl HTTPS://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: HTTPS non simulé dans cette mission",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: HTTPS non simulé dans cette mission"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl ftp://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (1) Protocol \"ftp\" not supported or disabled in libcurl",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (1) Protocol \"ftp\" not supported or disabled in libcurl"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl file:///etc/passwd"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (1) Protocol \"file\" not supported or disabled in libcurl",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (1) Protocol \"file\" not supported or disabled in libcurl"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (3) URL rejected: Bad hostname",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (3) URL rejected: Bad hostname"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http:///login"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (3) URL rejected: Bad hostname",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (3) URL rejected: Bad hostname"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:0/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (3) URL rejected: Bad hostname",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (3) URL rejected: Bad hostname"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:65536/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (3) URL rejected: Bad hostname",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (3) URL rejected: Bad hostname"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:abc/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (3) URL rejected: Bad hostname",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (3) URL rejected: Bad hostname"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl \"\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (3) URL rejected: Bad hostname",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (3) URL rejected: Bad hostname"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl /login"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (3) URL rejected: Bad hostname",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (3) URL rejected: Bad hostname"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "curl: (6) Could not resolve host: -",
+        "exitCode": 6,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "curl: (6) Could not resolve host: -"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl https://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl HTTPS://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl ftp://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl file:///etc/passwd"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http:///login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:0/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:65536/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:abc/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl \"\""
+      },
+      {
+        "type": "cmd",
+        "line": "curl /login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -"
+      }
+    ]
+  }
+}

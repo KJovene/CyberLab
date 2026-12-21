@@ -1,0 +1,370 @@
+{
+  "version": 1,
+  "name": "curl-introuvable",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/absent"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/absent",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/admin/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /admin/ was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /admin/ was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/admin/",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/index.html/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/index.html/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/../etc/passwd"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /../etc/passwd was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /../etc/passwd was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/../etc/passwd",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/login/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /login/ was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /login/ was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/login/",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/a b\""
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /a b was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /a b was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/a b",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/<b>\""
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /<b> was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /<b> was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/<b>",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://web01.studiopixel.local/absent"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at web01.studiopixel.local Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at web01.studiopixel.local Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/absent",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:80/absent"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE HTML PUBLIC \"-//IETF//DTD HTML 2.0//EN\">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL /absent was not found on this server.</p>\n<hr>\n<address>Apache/2.4.52 (Ubuntu) Server at 10.10.0.10 Port 80</address>\n</body></html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/absent"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/admin/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/index.html/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/../etc/passwd"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/login/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/a b\""
+      },
+      {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/<b>\""
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://web01.studiopixel.local/absent"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10:80/absent"
+      }
+    ]
+  }
+}

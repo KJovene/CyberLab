@@ -1,0 +1,308 @@
+{
+  "version": 1,
+  "name": "hint-commande",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 1/3 – Lire ton ordre de mission] Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 1/3 – Lire ton ordre de mission] Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 2/3 – Lire ton ordre de mission] La commande « ls » liste les fichiers du dossier courant, et « cat » en affiche le contenu. Le fichier s'appelle mission.txt.",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 2/3 – Lire ton ordre de mission] La commande « ls » liste les fichiers du dossier courant, et « cat » en affiche le contenu. Le fichier s'appelle mission.txt."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint 3"
+      },
+      "output": {
+        "stdout": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  hint\nDonne un indice sur l'objectif en cours.\nTape « man hint » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  hint\nDonne un indice sur l'objectif en cours.\nTape « man hint » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint -x"
+      },
+      "output": {
+        "stdout": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 3/3 – Lire ton ordre de mission] Tape exactement : cat mission.txt"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 1/3 – Scanner la machine cible] Tu cherches les services qui tournent sur la cible. L'outil de référence pour découvrir les ports ouverts s'appelle nmap, et tu peux lire « man nmap ».",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 1/3 – Scanner la machine cible] Tu cherches les services qui tournent sur la cible. L'outil de référence pour découvrir les ports ouverts s'appelle nmap, et tu peux lire « man nmap »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "scanner",
+          "level": 1
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 6,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "hint 3"
+      },
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "hint --help"
+      },
+      {
+        "type": "cmd",
+        "line": "hint -x"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "hint"
+      }
+    ]
+  }
+}

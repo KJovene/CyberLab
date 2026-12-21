@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "name": "flag-mauvais",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB{faux}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit cyberlab{premier_contact_reussi}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit premier_contact_reussi"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB{réussi}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit 'CYBERLAB{🔑}'"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit -x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB{premier_contact_reussi} CYBERLAB{premier_contact_reussi}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB {premier_contact_reussi}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB{faux}"
+      },
+      {
+        "type": "cmd",
+        "line": "submit cyberlab{premier_contact_reussi}"
+      },
+      {
+        "type": "cmd",
+        "line": "submit premier_contact_reussi"
+      },
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB"
+      },
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB{réussi}"
+      },
+      {
+        "type": "cmd",
+        "line": "submit 'CYBERLAB{🔑}'"
+      },
+      {
+        "type": "cmd",
+        "line": "submit -x"
+      },
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB{premier_contact_reussi} CYBERLAB{premier_contact_reussi}"
+      },
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB {premier_contact_reussi}"
+      }
+    ]
+  }
+}

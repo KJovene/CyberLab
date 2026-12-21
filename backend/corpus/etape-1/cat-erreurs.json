@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "name": "cat-erreurs",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent.txt autre"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: absent.txt: No such file or directory\ncat: autre: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent.txt: No such file or directory\ncat: autre: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /etc: Is a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /etc: Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat ."
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: .: Is a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: .: Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /: Is a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /: Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat \"\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: : Is a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: : Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: mission.txt/: Not a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: mission.txt/: Not a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt/x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: mission.txt/x: Not a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: mission.txt/x: Not a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /absent/x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /absent/x: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /absent/x: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /root"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /root: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /root: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /root/flag.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /root/flag.txt: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /root/flag.txt: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat absent"
+      },
+      {
+        "type": "cmd",
+        "line": "cat absent.txt autre"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc"
+      },
+      {
+        "type": "cmd",
+        "line": "cat ."
+      },
+      {
+        "type": "cmd",
+        "line": "cat /"
+      },
+      {
+        "type": "cmd",
+        "line": "cat \"\""
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt/"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt/x"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /absent/x"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /root"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /root/flag.txt"
+      }
+    ]
+  }
+}

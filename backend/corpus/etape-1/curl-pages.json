@@ -1,0 +1,464 @@
+{
+  "version": 1,
+  "name": "curl-pages",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl 10.10.0.10"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl 10.10.0.10/index.html"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/index.html",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl 10.10.0.10:80/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl HTTP://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://web01.studiopixel.local/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://WEB01.studiopixel.local/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <form method=\"POST\" action=\"/login\">\n    <label>Utilisateur <input type=\"text\" name=\"user\"></label>\n    <label>Mot de passe <input type=\"password\" name=\"pass\"></label>\n    <button type=\"submit\">Se connecter</button>\n  </form>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/#haut\""
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/?page=1&tri=nom\""
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10?page=1\""
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10//index.html"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "//index.html",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "curl 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "curl 10.10.0.10/index.html"
+      },
+      {
+        "type": "cmd",
+        "line": "curl 10.10.0.10:80/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl HTTP://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://web01.studiopixel.local/"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://WEB01.studiopixel.local/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/#haut\""
+      },
+      {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10/?page=1&tri=nom\""
+      },
+      {
+        "type": "cmd",
+        "line": "curl \"http://10.10.0.10?page=1\""
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10//index.html"
+      },
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/ http://10.10.0.10/login"
+      }
+    ]
+  }
+}

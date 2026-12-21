@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "name": "curl-connexion-refusee",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -i -d \"user=webadmin&pass=faux\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 401 Unauthorized\r\nDate: Tue, 08 Dec 2026 13:32:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 230\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 401 Unauthorized\r\nDate: Tue, 08 Dec 2026 13:32:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 230\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 401
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -i -d user=webadmin http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 401 Unauthorized\r\nDate: Tue, 08 Dec 2026 13:32:02 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 230\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 401 Unauthorized\r\nDate: Tue, 08 Dec 2026 13:32:02 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 230\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d pass=Pixel2024! http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=&pass=\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=Webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=pixel2024!\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=admin&pass=admin\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Connexion</title></head>\n<body>\n  <h1>Espace administration</h1>\n  <p>Identifiants invalides</p>\n  <a href=\"/login\">Réessayer</a>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl -i -d \"user=webadmin&pass=faux\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -i -d user=webadmin http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d pass=Pixel2024! http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=&pass=\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=Webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=pixel2024!\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"\" http://10.10.0.10/login"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=admin&pass=admin\" http://10.10.0.10/login"
+      }
+    ]
+  }
+}

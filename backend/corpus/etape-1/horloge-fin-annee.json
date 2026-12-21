@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "name": "horloge-fin-annee",
+  "mission": "initiation",
+  "startedAt": "2026-12-31T23:59:58.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Thu, 31 Dec 2026 23:59:59 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Thu, 31 Dec 2026 23:59:59 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap 10.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2027-01-01 00:00 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nNot shown: 998 closed tcp ports (reset)\nPORT   STATE SERVICE\n22/tcp open  ssh\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2027-01-01 00:00 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nNot shown: 998 closed tcp ports (reset)\nPORT   STATE SERVICE\n22/tcp open  ssh\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.10"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 22
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Fri, 01 Jan 2027 00:00:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Fri, 01 Jan 2027 00:00:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -sn 10.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2027-01-01 00:00 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nNmap done: 1 IP address (1 host up) scanned in 0.11 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2027-01-01 00:00 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nNmap done: 1 IP address (1 host up) scanned in 0.11 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.10"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 2,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -sn 10.10.0.10"
+      }
+    ]
+  }
+}

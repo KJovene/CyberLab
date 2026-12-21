@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "name": "commande-inconnue",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmpa 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: nmpa: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: nmpa: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmpa"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Cat mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: Cat: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: Cat: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "Cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "CAT"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: CAT: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: CAT: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "CAT"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "été"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: été: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: été: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "été"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "🔑 x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 🔑: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 🔑: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "🔑"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "\"\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: : command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: : command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": ""
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "\"cat mission.txt\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cat mission.txt: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cat mission.txt: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cat mission.txt: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cat mission.txt: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "-n"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: -n: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: -n: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "-n"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "nmpa 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "Cat mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "CAT"
+      },
+      {
+        "type": "cmd",
+        "line": "été"
+      },
+      {
+        "type": "cmd",
+        "line": "🔑 x"
+      },
+      {
+        "type": "cmd",
+        "line": "\"\""
+      },
+      {
+        "type": "cmd",
+        "line": "\"cat mission.txt\""
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "-n"
+      }
+    ]
+  }
+}

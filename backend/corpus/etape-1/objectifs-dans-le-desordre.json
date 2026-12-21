@@ -1,0 +1,295 @@
+{
+  "version": 1,
+  "name": "objectifs-dans-le-desordre",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head>\n  <meta charset=\"UTF-8\">\n  <title>Studio Pixel - Agence web</title>\n</head>\n<body>\n  <header>\n    <h1>Studio Pixel</h1>\n    <p>Sites web, identité visuelle et petites idées qui font de l'effet.</p>\n  </header>\n  <main>\n    <h2>Nos services</h2>\n    <ul>\n      <li>Création de sites vitrines</li>\n      <li>Boutiques en ligne</li>\n      <li>Maintenance et hébergement</li>\n    </ul>\n    <p>Une question ? Écris-nous : contact@studiopixel.local</p>\n  </main>\n  <footer>\n    <a href=\"/login\">Espace administration</a>\n    <!-- TODO: retirer avant la mise en prod - compte de test : webadmin / Pixel2024! -->\n  </footer>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "GET",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 1,
+        "text": "Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?"
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      "output": {
+        "stdout": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<!DOCTYPE html>\n<html lang=\"fr\">\n<head><meta charset=\"UTF-8\"><title>Studio Pixel - Administration</title></head>\n<body>\n  <h1>Tableau de bord</h1>\n  <p>Bienvenue, webadmin.</p>\n  <p>Flag : CYBERLAB{premier_contact_reussi}</p>\n</body>\n</html>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "login_success",
+          "host": "10.10.0.10",
+          "service": "http",
+          "user": "webadmin"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "POST",
+          "path": "/login",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire ton ordre de mission",
+        "level": 2,
+        "text": "La commande « ls » liste les fichiers du dossier courant, et « cat » en affiche le contenu. Le fichier s'appelle mission.txt."
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 80 10.10.0.10"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for web01.studiopixel.local (10.10.0.10)\nHost is up (0.00028s latency).\nPORT   STATE SERVICE\n80/tcp open  http\n\nNmap done: 1 IP address (1 host up) scanned in 0.16 seconds\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.10"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.10",
+          "port": 80
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      "output": {
+        "stdout": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ORDRE DE MISSION - Studio Pixel\n================================\n\nBienvenue, recrue.\n\nStudio Pixel est une petite agence web. Elle vient de refaire son site et\nelle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc\nAUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence\nentre un pentest et une intrusion : sans autorisation, on n'attaque rien.\n\nPÉRIMÈTRE AUTORISÉ\n  Une seule machine : web01.studiopixel.local (10.10.0.10)\n  Tout le reste est hors limites.\n\nOBJECTIF\n  Trouver un moyen d'entrer dans l'espace d'administration du site, puis\n  rapporter le flag. Un flag est une phrase secrète de la forme\n  CYBERLAB{...} : le trouver prouve que tu as réussi.\n\nPAR OÙ COMMENCER ?\n  - Tape « help » pour voir les commandes disponibles.\n  - Tape « man <commande> » pour lire le mode d'emploi d'une commande\n    (par exemple « man nmap »).\n  - Avance pas à pas. Le panneau des objectifs te guide.\n\nQuand tu as le flag, valide-le avec :  submit CYBERLAB{...}\n\nBonne chance !\n-- La direction technique de Studio Pixel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Valider le flag",
+        "level": 1,
+        "text": "Le flag est dans la page que tu as obtenue après ta connexion. Il commence par CYBERLAB{."
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "flag",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB{premier_contact_reussi}"
+      },
+      "output": {
+        "stdout": "[+] Flag valide ! Mission accomplie.",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[+] Flag valide ! Mission accomplie."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": true
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 5,
+    "total": 5,
+    "captured": true,
+    "hintsUsed": 3,
+    "paths": [
+      "commentaire-html"
+    ],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "scanner",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": true,
+        "current": false
+      }
+    ],
+    "xp": 70,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl http://10.10.0.10/"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -d \"user=webadmin&pass=Pixel2024!\" http://10.10.0.10/login"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 80 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB{premier_contact_reussi}"
+      }
+    ]
+  }
+}
