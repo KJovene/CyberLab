@@ -25,6 +25,8 @@ export const NMAP_SCENARIOS: Scenario[] = [
     `nmap -p 100-124 ${IP}`,
     `nmap -p 100-125 ${IP}`,
     `nmap -p 79-81,80-82,22 ${IP}`,
+    `nmap -p 080 ${IP}`,
+    `nmap -p 1-65535 ${IP}`,
   ]),
   play("nmap-ports-invalides", "-p refusé", [
     `nmap -p abc ${IP}`,
@@ -38,6 +40,8 @@ export const NMAP_SCENARIOS: Scenario[] = [
     `nmap -p "80 443" ${IP}`,
     `nmap ${IP} -p`,
     `nmap -p ${IP}`,
+    `nmap -p 0-5 ${IP}`,
+    `nmap -p ٣ ${IP}`,
     `nmap -p 99999999999999999999 ${IP}`,
   ]),
   play("nmap-reseau", "réseau /24, avec et sans -sn", ["nmap 10.10.0.0/24", "nmap -sn 10.10.0.0/24", "nmap -p 80 10.10.0.10/24", "nmap -sV 10.10.0.0/24", "nmap 192.168.1.0/24", "nmap -sn 192.168.1.0/24"]),

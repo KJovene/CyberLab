@@ -33,17 +33,61 @@ Un fichier par scénario, décrit par le type `CorpusFile` de `tools/corpus/reco
 - rejouer `final.actions` depuis `startedAt` redonne les mêmes événements et le même état ;
 - `chunks` (dans une sortie) donne l'ordre d'affichage : les erreurs d'une commande avant sa sortie.
 
+## Comparaison
+
+Deux résultats sont égaux s'ils ont la même **valeur JSON**, jamais le même texte : les nombres se comparent comme des
+`f64` (`1e21` et `1e+21`, `1` et `1.0` sont égaux), l'ordre des clés ne compte pas, l'écriture des caractères non plus
+(`\u00e9` et `é`). L'ordre des listes compte, et le contenu des chaînes doit être identique au caractère près.
+
+## Actions inconnues
+
+`action-inconnue-json` rassemble des valeurs à conserver sans perte : entiers jusqu'à 2^53-1, décimaux, grand exposant,
+imbrications, caractères de contrôle, clé vide, clé `__proto__`.
+
+Refusées par le serveur, 400 (`RunActionsSchema`), donc absentes de ces scénarios :
+
+- une action qui n'est pas un objet (nombre, texte, liste, `null`) ;
+- un objet sans `type`, ou dont le `type` n'est pas un texte de 1 à 64 caractères ;
+- une action inconnue de plus de 2 048 octets en JSON ;
+- un type connu mal formé (`{"type":"cmd","line":42}`). Une sauvegarde déjà en base qui en contient reste lisible :
+  c'est ce que couvre `action-mal-formee`.
+
+Le serveur actuel accepte une clé `__proto__` au premier niveau d'une action, mais la retire en l'enregistrant ; le
+moteur, et donc le corpus, la garde.
+
 ## Portée de l'étape 1
 
 Mission « Premier contact », commandes `cat`, `nmap`, `curl`, `submit`, `hint`, et noms de commande inconnus. Syntaxe :
-mots, guillemets simples et doubles, échappements. Les tubes, redirections, variables, motifs, accolades à développer,
-`~`, `;`, `&`, commentaires et l'historique (`!!`) attendent les étapes suivantes.
+mots séparés par des espaces ou des tabulations, guillemets simples et doubles, échappements. Un guillemet jamais
+fermé donne l'erreur de bash.
+
+Le moteur Rust refuse tout le reste avec « (CyberLab) pas encore porté : … », jamais avec un résultat approché :
+
+| Forme | Exemples |
+|---|---|
+| tubes, listes, tâches de fond, sous-shells | `\|`, `\|\|`, `\|&`, `;`, `;;`, `&`, `&&`, `(`, `)` |
+| redirections | `>`, `>>`, `<`, `2>`, `&>`, `<<`, `<<<` |
+| variables et substitutions, même entre guillemets doubles | `$X`, `${X}`, `$?`, `$(…)`, `$((…))`, `` `…` `` |
+| guillemets spéciaux | `$'…'`, `$"…"` |
+| motifs non protégés | `*`, `?`, `[`, `]` (aussi dans une adresse : `curl http://10.10.0.10/?a=1`) |
+| accolades à développer | `{a,b}`, `{1..5}` (mais `CYBERLAB{flag}` est un mot ordinaire) |
+| `~` en tête d'un mot, même protégé | `~/mission.txt`, `'~'` |
+| commentaires | `#` en début de mot |
+| affectations en tête de ligne | `A=1`, `A=1 cat` |
+| retours à la ligne | dans la ligne, dans des guillemets, ou après une barre oblique inverse |
+| historique, même entre guillemets doubles | `!!`, `!n`, `!texte`, `^a^b` en début de ligne |
+| commandes existantes pas encore portées, mots-clés du shell, commandes données par leur chemin | `ls`, `man`, `for`, `/usr/bin/cat` |
+
+Un `!` reste un simple caractère entre guillemets simples, après une barre oblique inverse, en fin de ligne, devant un
+blanc ou `=`, et devant le `"` qui ferme des guillemets doubles. `tools/corpus/record.test.ts`
+vérifie qu'aucun scénario n'utilise une forme de ce tableau.
 
 ## Base d'essai `../fixtures/legacy.db`
 
 Base SQLite créée par l'application actuelle, avec ses migrations et ses empreintes de mot de passe. Elle est en lecture
-seule : un test travaille toujours sur une copie. Les comptes sont fictifs ; leurs mots de passe sont dans
-`tools/corpus/fixtureDb.ts`.
+seule : un test travaille toujours sur une copie. Elle n'est refaite (`npm run fixture:db`) que si le schéma de la base
+actuelle change : chaque génération donne d'autres identifiants, sels et jetons, donc un fichier différent.
+Les comptes sont fictifs ; leurs mots de passe sont dans `tools/corpus/fixtureDb.ts`.
 
 - Alice : « Premier contact » réussie une première fois avec un indice (progression de 90 XP), puis recommencée, à 3
   objectifs sur 5.

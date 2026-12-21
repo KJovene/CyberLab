@@ -4,6 +4,7 @@
  * dépend d'autre chose (autre commande, tube, redirection, variable, motif…) attend une étape suivante :
  * `record.test.ts` le vérifie.
  */
+import type { SavedAction } from "@/engine/game/runActions";
 import { GENERATED_SCENARIOS } from "./generated";
 import { CURL_SCENARIOS, NMAP_SCENARIOS } from "./networkScenarios";
 import { FLAG, hint, IP, LOGIN, play, repeat, SOLUTION, SUBMIT, URL, type Scenario } from "./scenario";
@@ -17,7 +18,18 @@ function line500(before: string, fill: string, after = ""): string {
 const LONG_NAME = line500("", "x");
 
 /** Commandes qui n'existent dans aucune étape : « command not found ». */
-export const UNKNOWN_COMMANDS = ["nmpa", "Cat", "CAT", "été", "🔑", "", "cat mission.txt", "cat\u00a0mission.txt", "-n", LONG_NAME];
+export const UNKNOWN_COMMANDS = ["nmpa", "Cat", "CAT", "été", "🔑", "", "cat mission.txt", "cat\u00a0mission.txt", "hint\u00a0", "\u0085", "\u180e", "-n", LONG_NAME];
+
+/**
+ * Actions inconnues aux valeurs JSON variées, acceptées par le serveur actuel. Écrites en JSON : dans un objet
+ * JavaScript, `__proto__` désignerait le prototype au lieu d'une clé.
+ */
+const FOREIGN_JSON = JSON.parse(String.raw`[
+  { "type": "nombres", "valeurs": [0, -1, 4294967296, 9007199254740991, -9007199254740991, 0.1, -2.5, 1e21, 1.5e-7] },
+  { "type": "imbrique", "objet": { "a": { "b": [[], {}, [null, true, false, { "c": "" }]] } }, "vide": null },
+  { "type": "textes", "accent": "\u00e9t\u00e9 é", "emoji": "🔑 👩‍💻", "controle": "\u0000\u0001\u001f\u2028", "echappe": "\"\\\/\n\t", "clé é🔑": 1 },
+  { "type": "cles", "": "clé vide", "10": "dix", "2": "deux", "__proto__": { "a": 1 }, "constructor": "x", "dedans": { "__proto__": 1, "": 2 } }
+]`) as SavedAction[];
 
 const GAME: Scenario[] = [
   play("solution", "chemin de solution, sans indice", SOLUTION),
@@ -71,6 +83,11 @@ const GAME: Scenario[] = [
     `curl -I ${URL}/`,
     hint,
     ...SOLUTION.slice(1),
+  ]),
+  play("action-inconnue-json", "actions inconnues : grands nombres, imbrications, échappements, clé vide et __proto__", [
+    "cat /etc/hosts",
+    ...FOREIGN_JSON,
+    `curl -I ${URL}/`,
   ]),
   play("action-mal-formee", "type connu mais mal formé : gardé tel quel, jamais exécuté", [
     "cat mission.txt",
@@ -128,6 +145,19 @@ const CAT: Scenario[] = [
 
 const SHELL: Scenario[] = [
   play("ligne-vide", "ligne vide ou blanche : ni journal, ni événement, ni pas d'horloge", ["", "   ", "\t", "\u00a0", `curl -I ${URL}/`, "", `curl -I ${URL}/`]),
+  play("ligne-blanche-unicode", "blancs du trim de JavaScript : U+0085 et U+180E n'en sont pas ; U+00A0 ne sépare pas les mots", [
+    "\ufeff",
+    `curl -I ${URL}/`,
+    "\u0085",
+    `curl -I ${URL}/`,
+    "\u2028",
+    "\u3000",
+    "\u2003",
+    `curl -I ${URL}/`,
+    "\u180e",
+    "hint\u00a0",
+    `curl -I ${URL}/`,
+  ]),
   play("commande-inconnue", "command not found", ["nmpa 10.10.0.10", "Cat mission.txt", "CAT", "été", "🔑 x", '""', '"cat mission.txt"', "cat\u00a0mission.txt", "-n"]),
   play("ligne-500", "lignes de 500 caractères (unités UTF-16)", [
     line500("cat ", "a"),
@@ -169,6 +199,7 @@ const SHELL: Scenario[] = [
     `cat '!!' '!cat'`,
     "cat '`x`' '$(x)' '(x)'",
   ]),
+  play("point-d-exclamation", "« ! » simple caractère : en fin de mot, devant une espace ou « = »", ["cat a!", "cat a! b", "cat a!=b", "cat !"]),
   play("guillemet-ouvert", "guillemet jamais fermé : erreur d'analyse, code 2, journalisée", ['cat "mission.txt', "cat 'mission.txt", `submit "${FLAG}`, `cat l'ordre`, `curl -I ${URL}/`]),
   play("accents-emojis", "accents, apostrophes et emojis dans chaque commande", [
     "cat é.txt",
@@ -196,6 +227,7 @@ const SHELL: Scenario[] = [
     "submit faux",
     "submit faux",
   ]),
+  play("horloge-actions", "commande hint et commande inconnue : une seconde chacune", [`curl -I ${URL}/`, "hint", `curl -I ${URL}/`, "nmpa", `curl -I ${URL}/`]),
   play("horloge-fin-annee", "une seconde par action : passage à l'année suivante", [`curl -I ${URL}/`, `nmap ${IP}`, `curl -I ${URL}/`, `nmap -sn ${IP}`], "2026-12-31T23:59:58.000Z"),
   play("horloge-29-fevrier", "année bissextile, millisecondes", [`curl -I ${URL}/`, `curl -I ${URL}/`, `nmap -sn ${IP}`], "2028-02-29T23:59:58.750Z"),
   play("horloge-bornes-basse", "première date acceptée", [`curl -I ${URL}/`, `nmap -sn ${IP}`], "2000-01-01T00:00:00.000Z"),

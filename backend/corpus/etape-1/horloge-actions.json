@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "name": "horloge-actions",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:01 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 1/3 – Lire ton ordre de mission] Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 1/3 – Lire ton ordre de mission] Ton ordre de mission est un fichier texte dans ton dossier personnel. Quelle commande permet d'afficher le contenu d'un fichier ?"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "lire-ordre",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:03 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:03 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmpa"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: nmpa: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: nmpa: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmpa"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:05 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:05 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 1,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      {
+        "type": "cmd",
+        "line": "nmpa"
+      },
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      }
+    ]
+  }
+}

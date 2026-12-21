@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "name": "action-inconnue-json",
+  "mission": "initiation",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/hosts"
+      },
+      "output": {
+        "stdout": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "127.0.0.1 localhost\n10.10.0.2 kali\n10.10.0.10 web01.studiopixel.local\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/hosts"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "nombres",
+        "valeurs": [
+          0,
+          -1,
+          4294967296,
+          9007199254740991,
+          -9007199254740991,
+          0.1,
+          -2.5,
+          1e+21,
+          1.5e-7
+        ]
+      },
+      "output": null,
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "imbrique",
+        "objet": {
+          "a": {
+            "b": [
+              [],
+              {},
+              [
+                null,
+                true,
+                false,
+                {
+                  "c": ""
+                }
+              ]
+            ]
+          }
+        },
+        "vide": null
+      },
+      "output": null,
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "textes",
+        "accent": "été é",
+        "emoji": "🔑 👩‍💻",
+        "controle": "\u0000\u0001\u001f ",
+        "echappe": "\"\\/\n\t",
+        "clé é🔑": 1
+      },
+      "output": null,
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "2": "deux",
+        "10": "dix",
+        "type": "cles",
+        "": "clé vide",
+        "__proto__": {
+          "a": 1
+        },
+        "constructor": "x",
+        "dedans": {
+          "__proto__": 1,
+          "": 2
+        }
+      },
+      "output": null,
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      },
+      "output": {
+        "stdout": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:06 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 13:32:06 GMT\r\nServer: Apache/2.4.52 (Ubuntu)\r\nContent-Length: 678\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "curl"
+        },
+        {
+          "type": "http_request",
+          "host": "10.10.0.10",
+          "port": 80,
+          "method": "HEAD",
+          "path": "/",
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 5,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "lire-ordre",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "scanner",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "visiter",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "connexion",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat /etc/hosts"
+      },
+      {
+        "type": "nombres",
+        "valeurs": [
+          0,
+          -1,
+          4294967296,
+          9007199254740991,
+          -9007199254740991,
+          0.1,
+          -2.5,
+          1e+21,
+          1.5e-7
+        ]
+      },
+      {
+        "type": "imbrique",
+        "objet": {
+          "a": {
+            "b": [
+              [],
+              {},
+              [
+                null,
+                true,
+                false,
+                {
+                  "c": ""
+                }
+              ]
+            ]
+          }
+        },
+        "vide": null
+      },
+      {
+        "type": "textes",
+        "accent": "été é",
+        "emoji": "🔑 👩‍💻",
+        "controle": "\u0000\u0001\u001f ",
+        "echappe": "\"\\/\n\t",
+        "clé é🔑": 1
+      },
+      {
+        "2": "deux",
+        "10": "dix",
+        "type": "cles",
+        "": "clé vide",
+        "__proto__": {
+          "a": 1
+        },
+        "constructor": "x",
+        "dedans": {
+          "__proto__": 1,
+          "": 2
+        }
+      },
+      {
+        "type": "cmd",
+        "line": "curl -I http://10.10.0.10/"
+      }
+    ]
+  }
+}

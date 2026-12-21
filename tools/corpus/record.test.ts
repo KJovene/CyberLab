@@ -7,6 +7,7 @@ import type { Word } from "@/engine/shell/ast";
 import { lex, type Token } from "@/engine/shell/lexer";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { getMission } from "@/missions";
+import { RunActionsSchema } from "@/server/progress";
 import { checkCorpus, CORPUS_DIR, recordScenario, serializeCorpusFile } from "./record";
 import { SCENARIOS, UNKNOWN_COMMANDS } from "./scenarios";
 
@@ -54,6 +55,38 @@ describe("enregistrement", () => {
       for (const s of foreign) expect(s, name).toMatchObject({ output: null, events: [] });
       expect(final.actions, name).toEqual(steps.map((s) => s.action));
     }
+  });
+
+  it("une action inconnue garde toutes ses valeurs JSON : nombres, imbrications, échappements, clés particulières", () => {
+    const { final } = JSON.parse(serializeCorpusFile(fileOf("action-inconnue-json")));
+    const foreign = final.actions.filter((a: { type: string }) => a.type !== "cmd");
+    const text = JSON.stringify(foreign);
+    for (const value of ["9007199254740991", "-9007199254740991", "1e+21", "0.1", "null", "true", "false", "[]", "{}", "é", "🔑", "\\u0001", "\\u001f", '"":', '"__proto__":']) {
+      expect(text, value).toContain(value);
+    }
+    expect(foreign.some((a: object) => Object.hasOwn(a, "__proto__"))).toBe(true);
+  });
+
+  it("actions inconnues du corpus acceptées par le serveur actuel ; celles qu'il refuse (400) n'y sont pas", () => {
+    for (const s of SCENARIOS.filter((s) => s.name.startsWith("action-inconnue"))) {
+      expect(RunActionsSchema.safeParse(s.actions).success, s.name).toBe(true);
+    }
+    for (const refused of [1, null, "x", [], {}, { type: 3 }, { type: "" }, { type: "x".repeat(65) }, { type: "x", v: "x".repeat(2048) }, { type: "cmd", line: 42 }]) {
+      expect(RunActionsSchema.safeParse([refused]).success, JSON.stringify(refused)?.slice(0, 40)).toBe(false);
+    }
+  });
+
+  it("ligne blanche au sens de JavaScript : ni journal ni horloge ; sinon commande inconnue, journalisée", () => {
+    const { steps, final } = fileOf("ligne-blanche-unicode");
+    const exitCodes = Object.fromEntries(steps.flatMap((s) => (s.output && "exitCode" in s.output && s.action.type === "cmd" ? [[s.action.line, s.output.exitCode]] : [])));
+    expect(exitCodes).toMatchObject({ "\ufeff": 0, "\u2028": 0, "\u3000": 0, "\u2003": 0, "\u0085": 127, "\u180e": 127, "hint\u00a0": 127 });
+    expect(final.hintsUsed).toBe(0);
+    expect(final.actions.map((a) => ("line" in a ? String(a.line) : a.type)).filter((l) => !l.startsWith("curl"))).toEqual(["\u0085", "\u180e", "hint\u00a0"]);
+  });
+
+  it("une commande hint et une commande inconnue avancent l'horloge d'une seconde", () => {
+    const dates = fileOf("horloge-actions").steps.flatMap((s) => (s.output && "stdout" in s.output ? (/Date: .* (\S+) GMT/.exec(s.output.stdout)?.[1] ?? []) : []));
+    expect(dates).toEqual(["13:32:01", "13:32:03", "13:32:05"]);
   });
 
   it("refuse d'enregistrer une action qui n'est pas portée à cette étape", () => {
@@ -106,6 +139,8 @@ const wordText = (word: Word) =>
 
 /** Raison pour laquelle une ligne sort de la syntaxe portée à l'étape 1, sinon `null`. */
 function outOfScope(line: string): string | null {
+  if (line.includes("\n")) return "retour à la ligne";
+  if (line.startsWith("^")) return "historique";
   const result = lex(line);
   // Guillemet jamais fermé : seule erreur d'analyse de la syntaxe portée.
   if (!result.ok) return /matching `['"]'$/.test(result.error) ? null : result.error;
@@ -117,6 +152,8 @@ function outOfScope(line: string): string | null {
   for (const { word } of words) {
     // Même protégé : le système de fichiers actuel développe lui aussi un « ~ » en tête de chemin.
     if (wordText(word).startsWith("~")) return "tilde";
+    // Lecture de gauche à droite : chaque partie protégée est réduite à son guillemet ouvrant.
+    if (/\$['"]/.test(word.raw.replace(/\\.|'[^']*'|"(?:\\.|[^"\\])*"/g, (m) => (m[0] === "\\" ? "" : m[0])))) return "$'…' ou $\"…\"";
     for (const s of word.segments) {
       if (s.kind === "param" || s.kind === "subst") return "développement";
       if (s.kind === "double" && s.parts.some((p) => p.kind !== "literal")) return "développement entre guillemets";
@@ -152,9 +189,11 @@ describe("portée des scénarios (étape 1)", () => {
   it("syntaxe portée seulement : mots, guillemets simples et doubles, échappements", () => {
     expect(allLines.flatMap((l) => (outOfScope(l) === null ? [] : [[l, outOfScope(l)]]))).toEqual([]);
     // Le contrôle lui-même refuse bien le reste.
-    for (const l of ["cat a | cat", "cat > f", "cat $X", "cat *.txt", "cat a; cat b", "cat a & ", "cat # x", "cat ~/a", "cat '~'", "cat {a,b}", "cat !!", "A=1 cat", 'cat "$X"', "cat `x`"]) {
+    for (const l of ["cat a | cat", "cat > f", "cat $X", "cat *.txt", "cat a; cat b", "cat a & ", "cat # x", "cat ~/a", "cat '~'", "cat {a,b}", "cat !!", "A=1 cat", 'cat "$X"', "cat `x`", "cat $'a'", 'cat $"a"', "cat x$'\\n'", "cat a\\\nb", "cat a\nb", 'cat "a\nb"', "^a^b"]) {
       expect(outOfScope(l), l).not.toBeNull();
     }
+    // … et laisse passer un « $ » ou un « ! » qui n'est qu'un caractère.
+    for (const l of [`cat 'a$'"b"`, `cat "a$"'b'`, `cat \\$'a'`, "cat a!", "cat a! b", "cat a!=b"]) expect(outOfScope(l), l).toBeNull();
   });
 
   it("commandes portées seulement, plus des noms inconnus déclarés", () => {
@@ -179,6 +218,7 @@ describe("portée des scénarios (étape 1)", () => {
     for (const o of getMission("initiation")!.objectives) for (const level of [1, 2, 3]) expect(hints).toContain(`${o.label}/${level}`);
     const submitted = fileOf("flag-deux-fois").steps.filter((s) => s.events.some((e) => e.type === "flag_submitted" && e.correct));
     expect(submitted).toHaveLength(2);
+    for (const l of ["cat a!", "cat a! b", "cat a!=b", ...["٣", "0-5", "080", "1-65535"].map((p) => `nmap -p ${p} 10.10.0.10`)]) expect(allLines).toContain(l);
     expect(fileOf("flag-mauvais").final.captured).toBe(false);
   });
 });

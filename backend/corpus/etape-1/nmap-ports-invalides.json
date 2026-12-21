@@ -232,6 +232,46 @@
     {
       "action": {
         "type": "cmd",
+        "line": "nmap -p 0-5 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p ٣ 10.10.0.10"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Your port specifications are illegal.  Example of proper form: \"-100,200-1024,T:3000-4000,U:60000-\"\nQUITTING!"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
         "line": "nmap -p 99999999999999999999 10.10.0.10"
       },
       "output": {
@@ -328,6 +368,14 @@
       {
         "type": "cmd",
         "line": "nmap -p 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 0-5 10.10.0.10"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p ٣ 10.10.0.10"
       },
       {
         "type": "cmd",
