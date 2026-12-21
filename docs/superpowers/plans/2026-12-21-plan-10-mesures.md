@@ -1,6 +1,8 @@
 # Plan 10 — Mesures de l'étape 1
 
-Mesuré le 21 décembre 2026 sur « Premier contact », versions de production des deux applications.
+Mesuré le 21 décembre 2026 sur « Premier contact », versions de production des deux applications, avec le moteur du commit `f25ff6d`. Après les
+dernières corrections du moteur (`609f83c`), le module pèse 326,7 Kio brut et 144,5 Kio en gzip, soit 0,7 % de plus ; les durées n'ont pas été
+remesurées.
 
 **Conclusion : continuer.** Aucun des deux points d'arrêt de la [conception](../specs/2026-12-21-refonte-rust-design.md) n'est atteint.
 
