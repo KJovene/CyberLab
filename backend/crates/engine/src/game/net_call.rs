@@ -1,13 +1,13 @@
 use serde_json::{Map, Value};
 
-use super::rules::{json, utf16_length};
+use crate::text::utf16_length;
 
 const MAX_CALL_LENGTH: usize = 8_192;
 const MAX_HOST_LENGTH: usize = 253;
 const MAX_METHOD_LENGTH: usize = 16;
 
 /// Appel réseau d'un script, tel que le navigateur l'enregistre : rien ne manque et rien n'est en trop.
-pub(super) fn is_valid_net_call(call: &Value) -> bool {
+pub fn is_valid_net_call(call: &Value) -> bool {
     let Some(fields) = call.as_object() else {
         return false;
     };
@@ -33,7 +33,7 @@ pub(super) fn is_valid_net_call(call: &Value) -> bool {
     is_well_formed
         && text(fields, "host")
             .is_some_and(|host| (1..=MAX_HOST_LENGTH).contains(&utf16_length(host)))
-        && utf16_length(&json(call)) <= MAX_CALL_LENGTH
+        && utf16_length(&call.to_string()) <= MAX_CALL_LENGTH
 }
 
 fn text<'a>(fields: &'a Map<String, Value>, name: &str) -> Option<&'a str> {
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn un_appel_est_limite_a_8192_unites_utf_16() {
-        let empty = json(&changed(&tcp(), "send", Some(json!("")))).len();
+        let empty = changed(&tcp(), "send", Some(json!(""))).to_string().len();
         let sending = |length| changed(&tcp(), "send", Some(json!("é".repeat(length))));
         assert!(is_valid_net_call(&sending(8_192 - empty)));
         assert!(!is_valid_net_call(&sending(8_193 - empty)));

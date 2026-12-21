@@ -35,13 +35,18 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 
 | Module | Rôle |
 |---|---|
-| `game` | la partie (`MissionRun`), son journal, son score, son rejeu |
+| `game` | la partie (`MissionRun`), son journal et les limites de ses actions, son score, son rejeu |
 | `mission` | ce qu'est une mission (`Mission`) et ses règles : objectifs, flag, indices |
 | `shell` | lecture d'une ligne et mise en forme de sa sortie |
-| `commands` | une commande par type : un module et une ligne dans `CommandRegistry` |
+| `commands` | une commande par type : un module et une ligne dans `CommandRegistry` ; `CommandContext` est tout ce qu'elle peut lire et changer |
+| `limits` | temps d'un rejeu (`Budget`) et travail d'une ligne ; `Interruption` abandonne la ligne |
 | `services` | services simulés (`HttpService`…) et connexions vers eux |
 | `world`, `vfs` | machines, comptes et fichiers |
 | `events` | ce qui s'est passé : seule source des objectifs |
+
+Une commande vérifie le budget (`context.limits().check_budget()?`) dans toute boucle dont le joueur choisit la longueur :
+le serveur n'accorde que 3 secondes à un rejeu, et rien d'autre n'arrête une ligne trop longue. En jeu, il n'y a pas de
+budget.
 
 Une mission est un module de `missions` et une entrée dans `registry.rs`. Ce que le moteur ne sait pas encore faire
 répond « (CyberLab) pas encore porté : … ».

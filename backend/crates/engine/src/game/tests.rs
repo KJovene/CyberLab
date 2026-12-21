@@ -162,6 +162,15 @@ mod journal {
     }
 }
 
+#[test]
+fn la_liste_des_types_est_celle_des_variantes() {
+    // `serde` cite toutes les variantes quand il n'en reconnaît aucune.
+    let error = serde_json::from_value::<RunAction>(json!({ "type": "" })).unwrap_err();
+    let expected = RunAction::TYPES.map(|name| format!("`{name}`")).join(", ");
+    let message = format!("unknown variant ``, expected one of {expected}");
+    assert_eq!(error.to_string(), message);
+}
+
 mod clock {
     use super::*;
 

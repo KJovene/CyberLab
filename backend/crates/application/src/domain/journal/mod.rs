@@ -1,9 +1,7 @@
 //! Journal d'une partie envoyé par un navigateur : seule donnée acceptée de lui, tout le reste est recalculé.
 
-mod net_call;
 mod raw_list;
-mod rules;
-mod script_path;
+mod reader;
 #[cfg(test)]
 mod tests;
 
@@ -12,6 +10,7 @@ use serde_json::json;
 use thiserror::Error;
 
 use raw_list::RawList;
+use reader::ActionReader;
 
 /// Journal dont toutes les actions respectent les limites du jeu.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,7 +29,7 @@ impl RunJournal {
 
     /// Taille maximale, en octets, du JSON d'une sauvegarde (`{"actions":[…]}`). Aucun journal valable ne la
     /// dépasse, même écrit avec le plus d'échappements possible.
-    pub const MAX_JSON_BYTES: usize = rules::MAX_JSON_BYTES;
+    pub const MAX_JSON_BYTES: usize = reader::MAX_JSON_BYTES;
 
     /// Lit une liste d'actions, déjà passée par `lenient_json::repair`. Rien n'est construit au-delà de ce que les
     /// limites autorisent : un texte hostile de 16 Mo ne coûte guère plus que sa propre taille.
@@ -39,8 +38,8 @@ impl RunJournal {
         if list.length > Self::MAX_ACTIONS {
             return Err(JournalError::TooManyActions);
         }
-        let mut totals = rules::RunTotals::default();
-        let actions = list.first.iter().map(|action| totals.read(action.get()));
+        let mut reader = ActionReader::default();
+        let actions = list.first.iter().map(|action| reader.read(action.get()));
         let actions: Option<Vec<SavedAction>> = actions.collect();
         actions.map(Self).ok_or(JournalError::InvalidAction)
     }
