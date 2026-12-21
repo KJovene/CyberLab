@@ -9,7 +9,7 @@ async function violations(file: string, code: string): Promise<string[]> {
   const [result] = await eslint.lintText(code, { filePath: file });
   return (result?.messages ?? [])
     .map((message) => message.ruleId ?? message.message)
-    .filter((rule) => rule === "cyberlab/layers" || rule === "no-restricted-globals" || !rule.includes("/"))
+    .filter((rule) => rule === "cyberlab/layers" || rule.startsWith("no-restricted-") || !rule.includes("/"))
     .filter((rule) => rule !== "no-unused-vars");
 }
 
@@ -38,9 +38,24 @@ describe("couches : imports interdits", () => {
     ["export … from", `export { x } from "@/infrastructure/b";`],
     ["export * from", `export * from "@/infrastructure/b";`],
     ["import type", `import type { X } from "@/infrastructure/b";\nexport type Y = X;`],
+    ["import(`…`)", "export const load = () => import(`@/infrastructure/wasm/engine`);"],
+    ["import() calculé", `export const load = (name: string) => import("@/presentation/" + name);`],
+    ["import.meta.glob", `export const all = import.meta.glob("../infrastructure/*.ts");`],
+    ["chemin absolu de Vite", `import { x } from "/src/infrastructure/b";\nexport const y = x;`],
     ["import(…).Type", `export type Y = import("@/infrastructure/b").X;`],
   ])("la forme %s est refusée aussi", async (_form, code) => {
     expect(await violations("src/presentation/a.ts", code)).toEqual(["cyberlab/layers"]);
+  });
+});
+
+describe("couches : place des fichiers", () => {
+  it.each(["src/helpers/a.ts", "src/other.ts", "src/helpers/a.js"])("%s : dossier ou fichier inconnu, refusé même sans import", async (file) => {
+    expect(await violations(file, "export const x = 1;")).toEqual(["cyberlab/layers"]);
+  });
+
+  it.each(["src/application/a.tsx", "src/domain/a.tsx"])("%s suit les règles de sa couche", async (file) => {
+    expect(await violations(file, importing("react"))).toEqual(["cyberlab/layers"]);
+    expect(await violations(file, "export const f = () => document.title;")).toEqual(["no-restricted-globals"]);
   });
 });
 
@@ -69,6 +84,25 @@ describe("couches : accès au navigateur", () => {
     ["src/domain/a.ts", `export const f = () => document.title;`],
   ])("%s refuse %s", async (file, code) => {
     expect(await violations(file, code)).toEqual(["no-restricted-globals"]);
+  });
+
+  it.each([
+    [`window.fetch("/api/session")`, "no-restricted-properties"],
+    [`window["localStorage"].length`, "no-restricted-properties"],
+    [`globalThis.fetch("/api/session")`, "no-restricted-globals"],
+    [`self.fetch("/api/session")`, "no-restricted-globals"],
+  ])("l'interface ne contourne pas l'interdiction par %s", async (code, rule) => {
+    expect(await violations("src/presentation/a.ts", `export const f = () => ${code};`)).toEqual([rule]);
+  });
+
+  it("ni en extrayant la fonction de window", async () => {
+    expect(await violations("src/presentation/a.ts", "export const { fetch: load } = window;")).toEqual(["no-restricted-properties"]);
+  });
+
+  it("application et domaine : ni window ni globalThis", async () => {
+    for (const name of ["window", "globalThis", "self"]) {
+      expect(await violations("src/application/a.ts", `export const f = () => ${name}.fetch("/");`)).toEqual(["no-restricted-globals"]);
+    }
   });
 
   it("l'infrastructure y a droit", async () => {

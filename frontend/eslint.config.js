@@ -4,8 +4,11 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 import { layers } from "./eslint/layers.js";
 
-const BROWSER_ACCESS = ["fetch", "XMLHttpRequest", "WebAssembly", "localStorage", "sessionStorage"];
+const BROWSER_ACCESS = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebAssembly", "localStorage", "sessionStorage", "indexedDB"];
+const GLOBAL_OBJECTS = ["globalThis", "self", "global"];
 const PAGE_ACCESS = ["window", "document", "navigator", "location", "setTimeout", "setInterval", "Date", "crypto"];
+
+const USE_A_PORT = "L'interface passe par un cas d'usage ou un port.";
 
 /** @param {string[]} names @param {string} message @returns {import("eslint").Linter.RuleEntry} */
 const forbid = (names, message) => ["error", ...names.map((name) => ({ name, message }))];
@@ -20,7 +23,7 @@ export default defineConfig([
     languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly", document: "readonly", localStorage: "readonly" } },
   },
   {
-    files: ["src/**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
     plugins: { cyberlab: { rules: { layers } } },
     rules: { "cyberlab/layers": "error" },
   },
@@ -29,15 +32,18 @@ export default defineConfig([
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
   {
-    files: ["src/{domain,application}/**/*.ts"],
-    ignores: ["**/*.test.ts"],
+    files: ["src/{domain,application}/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
     rules: {
-      "no-restricted-globals": forbid([...BROWSER_ACCESS, ...PAGE_ACCESS], "Cette couche ne connaît pas le navigateur : passe par un port."),
+      "no-restricted-globals": forbid([...BROWSER_ACCESS, ...GLOBAL_OBJECTS, ...PAGE_ACCESS], "Cette couche ne connaît pas le navigateur : passe par un port."),
     },
   },
   {
     files: ["src/presentation/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
-    rules: { "no-restricted-globals": forbid(BROWSER_ACCESS, "L'interface passe par un cas d'usage ou un port.") },
+    rules: {
+      "no-restricted-globals": forbid([...BROWSER_ACCESS, ...GLOBAL_OBJECTS], USE_A_PORT),
+      "no-restricted-properties": ["error", ...BROWSER_ACCESS.map((property) => ({ object: "window", property, message: USE_A_PORT }))],
+    },
   },
 ]);

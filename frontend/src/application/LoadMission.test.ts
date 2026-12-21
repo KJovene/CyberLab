@@ -2,17 +2,24 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { MissionDto } from "@/domain/generated";
 import { ServiceUnavailableError, SignedOutError, UnknownMissionError } from "./errors";
 import { LoadMission } from "./LoadMission";
+import { RunSynchronizers } from "./RunSynchronizers";
+import { ALICE, FakeSessions, ZOE } from "./testing/FakeSessions";
+import { FakeTimer, settle } from "./testing/FakeTimer";
 import { ScriptedRunGateway } from "./testing/ScriptedRunGateway";
 
 const MISSION = { id: "initiation", title: "Premier contact", briefing: "Lis.", scope: ["10.10.0.10"] };
 const run = { readable: true as const, startedAt: "2026-12-08T13:32:00.000Z", actions: [] };
 
 let runs: ScriptedRunGateway;
+let sessions: FakeSessions;
+let saves: RunSynchronizers;
 let listError: Error | null;
 let loadMission: LoadMission;
 
 beforeEach(() => {
   runs = new ScriptedRunGateway();
+  sessions = new FakeSessions();
+  saves = new RunSynchronizers(runs, sessions, new FakeTimer());
   listError = null;
   const missions = {
     list: async () => {
@@ -20,7 +27,7 @@ beforeEach(() => {
       return { totalXp: 0, maxXp: 0, rank: { current: { id: "r", label: "R", minXp: 0 }, next: null, progress: 0 }, missions: [MISSION as MissionDto] };
     },
   };
-  loadMission = new LoadMission(missions, runs);
+  loadMission = new LoadMission(sessions, missions, runs, saves);
 });
 
 describe("LoadMission", () => {
@@ -35,8 +42,11 @@ describe("LoadMission", () => {
     expect(await loadMission.execute("autre")).toEqual({ kind: "unknown" });
   });
 
-  it("sans session : à connecter, même si l'autre lecture échoue autrement", async () => {
+  it("sans session, ou expirée entre-temps : à connecter", async () => {
     listError = new SignedOutError();
+    expect(await loadMission.execute("initiation")).toEqual({ kind: "signedOut" });
+    sessions.user = null;
+    listError = null;
     expect(await loadMission.execute("initiation")).toEqual({ kind: "signedOut" });
   });
 
@@ -48,5 +58,33 @@ describe("LoadMission", () => {
   it("une erreur imprévue n'est pas cachée", async () => {
     runs.loadError = new TypeError("bogue");
     await expect(loadMission.execute("initiation")).rejects.toThrow("bogue");
+  });
+
+  describe("partie pas encore enregistrée", () => {
+    const record = { startedAt: run.startedAt, actions: [{ type: "cmd" as const, line: "echo B" }] };
+    beforeEach(async () => {
+      runs.stored = run;
+      await loadMission.execute("initiation");
+      runs.answer({ kind: "unreachable" });
+      saves.of("initiation").start(run, () => {});
+      saves.of("initiation").schedule(record);
+      await settle();
+    });
+
+    it("est rouverte à la place de celle du serveur, plus ancienne", async () => {
+      expect(await loadMission.execute("initiation")).toMatchObject({ kind: "open", run: { readable: true, ...record } });
+    });
+
+    it("n'est pas montrée à un autre joueur", async () => {
+      sessions.user = ZOE;
+      expect(await loadMission.execute("initiation")).toMatchObject({ kind: "open", run });
+    });
+
+    it("attend le joueur le temps de sa reconnexion", async () => {
+      sessions.user = null;
+      expect(await loadMission.execute("initiation")).toEqual({ kind: "signedOut" });
+      sessions.user = ALICE;
+      expect(await loadMission.execute("initiation")).toMatchObject({ run: record });
+    });
   });
 });

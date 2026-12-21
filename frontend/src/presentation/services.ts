@@ -12,7 +12,7 @@ export interface AppServices {
   readonly loadMission: LoadMission;
   readonly preferences: PreferenceStore;
   /** Un lecteur par écran de mission ouvert. */
-  createMissionPlayer(): MissionPlayer;
+  createMissionPlayer(missionId: string): MissionPlayer;
 }
 
 export const ServicesContext = createContext<AppServices | null>(null);

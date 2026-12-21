@@ -4,9 +4,10 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter } from "react-router";
 import { LoadMission } from "@/application/LoadMission";
 import { MissionPlayer } from "@/application/MissionPlayer";
-import { RunSynchronizer } from "@/application/RunSynchronizer";
+import { RunSynchronizers } from "@/application/RunSynchronizers";
 import { SignIn } from "@/application/SignIn";
 import { BrowserTimer } from "@/infrastructure/browser/BrowserTimer";
+import { connectPageEvents } from "@/infrastructure/browser/connectPageEvents";
 import { LocalPreferenceStore } from "@/infrastructure/browser/LocalPreferenceStore";
 import { SystemClock } from "@/infrastructure/browser/SystemClock";
 import { loadShippedModule, WasmGameEngine } from "@/infrastructure/engine/WasmGameEngine";
@@ -23,18 +24,19 @@ const http = new HttpClient((input, init) => fetch(input, init));
 const sessions = new HttpSessionGateway(http);
 const runs = new HttpRunGateway(http);
 const engine = new WasmGameEngine(loadShippedModule);
-const timer = new BrowserTimer();
+const saves = new RunSynchronizers(runs, sessions, new BrowserTimer());
 const clock = new SystemClock();
 const preferences = new LocalPreferenceStore();
 
 const services: AppServices = {
   sessions,
   signIn: new SignIn(sessions),
-  loadMission: new LoadMission(new HttpMissionGateway(http), runs),
+  loadMission: new LoadMission(sessions, new HttpMissionGateway(http), runs, saves),
   preferences,
-  createMissionPlayer: () => new MissionPlayer(engine, new RunSynchronizer(runs, timer), clock),
+  createMissionPlayer: (missionId) => new MissionPlayer(engine, saves.of(missionId), clock),
 };
 
+connectPageEvents(saves);
 applyStoredTheme(preferences);
 
 const root = document.getElementById("root");

@@ -20,13 +20,13 @@ const lastInit = () => fetchMock.mock.lastCall?.[1];
 beforeEach(() => fetchMock.mockReset());
 
 describe("HttpRunGateway", () => {
-  const save = (options?: { leaving: boolean }) => new HttpRunGateway(http).save("initiation", STARTED_AT, ACTIONS, options);
+  const save = () => new HttpRunGateway(http).save("initiation", STARTED_AT, ACTIONS);
 
   it("envoie toute la partie, actions inconnues comprises", async () => {
     reply(200, { startedAt: "2026-12-01T00:00:00.000Z", done: 1 });
     expect(await save()).toEqual({ kind: "saved", startedAt: "2026-12-01T00:00:00.000Z" });
     expect(fetchMock.mock.lastCall?.[0]).toBe(RUN_URL);
-    expect(lastInit()).toMatchObject({ method: "PUT", keepalive: false, headers: { "Content-Type": "application/json" } });
+    expect(lastInit()).toMatchObject({ method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" } });
     expect(JSON.parse(String(lastInit()?.body))).toEqual({ actions: ACTIONS, startedAt: STARTED_AT });
   });
 
@@ -60,15 +60,45 @@ describe("HttpRunGateway", () => {
     expect(await save()).toEqual({ kind: "unreachable" });
   });
 
-  it("page quittée : requête keepalive, sauf si la partie dépasse ce que le navigateur accepte", async () => {
+  it("requête keepalive tant que celles en cours tiennent, à elles toutes, dans ce que le navigateur accepte", async () => {
+    const gateway = new HttpRunGateway(http);
+    // 40 lignes de 450 « é » : 18 000 caractères, mais plus de 36 000 octets.
+    const heavy = Array.from({ length: 40 }, (): SavedAction => ({ type: "cmd", line: "é".repeat(450) }));
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    const sent = () => lastInit()?.keepalive;
+    fetchMock.mockReturnValueOnce(promise);
+    const first = gateway.save("initiation", STARTED_AT, heavy);
+    expect(sent()).toBe(true);
     reply(200, { startedAt: STARTED_AT });
-    await save({ leaving: true });
-    expect(lastInit()?.keepalive).toBe(true);
-    reply(200, { startedAt: STARTED_AT });
-    // 25 000 « é » : moins de 60 000 caractères, mais plus de 60 000 octets avec l'autre moitié.
-    const heavy = Array.from({ length: 70 }, (): SavedAction => ({ type: "cmd", line: "é".repeat(450) }));
-    await new HttpRunGateway(http).save("initiation", STARTED_AT, heavy, { leaving: true });
-    expect(lastInit()?.keepalive).toBe(false);
+    await gateway.save("initiation", STARTED_AT, heavy);
+    expect(sent()).toBe(false);
+    resolve(new Response(JSON.stringify({ startedAt: STARTED_AT })));
+    await first;
+    offline();
+    await gateway.save("initiation", STARTED_AT, heavy);
+    expect(sent()).toBe(true);
+    offline();
+    await gateway.save("initiation", STARTED_AT, heavy);
+    expect(sent()).toBe(true);
+    offline();
+    await gateway.save("initiation", STARTED_AT, [...heavy, ...heavy]);
+    expect(sent()).toBe(false);
+  });
+
+  it("réponse trop lente : 30 s pour une sauvegarde, 15 s pour une lecture, puis comme un réseau coupé", async () => {
+    const timeouts: number[] = [];
+    const expiring = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      timeouts.push(ms);
+      return AbortSignal.abort(new DOMException("trop long", "TimeoutError"));
+    });
+    fetchMock.mockImplementation(async (_url, init) => {
+      init?.signal?.throwIfAborted();
+      return new Response("null");
+    });
+    expect(await save()).toEqual({ kind: "unreachable" });
+    await expect(new HttpRunGateway(http).load("initiation")).rejects.toBeInstanceOf(ServiceUnavailableError);
+    expect(timeouts).toEqual([30_000, 15_000]);
+    expiring.mockRestore();
   });
 
   it("lit la partie enregistrée, absente ou illisible", async () => {
@@ -84,20 +114,6 @@ describe("HttpRunGateway", () => {
     await expect(gateway.load("initiation")).rejects.toBeInstanceOf(SignedOutError);
     offline();
     await expect(gateway.load("initiation")).rejects.toBeInstanceOf(ServiceUnavailableError);
-  });
-
-  it("une lecture attend la sauvegarde en cours", async () => {
-    const { promise, resolve } = Promise.withResolvers<Response>();
-    fetchMock.mockReturnValueOnce(promise);
-    const gateway = new HttpRunGateway(http);
-    void gateway.save("initiation", STARTED_AT, ACTIONS);
-    reply(200, null);
-    const loading = gateway.load("initiation");
-    await Promise.resolve();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    resolve(new Response(JSON.stringify({ startedAt: STARTED_AT })));
-    expect(await loading).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("efface la partie", async () => {

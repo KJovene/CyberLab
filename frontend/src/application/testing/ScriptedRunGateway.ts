@@ -1,12 +1,11 @@
 import type { SavedAction } from "@/domain/generated";
 import type { SavedRun } from "@/domain/run";
-import type { RunGateway, SaveOptions, SaveResult } from "../ports/RunGateway";
+import type { RunGateway, SaveResult } from "../ports/RunGateway";
 
 export interface RecordedSave {
   missionId: string;
   startedAt: string;
   lines: unknown[];
-  leaving: boolean;
 }
 
 /** Serveur simulé : répond ce que le test a prévu, sinon enregistre la partie. */
@@ -16,6 +15,8 @@ export class ScriptedRunGateway implements RunGateway {
   stored: SavedRun | null = null;
   loadError: Error | null = null;
   resetError: Error | null = null;
+  /** `reset` attend cette promesse avant de répondre. */
+  resetting: Promise<undefined> | null = null;
   readonly #answers: (SaveResult | Promise<SaveResult>)[] = [];
 
   /** Réponses des prochaines sauvegardes, dans l'ordre. */
@@ -35,13 +36,14 @@ export class ScriptedRunGateway implements RunGateway {
     return this.stored;
   }
 
-  async save(missionId: string, startedAt: string, actions: readonly SavedAction[], options: SaveOptions = {}): Promise<SaveResult> {
+  async save(missionId: string, startedAt: string, actions: readonly SavedAction[]): Promise<SaveResult> {
     const lines = actions.map((action) => ("line" in action ? action.line : action.type));
-    this.saves.push({ missionId, startedAt, lines, leaving: options.leaving ?? false });
+    this.saves.push({ missionId, startedAt, lines });
     return this.#answers.shift() ?? { kind: "saved", startedAt };
   }
 
   async reset(missionId: string): Promise<void> {
+    await this.resetting;
     if (this.resetError) throw this.resetError;
     this.resets.push(missionId);
   }

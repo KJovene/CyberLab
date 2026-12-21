@@ -17,6 +17,7 @@ const savedRun = (...lines: string[]): SavedRun => ({ readable: true, startedAt:
 let services: TestServices;
 beforeEach(() => {
   services = new TestServices();
+  services.saves.signedIn("1");
 });
 afterEach(() => {
   cleanup();
@@ -116,26 +117,16 @@ describe("sauvegarde", () => {
     const { type } = await show();
     await type("un");
     await waitFor(() => expect(saveStatus()).toHaveTextContent("Sauvegarde impossible"));
-    act(() => void window.dispatchEvent(new Event("online")));
+    act(() => services.saves.retry());
     await waitFor(() => expect(saveStatus()).toHaveTextContent("Sauvegardé"));
   });
 
-  it.each(["pagehide", "visibilitychange"])("dernier envoi quand la page est masquée (%s)", async (event) => {
-    services.runs.answer({ kind: "unreachable" });
-    const { type } = await show();
-    await type("un");
-    await waitFor(() => expect(saveStatus()).toHaveTextContent("Sauvegarde impossible"));
-    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-    act(() => void (event === "pagehide" ? window : document).dispatchEvent(new Event(event)));
-    expect(services.runs.saves.at(-1)?.leaving).toBe(true);
-  });
-
-  it("session expirée : lien de connexion qui ramène à la mission", async () => {
+  it("session expirée : lien de reconnexion, puis tout part", async () => {
     services.runs.answer({ kind: "signedOut" });
     const { type } = await show();
     await type("un");
     const link = await screen.findByRole("link", { name: "reconnecte-toi dans un nouvel onglet" });
-    expect(link).toHaveAttribute("href", "/connexion?retour=%2Fmissions%2Finitiation");
+    expect(link).toHaveAttribute("href", "/connexion?reconnexion");
     await type("deux");
     await waitFor(() => expect(saveStatus()).toHaveTextContent("Sauvegardé"));
     expect(services.runs.saves.at(-1)?.lines).toEqual(["un", "deux"]);
@@ -202,10 +193,19 @@ describe("arrêt du moteur", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("moteur impossible à charger : la connexion est en cause", async () => {
+    services.engine.loadError = new Error("404");
+    render(<MemoryRouter>{withServices(services, <MissionScreen mission={MISSION} run={null} />)}</MemoryRouter>);
+    expect(await screen.findByRole("heading", { name: "Le moteur de jeu n'a pas pu se charger" })).toBeInTheDocument();
+    expect(screen.getByText("Vérifie ta connexion, puis recharge la page.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recharger la page" })).toBeInTheDocument();
+  });
+
   it("restauration impossible : « Recharger la page »", async () => {
     const { type } = await show();
     services.engine.failingOpens = 1;
     await type(CRASHING_LINE);
+    expect(await screen.findByRole("heading", { name: "Le moteur de jeu ne répond plus" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Recharger la page" })).toBeInTheDocument();
   });
 });

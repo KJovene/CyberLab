@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ServiceUnavailableError, SignedOutError } from "@/application/errors";
+import { ServiceUnavailableError } from "@/application/errors";
 import { App, routes } from "./App";
 import { TestServices } from "./testing";
 
@@ -23,7 +23,7 @@ function open(path: string) {
       <App services={services} router={router} />
     </StrictMode>,
   );
-  return { address: () => router.state.location.pathname + router.state.location.search };
+  return { router, address: () => router.state.location.pathname + router.state.location.search };
 }
 
 describe("adresses", () => {
@@ -41,14 +41,13 @@ describe("adresses", () => {
   });
 
   it("mission sans session : connexion, puis retour à la mission", async () => {
-    services.catalogueError = new SignedOutError();
+    services.sessions.user = null;
     const { address } = open("/missions/initiation");
     const email = await screen.findByLabelText("E-mail");
     expect(address()).toBe("/connexion?retour=%2Fmissions%2Finitiation");
     expect(document.title).toBe("Connexion · CyberLab");
 
-    services.catalogueError = null;
-    services.loginResult = { kind: "signedIn", user: USER };
+    services.sessions.loginResult = { kind: "signedIn", user: USER };
     const user = userEvent.setup();
     await user.type(email, USER.email);
     await user.type(screen.getByLabelText("Mot de passe"), "secret{Enter}");
@@ -57,9 +56,51 @@ describe("adresses", () => {
   });
 
   it("déjà connecté : la page de connexion renvoie au chemin demandé, jamais hors du site", async () => {
-    services.user = USER;
+    services.sessions.user = USER;
     const { address } = open("/connexion?retour=https%3A%2F%2Fevil.example");
     await waitFor(() => expect(address()).toBe("/missions/initiation"));
+  });
+
+  it("le formulaire est là pendant la vérification de la session", () => {
+    services.sessions.current = () => new Promise(() => {});
+    open("/connexion");
+    expect(screen.getByLabelText("E-mail")).toBeInTheDocument();
+  });
+
+  it("reconnexion : la mission n'est pas ouverte une seconde fois, le joueur est renvoyé à son onglet", async () => {
+    const MESSAGE = "Tu es reconnecté. Reviens à l'onglet de ta mission : elle va se sauvegarder toute seule.";
+    services.sessions.user = null;
+    const { address } = open("/connexion?reconnexion");
+    expect(screen.queryByText(MESSAGE)).toBeNull();
+    services.sessions.loginResult = { kind: "signedIn", user: USER };
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("E-mail"), USER.email);
+    await user.type(screen.getByLabelText("Mot de passe"), "secret{Enter}");
+    expect(await screen.findByRole("status")).toHaveTextContent(MESSAGE);
+    expect(screen.queryByLabelText("E-mail")).toBeNull();
+    expect(screen.getByRole("link", { name: "Aller à l'accueil" })).toHaveAttribute("href", "/");
+    expect(address()).toBe("/connexion?reconnexion");
+    expect(services.engine.loads).toBe(0);
+  });
+
+  it("reconnexion déjà faite ailleurs : le message s'affiche tout de suite", async () => {
+    open("/connexion?reconnexion");
+    expect(await screen.findByRole("status")).toHaveTextContent("Tu es reconnecté.");
+  });
+
+  it("mission quittée pendant une panne puis rouverte : rien n'est perdu", async () => {
+    services.runs.answer({ kind: "busy", retryAfterMs: 2_000 });
+    services.sessions.user = USER;
+    const { router } = open("/missions/initiation");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Terminal" }));
+    await user.type(screen.getByLabelText("Commande"), "echo D{Enter}");
+    await screen.findByText(/Sauvegarde impossible/);
+    await act(() => router.navigate("/n-importe-quoi"));
+    await act(() => router.navigate("/missions/initiation"));
+    expect(await screen.findByRole("log")).toHaveTextContent("echo D");
+    await waitFor(() => expect(screen.getByText("Sauvegardé")).toBeInTheDocument());
+    expect(services.runs.saves.map((save) => save.lines)).toEqual([["echo D"], ["echo D"]]);
   });
 
   it("serveur injoignable : « Réessayer » relance la lecture", async () => {

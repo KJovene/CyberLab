@@ -3,6 +3,7 @@ import type { SavedAction } from "@/domain/generated";
 import { ServiceUnavailableError, SignedOutError } from "./errors";
 import type { SaveResult } from "./ports/RunGateway";
 import { RunSynchronizer, type SyncState } from "./RunSynchronizer";
+import { ALICE, FakeSessions, ZOE } from "./testing/FakeSessions";
 import { FakeTimer, settle } from "./testing/FakeTimer";
 import { ScriptedRunGateway } from "./testing/ScriptedRunGateway";
 
@@ -10,6 +11,7 @@ const STARTED_AT = "2026-12-08T13:32:00.000Z";
 const run = (...lines: string[]) => ({ startedAt: STARTED_AT, actions: lines.map((line): SavedAction => ({ type: "cmd", line })) });
 
 let gateway: ScriptedRunGateway;
+let sessions: FakeSessions;
 let timer: FakeTimer;
 let sync: RunSynchronizer;
 let states: SyncState[];
@@ -19,10 +21,11 @@ beforeEach(() => {
   onStartedAt.mockReset();
   gateway = new ScriptedRunGateway();
   timer = new FakeTimer();
-  sync = new RunSynchronizer(gateway, timer);
+  sessions = new FakeSessions();
+  sync = new RunSynchronizer("initiation", ALICE.id, gateway, sessions, timer);
   states = [];
   sync.subscribe(() => states.push(sync.state));
-  sync.start("initiation", run("a"), onStartedAt);
+  sync.start(run("a"), onStartedAt);
 });
 
 const sentLines = () => gateway.saves.map((save) => save.lines);
@@ -40,7 +43,7 @@ describe("sauvegarde automatique", () => {
   it("envoie toute la partie, avec son début", async () => {
     sync.schedule(run("a", "b"));
     await settle();
-    expect(gateway.saves).toEqual([{ missionId: "initiation", startedAt: STARTED_AT, lines: ["a", "b"], leaving: false }]);
+    expect(gateway.saves).toEqual([{ missionId: "initiation", startedAt: STARTED_AT, lines: ["a", "b"] }]);
     expect(states).toEqual([{ status: "saving" }, { status: "saved" }]);
     expect(onStartedAt).not.toHaveBeenCalled();
   });
@@ -59,11 +62,11 @@ describe("sauvegarde automatique", () => {
   it("signale le début retenu par le serveur s'il diffère", async () => {
     const other = "2026-12-01T08:00:00.000Z";
     gateway.answer({ kind: "saved", startedAt: other });
-    onStartedAt.mockImplementation((startedAt: string) => sync.schedule({ ...run("a", "b"), startedAt }));
     sync.schedule(run("a", "b"));
     await settle();
     expect(onStartedAt).toHaveBeenCalledExactlyOnceWith(other);
     expect(gateway.saves).toHaveLength(1);
+    expect(sync.state).toEqual({ status: "saved" });
     sync.schedule({ ...run("a", "b", "c"), startedAt: other });
     await settle();
     expect(gateway.saves.at(-1)?.startedAt).toBe(other);
@@ -75,7 +78,7 @@ describe("panne passagère", () => {
     gateway.answer({ kind: "unreachable" }, { kind: "unreachable" }, { kind: "unreachable" });
     sync.schedule(run("a", "b"));
     await settle();
-    expect(sync.state).toEqual({ status: "error", reason: "unreachable" });
+    expect(sync.state).toEqual({ status: "error", reason: "unavailable" });
     await timer.advance(1_999);
     expect(gateway.saves).toHaveLength(1);
     await timer.advance(1);
@@ -84,7 +87,7 @@ describe("panne passagère", () => {
     expect(gateway.saves).toHaveLength(2);
     await timer.advance(2_000);
     expect(gateway.saves).toHaveLength(3);
-    expect(states).toEqual([{ status: "saving" }, { status: "error", reason: "unreachable" }]);
+    expect(states).toEqual([{ status: "saving" }, { status: "error", reason: "unavailable" }]);
     await timer.advance(8_000);
     expect(sync.state).toEqual({ status: "saved" });
     expect(timer.pending).toBe(0);
@@ -108,7 +111,7 @@ describe("panne passagère", () => {
     gateway.answer({ kind: "busy", retryAfterMs: 5_000 });
     sync.schedule(run("a", "b"));
     await settle();
-    expect(sync.state).toEqual({ status: "error", reason: "busy" });
+    expect(sync.state).toEqual({ status: "error", reason: "unavailable" });
     await timer.advance(4_999);
     expect(gateway.saves).toHaveLength(1);
     await timer.advance(1);
@@ -146,23 +149,60 @@ describe("panne passagère", () => {
     expect(sync.state).toEqual({ status: "saving" });
     await timer.advance(400);
     expect(gateway.saves).toHaveLength(2);
-    expect(sync.state).toEqual({ status: "error", reason: "unreachable" });
+    expect(sync.state).toEqual({ status: "error", reason: "unavailable" });
     await timer.advance(4_000);
     expect(sync.state).toEqual({ status: "saved" });
   });
 });
 
 describe("refus du serveur", () => {
-  it("401 : rien n'est perdu, la commande suivante renvoie tout", async () => {
+  it("401 : rien n'est perdu ; reconnecté, tout part au retour sur la page ou à la commande suivante", async () => {
     gateway.answer({ kind: "signedOut" });
+    sessions.user = null;
     sync.schedule(run("a", "b"));
     await settle();
     expect(sync.state).toEqual({ status: "expired" });
     expect(timer.pending).toBe(0);
+    sync.retry();
     sync.schedule(run("a", "b", "c"));
+    await settle();
+    expect(gateway.saves).toHaveLength(1);
+    expect(sync.state).toEqual({ status: "expired" });
+
+    sessions.user = ALICE;
+    sync.retry();
     await settle();
     expect(sentLines().at(-1)).toEqual(["a", "b", "c"]);
     expect(sync.state).toEqual({ status: "saved" });
+  });
+
+  it("reconnexion avec un autre compte : la partie n'y est jamais enregistrée", async () => {
+    gateway.answer({ kind: "signedOut" });
+    sync.schedule(run("a", "b"));
+    await settle();
+    sessions.user = ZOE;
+    sync.retry();
+    await settle();
+    sync.schedule(run("a", "b", "c"));
+    sync.flush();
+    await settle();
+    expect(gateway.saves).toHaveLength(1);
+    expect(sync.state).toEqual({ status: "error", reason: "otherAccount" });
+  });
+
+  it("réseau coupé pendant la vérification du compte : nouvel essai, compte vérifié de nouveau", async () => {
+    gateway.answer({ kind: "signedOut" });
+    sync.schedule(run("a", "b"));
+    await settle();
+    sessions.currentError = new ServiceUnavailableError();
+    sync.retry();
+    await settle();
+    expect(sync.state).toEqual({ status: "error", reason: "unavailable" });
+    sessions.currentError = null;
+    sessions.user = ZOE;
+    await timer.advance(2_000);
+    expect(gateway.saves).toHaveLength(1);
+    expect(sync.state).toEqual({ status: "error", reason: "otherAccount" });
   });
 
   it.each(["invalid", "tooLong", "tooHeavy"] as const)("%s : pas de nouvel essai avant la commande suivante", async (kind) => {
@@ -171,6 +211,10 @@ describe("refus du serveur", () => {
     await settle();
     expect(sync.state).toEqual({ status: "error", reason: kind });
     expect(timer.pending).toBe(0);
+    sync.retry();
+    sync.flush();
+    await settle();
+    expect(gateway.saves).toHaveLength(1);
     sync.schedule(run("a", "b", "c"));
     await settle();
     expect(sync.state).toEqual({ status: "saved" });
@@ -199,55 +243,125 @@ describe("refus du serveur", () => {
 });
 
 describe("page masquée ou quittée", () => {
-  it("ce qui n'est pas enregistré part dans une requête qui survit à la page", async () => {
+  it("n'attend pas l'essai prévu", async () => {
     gateway.answer({ kind: "unreachable" });
     sync.schedule(run("a", "b"));
     await settle();
     sync.flush();
-    expect(gateway.saves.at(-1)).toMatchObject({ lines: ["a", "b"], leaving: true });
     sync.flush();
     await settle();
-    expect(gateway.saves).toHaveLength(2);
+    expect(sentLines()).toEqual([["a", "b"], ["a", "b"]]);
     expect(timer.pending).toBe(0);
   });
 
-  it("409 sur ce dernier envoi : plus aucun envoi ensuite", async () => {
-    gateway.answer({ kind: "unreachable" }, { kind: "restarted" });
-    sync.schedule(run("a", "b"));
-    await settle();
-    sync.flush();
-    await settle();
-    sync.schedule(run("a", "b", "c"));
-    await settle();
-    expect(gateway.saves).toHaveLength(2);
-  });
-
-  it("stop : dernier envoi, puis ni nouvel essai ni changement d'état", async () => {
-    gateway.answer({ kind: "unreachable" }, { kind: "unreachable" });
-    sync.schedule(run("a", "b"));
-    await settle();
-    sync.stop();
-    expect(gateway.saves.at(-1)?.leaving).toBe(true);
-    const seen = states.length;
-    await settle();
-    expect(timer.pending).toBe(0);
-    expect(states).toHaveLength(seen);
-  });
-
-  it("stop pendant un envoi : la partie la plus récente part encore, et la partie ouverte ensuite n'en voit rien", async () => {
+  it("envoi en cours : ce qui a été tapé après lui part à côté, une seule fois", async () => {
     const release = gateway.hold();
     sync.schedule(run("a", "b"));
+    sync.flush();
+    expect(gateway.saves).toHaveLength(1);
     sync.schedule(run("a", "b", "c"));
-    sync.stop();
-    sync.start("autre", run(), onStartedAt);
-    release({ kind: "saved", startedAt: "2026-01-01T00:00:00.000Z" });
+    sync.flush();
+    sync.flush();
+    expect(sentLines()).toEqual([["a", "b"], ["a", "b", "c"]]);
+    // La page est restée ouverte : la suite normale confirme la partie la plus récente.
+    release();
     await settle();
-    expect(gateway.saves.map((save) => [save.missionId, save.lines])).toEqual([
-      ["initiation", ["a", "b"]],
-      ["initiation", ["a", "b", "c"]],
-    ]);
+    expect(sentLines().at(-1)).toEqual(["a", "b", "c"]);
+    expect(sync.state).toEqual({ status: "saved" });
+  });
+
+  it("409 sur un envoi à côté : plus aucun envoi ensuite", async () => {
+    const release = gateway.hold();
+    gateway.answer({ kind: "restarted" });
+    sync.schedule(run("a", "b"));
+    sync.schedule(run("a", "b", "c"));
+    sync.flush();
+    await settle();
+    release();
+    await settle();
+    expect(gateway.saves).toHaveLength(2);
+    expect(sync.state).toEqual({ status: "error", reason: "restarted" });
+  });
+});
+
+describe("écran quitté puis rouvert", () => {
+  it("rien à garder quand le serveur a tout", async () => {
+    expect(await sync.unsavedRun()).toBeNull();
+    sync.schedule(run("a", "b"));
+    await settle();
+    expect(await sync.unsavedRun()).toBeNull();
+  });
+
+  it("garde ce qui n'est pas enregistré et continue d'essayer ; rouvert, reprend le même suivi", async () => {
+    gateway.answer({ kind: "busy", retryAfterMs: 2_000 });
+    sync.schedule(run("a", "b"));
+    await settle();
+    expect(await sync.unsavedRun()).toEqual(run("a", "b"));
+    sync.start(run("a", "b"), onStartedAt);
+    await settle();
+    expect(gateway.saves).toHaveLength(2);
+    expect(await sync.unsavedRun()).toBeNull();
+    expect(sync.state).toEqual({ status: "saved" });
+  });
+
+  it("rouvert pendant un envoi : une seule requête à la fois, puis la suite", async () => {
+    const release = gateway.hold();
+    sync.schedule(run("a", "b"));
+    sync.start(run("a", "b"), onStartedAt);
+    sync.schedule(run("a", "b", "c"));
+    await settle();
+    expect(gateway.saves).toHaveLength(1);
+    release();
+    await settle();
+    expect(sentLines()).toEqual([["a", "b"], ["a", "b", "c"]]);
+  });
+
+  it("début changé par le serveur : la partie gardée le reprend", async () => {
+    const other = "2026-12-01T08:00:00.000Z";
+    gateway.answer({ kind: "saved", startedAt: other }, { kind: "unreachable" });
+    sync.schedule(run("a", "b"));
+    sync.schedule(run("a", "b", "c"));
+    await settle();
+    expect(gateway.saves.at(-1)?.startedAt).toBe(other);
+    expect(await sync.unsavedRun()).toEqual({ ...run("a", "b", "c"), startedAt: other });
+  });
+
+  it("partie recommencée ailleurs : celle du serveur fait foi", async () => {
+    gateway.answer({ kind: "restarted" });
+    sync.schedule(run("a", "b"));
+    await settle();
+    expect(await sync.unsavedRun()).toBeNull();
+    sync.start(run("x"), onStartedAt);
     expect(sync.state).toEqual({ status: "idle" });
-    expect(onStartedAt).not.toHaveBeenCalled();
+    sync.schedule(run("x", "y"));
+    await settle();
+    expect(sentLines().at(-1)).toEqual(["x", "y"]);
+  });
+
+  it("rouvert pendant « Recommencer » : attend de savoir si la partie est effacée", async () => {
+    const release = gateway.hold();
+    sync.schedule(run("a", "b"));
+    const reset = sync.reset();
+    let held: unknown = "en attente";
+    const reading = sync.unsavedRun().then((value) => (held = value));
+    await settle();
+    expect(held).toBe("en attente");
+    release({ kind: "unreachable" });
+    await Promise.all([reset, reading]);
+    expect(held).toBeNull();
+  });
+
+  it("abandonnée (autre joueur) : plus aucun envoi", async () => {
+    gateway.answer({ kind: "unreachable" });
+    sync.schedule(run("a", "b"));
+    await settle();
+    sync.abandon();
+    await timer.advance(60_000);
+    sync.retry();
+    sync.flush();
+    await settle();
+    expect(gateway.saves).toHaveLength(1);
+    expect(await sync.unsavedRun()).toBeNull();
   });
 });
 
@@ -255,7 +369,7 @@ describe("recommencer", () => {
   it("attend l'envoi en cours, efface la partie, puis n'envoie plus l'ancienne", async () => {
     const release = gateway.hold();
     sync.schedule(run("a", "b"));
-    const reset = sync.reset("initiation");
+    const reset = sync.reset();
     sync.schedule(run("a", "b", "c"));
     await settle();
     expect(gateway.resets).toEqual([]);
@@ -269,7 +383,7 @@ describe("recommencer", () => {
 
   it("échec : ce qui a changé entre-temps est enregistré, et l'échec reste affiché", async () => {
     gateway.resetError = new ServiceUnavailableError();
-    const reset = sync.reset("initiation");
+    const reset = sync.reset();
     sync.schedule(run("a", "b"));
     expect(await reset).toBe(false);
     expect(sentLines()).toEqual([["a", "b"]]);
@@ -278,8 +392,27 @@ describe("recommencer", () => {
 
   it("session expirée : lien de connexion", async () => {
     gateway.resetError = new SignedOutError();
-    expect(await sync.reset("initiation")).toBe(false);
+    expect(await sync.reset()).toBe(false);
     expect(sync.state).toEqual({ status: "expired" });
+    // Reconnecté : le message disparaît, même sans rien à enregistrer.
+    sync.retry();
+    await settle();
+    expect(sync.state).toEqual({ status: "saved" });
+    expect(gateway.saves).toEqual([]);
+  });
+
+  it("essai prévu pendant « Recommencer » : ni envoi entre-temps, ni après", async () => {
+    gateway.answer({ kind: "unreachable" });
+    sync.schedule(run("a", "b"));
+    await settle();
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    gateway.resetting = promise;
+    const reset = sync.reset();
+    await timer.advance(2_000);
+    resolve(undefined);
+    expect(await reset).toBe(true);
+    await timer.advance(60_000);
+    expect(gateway.saves).toHaveLength(1);
   });
 
   it("échec après un 409 : la sauvegarde reste arrêtée", async () => {
@@ -287,7 +420,7 @@ describe("recommencer", () => {
     sync.schedule(run("a", "b"));
     await settle();
     gateway.resetError = new ServiceUnavailableError();
-    expect(await sync.reset("initiation")).toBe(false);
+    expect(await sync.reset()).toBe(false);
     sync.schedule(run("a", "b", "c"));
     await settle();
     expect(gateway.saves).toHaveLength(1);

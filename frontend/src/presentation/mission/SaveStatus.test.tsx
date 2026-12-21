@@ -7,7 +7,7 @@ import { SaveStatus } from "./SaveStatus";
 afterEach(cleanup);
 
 const show = (state: SyncState) => {
-  render(<SaveStatus state={state} missionPath="/missions/initiation" />);
+  render(<SaveStatus state={state} />);
   return screen.getByRole("status");
 };
 
@@ -21,8 +21,8 @@ describe("SaveStatus", () => {
   });
 
   it.each<[SyncFailure, string]>([
-    ["unreachable", "Sauvegarde impossible — nouvel essai à ta prochaine commande"],
-    ["busy", "Sauvegarde momentanément impossible — nouvel essai à ta prochaine commande."],
+    ["unavailable", "Sauvegarde impossible pour l'instant. Nouvel essai automatique."],
+    ["otherAccount", "Tu es connecté avec un autre compte : cette partie ne peut plus être sauvegardée ici."],
     ["tooLong", "Cette partie est trop longue pour être sauvegardée."],
     ["tooHeavy", "Cette partie est devenue trop longue à vérifier pour être sauvegardée"],
     ["invalid", "Une commande de cette partie est invalide"],
@@ -32,12 +32,12 @@ describe("SaveStatus", () => {
     expect(show({ status: "error", reason })).toHaveTextContent(message);
   });
 
-  it("session expirée : reconnexion dans un nouvel onglet, qui ramène à la mission", () => {
+  it("session expirée : reconnexion dans un nouvel onglet, sans seconde copie de la mission", () => {
     expect(show({ status: "expired" })).toHaveTextContent(
-      "Ta session a expiré — reconnecte-toi dans un nouvel onglet, puis reviens ici : ta partie sera sauvegardée à ta prochaine commande.",
+      "Ta session a expiré — reconnecte-toi dans un nouvel onglet, puis reviens ici : ta partie se sauvegardera toute seule.",
     );
     const link = screen.getByRole("link", { name: "reconnecte-toi dans un nouvel onglet" });
-    expect(link).toHaveAttribute("href", "/connexion?retour=%2Fmissions%2Finitiation");
+    expect(link).toHaveAttribute("href", "/connexion?reconnexion");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener");
   });

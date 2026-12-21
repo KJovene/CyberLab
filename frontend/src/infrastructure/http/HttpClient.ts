@@ -6,9 +6,15 @@ interface RequestOptions {
   /** Corps JSON déjà écrit. */
   json?: string;
   keepalive?: boolean;
+  timeoutMs?: number;
 }
 
-/** Requêtes vers l'API du site. Une réponse d'erreur est rendue telle quelle ; un réseau coupé lève une exception. */
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+/**
+ * Requêtes vers l'API du site, limitées dans le temps. Une réponse d'erreur est rendue telle quelle ; un réseau coupé
+ * ou une réponse trop lente lève une exception.
+ */
 export class HttpClient {
   readonly #fetch: typeof fetch;
 
@@ -16,10 +22,10 @@ export class HttpClient {
     this.#fetch = fetchFunction;
   }
 
-  async request(method: Method, path: string, { json, keepalive = false }: RequestOptions = {}): Promise<Response> {
+  async request(method: Method, path: string, { json, keepalive = false, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {}): Promise<Response> {
     const body = json === undefined ? {} : { body: json, headers: { "Content-Type": "application/json" } };
     try {
-      return await this.#fetch(path, { method, keepalive, ...body });
+      return await this.#fetch(path, { method, keepalive, signal: AbortSignal.timeout(timeoutMs), ...body });
     } catch (error) {
       throw new ServiceUnavailableError(error);
     }

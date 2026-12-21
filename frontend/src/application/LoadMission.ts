@@ -3,6 +3,8 @@ import type { SavedRun } from "@/domain/run";
 import { ServiceUnavailableError, SignedOutError, UnknownMissionError } from "./errors";
 import type { MissionGateway } from "./ports/MissionGateway";
 import type { RunGateway } from "./ports/RunGateway";
+import type { SessionGateway } from "./ports/SessionGateway";
+import type { RunSynchronizers } from "./RunSynchronizers";
 
 export type MissionAccess =
   | { kind: "open"; mission: Mission; run: SavedRun | null }
@@ -12,17 +14,24 @@ export type MissionAccess =
 
 /** Réunit ce qu'il faut pour ouvrir l'écran d'une mission. */
 export class LoadMission {
+  readonly #sessions: Pick<SessionGateway, "current">;
   readonly #missions: MissionGateway;
   readonly #runs: RunGateway;
+  readonly #saves: RunSynchronizers;
 
-  constructor(missions: MissionGateway, runs: RunGateway) {
+  constructor(sessions: Pick<SessionGateway, "current">, missions: MissionGateway, runs: RunGateway, saves: RunSynchronizers) {
+    this.#sessions = sessions;
     this.#missions = missions;
     this.#runs = runs;
+    this.#saves = saves;
   }
 
   async execute(missionId: string): Promise<MissionAccess> {
     try {
-      const [catalogue, run] = await Promise.all([this.#missions.list(), this.#runs.load(missionId)]);
+      const user = await this.#sessions.current();
+      if (!user) return { kind: "signedOut" };
+      this.#saves.signedIn(user.id);
+      const [catalogue, run] = await Promise.all([this.#missions.list(), this.#latestRun(missionId)]);
       const mission = catalogue.missions.find(({ id }) => id === missionId);
       return mission ? { kind: "open", mission, run } : { kind: "unknown" };
     } catch (error) {
@@ -31,5 +40,12 @@ export class LoadMission {
       if (error instanceof ServiceUnavailableError) return { kind: "unavailable" };
       throw error;
     }
+  }
+
+  /** Une partie que le serveur n'a pas encore passe avant la sienne, plus ancienne. */
+  async #latestRun(missionId: string): Promise<SavedRun | null> {
+    const unsaved = await this.#saves.of(missionId).unsavedRun();
+    if (!unsaved) return this.#runs.load(missionId);
+    return { readable: true, startedAt: unsaved.startedAt, actions: [...unsaved.actions] };
   }
 }

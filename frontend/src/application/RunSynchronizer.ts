@@ -2,9 +2,20 @@ import type { RunRecord } from "@/domain/run";
 import { SignedOutError } from "./errors";
 import { Observable } from "./Observable";
 import type { RunGateway, SaveResult } from "./ports/RunGateway";
+import type { SessionGateway } from "./ports/SessionGateway";
 import type { Timer } from "./ports/Timer";
 
-export type SyncFailure = "unreachable" | "busy" | "invalid" | "tooLong" | "tooHeavy" | "restarted" | "resetFailed";
+export type SyncFailure =
+  /** Panne passagère : un nouvel essai est prévu. */
+  | "unavailable"
+  | "invalid"
+  | "tooLong"
+  | "tooHeavy"
+  /** Partie recommencée ailleurs. */
+  | "restarted"
+  /** Un autre joueur s'est connecté. */
+  | "otherAccount"
+  | "resetFailed";
 
 /** État affiché de la sauvegarde. Une erreur le reste jusqu'à la sauvegarde réussie, nouveaux essais compris. */
 export type SyncState = { status: "idle" | "saving" | "saved" | "expired" } | { status: "error"; reason: SyncFailure };
@@ -21,51 +32,79 @@ interface Version {
 
 const versionOf = (record: RunRecord): Version => ({ record, json: JSON.stringify(record.actions) });
 
-/** Partie suivie, de `start` à `stop`. */
 interface TrackedRun {
-  readonly missionId: string;
-  readonly onStartedAt: (startedAt: string) => void;
   latest: Version;
   /** Dernier journal connu du serveur. */
   savedJson: string;
   sending: Promise<void> | null;
+  /** Dernière version envoyée, y compris à côté d'un envoi en cours. */
+  sent: Version | null;
+  /** Version refusée pour de bon : inutile de la renvoyer. */
+  refused: Version | null;
+  /** Session expirée : le compte est vérifié avant le prochain envoi. */
+  mustCheckOwner: boolean;
   /** Échecs passagers de suite. */
   failures: number;
-  /** `suspended` : « Recommencer » en cours ; `closed` : effacée ou recommencée ailleurs, plus rien n'est envoyé. */
+  /** `suspended` : « Recommencer » en cours ; `closed` : effacée ou abandonnée, plus rien n'est envoyé. */
   mode: "active" | "suspended" | "closed";
 }
 
 const isUnsaved = (run: TrackedRun) => run.latest.json !== run.savedJson;
 
 /**
- * Sauvegarde automatique d'une partie : envoie toujours la partie entière, une requête à la fois. Ce qui change
- * pendant un envoi part ensuite, dans sa version la plus récente. Une panne passagère est réessayée toute seule.
+ * Sauvegarde automatique de la partie d'un joueur pour une mission. Envoie toujours la partie entière, une requête à la
+ * fois ; ce qui change pendant un envoi part ensuite, dans sa version la plus récente. Une panne passagère est réessayée
+ * toute seule. Survit à l'écran de la mission : ce qui n'est pas enregistré reste ici, et les essais continuent.
  */
 export class RunSynchronizer extends Observable {
+  readonly #missionId: string;
+  readonly #ownerId: string;
   readonly #gateway: RunGateway;
+  readonly #sessions: Pick<SessionGateway, "current">;
   readonly #timer: Timer;
   #run: TrackedRun | null = null;
+  #onStartedAt: (startedAt: string) => void = () => {};
+  #resetting: Promise<boolean> | null = null;
   #state: SyncState = { status: "idle" };
   #cancelRetry: () => void = () => {};
 
-  constructor(gateway: RunGateway, timer: Timer) {
+  constructor(missionId: string, ownerId: string, gateway: RunGateway, sessions: Pick<SessionGateway, "current">, timer: Timer) {
     super();
+    this.#missionId = missionId;
+    this.#ownerId = ownerId;
     this.#gateway = gateway;
+    this.#sessions = sessions;
     this.#timer = timer;
+  }
+
+  get missionId(): string {
+    return this.#missionId;
   }
 
   get state(): SyncState {
     return this.#state;
   }
 
+  /** Partie que le serveur n'a pas encore, plus récente que la sienne ; sinon `null`. */
+  async unsavedRun(): Promise<RunRecord | null> {
+    await this.#resetting;
+    const run = this.#run;
+    return run && run.mode !== "closed" && isUnsaved(run) ? run.latest.record : null;
+  }
+
   /**
-   * Suit une partie que le serveur connaît déjà, ou une partie neuve. `onStartedAt` reçoit le début retenu par le
-   * serveur quand il diffère : la partie doit être rejouée avec lui, puis confiée de nouveau à `schedule`.
+   * Suit la partie ouverte à l'écran : neuve, lue sur le serveur, ou rendue par `unsavedRun`. `onStartedAt` reçoit le
+   * début retenu par le serveur quand il diffère : la partie doit être rejouée avec lui.
    */
-  start(missionId: string, record: RunRecord, onStartedAt: (startedAt: string) => void): void {
-    this.stop();
+  start(record: RunRecord, onStartedAt: (startedAt: string) => void): void {
+    this.#onStartedAt = onStartedAt;
+    const run = this.#run;
+    if (run && run.mode !== "closed" && isUnsaved(run)) {
+      this.#send(run);
+      return;
+    }
     const latest = versionOf(record);
-    this.#run = { missionId, onStartedAt, latest, savedJson: latest.json, sending: null, failures: 0, mode: "active" };
+    this.#run = { latest, savedJson: latest.json, sending: null, sent: null, refused: null, mustCheckOwner: false, failures: 0, mode: "active" };
     this.#setState({ status: "idle" });
   }
 
@@ -76,110 +115,156 @@ export class RunSynchronizer extends Observable {
     this.#send(this.#run);
   }
 
-  /** Le réseau est revenu : n'attend pas l'essai prévu. */
+  /** Réseau revenu, ou joueur de retour sur la page : n'attend pas l'essai prévu. */
   retry(): void {
     if (this.#run) this.#send(this.#run);
   }
 
-  /** La page est masquée ou se ferme : envoie ce qui reste dans une requête qui lui survit. */
+  /** La page est masquée ou se ferme : tout ce qui n'est pas parti part maintenant, même à côté d'un envoi en cours. */
   flush(): void {
-    if (this.#run) this.#send(this.#run, true);
-  }
-
-  /** Fin du suivi, après un dernier envoi s'il reste quelque chose à enregistrer. */
-  stop(): void {
-    this.flush();
-    this.#cancelRetry();
-    this.#run = null;
+    const run = this.#run;
+    if (!run?.sending) {
+      this.retry();
+      return;
+    }
+    if (run.mode !== "active" || run.mustCheckOwner || run.latest === run.sent || !isUnsaved(run)) return;
+    run.sent = run.latest;
+    // Au mieux : si la page reste ouverte, l'envoi en cours est suivi de celui-ci comme d'habitude, qui fait foi.
+    void this.#save(run.latest).then((result) => {
+      if (result.kind === "restarted") this.#close(run, "restarted");
+    });
   }
 
   /** Efface la partie enregistrée, après l'envoi en cours. En cas d'échec, renvoie `false` et le suivi reprend. */
-  async reset(missionId: string): Promise<boolean> {
+  reset(): Promise<boolean> {
+    this.#resetting = this.#erase();
+    return this.#resetting;
+  }
+
+  /** Ce joueur n'est plus là : rien ne doit partir sous le nom d'un autre. */
+  abandon(): void {
+    if (this.#run) this.#close(this.#run, "otherAccount");
+  }
+
+  async #erase(): Promise<boolean> {
     const run = this.#run;
-    this.#cancelRetry();
     if (run?.mode === "active") run.mode = "suspended";
     await run?.sending;
     try {
-      await this.#gateway.reset(missionId);
+      await this.#gateway.reset(this.#missionId);
     } catch (error) {
+      const isSignedOut = error instanceof SignedOutError;
       if (run?.mode === "suspended") {
         run.mode = "active";
-        this.#send(run);
+        run.mustCheckOwner ||= isSignedOut;
+        if (!isSignedOut) this.#send(run);
         await run.sending;
       }
-      this.#setState(error instanceof SignedOutError ? { status: "expired" } : { status: "error", reason: "resetFailed" });
+      this.#setState(isSignedOut ? { status: "expired" } : { status: "error", reason: "resetFailed" });
       return false;
     }
     if (run) run.mode = "closed";
     return true;
   }
 
-  #send(run: TrackedRun, leaving = false): void {
-    if (run.mode !== "active" || run.sending || !isUnsaved(run)) return;
-    this.#cancelRetry();
-    run.sending = this.#sendLatest(run, leaving);
+  #save({ record }: Version): Promise<SaveResult> {
+    return this.#gateway.save(this.#missionId, record.startedAt, record.actions);
   }
 
-  async #sendLatest(run: TrackedRun, leaving: boolean): Promise<void> {
-    let sent: Version;
-    let mustWait: boolean;
-    do {
-      sent = run.latest;
-      if (this.#state.status !== "error" && this.#state.status !== "expired") this.#show(run, { status: "saving" });
-      const { startedAt, actions } = sent.record;
-      const result = await this.#gateway.save(run.missionId, startedAt, actions, { leaving });
-      mustWait = this.#receive(run, sent, result);
-    } while (!mustWait && run.mode === "active" && run.latest !== sent && isUnsaved(run));
+  #send(run: TrackedRun): void {
+    if (run.mode !== "active" || run.sending || run.latest === run.refused) return;
+    if (!isUnsaved(run) && !run.mustCheckOwner) return;
+    this.#cancelRetry();
+    run.sending = this.#sendLatest(run);
+  }
+
+  async #sendLatest(run: TrackedRun): Promise<void> {
+    let canContinue = !run.mustCheckOwner || (await this.#checkOwner(run));
+    while (canContinue && run.mode === "active" && isUnsaved(run) && run.latest !== run.refused) {
+      const version = run.latest;
+      run.sent = version;
+      if (this.#state.status !== "error" && this.#state.status !== "expired") this.#setState({ status: "saving" });
+      canContinue = this.#receive(run, version, await this.#save(version));
+    }
     run.sending = null;
   }
 
-  /** Suite à donner à une réponse ; `true` : inutile d'insister, l'envoi attend le prochain essai ou la prochaine commande. */
-  #receive(run: TrackedRun, sent: Version, result: SaveResult): boolean {
+  /** La session avait expiré : est-ce bien le même joueur qui s'est reconnecté ? */
+  async #checkOwner(run: TrackedRun): Promise<boolean> {
+    let userId: string | undefined;
+    try {
+      userId = (await this.#sessions.current())?.id;
+    } catch {
+      this.#fail(run);
+      return false;
+    }
+    if (userId === undefined) {
+      this.#setState({ status: "expired" });
+      return false;
+    }
+    if (userId !== this.#ownerId) {
+      this.#close(run, "otherAccount");
+      return false;
+    }
+    run.mustCheckOwner = false;
+    if (!isUnsaved(run)) this.#setState({ status: "saved" });
+    return true;
+  }
+
+  /** Suite à donner à une réponse ; `false` : l'envoi attend le prochain essai, la prochaine commande ou une reconnexion. */
+  #receive(run: TrackedRun, version: Version, result: SaveResult): boolean {
+    if (run.mode === "closed") return false;
     switch (result.kind) {
       case "saved":
-        run.savedJson = sent.json;
+        run.savedJson = version.json;
         run.failures = 0;
-        if (this.#run === run && run.mode === "active" && result.startedAt !== sent.record.startedAt) run.onStartedAt(result.startedAt);
-        this.#show(run, isUnsaved(run) ? { status: "saving" } : { status: "saved" });
-        return false;
-      case "signedOut":
-        this.#show(run, { status: "expired" });
+        if (result.startedAt !== version.record.startedAt) this.#adoptStart(run, result.startedAt);
+        this.#setState({ status: isUnsaved(run) ? "saving" : "saved" });
         return true;
+      case "signedOut":
+        run.mustCheckOwner = true;
+        this.#setState({ status: "expired" });
+        return false;
       case "concurrent":
         if (run.failures === 0) this.#retryLater(run, CONCURRENT_RETRY_MS);
-        else this.#fail(run, "unreachable");
-        return true;
+        else this.#fail(run);
+        return false;
       case "busy":
-        this.#fail(run, "busy", result.retryAfterMs ?? 0);
-        return true;
+        this.#fail(run, result.retryAfterMs ?? 0);
+        return false;
       case "unreachable":
-        this.#fail(run, "unreachable");
-        return true;
+        this.#fail(run);
+        return false;
       case "restarted":
-        run.mode = "closed";
-        this.#show(run, { status: "error", reason: result.kind });
+        this.#close(run, "restarted");
         return false;
       case "invalid":
       case "tooLong":
       case "tooHeavy":
-        this.#show(run, { status: "error", reason: result.kind });
-        return false;
+        run.refused = version;
+        this.#setState({ status: "error", reason: result.kind });
+        return true;
     }
   }
 
-  #fail(run: TrackedRun, reason: SyncFailure, atLeastMs = 0): void {
-    this.#show(run, { status: "error", reason });
+  #adoptStart(run: TrackedRun, startedAt: string): void {
+    run.latest = { ...run.latest, record: { ...run.latest.record, startedAt } };
+    if (run.mode === "active") this.#onStartedAt(startedAt);
+  }
+
+  #close(run: TrackedRun, reason: SyncFailure): void {
+    run.mode = "closed";
+    this.#setState({ status: "error", reason });
+  }
+
+  #fail(run: TrackedRun, atLeastMs = 0): void {
+    this.#setState({ status: "error", reason: "unavailable" });
     this.#retryLater(run, Math.max(atLeastMs, Math.min(LONGEST_RETRY_MS, FIRST_RETRY_MS * 2 ** run.failures)));
   }
 
   #retryLater(run: TrackedRun, delayMs: number): void {
     run.failures++;
-    if (this.#run === run && run.mode === "active") this.#cancelRetry = this.#timer.after(delayMs, () => this.#send(run));
-  }
-
-  /** État d'une partie qui n'est plus suivie : ignoré. */
-  #show(run: TrackedRun, state: SyncState): void {
-    if (this.#run === run) this.#setState(state);
+    this.#cancelRetry = this.#timer.after(delayMs, () => this.#send(run));
   }
 
   #setState(state: SyncState): void {

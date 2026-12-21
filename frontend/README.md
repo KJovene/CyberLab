@@ -21,15 +21,15 @@ Puis, dans deux terminaux :
 
 ```bash
 cd ../backend && CYBERLAB_MODE=developpement cargo run -p cyberlab-api   # http://127.0.0.1:4000
-npm run dev                                                              # http://localhost:5173
+npm run dev                                                              # http://localhost:5180
 ```
 
 L'inscription n'existe pas encore ici : il faut une base qui contient déjà un compte, copiée avant le lancement
 (`DATABASE_URL`, voir [`../backend/README.md`](../backend/README.md)). `../backend/fixtures/legacy.db` convient ; ses
 comptes fictifs sont dans `../tools/corpus/fixtureDb.ts`.
 
-Le port ne change jamais tout seul : l'API refuse les requêtes d'une autre adresse que `PUBLIC_URL`. Si 5173 est pris,
-lance l'API avec `PUBLIC_URL=http://localhost:5273` et l'interface avec `npm run dev -- --port 5273`.
+Le port ne change jamais tout seul : l'API refuse les requêtes d'une autre adresse que `PUBLIC_URL`. Si 5180 est pris,
+lance l'API avec `PUBLIC_URL=http://localhost:5280` et l'interface avec `npm run dev -- --port 5280`.
 
 | Commande | Rôle |
 |---|---|
@@ -58,7 +58,8 @@ requête, ni accès au moteur ou au stockage : elle reçoit ses services par `us
 |---|---|
 | `application/MissionPlayer.ts` | déroulé d'une mission : ouvrir, jouer, recommencer, repartir après un arrêt du moteur |
 | `application/Game.ts` | partie ouverte dans le moteur : journal et affichage |
-| `application/RunSynchronizer.ts` | sauvegarde automatique : une requête à la fois, nouveaux essais, refus du serveur |
+| `application/RunSynchronizer.ts` | sauvegarde automatique d'une mission : une requête à la fois, nouveaux essais, refus du serveur |
+| `application/RunSynchronizers.ts` | toutes les sauvegardes du joueur ; elles continuent quand il quitte une mission |
 | `application/LoadMission.ts`, `SignIn.ts` | ouverture d'une mission, connexion |
 | `infrastructure/engine/WasmGameEngine.ts` | chargement et redémarrage du module Rust |
 | `presentation/App.tsx` | adresses des pages |

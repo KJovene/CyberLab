@@ -1,11 +1,14 @@
 import { ServiceUnavailableError, UnknownMissionError } from "@/application/errors";
-import type { RunGateway, SaveOptions, SaveResult } from "@/application/ports/RunGateway";
+import type { RunGateway, SaveResult } from "@/application/ports/RunGateway";
 import type { SavedAction, SavedRunResponse, SaveRunRequest } from "@/domain/generated";
 import type { SavedRun } from "@/domain/run";
 import { readJson, requireSuccess, type HttpClient } from "./HttpClient";
 
-/** Les requêtes `keepalive` en cours ne peuvent dépasser 64 Ko à elles toutes ; marge pour l'enveloppe. */
+/** Les requêtes `keepalive` (qui survivent à la page) ne peuvent dépasser 64 Ko à elles toutes ; marge pour l'enveloppe. */
 const KEEPALIVE_BUDGET_BYTES = 60_000;
+
+/** Le serveur peut attendre 15 secondes avant de vérifier la partie. */
+const SAVE_TIMEOUT_MS = 30_000;
 
 const REFUSALS: Readonly<Record<number, SaveResult>> = {
   400: { kind: "invalid" },
@@ -22,46 +25,46 @@ function retryAfterMs(response: Response): number | null {
   return Number.isNaN(seconds) ? null : seconds * 1000;
 }
 
+async function toSaveResult(response: Response): Promise<SaveResult> {
+  if (response.status === 503) return { kind: "busy", retryAfterMs: retryAfterMs(response) };
+  const refusal = REFUSALS[response.status];
+  if (refusal) return refusal;
+  const { startedAt } = await readJson<SavedRunResponse>(response);
+  return { kind: "saved", startedAt };
+}
+
 export class HttpRunGateway implements RunGateway {
   readonly #http: HttpClient;
-  /** Dernière sauvegarde envoyée. */
-  #saving: Promise<SaveResult> | null = null;
+  #keepaliveBytes = 0;
 
   constructor(http: HttpClient) {
     this.#http = http;
   }
 
-  /** Attend la sauvegarde en cours : une mission quittée puis rouverte ne doit pas revenir à un état plus ancien. */
   async load(missionId: string): Promise<SavedRun | null> {
-    await this.#saving;
     const response = await this.#http.request("GET", this.#path(missionId));
     if (response.status === 404) throw new UnknownMissionError(missionId);
     return readJson<SavedRun | null>(response);
   }
 
-  save(missionId: string, startedAt: string, actions: readonly SavedAction[], options: SaveOptions = {}): Promise<SaveResult> {
-    this.#saving = this.#put(missionId, { startedAt, actions: [...actions] }, options.leaving ?? false);
-    return this.#saving;
+  async save(missionId: string, startedAt: string, actions: readonly SavedAction[]): Promise<SaveResult> {
+    const run: SaveRunRequest = { startedAt, actions: [...actions] };
+    const json = JSON.stringify(run);
+    const size = new TextEncoder().encode(json).length;
+    const keepalive = this.#keepaliveBytes + size <= KEEPALIVE_BUDGET_BYTES;
+    if (keepalive) this.#keepaliveBytes += size;
+    try {
+      return await toSaveResult(await this.#http.request("PUT", this.#path(missionId), { json, keepalive, timeoutMs: SAVE_TIMEOUT_MS }));
+    } catch (error) {
+      if (error instanceof ServiceUnavailableError) return { kind: "unreachable" };
+      throw error;
+    } finally {
+      if (keepalive) this.#keepaliveBytes -= size;
+    }
   }
 
   async reset(missionId: string): Promise<void> {
     requireSuccess(await this.#http.request("DELETE", this.#path(missionId)));
-  }
-
-  async #put(missionId: string, run: SaveRunRequest, leaving: boolean): Promise<SaveResult> {
-    const json = JSON.stringify(run);
-    const keepalive = leaving && new TextEncoder().encode(json).length <= KEEPALIVE_BUDGET_BYTES;
-    try {
-      const response = await this.#http.request("PUT", this.#path(missionId), { json, keepalive });
-      if (response.status === 503) return { kind: "busy", retryAfterMs: retryAfterMs(response) };
-      const refusal = REFUSALS[response.status];
-      if (refusal) return refusal;
-      const { startedAt } = await readJson<SavedRunResponse>(response);
-      return { kind: "saved", startedAt };
-    } catch (error) {
-      if (error instanceof ServiceUnavailableError) return { kind: "unreachable" };
-      throw error;
-    }
   }
 
   #path(missionId: string): string {

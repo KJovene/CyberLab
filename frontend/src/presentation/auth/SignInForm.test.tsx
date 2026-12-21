@@ -33,10 +33,10 @@ describe("SignInForm", () => {
   });
 
   it("signale la session ouverte", async () => {
-    services.loginResult = { kind: "signedIn", user: USER };
+    services.sessions.loginResult = { kind: "signedIn", user: USER };
     await submit();
     await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
-    expect(services.logins).toEqual([{ email: "neo@example.test", password: PASSWORD }]);
+    expect(services.sessions.logins).toEqual([{ email: "neo@example.test", password: PASSWORD }]);
   });
 
   it.each<[LoginResult, string]>([
@@ -44,7 +44,7 @@ describe("SignInForm", () => {
     [{ kind: "throttled" }, "Trop de tentatives. Patiente quelques secondes avant de réessayer."],
     [{ kind: "failed" }, "Une erreur est survenue. Réessaie dans un instant."],
   ])("affiche le refus %j sous le formulaire, qui reste utilisable", async (result, message) => {
-    services.loginResult = result;
+    services.sessions.loginResult = result;
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.getByRole("button", { name: "Se connecter" })).toBeEnabled();
@@ -57,12 +57,12 @@ describe("SignInForm", () => {
   ])("valide avant l'envoi : %j", async (email, password, message) => {
     await submit(email, password);
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(services.logins).toEqual([]);
+    expect(services.sessions.logins).toEqual([]);
   });
 
   it("désactive le bouton pendant l'envoi", async () => {
     const { promise, resolve } = Promise.withResolvers<LoginResult>();
-    services.loginResult = promise;
+    services.sessions.loginResult = promise;
     await submit();
     expect(screen.getByRole("button", { name: "Connexion…" })).toBeDisabled();
     resolve({ kind: "signedIn", user: USER });

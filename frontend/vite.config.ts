@@ -8,10 +8,10 @@ const API = "http://127.0.0.1:4000";
 
 /**
  * Réglages communs à `dev` et `preview`. L'API refuse une requête venue d'une autre adresse que sa `PUBLIC_URL`
- * (`http://localhost:5173`) : le port est donc fixe, et Vite s'arrête s'il est pris.
+ * (`http://localhost:5180`) : le port est donc fixe, et Vite s'arrête s'il est pris.
  */
 const server = {
-  port: 5173,
+  port: 5180,
   strictPort: true,
   proxy: { "/api": API },
   // Isolation d'origine, comme en production (scripts Python et JavaScript du joueur).

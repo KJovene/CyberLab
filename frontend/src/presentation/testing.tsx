@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import { LoadMission } from "@/application/LoadMission";
 import { MissionPlayer } from "@/application/MissionPlayer";
 import type { PreferenceStore } from "@/application/ports/PreferenceStore";
-import { RunSynchronizer } from "@/application/RunSynchronizer";
+import { RunSynchronizers } from "@/application/RunSynchronizers";
 import { SignIn } from "@/application/SignIn";
 import { FakeEngine } from "@/application/testing/FakeEngine";
+import { FakeSessions } from "@/application/testing/FakeSessions";
 import { FakeTimer } from "@/application/testing/FakeTimer";
 import { ScriptedRunGateway } from "@/application/testing/ScriptedRunGateway";
-import type { MissionDto, UserDto } from "@/domain/generated";
-import type { LoginResult } from "@/application/ports/SessionGateway";
+import type { MissionDto } from "@/domain/generated";
 import { ServicesContext, type AppServices } from "./services";
 
 export const MISSION = {
@@ -40,21 +40,13 @@ export class TestServices implements AppServices {
   readonly runs = new ScriptedRunGateway();
   readonly timer = new FakeTimer();
   readonly preferences = new MemoryPreferences();
-  readonly logins: { email: string; password: string }[] = [];
-  user: UserDto | null = null;
-  loginResult: LoginResult | Promise<LoginResult> = { kind: "refused" };
+  readonly sessions = new FakeSessions();
+  readonly saves = new RunSynchronizers(this.runs, this.sessions, this.timer);
   catalogueError: Error | null = null;
 
-  readonly sessions = {
-    current: async () => this.user,
-    login: async (email: string, password: string) => {
-      this.logins.push({ email, password });
-      return this.loginResult;
-    },
-    logout: async () => {},
-  };
   readonly signIn = new SignIn(this.sessions);
   readonly loadMission = new LoadMission(
+    this.sessions,
     {
       list: async () => {
         if (this.catalogueError) throw this.catalogueError;
@@ -63,10 +55,11 @@ export class TestServices implements AppServices {
       },
     },
     this.runs,
+    this.saves,
   );
 
-  createMissionPlayer(): MissionPlayer {
-    return new MissionPlayer(this.engine, new RunSynchronizer(this.runs, this.timer), { now: () => new Date() });
+  createMissionPlayer(missionId: string): MissionPlayer {
+    return new MissionPlayer(this.engine, this.saves.of(missionId), { now: () => new Date() });
   }
 }
 

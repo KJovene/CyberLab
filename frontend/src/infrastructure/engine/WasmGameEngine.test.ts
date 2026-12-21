@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MissionPlayer } from "@/application/MissionPlayer";
 import { RunSynchronizer } from "@/application/RunSynchronizer";
+import { ALICE, FakeSessions } from "@/application/testing/FakeSessions";
 import { FakeTimer, settle } from "@/application/testing/FakeTimer";
 import { ScriptedRunGateway } from "@/application/testing/ScriptedRunGateway";
 import type { SavedAction } from "@/domain/generated";
@@ -65,11 +66,13 @@ describe("WasmGameEngine", () => {
   });
 });
 
+const synchronizer = (runs: ScriptedRunGateway) => new RunSynchronizer("initiation", ALICE.id, runs, new FakeSessions(), new FakeTimer());
+
 describe("MissionPlayer avec le vrai moteur", () => {
   it("survit à un arrêt : partie restaurée sans la ligne fautive, puis terminée et sauvegardée", async () => {
     const runs = new ScriptedRunGateway();
-    const player = new MissionPlayer(engine, new RunSynchronizer(runs, new FakeTimer()), { now: () => new Date(STARTED_AT) });
-    await player.open("initiation", null);
+    const player = new MissionPlayer(engine, synchronizer(runs), { now: () => new Date(STARTED_AT) });
+    await player.open(null);
     player.execute("cat mission.txt");
 
     // Le moteur s'arrête pendant la ligne suivante.
@@ -95,9 +98,9 @@ describe("MissionPlayer avec le vrai moteur", () => {
 
   it("partie enregistrée que le moteur refuse : illisible, puis recommencée", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const player = new MissionPlayer(engine, new RunSynchronizer(new ScriptedRunGateway(), new FakeTimer()), { now: () => new Date(STARTED_AT) });
+    const player = new MissionPlayer(engine, synchronizer(new ScriptedRunGateway()), { now: () => new Date(STARTED_AT) });
     const actions: SavedAction[] = [{ type: "cmd", line: "whoami" }];
-    await player.open("initiation", { readable: true, startedAt: "hier", actions });
+    await player.open({ readable: true, startedAt: "hier", actions });
     expect(player.getSnapshot().phase).toBe("unreadable");
     await player.restart();
     expect(player.getSnapshot().phase).toBe("playing");

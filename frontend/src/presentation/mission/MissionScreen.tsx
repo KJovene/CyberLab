@@ -14,7 +14,7 @@ export function MissionScreen({ mission, run }: { mission: Mission; run: SavedRu
     case "loading":
       return <LoadingScreen />;
     case "failed":
-      return <EngineFailure />;
+      return <EngineFailure reason={snapshot.reason} />;
     case "unreadable":
       return <UnreadableRun mission={mission} sync={snapshot.sync} onRestart={() => player.restart()} />;
     case "playing":
@@ -23,18 +23,24 @@ export function MissionScreen({ mission, run }: { mission: Mission; run: SavedRu
   }
 }
 
-function EngineFailure() {
+const ENGINE_FAILURES = {
+  load: { title: "Le moteur de jeu n'a pas pu se charger", advice: "Vérifie ta connexion, puis recharge la page." },
+  stopped: { title: "Le moteur de jeu ne répond plus", advice: "Recharge la page pour reprendre ta partie là où elle a été sauvegardée." },
+};
+
+function EngineFailure({ reason }: { reason: keyof typeof ENGINE_FAILURES }) {
+  const { title, advice } = ENGINE_FAILURES[reason];
   return (
     <StatusPage
       code="Erreur"
-      title="Le moteur de jeu ne répond plus"
+      title={title}
       actions={
         <Button variant="primary" onClick={() => window.location.reload()}>
           Recharger la page
         </Button>
       }
     >
-      <p>Recharge la page pour reprendre ta partie là où elle a été sauvegardée.</p>
+      <p>{advice}</p>
     </StatusPage>
   );
 }

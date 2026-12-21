@@ -18,16 +18,14 @@ export type SaveResult =
   /** Trop longue à vérifier. */
   | { kind: "tooHeavy" };
 
-export interface SaveOptions {
-  /** La page est peut-être en train de se fermer : la requête doit lui survivre. */
-  leaving?: boolean;
-}
-
 /** Parties enregistrées. `load` et `reset` lèvent les erreurs de `application/errors.ts`. */
 export interface RunGateway {
   /** `null` : aucune partie enregistrée. */
   load(missionId: string): Promise<SavedRun | null>;
-  /** Ne lève jamais d'exception : un échec est un résultat. */
-  save(missionId: string, startedAt: string, actions: readonly SavedAction[], options?: SaveOptions): Promise<SaveResult>;
+  /**
+   * Ne lève jamais d'exception : un échec est un résultat. La requête survit à la fermeture de la page, sauf pour une
+   * très longue partie.
+   */
+  save(missionId: string, startedAt: string, actions: readonly SavedAction[]): Promise<SaveResult>;
   reset(missionId: string): Promise<void>;
 }
