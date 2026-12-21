@@ -74,6 +74,7 @@ pub fn compare(
         }
         let expected =
             json!({ "output": step.output, "prompt": step.prompt, "events": step.events });
+        let actual = in_short_form_of(&expected, actual);
         if let Some(difference) = difference(&place, &expected, &actual) {
             return Verdict::Different(difference);
         }
@@ -146,11 +147,10 @@ impl Player {
             }
         };
         let events = self.run.events().get(before..).unwrap_or_default();
-        let events = events.iter().map(|event| json!(event)).collect();
         json!({
-            "output": shortened(output),
+            "output": output,
             "prompt": self.run.prompt(),
-            "events": short_list(events),
+            "events": events,
         })
     }
 
@@ -162,18 +162,37 @@ impl Player {
     }
 }
 
-/// Chaque texte trop long remplacé par sa forme courte.
-fn shortened(value: Value) -> Value {
-    match value {
-        Value::String(text) => short_text(&text),
-        Value::Array(items) => Value::Array(items.into_iter().map(shortened).collect()),
-        Value::Object(fields) => {
-            let fields = fields
-                .into_iter()
-                .map(|(key, value)| (key, shortened(value)));
+/// `actual`, avec la forme courte partout où `expected` l'emploie : seuls les fichiers du corpus en ont une.
+fn in_short_form_of(expected: &Value, actual: Value) -> Value {
+    match (expected, actual) {
+        (Value::Object(short), Value::String(text)) if short.contains_key("fnv1a32") => {
+            short_text(&text)
+        }
+        (Value::Object(short), Value::Array(items)) if short.contains_key("fnv1a32") => {
+            short_list(items)
+        }
+        (Value::Object(expected), Value::Object(fields)) => {
+            let fields = fields.into_iter().map(|(key, value)| {
+                let value = match expected.get(&key) {
+                    Some(expected) => in_short_form_of(expected, value),
+                    None => value,
+                };
+                (key, value)
+            });
             Value::Object(fields.collect())
         }
-        other => other,
+        (Value::Array(expected), Value::Array(items)) => {
+            let pairs =
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, item)| match expected.get(index) {
+                        Some(expected) => in_short_form_of(expected, item),
+                        None => item,
+                    });
+            Value::Array(pairs.collect())
+        }
+        (_, actual) => actual,
     }
 }
 

@@ -155,6 +155,18 @@ fn echo_et_printf() {
             ("3", "bash: printf: 3.5: invalid number", 1),
         ),
         (
+            "printf '%d' 99999999999999999999x",
+            (
+                "9223372036854775807",
+                "bash: printf: 99999999999999999999x: invalid number",
+                1,
+            ),
+        ),
+        (
+            "printf '%i %d\\n' 08 0x",
+            ("8 0\n", "bash: printf: 0x: invalid number", 1),
+        ),
+        (
             "printf 'a%zb'",
             ("a", "bash: printf: `z': invalid format character", 1),
         ),

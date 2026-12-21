@@ -38,21 +38,22 @@ pub(super) fn integer(argument: &str, is_unsigned: bool) -> ReadInteger {
         None => digits(unsigned, 10),
     };
     let sign = if is_negative { -1 } else { 1 };
-    let Some(magnitude) = parsed else {
-        let readable = unsigned.trim_start_matches(|c: char| c.is_ascii_digit());
-        let value = digits(&unsigned[..unsigned.len() - readable.len()], 10).unwrap_or(0);
-        return ReadInteger {
-            value: sign * value,
-            error: Some(format!("bash: printf: {argument}: invalid number")),
-        };
-    };
-    let value = sign * magnitude;
     let maximum = if is_unsigned {
         i128::from(u64::MAX)
     } else {
         i128::from(i64::MAX)
     };
     let minimum = i128::from(i64::MIN);
+    let Some(magnitude) = parsed else {
+        // Le début lisible, borné comme le reste.
+        let readable = unsigned.trim_start_matches(|c: char| c.is_ascii_digit());
+        let value = digits(&unsigned[..unsigned.len() - readable.len()], 10).unwrap_or(0);
+        return ReadInteger {
+            value: (sign * value).clamp(minimum, maximum),
+            error: Some(format!("bash: printf: {argument}: invalid number")),
+        };
+    };
+    let value = sign * magnitude;
     if value > maximum || value < minimum {
         return ReadInteger {
             value: value.clamp(minimum, maximum),
