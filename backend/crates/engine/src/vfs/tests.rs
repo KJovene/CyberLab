@@ -134,6 +134,16 @@ mod contents {
     }
 
     #[test]
+    fn un_texte_trop_gros_n_est_refuse_qu_a_un_fichier() {
+        let mut vfs = vfs_with(&[("/d/f", "x")]);
+        let too_big = "x".repeat(MAX_FILE_SIZE as usize + 1);
+        assert_eq!(vfs.write("/dev/null", &too_big), Ok(()));
+        assert_eq!(vfs.write("/d", &too_big), Err(VfsError::IsADirectory));
+        assert_eq!(vfs.write("/d/f", &too_big), Err(VfsError::NoSpaceLeft));
+        assert_eq!(vfs.write("/d/neuf", &too_big), Err(VfsError::NoSpaceLeft));
+    }
+
+    #[test]
     fn la_place_est_bornee_par_fichier_et_par_machine() {
         let full = "é".repeat(MAX_FILE_SIZE as usize);
         let mut vfs = Vfs::new(CREATED_MS);
@@ -297,6 +307,19 @@ mod symbolic_links {
         assert_eq!(vfs.list("/a/b/parent", &root()), Ok(vec!["b"]));
         let listed = vfs.list("/racine", &root());
         assert_eq!(listed, Ok(vec!["a", "dev", "racine", "tmp"]));
+    }
+
+    #[test]
+    fn creer_des_dossiers_a_travers_un_lien_casse_ou_une_boucle() {
+        let mut vfs = Vfs::new(CREATED_MS);
+        vfs.symlink("absent", "/tmp/casse").unwrap();
+        vfs.symlink("boucle", "/tmp/boucle").unwrap();
+        let exists = Err(VfsError::AlreadyExists);
+        assert_eq!(vfs.create_directories("/tmp/casse"), exists);
+        assert_eq!(vfs.create_directories("/tmp/casse/d"), exists);
+        let looped = Err(VfsError::TooManyLinks);
+        assert_eq!(vfs.create_directories("/tmp/boucle"), looped);
+        assert_eq!(vfs.create_directories("/tmp/boucle/d"), looped);
     }
 
     #[test]

@@ -1,0 +1,64 @@
+# Règles d'un crate qui donne toujours le même résultat (`crates/missions/clippy.toml` est un lien vers ce fichier).
+# Clippy ne lit que ce fichier pour eux : il reprend donc les règles du workspace.
+
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "ordre de parcours non défini : utilise BTreeMap" },
+  { path = "std::collections::HashSet", reason = "ordre de parcours non défini : utilise BTreeSet" },
+  { path = "std::hash::RandomState", reason = "hasard : interdit ici" },
+  { path = "std::time::Instant", reason = "heure réelle : utilise SimClock" },
+  { path = "std::time::SystemTime", reason = "heure réelle : utilise SimClock" },
+  { path = "std::fs::File", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::OpenOptions", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::DirBuilder", reason = "disque réel : utilise Vfs" },
+  { path = "std::net::TcpListener", reason = "réseau réel : utilise World" },
+  { path = "std::net::TcpStream", reason = "réseau réel : utilise World" },
+  { path = "std::net::UdpSocket", reason = "réseau réel : utilise World" },
+  { path = "std::thread::Builder", reason = "fils d'exécution interdits ici" },
+]
+
+disallowed-methods = [
+  { path = "std::fs::canonicalize", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::copy", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::create_dir", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::create_dir_all", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::exists", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::hard_link", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::metadata", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::read", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::read_dir", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::read_link", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::read_to_string", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::remove_dir", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::remove_dir_all", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::remove_file", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::rename", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::set_permissions", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::symlink_metadata", reason = "disque réel : utilise Vfs" },
+  { path = "std::fs::write", reason = "disque réel : utilise Vfs" },
+  { path = "std::net::ToSocketAddrs::to_socket_addrs", reason = "réseau réel : utilise World" },
+  { path = "std::env::args", reason = "dépend de la machine réelle" },
+  { path = "std::env::args_os", reason = "dépend de la machine réelle" },
+  { path = "std::env::current_dir", reason = "dépend de la machine réelle" },
+  { path = "std::env::current_exe", reason = "dépend de la machine réelle" },
+  { path = "std::env::home_dir", reason = "dépend de la machine réelle" },
+  { path = "std::env::remove_var", reason = "dépend de la machine réelle" },
+  { path = "std::env::set_current_dir", reason = "dépend de la machine réelle" },
+  { path = "std::env::set_var", reason = "dépend de la machine réelle" },
+  { path = "std::env::temp_dir", reason = "dépend de la machine réelle" },
+  { path = "std::env::var", reason = "dépend de la machine réelle" },
+  { path = "std::env::var_os", reason = "dépend de la machine réelle" },
+  { path = "std::env::vars", reason = "dépend de la machine réelle" },
+  { path = "std::env::vars_os", reason = "dépend de la machine réelle" },
+  { path = "std::thread::available_parallelism", reason = "fils d'exécution interdits ici" },
+  { path = "std::thread::current", reason = "fils d'exécution interdits ici" },
+  { path = "std::thread::park", reason = "fils d'exécution interdits ici" },
+  { path = "std::thread::park_timeout", reason = "fils d'exécution interdits ici" },
+  { path = "std::thread::scope", reason = "fils d'exécution interdits ici" },
+  { path = "std::thread::sleep", reason = "fils d'exécution interdits ici" },
+  { path = "std::thread::spawn", reason = "fils d'exécution interdits ici" },
+  { path = "std::thread::yield_now", reason = "fils d'exécution interdits ici" },
+]
+
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true

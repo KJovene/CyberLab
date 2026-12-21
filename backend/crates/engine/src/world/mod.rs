@@ -6,7 +6,6 @@ mod error;
 mod host;
 mod http;
 mod network;
-mod port_ranges;
 mod service;
 mod shadow;
 #[cfg(test)]
@@ -16,7 +15,6 @@ pub use error::WorldError;
 pub use host::{Host, HostBuilder, HostId};
 pub use http::{Headers, HttpRequest, HttpResponse};
 pub use network::{is_ipv4, latency_ms};
-pub use port_ranges::PortRanges;
 pub use service::{Service, ServiceContext};
 
 use accounts::Account;

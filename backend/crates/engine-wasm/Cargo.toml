@@ -12,7 +12,11 @@ publish.workspace = true
 unsafe_code = "deny"
 
 [lints.clippy]
+disallowed_methods = "deny"
 disallowed_types = "deny"
 expect_used = "deny"
 panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
 unwrap_used = "deny"

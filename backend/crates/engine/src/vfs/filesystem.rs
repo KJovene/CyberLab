@@ -116,21 +116,23 @@ impl Vfs {
     /// Écrit un fichier, créé s'il n'existe pas ; un fichier existant garde ses droits.
     pub fn write(&mut self, path: &str, content: &str) -> Result<(), VfsError> {
         let location = self.locate(path, &Credentials::root(), FinalLink::Follow)?;
+        let existing = location.node.map(|id| (id, self.nodes.get(id).content()));
+        let previous = match existing {
+            Some((_, NodeContent::NullDevice)) => return Ok(()),
+            Some((id, NodeContent::File(text))) => Some((id, character_count(text))),
+            Some(_) => return Err(VfsError::IsADirectory),
+            None => None,
+        };
         let size = character_count(content);
         if size > MAX_FILE_SIZE {
             return Err(VfsError::NoSpaceLeft);
         }
-        let Some(id) = location.node else {
-            let content = NodeContent::File(content.to_owned());
+        let content = NodeContent::File(content.to_owned());
+        let Some((id, previous_size)) = previous else {
             return self.create(location.parent, location.name, FILE_MODE, content);
         };
-        let previous = match self.nodes.get(id).content() {
-            NodeContent::File(text) => character_count(text),
-            NodeContent::NullDevice => return Ok(()),
-            _ => return Err(VfsError::IsADirectory),
-        };
-        self.occupy(previous, size)?;
-        *self.nodes.get_mut(id).content_mut() = NodeContent::File(content.to_owned());
+        self.occupy(previous_size, size)?;
+        *self.nodes.get_mut(id).content_mut() = content;
         Ok(())
     }
 
@@ -148,13 +150,12 @@ impl Vfs {
                 self.create(location.parent, location.name, DIRECTORY_MODE, content)?;
                 continue;
             }
-            let target = self.stat(&walked, &root);
-            if !target.is_ok_and(|info| info.kind() == NodeKind::Directory) {
-                return Err(if names.peek().is_some() {
-                    VfsError::NotADirectory
-                } else {
-                    VfsError::AlreadyExists
-                });
+            match self.stat(&walked, &root) {
+                Ok(info) if info.kind() == NodeKind::Directory => {}
+                Ok(_) if names.peek().is_some() => return Err(VfsError::NotADirectory),
+                // `NotFound` : lien cassé, dont le nom est pris.
+                Ok(_) | Err(VfsError::NotFound) => return Err(VfsError::AlreadyExists),
+                Err(error) => return Err(error),
             }
         }
         Ok(())

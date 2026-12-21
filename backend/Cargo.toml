@@ -11,7 +11,8 @@ publish = false
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `float_roundtrip` : un décimal relu puis réécrit garde sa valeur exacte.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 
 # Règles communes. `engine-wasm` ne peut pas les hériter (code généré par `wasm-bindgen`) : il les recopie.
@@ -19,7 +20,11 @@ thiserror = "2"
 unsafe_code = "forbid"
 
 [workspace.lints.clippy]
+disallowed_methods = "deny"
 disallowed_types = "deny"
 expect_used = "deny"
 panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
 unwrap_used = "deny"

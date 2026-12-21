@@ -7,6 +7,8 @@ use super::{Credentials, Vfs, VfsError};
 
 /// Liens symboliques suivis au plus pour un chemin (comme Linux).
 const MAX_FOLLOWED_LINKS: u32 = 40;
+/// Nom d'un dossier atteint sans passer par son nom (`/`, `.` ou `..`).
+const UNNAMED: &str = "";
 
 /// Que faire si le chemin finit par un lien symbolique.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,7 +42,8 @@ impl Vfs {
         // Dossiers traversés, pour les `..` de la cible d'un lien.
         let mut ancestors = Vec::new();
         let mut directory = NodeArena::ROOT;
-        let mut location = Location::directory(directory);
+        // Dernier nœud atteint : son dossier, son nom et lui-même.
+        let mut reached = (directory, UNNAMED, directory);
         let mut followed = 0;
 
         while let Some(name) = pending.pop() {
@@ -52,7 +55,7 @@ impl Vfs {
                 if name == ".." {
                     directory = ancestors.pop().unwrap_or(NodeArena::ROOT);
                 }
-                location = Location::directory(directory);
+                reached = (directory, UNNAMED, directory);
                 continue;
             }
             check_name_length(name)?;
@@ -75,19 +78,20 @@ impl Vfs {
                         ancestors.clear();
                         directory = NodeArena::ROOT;
                     }
-                    location = Location::directory(directory);
+                    reached = (directory, UNNAMED, directory);
                     pending.extend(components(target).rev());
                 }
                 NodeContent::Directory(_) => {
-                    location = Location::new(directory, name, Some(child));
+                    reached = (directory, name, child);
                     ancestors.push(directory);
                     directory = child;
                 }
-                _ if is_last => location = Location::new(directory, name, Some(child)),
+                _ if is_last => reached = (directory, name, child),
                 _ => return Err(VfsError::NotADirectory),
             }
         }
-        Ok(location)
+        let (parent, name, node) = reached;
+        Ok(Location::new(parent, name, Some(node)))
     }
 
     /// Nœud existant désigné par `path`.
@@ -110,10 +114,5 @@ impl Location {
             name: name.to_owned(),
             node,
         }
-    }
-
-    /// Dossier atteint sans passer par son nom (`/`, `.` ou `..`).
-    fn directory(id: NodeId) -> Self {
-        Self::new(id, "", Some(id))
     }
 }

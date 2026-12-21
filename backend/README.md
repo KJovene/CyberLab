@@ -24,8 +24,10 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 
 - `engine` et `missions` donnent toujours le même résultat : ni heure réelle, ni disque, ni réseau, ni hasard, ni fil
   d'exécution. L'heure vient de `SimClock`. Les nombres simulés ont une taille fixe (`i64`, `u32`…), jamais `usize`.
+  Clippy refuse ces accès (`crates/engine/clippy.toml`), et toute bibliothèque extérieure doit être inscrite dans
+  `crates/engine/tests/architecture.rs`.
 - `HashMap` et `HashSet` sont refusés par clippy : leur ordre de parcours change. Utiliser `BTreeMap` et `BTreeSet`.
-- Ni `unwrap`, ni `expect`, ni `panic!` hors des tests ; pas de code `unsafe`.
+- Ni `unwrap`, ni `expect`, ni `panic!` hors des tests, ni `todo!`, `unimplemented!` ou `unreachable!` ; pas de code `unsafe`.
 - `corpus/` contient les parties de référence que le moteur doit reproduire (voir son
   [README](corpus/README.md)).
 

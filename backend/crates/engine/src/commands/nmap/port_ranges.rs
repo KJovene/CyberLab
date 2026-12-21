@@ -63,3 +63,51 @@ fn parse_port(text: &str, default: u16) -> Option<u16> {
     let digits_only = text.bytes().all(|byte| byte.is_ascii_digit());
     digits_only.then(|| text.parse().ok()).flatten()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ports(spec: &str) -> Option<Vec<u16>> {
+        PortRanges::parse(spec).map(|ranges| ranges.iter().collect())
+    }
+
+    #[test]
+    fn se_lisent_seuls_en_liste_ou_en_plage() {
+        assert_eq!(ports("22"), Some(vec![22]));
+        assert_eq!(ports("80,22"), Some(vec![22, 80]));
+        assert_eq!(ports("20-25"), Some(vec![20, 21, 22, 23, 24, 25]));
+        assert_eq!(ports("65534-"), Some(vec![65534, 65535]));
+        assert_eq!(ports("-2"), Some(vec![1, 2]));
+        assert_eq!(ports("00022"), Some(vec![22]));
+    }
+
+    #[test]
+    fn les_plages_qui_se_touchent_ne_comptent_qu_une_fois() {
+        let ranges = PortRanges::parse("22,20-25,26,23-30,80").unwrap();
+        assert_eq!(ranges.count(), 12);
+        assert!(ranges.contains(30) && ranges.contains(80));
+        assert!(!ranges.contains(31) && !ranges.contains(19));
+        assert_eq!(PortRanges::parse("-").unwrap().count(), 65535);
+        assert_eq!(PortRanges::parse("-,1-65535").unwrap().count(), 65535);
+    }
+
+    #[test]
+    fn les_formes_invalides_sont_refusees() {
+        for spec in [
+            "",
+            "abc",
+            "0",
+            "65536",
+            "25-20",
+            "22,,80",
+            "22-x",
+            "0-5",
+            "1-2-3",
+            "99999999999999999999",
+            "+5",
+        ] {
+            assert_eq!(ports(spec), None, "{spec}");
+        }
+    }
+}
