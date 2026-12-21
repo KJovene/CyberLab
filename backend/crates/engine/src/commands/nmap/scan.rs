@@ -164,8 +164,8 @@ impl<'w> ScannedHost<'w> {
             ranges.is_none_or(|ranges| ranges.contains(port))
         };
         let mut open: Vec<&dyn Service> = services
-            .unwrap_or_default()
-            .iter()
+            .into_iter()
+            .flatten()
             .map(|service| service.as_ref())
             .filter(|service| is_scanned(service.port()))
             .collect();

@@ -1,5 +1,6 @@
 use super::WorldError;
 use super::accounts::Account;
+use super::processes::{CRONTAB_GID, CRONTABS_DIRECTORY};
 use super::shadow::shadow_file;
 use super::sudoers::SUDOERS_PATH;
 use super::users::{GROUP_PATH, PASSWD_PATH, SHADOW_GID, UserDatabase};
@@ -45,44 +46,68 @@ impl DiskSetup {
 
     /// Ajoute ce que tout système Linux possède et que la mission n'a pas fourni, puis donne à chaque compte
     /// son dossier personnel.
-    pub(super) fn finish(mut self, accounts: &[Account]) -> Result<Vfs, WorldError> {
+    pub(super) fn add_system_files(&mut self, accounts: &[Account]) -> Result<(), WorldError> {
         let users = UserDatabase::with_accounts(accounts);
         let shadow = shadow_file(&users, accounts);
-        self.ensure_file(PASSWD_PATH, &users.passwd_file(), (0, 0o644))?;
-        self.ensure_file(GROUP_PATH, &users.group_file(), (0, 0o644))?;
-        self.ensure_file("/etc/shadow", &shadow, (SHADOW_GID, 0o640))?;
-        self.ensure_file(SUDOERS_PATH, DEBIAN_SUDOERS, (0, 0o440))?;
+        let of_root = |group, mode| Permissions::new(0, group, mode);
+        self.ensure_file(PASSWD_PATH, &users.passwd_file(), of_root(0, 0o644))?;
+        self.ensure_file(GROUP_PATH, &users.group_file(), of_root(0, 0o644))?;
+        self.ensure_file("/etc/shadow", &shadow, of_root(SHADOW_GID, 0o640))?;
+        self.ensure_file(SUDOERS_PATH, DEBIAN_SUDOERS, of_root(0, 0o440))?;
         if self.is_missing("/etc/sudoers.d") {
-            self.add_private_directory("/etc/sudoers.d", 0o750)?;
+            self.add_private_directory("/etc/sudoers.d", of_root(0, 0o750))?;
         }
-        self.add_private_directory("/root", 0o700)?;
+        self.add_private_directory("/root", of_root(0, 0o700))?;
         for account in accounts {
             self.assign_home(account)?;
         }
-        Ok(self.files)
+        Ok(())
     }
 
-    /// Écrit un fichier du système s'il manque, à root, avec un groupe et un mode.
+    /// Ajoute les crontabs des utilisateurs, chacune à son nom ; celle que la mission a déjà écrite est gardée.
+    pub(super) fn add_crontabs(&mut self, crontabs: &[(String, String)]) -> Result<(), WorldError> {
+        if self.is_missing(CRONTABS_DIRECTORY) {
+            let permissions = Permissions::new(0, CRONTAB_GID, 0o1730);
+            self.add_private_directory(CRONTABS_DIRECTORY, permissions)?;
+        }
+        let users = UserDatabase::read_from(&self.files);
+        for (user, content) in crontabs {
+            let owner = users.credentials_of(user).map_or(0, |owner| owner.uid());
+            let permissions = Permissions::new(owner, CRONTAB_GID, 0o600);
+            self.ensure_file(
+                &format!("{CRONTABS_DIRECTORY}/{user}"),
+                content,
+                permissions,
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(self) -> Vfs {
+        self.files
+    }
+
+    /// Écrit un fichier du système s'il manque, avec ces droits.
     fn ensure_file(
         &mut self,
         path: &str,
         content: &str,
-        (group, mode): (u32, u32),
+        permissions: Permissions,
     ) -> Result<(), WorldError> {
         if !self.is_missing(path) {
             return Ok(());
         }
         self.add_file(path, content)?;
-        self.on(path, |files, _| {
-            files.set_permissions(path, Permissions::new(0, group, mode))
-        })
+        self.on(path, |files, _| files.set_permissions(path, permissions))
     }
 
-    fn add_private_directory(&mut self, path: &str, mode: u32) -> Result<(), WorldError> {
+    fn add_private_directory(
+        &mut self,
+        path: &str,
+        permissions: Permissions,
+    ) -> Result<(), WorldError> {
         self.add_directory(path)?;
-        self.on(path, |files, _| {
-            files.set_permissions(path, Permissions::new(0, 0, mode))
-        })
+        self.on(path, |files, _| files.set_permissions(path, permissions))
     }
 
     /// Donne à un compte son dossier personnel, s'il existe sous `/home`, et le ferme aux autres.

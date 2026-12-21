@@ -1,0 +1,107 @@
+use std::collections::BTreeSet;
+
+use super::process::{NewProcess, Pid, Process};
+use super::respawn::RespawnQueue;
+use super::units::Units;
+use crate::events::ServiceState;
+
+/// Processus d'une machine, au plus : au-delà, plus aucun n'est créé, comme un `fork` refusé.
+pub(super) const MAX_PROCESSES: usize = 1_000;
+
+/// Processus d'une machine et unités systemd auxquelles ils appartiennent.
+///
+/// Un numéro n'est jamais réutilisé.
+#[derive(Debug)]
+pub struct ProcessTable {
+    /// Par numéro croissant.
+    pub(super) processes: Vec<Process>,
+    next_pid: Pid,
+    pub(super) units: Units,
+    pub(super) respawns: RespawnQueue,
+}
+
+impl ProcessTable {
+    /// `processes` : ceux qui tournent au début de la partie, par numéro croissant.
+    pub(super) fn new(processes: Vec<Process>, units: Units) -> Self {
+        let last = processes.last().map_or(Pid::new(0), Process::pid);
+        Self {
+            processes,
+            next_pid: last.after(1),
+            units,
+            respawns: RespawnQueue::default(),
+        }
+    }
+
+    /// Tous les processus, par numéro croissant.
+    pub fn list(&self) -> &[Process] {
+        &self.processes
+    }
+
+    pub fn get(&self, pid: Pid) -> Option<&Process> {
+        self.processes.iter().find(|process| process.pid() == pid)
+    }
+
+    /// Lance un processus ; `None` quand la table est pleine.
+    pub fn spawn(&mut self, process: NewProcess) -> Option<Pid> {
+        if self.processes.len() >= MAX_PROCESSES {
+            return None;
+        }
+        let pid = self.reserve(1);
+        self.processes.push(process.with_pid(pid));
+        Some(pid)
+    }
+
+    /// Prend `count` numéros pour des processus trop brefs pour entrer dans la table (`ps` et ceux de son tube) ;
+    /// renvoie le premier.
+    pub fn reserve(&mut self, count: u32) -> Pid {
+        let first = self.next_pid;
+        self.next_pid = first.after(count);
+        first
+    }
+
+    /// Des processus se terminent d'eux-mêmes : session fermée, programme fini. Init adopte leurs enfants ; un numéro
+    /// inconnu est ignoré.
+    pub fn end(&mut self, pids: &[Pid]) {
+        let ended: BTreeSet<Pid> = pids.iter().copied().collect();
+        self.processes
+            .retain(|process| !ended.contains(&process.pid()));
+        for process in &mut self.processes {
+            if ended.contains(&process.parent()) {
+                process.orphan();
+            }
+        }
+    }
+
+    /// Premier terminal libre : `pts/0`, `pts/1`…
+    pub fn free_terminal(&self) -> String {
+        let processes = self.processes.iter();
+        let used: BTreeSet<&str> = processes.filter_map(Process::terminal).collect();
+        let mut number = 0_u32;
+        loop {
+            let terminal = format!("pts/{number}");
+            if !used.contains(terminal.as_str()) {
+                return terminal;
+            }
+            number += 1;
+        }
+    }
+
+    /// Processus principal d'une unité qui tourne : le parent des sessions qu'elle ouvre (`ssh`).
+    pub fn main_pid(&self, unit: &str) -> Option<Pid> {
+        let unit = self.units.find(unit)?;
+        unit.main_pid().filter(|_| unit.is_active())
+    }
+
+    /// État d'une unité ; `None` si elle n'existe pas.
+    pub fn unit_state(&self, unit: &str) -> Option<ServiceState> {
+        self.units.find(unit).map(|unit| unit.state())
+    }
+
+    /// Vrai si les services de cette unité répondent : elle est active et son processus principal n'est pas arrêté par
+    /// un signal.
+    pub(in crate::world) fn answers(&self, unit: &str) -> bool {
+        let main = self.main_pid(unit).and_then(|pid| self.get(pid));
+        self.unit_state(unit) == Some(ServiceState::Active)
+            && !main.is_some_and(Process::is_stopped)
+    }
+}
