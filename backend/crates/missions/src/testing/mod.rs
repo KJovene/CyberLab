@@ -12,9 +12,11 @@ use std::sync::LazyLock;
 use cyberlab_engine::clock::SimClock;
 use cyberlab_engine::events::GameEvent;
 use cyberlab_engine::mission::{Condition, FlagPath, Mission, Objective};
-use cyberlab_engine::world::{Account, HostBuilder, NodeAttributes, World, WorldError};
+use cyberlab_engine::world::{
+    Account, HostBuilder, NewProcess, NodeAttributes, Percent, Pid, Respawn, World, WorldError,
+};
 use serde_json::{Map, Value};
-use spec::{AccountSpec, AttributesSpec, EventSpec, HostSpec, TrialSpec};
+use spec::{AccountSpec, AttributesSpec, EventSpec, HostSpec, ProcessSpec, RespawnSpec, TrialSpec};
 
 const DESCRIPTION: &str = include_str!("../../../../corpus/monde-essai.json");
 
@@ -100,13 +102,15 @@ impl Mission for TrialMission {
     }
 
     fn create_world(&self, clock: SimClock) -> Result<World, WorldError> {
-        let others = self.others.iter().map(host).collect();
-        World::new(clock, host(self.player), others)
+        let now_ms = clock.now_ms();
+        let others = self.others.iter().map(|spec| host(spec, now_ms)).collect();
+        World::new(clock, host(self.player, now_ms), others)
     }
 }
 
-/// Machine décrite, dans l'ordre de construction du README : dossiers, fichiers, liens, puis attributs.
-fn host(spec: &'static HostSpec) -> HostBuilder {
+/// Machine décrite, dans l'ordre de construction du README : dossiers, fichiers, liens, puis attributs. `now_ms` : début
+/// de la partie.
+fn host(spec: &'static HostSpec, now_ms: i64) -> HostBuilder {
     let mut host = HostBuilder::new(&spec.ip, &spec.hostname, &spec.os);
     if !spec.up {
         host = host.powered_off();
@@ -126,14 +130,50 @@ fn host(spec: &'static HostSpec) -> HostBuilder {
     for (path, attributes) in &spec.attributes.0 {
         host = host.attributes(path, attributes_of(attributes));
     }
-    host = host.crontabs_directory();
-    for (user, text) in &spec.cron.0 {
-        host = host.crontab(user, text.text());
+    let crontabs = spec.cron.0.iter();
+    host = host.crontabs(crontabs.map(|(user, text)| (user.as_str(), text.text())));
+    for process in &spec.processes {
+        host = host.process(Pid::new(process.pid), process_of(process, now_ms));
     }
     for service in &spec.services {
         host = host.service(service.build());
     }
     host
+}
+
+fn process_of(spec: &ProcessSpec, now_ms: i64) -> NewProcess {
+    let started_at_ms = now_ms - spec.started_seconds_ago * 1000;
+    let tenths = |percent: f64| Percent::tenths((percent * 10.0).round() as u32);
+    let mut process = NewProcess::new(&spec.user, &spec.command, started_at_ms)
+        .child_of(Pid::new(spec.ppid))
+        .with_cpu(tenths(spec.cpu))
+        .with_memory(tenths(spec.mem));
+    if let (Some(virtual_kb), Some(resident_kb)) = (spec.vsz, spec.rss) {
+        process = process.with_sizes(virtual_kb, resident_kb);
+    }
+    if let Some(state) = &spec.stat {
+        process = process.in_state(state);
+    }
+    if let Some(terminal) = &spec.tty {
+        process = process.on_terminal(terminal);
+    }
+    if let Some(origin) = &spec.from {
+        process = process.from_address(origin);
+    }
+    if let Some(unit) = &spec.service {
+        process = process.of_service(unit);
+    }
+    match &spec.respawn {
+        Some(RespawnSpec::Always(true)) => process = process.with_respawn(Respawn::Always),
+        Some(RespawnSpec::Cron { cron }) => {
+            process = process.with_respawn(Respawn::WhileCronRuns(cron.clone()));
+        }
+        _ => {}
+    }
+    if spec.kernel {
+        process = process.as_kernel_thread();
+    }
+    process
 }
 
 fn account_of(spec: &AccountSpec) -> Account {

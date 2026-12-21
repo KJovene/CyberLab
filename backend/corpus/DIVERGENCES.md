@@ -57,6 +57,8 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Nom de commande de plus de 4 096 caractères (`$X` d'une variable démesurée) | gardé entier dans l'événement `command_run` | coupé à 4 096 caractères dans l'événement | le journal garde des milliers de noms ; aucun chemin n'est plus long |
 | Entier de `printf` invalide dont le début lisible dépasse 64 bits (`printf %d 99999999999999999999x`) | tous ses chiffres | la limite de 64 bits, comme bash | `strtoimax` de bash s'arrête à la limite ; JavaScript calcule sans borne |
 | Largeur de `printf` (`%-5s`) ou découpage selon un `IFS` qui contient un emoji | l'emoji compte pour deux | pour un | un emoji est un seul caractère |
+| Texte d'un signal qui ne tue jamais (`CHLD`, `CONT`, `STOP`, `TSTP`, `TTIN`, `TTOU`, `URG`, `WINCH`) | « Real-time signal -17 » | « Child exited », « Continued »… (textes de glibc) | ces signaux ne tuent pas : leur texte n'est jamais affiché |
+| Nom court (`comm`) d'une commande dont le premier mot contient un retour à la ligne, un retour chariot, U+2028 ou U+2029 avant un `/` | tout le mot, `/` compris | ce qui suit le dernier `/` | le `.` d'une expression régulière JavaScript s'arrête à ces caractères ; seul un maillon de tube vu par `ps` peut porter un tel nom |
 
 ## Serveur
 

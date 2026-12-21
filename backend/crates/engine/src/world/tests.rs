@@ -340,7 +340,7 @@ mod services {
         assert!(world.host(world.attacker()).service_on(80).is_none());
         let web01 = world.host(world.resolve_host("10.10.0.10", None).unwrap());
         assert!(web01.service_on(443).is_none());
-        let ports: Vec<u16> = web01.services().iter().map(|s| s.port()).collect();
+        let ports: Vec<u16> = web01.services().map(|s| s.port()).collect();
         assert_eq!(ports, [80]);
     }
 

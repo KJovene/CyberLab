@@ -56,7 +56,38 @@ pub(super) struct HostSpec {
     pub(super) links: Ordered<String>,
     pub(super) attributes: Ordered<AttributesSpec>,
     pub(super) cron: Ordered<TextSpec>,
+    pub(super) processes: Vec<ProcessSpec>,
     pub(super) services: Vec<ServiceSpec>,
+}
+
+/// Processus qui tourne au début de la partie.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ProcessSpec {
+    pub(super) pid: u32,
+    pub(super) ppid: u32,
+    pub(super) user: String,
+    pub(super) command: String,
+    pub(super) started_seconds_ago: i64,
+    pub(super) cpu: f64,
+    pub(super) mem: f64,
+    pub(super) stat: Option<String>,
+    pub(super) service: Option<String>,
+    pub(super) respawn: Option<RespawnSpec>,
+    pub(super) tty: Option<String>,
+    pub(super) from: Option<String>,
+    pub(super) vsz: Option<u64>,
+    pub(super) rss: Option<u64>,
+    #[serde(default)]
+    pub(super) kernel: bool,
+}
+
+/// `true` : toujours relancé ; `{ "cron": texte }` : tant qu'une tâche de cron lance ce texte.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub(super) enum RespawnSpec {
+    Always(bool),
+    Cron { cron: String },
 }
 
 #[derive(Debug, Deserialize)]

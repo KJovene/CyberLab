@@ -3,9 +3,13 @@ use std::fmt;
 use std::rc::Rc;
 
 use super::disk_setup::DiskSetup;
+use super::processes::{
+    LoginLog, NewProcess, PLAYER_UPTIME_S, Pid, Process, ProcessTable, server_uptime_s, unit_of,
+};
 use super::users::UserCache;
 use super::{Account, NodeAttributes, Service, UserDatabase, WorldError};
-use crate::vfs::{Credentials, Vfs};
+use crate::events::GameEvent;
+use crate::vfs::Vfs;
 
 /// Désigne une machine de son monde.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +24,8 @@ pub struct Host {
     files: Vfs,
     services: Vec<Rc<dyn Service>>,
     accounts: Vec<Account>,
+    processes: ProcessTable,
+    logins: LoginLog,
     user_cache: UserCache,
 }
 
@@ -48,18 +54,58 @@ impl Host {
         &mut self.files
     }
 
-    pub fn services(&self) -> &[Rc<dyn Service>] {
-        &self.services
+    /// Services qui écoutent. Celui dont l'unité est arrêtée, ou dont le processus principal est suspendu, n'en est
+    /// plus.
+    pub fn services(&self) -> impl Iterator<Item = &Rc<dyn Service>> {
+        let services = self.services.iter();
+        services.filter(|service| self.processes.answers(&unit_of(service.as_ref())))
     }
 
     /// Service qui écoute sur `port`. Clone le `Rc` pour l'appeler pendant que le monde est modifiable.
     pub fn service_on(&self, port: u16) -> Option<&Rc<dyn Service>> {
-        self.services.iter().find(|service| service.port() == port)
+        self.services().find(|service| service.port() == port)
+    }
+
+    pub fn processes(&self) -> &ProcessTable {
+        &self.processes
+    }
+
+    pub fn processes_mut(&mut self) -> &mut ProcessTable {
+        &mut self.processes
+    }
+
+    /// Connexions ouvertes pendant la partie.
+    pub fn logins(&self) -> &LoginLog {
+        &self.logins
+    }
+
+    pub fn logins_mut(&mut self) -> &mut LoginLog {
+        &mut self.logins
+    }
+
+    /// Relance ce que cron et les services doivent relancer à cette heure : voir
+    /// [`World::respawn_due`](super::World::respawn_due).
+    pub(super) fn respawn_due(
+        &mut self,
+        now_ms: i64,
+        charge: &mut dyn FnMut(u64),
+    ) -> Vec<GameEvent> {
+        let started = self.processes.respawn_due(&self.files, now_ms, charge);
+        let started = started
+            .into_iter()
+            .filter_map(|pid| self.processes.get(pid));
+        let events = started.map(|process| GameEvent::ProcessRespawned {
+            host: self.ip.clone(),
+            pid: process.pid().get(),
+            command: process.command().to_owned(),
+            user: process.user().to_owned(),
+        });
+        events.collect()
     }
 
     /// Contenu d'un fichier lu par le système (droits de root) ; `None` s'il est absent ou illisible.
     pub fn read_text(&self, path: &str) -> Option<&str> {
-        self.files.read(path, &Credentials::root()).ok()
+        self.files.read_as_root(path).map(|(_, text)| text)
     }
 
     /// Utilisateurs et groupes décrits en ce moment par `/etc/passwd` et `/etc/group`. Ces fichiers ne sont relus que
@@ -91,28 +137,34 @@ pub struct HostBuilder {
     is_up: bool,
     directories: Vec<String>,
     files: Vec<(String, String)>,
-    links: Vec<(String, String)>,
-    attributes: Vec<(String, NodeAttributes)>,
-    /// Crontabs des utilisateurs ; `None` : la machine n'a pas de dossier de crontabs.
-    crontabs: Option<Vec<(String, String)>>,
     services: Vec<Rc<dyn Service>>,
     accounts: Vec<Account>,
+    links: Vec<(String, String)>,
+    attributes: Vec<(String, NodeAttributes)>,
+    processes: Vec<Process>,
+    /// Absent : la machine n'a même pas le dossier des crontabs.
+    crontabs: Option<Vec<(String, String)>>,
+    /// Temps écoulé depuis son démarrage au début de la partie.
+    uptime_s: i64,
 }
 
 impl HostBuilder {
     pub fn new(ip: impl Into<String>, hostname: impl Into<String>, os: impl Into<String>) -> Self {
+        let ip = ip.into();
         Self {
-            ip: ip.into(),
+            uptime_s: server_uptime_s(&ip),
+            ip,
             hostname: hostname.into(),
             os: os.into(),
             is_up: true,
             directories: Vec::new(),
             files: Vec::new(),
-            links: Vec::new(),
-            attributes: Vec::new(),
-            crontabs: None,
             services: Vec::new(),
             accounts: Vec::new(),
+            links: Vec::new(),
+            attributes: Vec::new(),
+            processes: Vec::new(),
+            crontabs: None,
         }
     }
 
@@ -146,19 +198,6 @@ impl HostBuilder {
         self
     }
 
-    /// Dossier des crontabs (`/var/spool/cron/crontabs`), créé une fois la machine préparée, même vide.
-    pub fn crontabs_directory(mut self) -> Self {
-        self.crontabs.get_or_insert_default();
-        self
-    }
-
-    /// Crontab d'un utilisateur, écrite dans le dossier des crontabs.
-    pub fn crontab(mut self, user: impl Into<String>, text: impl Into<String>) -> Self {
-        let crontabs = self.crontabs.get_or_insert_default();
-        crontabs.push((user.into(), text.into()));
-        self
-    }
-
     pub fn service(mut self, service: Rc<dyn Service>) -> Self {
         self.services.push(service);
         self
@@ -171,8 +210,30 @@ impl HostBuilder {
         self
     }
 
-    /// Ajoute le compte du joueur, sauf si la mission l'a déjà décrit.
-    pub(super) fn with_player(self) -> Self {
+    /// Processus qui tourne déjà au début de la partie, en plus de ceux du système et des services. S'il appartient à
+    /// une unité, il remplace les processus que le jeu lui donne.
+    pub fn process(mut self, pid: Pid, process: NewProcess) -> Self {
+        self.processes.push(process.with_pid(pid));
+        self
+    }
+
+    /// Crontabs des utilisateurs : le nom de chacun et son texte. Une liste vide crée seulement leur dossier.
+    pub fn crontabs<U: Into<String>, T: Into<String>>(
+        mut self,
+        crontabs: impl IntoIterator<Item = (U, T)>,
+    ) -> Self {
+        let crontabs = crontabs.into_iter();
+        self.crontabs = Some(
+            crontabs
+                .map(|(user, text)| (user.into(), text.into()))
+                .collect(),
+        );
+        self
+    }
+
+    /// Fait de la machine celle du joueur : elle vient de démarrer et a son compte, sauf si la mission l'a déjà décrit.
+    pub(super) fn with_player(mut self) -> Self {
+        self.uptime_s = PLAYER_UPTIME_S;
         let player = Account::player();
         let is_known = |account: &Account| account.user() == player.user();
         if self.accounts.iter().any(is_known) {
@@ -197,8 +258,17 @@ impl HostBuilder {
         for (path, attributes) in &self.attributes {
             disk.apply(path, *attributes)?;
         }
+        disk.add_system_files(&self.accounts)?;
+        if let Some(crontabs) = &self.crontabs {
+            disk.add_crontabs(crontabs)?;
+        }
+        let services = self.services.iter();
+        let units: Vec<String> = services.map(|service| unit_of(service.as_ref())).collect();
+        let booted_at_ms = created_at_ms.saturating_sub(self.uptime_s * 1_000);
         Ok(Host {
-            files: disk.finish(&self.accounts, self.crontabs.as_deref())?,
+            files: disk.finish(),
+            processes: ProcessTable::at_start(booted_at_ms, &units, self.processes),
+            logins: LoginLog::default(),
             ip: self.ip,
             hostname: self.hostname,
             os: self.os,

@@ -158,7 +158,52 @@ fn le_monde_d_essai_est_prepare_comme_la_reference() {
         let expected = Value::Array(prepared["nodes"].as_array().cloned().unwrap_or_default());
         let actual = Value::Array(disk_nodes(host.files()));
         assert_eq!(difference(name, &expected, &actual), None);
+        let processes = prepared["processes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        // Le terminal du joueur et son shell s'ouvrent avec la session (tâche 7).
+        let is_prepared = |process: &Value| {
+            process["startedAtMs"] != world.clock().now_ms() || process["ppid"] == 0
+        };
+        let expected: Vec<Value> = processes
+            .iter()
+            .filter(|p| is_prepared(p))
+            .map(described_process)
+            .collect();
+        let actual: Vec<Value> = host
+            .processes()
+            .list()
+            .iter()
+            .map(|process| {
+                json!({
+                    "pid": process.pid().get(),
+                    "ppid": process.parent().get(),
+                    "user": process.user(),
+                    "command": process.command(),
+                    "startedAtMs": process.started_at_ms(),
+                    "cpu": process.cpu().in_tenths(),
+                    "mem": process.memory().in_tenths(),
+                })
+            })
+            .collect();
+        let place = format!("{name}, processus");
+        assert_eq!(difference(&place, &json!(expected), &json!(actual)), None);
     }
+}
+
+/// Ce que le monde préparé de la référence dit d'un processus, pourcentages en dixièmes.
+fn described_process(process: &Value) -> Value {
+    let tenths = |percent: &Value| (percent.as_f64().unwrap_or_default() * 10.0).round();
+    json!({
+        "pid": process["pid"],
+        "ppid": process["ppid"],
+        "user": process["user"],
+        "command": process["command"],
+        "startedAtMs": process["startedAtMs"],
+        "cpu": tenths(&process["cpu"]),
+        "mem": tenths(&process["mem"]),
+    })
 }
 
 #[test]
