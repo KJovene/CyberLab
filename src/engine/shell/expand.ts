@@ -711,6 +711,10 @@ export function expandAssignment(word: Word, ctx: ExpandContext): { name: string
 
 export type HistoryExpansion = { ok: true; line: string; changed: boolean } | { ok: false; error: string };
 
+/** Conseil ajouté au refus de bash quand le « ! » faisait sans doute partie du texte (mot de passe…). */
+export const HISTORY_HINT =
+  "(CyberLab) hors apostrophes, « ! » rappelle une commande de l'historique : écris ce texte entre apostrophes ('…').";
+
 /** Dernier mot d'une ligne de l'historique (`!$`), comme le découpage de l'historique de bash. */
 function lastWord(line: string): string {
   const lexed = lex(line);
@@ -763,6 +767,8 @@ export function expandHistory(line: string, history: readonly string[]): History
     let event: string | undefined;
     let spec: string;
     let j = i + 1;
+    // Entre guillemets doubles, ou devant `&`, `;`… : le « ! » était sans doute du texte.
+    let hint = double ? `\n${HISTORY_HINT}` : "";
     if (n === "!" || n === "$") {
       spec = `!${n}`;
       j = i + 2;
@@ -776,17 +782,20 @@ export function expandHistory(line: string, history: readonly string[]): History
       const index = k < 0 ? history.length + k : k - 1;
       event = index >= 0 ? history[index] : undefined;
     } else if (/[#?^*:%{}]/.test(n)) {
-      return { ok: false, error: `bash: (CyberLab) la forme « !${n} » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont` };
+      return { ok: false, error: `bash: (CyberLab) la forme « !${n} » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont${hint}` };
     } else {
-      const m = /^[^\s;&|()<>"'`:]+/.exec(line.slice(i + 1))!;
-      spec = `!${m[0]}`;
-      j = i + 1 + m[0].length;
-      for (let k = history.length - 1; k >= 0 && event === undefined; k--) if (history[k].startsWith(m[0])) event = history[k];
+      // Texte cherché : il s'arrête avant un guillemet, sauf s'il commence par lui (`!'b'`) ; vide devant `&`, `;`…
+      const rest = line.slice(i + 1);
+      const text = (/^[^\s;&|()<>"'`:]+/.exec(rest) ?? /^[^\s;&|()<>:]+/.exec(rest))?.[0] ?? "";
+      if (text === "") hint = `\n${HISTORY_HINT}`;
+      spec = `!${text}`;
+      j = i + 1 + text.length;
+      for (let k = history.length - 1; text !== "" && k >= 0 && event === undefined; k--) if (history[k].startsWith(text)) event = history[k];
     }
     if (line[j] === ":" && line[j + 1] !== undefined && !/\s/.test(line[j + 1])) {
-      return { ok: false, error: `bash: (CyberLab) les désignateurs « ${spec}:… » de l'historique ne sont pas simulés` };
+      return { ok: false, error: `bash: (CyberLab) les désignateurs « ${spec}:… » de l'historique ne sont pas simulés${hint}` };
     }
-    if (event === undefined) return { ok: false, error: `bash: ${spec}: event not found` };
+    if (event === undefined) return { ok: false, error: `bash: ${spec}: event not found${hint}` };
     out += event;
     changed = true;
     i = j - 1;

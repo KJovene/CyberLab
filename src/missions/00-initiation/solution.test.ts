@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EventLog } from "../../engine/events/eventLog";
 import { checkFix, fixHttp, fixOriginals } from "../../engine/game/fix";
 import { MissionRun } from "../../engine/game/missionRun";
+import { HISTORY_HINT } from "../../engine/shell/expand";
 import { getMission, missions } from "../index";
 
 const def = getMission("initiation")!;
@@ -34,6 +35,15 @@ describe("mission initiation", () => {
     expect(done(run)).toEqual(["lire-ordre", "scanner", "visiter", "connexion", "flag"]);
     expect(run.phase()).toBe("captured");
     expect(run.pathsAchieved()).toEqual(["commentaire-html"]);
+  });
+
+  it("mot de passe en « ! » placé avant l'identifiant : refusé comme bash avec un conseil, et le conseil marche", () => {
+    const run = new MissionRun(def, { clock });
+    const refused = run.execute('curl -d "pass=Pixel2024!&user=webadmin" http://10.10.0.10/login');
+    expect(refused).toMatchObject({ stdout: "", exitCode: 1 });
+    expect(refused.stderr).toBe(`bash: !: event not found\n${HISTORY_HINT}`);
+    expect(run.actions()).toEqual([]);
+    expect(run.execute("curl -d 'pass=Pixel2024!&user=webadmin' http://10.10.0.10/login").stdout).toContain("CYBERLAB{premier_contact_reussi}");
   });
 
   it("valide « visiter » aussi avec /index.html", () => {
