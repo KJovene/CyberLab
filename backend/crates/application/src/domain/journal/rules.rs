@@ -19,9 +19,8 @@ const MAX_SCRIPT_CALLS: usize = 500;
 
 /// Imbrication d'une action ; la liste qui la contient ajoute le 127e et dernier niveau que `serde_json` relit.
 const MAX_NESTING: usize = 126;
-/// Éléments JSON d'une action et de la partie : chacun occupe jusqu'à 700 octets une fois lu, même s'il n'en pèse que
-/// quatre. 500 appels réseau d'un script, avec une dizaine d'en-têtes chacun, en comptent 9 000.
-const MAX_VALUES: usize = 20_000;
+/// Éléments JSON de la partie : chacun occupe jusqu'à 700 octets une fois lu, même s'il n'en pèse que quatre. Un appel
+/// réseau en compte 8, plus un par en-tête : 500 appels à 33 en-têtes en comptent 20 500.
 const MAX_RUN_VALUES: usize = 100_000;
 
 const MAX_FOREIGN_BYTES: usize = 2_048;
@@ -78,7 +77,8 @@ fn is_valid(action: &RunAction) -> bool {
         RunAction::Script {
             lang,
             file,
-            calls,
+            // Déjà vérifiés par `are_valid_calls`.
+            calls: _,
             stdout,
             stderr,
             exit_code,
@@ -88,13 +88,17 @@ fn is_valid(action: &RunAction) -> bool {
                 ScriptLanguage::Js => PathLanguage::JavaScript,
             };
             language_of(file) == Some(expected)
-                && calls.len() <= MAX_SCRIPT_CALLS
-                && calls.iter().all(is_valid_net_call)
                 && utf16_length(stdout) <= MAX_SCRIPT_OUTPUT
                 && utf16_length(stderr) <= MAX_SCRIPT_OUTPUT
                 && (0..=255).contains(exit_code)
         }
     }
+}
+
+fn are_valid_calls(calls: &Value) -> bool {
+    let calls = calls.as_array();
+    calls
+        .is_some_and(|calls| calls.len() <= MAX_SCRIPT_CALLS && calls.iter().all(is_valid_net_call))
 }
 
 /// Action d'une version plus récente du jeu : gardée telle quelle, dans une limite de taille.
@@ -123,11 +127,15 @@ impl RunTotals {
     pub(super) fn read(&mut self, json: &str) -> Option<SavedAction> {
         let shape = JsonShape::of(json);
         self.values += shape.values;
-        if shape.nesting > MAX_NESTING || shape.values > MAX_VALUES || self.values > MAX_RUN_VALUES
-        {
+        if shape.nesting > MAX_NESTING || self.values > MAX_RUN_VALUES {
             return None;
         }
-        let action = SavedAction::from(serde_json::from_str::<Value>(json).ok()?);
+        let value: Value = serde_json::from_str(json).ok()?;
+        // Avant d'en faire une action, qui les copie : des appels invalides peuvent occuper des dizaines de mégaoctets.
+        if value["type"] == "script" && !are_valid_calls(&value["calls"]) {
+            return None;
+        }
+        let action = SavedAction::from(value);
         let is_accepted = match &action {
             SavedAction::Known(action) => is_valid(action) && self.accept(action),
             SavedAction::Foreign(value) => is_acceptable_foreign(value),

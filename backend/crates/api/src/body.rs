@@ -43,7 +43,7 @@ impl BodyReader {
             return Err(ApiError::BodyTooLarge);
         }
         let received = timeout(self.time_limit, collect(request.into_body(), max_bytes)).await;
-        let bytes = received.map_err(|_| ApiError::UnreadableBody)??;
+        let bytes = received.map_err(|_| ApiError::BodyTimeout)??;
         let mut text = String::from_utf8(bytes)
             .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
         // Marque d'ordre des octets, que certains clients ajoutent.
@@ -97,4 +97,16 @@ fn is_json(headers: &HeaderMap) -> bool {
 fn declared_length(headers: &HeaderMap) -> Option<u64> {
     let length = headers.get(header::CONTENT_LENGTH)?;
     length.to_str().ok()?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn peu_de_grosses_parties_sont_lues_a_la_fois() {
+        // Chacune peut occuper une centaine de mégaoctets.
+        assert_eq!((CONCURRENT_READS, QUEUED_READS), (2, 16));
+        assert_eq!(MAX_WAIT, Duration::from_secs(15));
+    }
 }

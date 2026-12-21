@@ -34,16 +34,22 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 
 ## Serveur
 
-Différences entre le serveur Rust et `src/server/`, dans la lecture d'une partie reçue ou enregistrée. Aucune ne vient
-d'une partie jouée normalement.
+Différences entre le serveur Rust et `src/server/`, dans la lecture d'une partie reçue ou enregistrée. Trois peuvent
+toucher, rarement, une partie jouée normalement :
+
+- un script qui affiche une moitié d'emoji : seul ce caractère change ;
+- des scripts qui font des milliers de requêtes avec beaucoup d'en-têtes : plus de 100 000 éléments, partie refusée ;
+- une connexion très lente : envoi coupé au bout de 30 secondes, à refaire.
+
+Les autres demandent un envoi fabriqué à la main.
 
 | Sujet | Serveur actuel | Serveur Rust | Raison |
 |---|---|---|---|
 | Moitié d'emoji isolée (`"\ud83d"`) | gardée | lue comme U+FFFD (`�`), à la réception et en base | une chaîne Rust ne peut pas la contenir, et un seul caractère ne doit pas faire perdre toute la partie |
 | Action de plus de 126 niveaux d'imbrication | acceptée | reçue : 400 ; déjà en base : partie « illisible » (`readable: false`), que la relecture laisse intacte | limite de `serde_json`, qui évite d'épuiser la pile |
 | Nombre démesuré dans une action inconnue (`1e400`) | lu comme l'infini, enregistré `null` | reçu : 400 ; en base : partie « illisible » | Rust n'a pas de nombre pour lui ; `JSON.stringify` écrit déjà `null` |
-| Action de plus de 20 000 éléments JSON, ou partie de plus de 100 000 | acceptée | 400 | un petit objet occupe cent fois la place de son texte ; les 5 000 appels réseau permis, avec une dizaine d'en-têtes chacun, y tiennent |
-| Corps envoyé en plus de 30 secondes | attendu sans limite | 400 « Requête interrompue ou illisible. » | un envoi bloqué occuperait la place de sauvegarde du joueur |
+| Partie de plus de 100 000 éléments JSON | acceptée | 400 | un petit objet occupe cent fois la place de son texte ; un appel réseau en compte 8, plus un par en-tête : les 5 000 appels permis y tiennent avec 11 en-têtes chacun, 2 400 avec 33 |
+| Corps envoyé en plus de 30 secondes | attendu sans limite | 408 « Requête interrompue ou illisible. », que l'interface peut renvoyer | un envoi bloqué occuperait la place de sauvegarde du joueur |
 | Clé `__proto__` d'une action inconnue | retirée | gardée | simple donnée en Rust |
 | Entier écrit avec une décimale (`"exitCode": 1.0`, `"port": 80.0`) dans une action `script` | accepté | 400 | un navigateur n'écrit jamais un entier ainsi |
 

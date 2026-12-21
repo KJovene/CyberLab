@@ -17,14 +17,14 @@ use crate::saves::HeldReplays;
 
 const LONG: Duration = Duration::from_secs(20);
 
-struct Running {
+pub struct Running {
     address: std::net::SocketAddr,
     stop: oneshot::Sender<()>,
     server: JoinHandle<TempDir>,
 }
 
 impl Running {
-    async fn start(app: App) -> Self {
+    pub async fn start(app: App) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel();
@@ -39,7 +39,7 @@ impl Running {
         }
     }
 
-    async fn send(&self, request: &str) -> TcpStream {
+    pub async fn send(&self, request: &str) -> TcpStream {
         let mut connection = TcpStream::connect(self.address).await.unwrap();
         connection.write_all(request.as_bytes()).await.unwrap();
         connection

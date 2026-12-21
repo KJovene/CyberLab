@@ -105,6 +105,10 @@ fn un_corps_hostile_ne_coute_guere_plus_que_sa_taille() {
         r#"{{"type":"futur","x":[{}]}}"#,
         vec![r#"{"a":0}"#; 249].join(",")
     );
+    let script = format!(
+        r#"{{"type":"script","lang":"js","file":"a.js","calls":[{}],"stdout":"","stderr":"","exitCode":0}}"#,
+        vec![format!("{}0{}", r#"{"a":"#.repeat(120), "}".repeat(120)); 820].join(",")
+    );
     for (body, status) in [
         (format!(r#"{{"actions":[{}]}}"#, many(r#"{"a":0}"#)), 413),
         (
@@ -114,6 +118,8 @@ fn un_corps_hostile_ne_coute_guere_plus_que_sa_taille() {
             ),
             400,
         ),
+        // Une seule action qui occupe presque toute la limite d'éléments, sous leur forme la plus coûteuse.
+        (format!(r#"{{"actions":[{script}]}}"#), 400),
         // Le plus de petits objets qu'une partie puisse contenir : gardés, rejoués et enregistrés.
         (
             format!(r#"{{"actions":[{}]}}"#, vec![accepted; 199].join(",")),

@@ -1,5 +1,5 @@
 use cyberlab_engine::game::SavedAction;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::*;
 
@@ -184,15 +184,36 @@ fn une_action_trop_imbriquee_est_refusee() {
 }
 
 #[test]
-fn le_nombre_d_elements_est_limite_par_action_et_pour_la_partie() {
+fn le_nombre_d_elements_est_limite_pour_toute_la_partie() {
     // Champs en trop d'une action connue : ignorés, mais pas gratuits.
     let hint = |values: usize| json!({ "type": "hint", "x": vec![0; values - 2] });
-    assert!(is_accepted(&[hint(20_000)]));
-    assert!(!is_accepted(&[hint(20_001)]));
+    assert!(is_accepted(&[hint(100_000)]));
+    assert!(!is_accepted(&[hint(100_001)]));
     assert!(is_accepted(&vec![hint(20_000); 5]));
     let mut too_many = vec![hint(20_000); 5];
     too_many.push(json!({ "type": "hint" }));
     assert!(!is_accepted(&too_many));
+}
+
+#[test]
+fn un_script_de_500_requetes_avec_beaucoup_d_en_tetes_est_accepte() {
+    // Ceux que Python ajoute de lui-même, plus 28 au choix du joueur.
+    let usual = [
+        "Host",
+        "User-Agent",
+        "Accept",
+        "Accept-Encoding",
+        "Connection",
+    ];
+    let names = usual.map(str::to_owned).into_iter();
+    let names = names.chain((0..28).map(|number| format!("X-En-Tete-{number}")));
+    let headers: Map<String, Value> = names.map(|name| (name, json!("valeur"))).collect();
+    let call = json!({
+        "kind": "http", "host": "10.10.0.10", "port": 80, "method": "GET", "path": "/",
+        "headers": headers, "body": "",
+    });
+    let requests = with(script(), "calls", json!(vec![call; 500]));
+    assert!(is_accepted(&[requests]));
 }
 
 #[test]

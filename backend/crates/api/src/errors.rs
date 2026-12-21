@@ -22,6 +22,8 @@ pub enum ApiError {
     NotJson,
     BodyTooLarge,
     UnreadableBody,
+    /// Corps qui n'arrive pas dans le temps permis. Distinct d'une requête mal formée : le client peut réessayer.
+    BodyTimeout,
     InvalidJson,
     InvalidLogin,
     ActionsNotAList,
@@ -45,6 +47,7 @@ impl ApiError {
             | Self::ActionsNotAList
             | Self::InvalidStartDate
             | Self::InvalidActions => StatusCode::BAD_REQUEST,
+            Self::BodyTimeout => StatusCode::REQUEST_TIMEOUT,
             Self::LoginRequired | Self::WrongCredentials => StatusCode::UNAUTHORIZED,
             Self::ForeignOrigin => StatusCode::FORBIDDEN,
             Self::UnknownAddress | Self::UnknownMission => StatusCode::NOT_FOUND,
@@ -69,7 +72,7 @@ impl ApiError {
             Self::UnknownMission => "Mission introuvable.",
             Self::NotJson => "Type de contenu non pris en charge (application/json attendu).",
             Self::BodyTooLarge => "Requête trop volumineuse.",
-            Self::UnreadableBody => "Requête interrompue ou illisible.",
+            Self::UnreadableBody | Self::BodyTimeout => "Requête interrompue ou illisible.",
             Self::InvalidJson => "Corps de requête invalide (JSON attendu).",
             Self::InvalidLogin => "Saisis ton e-mail et ton mot de passe.",
             Self::ActionsNotAList => "Le champ « actions » doit être une liste.",
