@@ -29,7 +29,7 @@ impl Server {
         let port = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = port.local_addr().unwrap().port();
         let mut process = Command::new(env!("CARGO_BIN_EXE_cyberlab-api"))
-            .env("PUBLIC_URL", "http://localhost:5173")
+            .env("PUBLIC_URL", "http://localhost:5180")
             .env("DATABASE_URL", &file)
             .env("PORT", port.to_string())
             .stdout(Stdio::piped())

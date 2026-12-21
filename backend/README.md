@@ -107,7 +107,7 @@ Un dépôt a deux versions, SQLite et mémoire, qui passent les mêmes tests (`a
 | Variable | Rôle | Production | Développement |
 |---|---|---|---|
 | `CYBERLAB_MODE` | `production` ou `developpement` | valeur par défaut | à demander |
-| `PUBLIC_URL` | origine du site, en `https://` (ou `http://localhost`) | obligatoire | `http://localhost:5173` (Vite) |
+| `PUBLIC_URL` | origine du site, en `https://` (ou `http://localhost`) | obligatoire | `http://localhost:5180` (Vite) |
 | `DATABASE_URL` | fichier SQLite, avec ou sans `file:` | obligatoire | `file:./data/refonte.db` |
 | `PORT` | port d'écoute | obligatoire | `4000`, joignable de cette machine seulement |
 

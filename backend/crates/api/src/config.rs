@@ -9,7 +9,7 @@ use url::{Host, Url};
 
 /// Valeurs du mode développement : l'interface est servie par Vite, qui transmet `/api` à ce serveur. La base n'est
 /// pas celle de l'application Next.js.
-const DEV_PUBLIC_URL: &str = "http://localhost:5173";
+const DEV_PUBLIC_URL: &str = "http://localhost:5180";
 const DEV_DATABASE_URL: &str = "file:./data/refonte.db";
 const DEV_PORT: &str = "4000";
 
@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn le_mode_developpement_se_demande_et_complete_les_reglages() {
         let config = read(&[("CYBERLAB_MODE", "developpement")]).unwrap();
-        assert_eq!(config.public_url().origin(), "http://localhost:5173");
+        assert_eq!(config.public_url().origin(), "http://localhost:5180");
         assert!(!config.public_url().is_secure());
         assert_eq!(config.database_file(), &PathBuf::from("./data/refonte.db"));
         assert_eq!(config.address().to_string(), "127.0.0.1:4000");
