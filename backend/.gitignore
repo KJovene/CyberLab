@@ -1,2 +1,4 @@
 /target/
 /.tools/
+# base SQLite de développement
+/data/

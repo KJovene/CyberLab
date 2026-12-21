@@ -32,6 +32,18 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | En-tête ajouté par Apache dont le nom est un nombre (`Header set 1 x`) | affiché en premier | affiché à sa place, après les autres | JavaScript range d'abord les clés entières d'un objet ; Apache garde l'ordre |
 | Liste d'un dossier web qui contient un lien cassé | erreur interne du simulateur | le lien n'est pas montré | Apache ne le montre pas non plus |
 
+## Serveur
+
+Différences entre le serveur Rust et `src/server/`, dans la lecture d'une partie reçue ou enregistrée. Aucune ne vient
+d'une partie jouée normalement.
+
+| Sujet | Serveur actuel | Serveur Rust | Raison |
+|---|---|---|---|
+| Moitié d'emoji isolée (`"\ud83d"`) | gardée | lue comme U+FFFD (`�`), à la réception et en base | une chaîne Rust ne peut pas la contenir, et un seul caractère ne doit pas faire perdre toute la partie |
+| JSON de plus de 127 niveaux d'imbrication, corps ou liste compris | accepté | reçu : 400, comme une action invalide ; déjà en base : partie « illisible » (`readable: false`), laissée intacte | limite de `serde_json`, qui évite d'épuiser la pile |
+| Clé `__proto__` d'une action inconnue | retirée | gardée | simple donnée en Rust |
+| Entier écrit avec une décimale (`"exitCode": 1.0`, `"port": 80.0`) dans une action `script` | accepté | 400 | un navigateur n'écrit jamais un entier ainsi |
+
 ## Provisoires
 
 Elles disparaissent quand la partie concernée est portée.
@@ -42,3 +54,5 @@ Elles disparaissent quand la partie concernée est portée.
 | Syntaxe et commandes pas encore portées (liste dans le [README](README.md)) | exécutées | refusées, code 1, sans événement ; la ligne est journalisée |
 | « ! » non protégé dans une ligne rejouée | simple caractère : le journal contient la ligne déjà développée | refusé comme en jeu, pour qu'un rejeu donne la même partie |
 | Forme non portée suivie d'un guillemet jamais fermé (`cat a \| "b`) | erreur de guillemet, code 2 | la première des deux erreurs, de gauche à droite |
+| Missions pas encore portées, sur le serveur | jouables | 404 « Mission introuvable. » |
+| Phase de correction, dans `GET /api/missions` | `fix` vaut `"a-faire"` ou `"validee"`, `maxXp` la compte | `fix` vaut `null` ou `"validee"`, `maxXp` ne la compte pas ; l'XP d'une correction déjà validée reste acquise, sans ses renforcements |
