@@ -80,7 +80,7 @@ impl Vfs {
 
     /// Prépare un monde : impose le propriétaire, le groupe et le mode d'un nœud, sans contrôle et sans suivre un lien
     /// final.
-    pub fn set_permissions(
+    pub(crate) fn set_permissions(
         &mut self,
         path: &str,
         permissions: Permissions,
@@ -92,7 +92,12 @@ impl Vfs {
 
     /// Prépare un monde : donne un nœud et tout ce qu'il contient à un propriétaire et à un groupe ; les modes ne
     /// changent pas.
-    pub fn assign_tree(&mut self, path: &str, owner: u32, group: u32) -> Result<(), VfsError> {
+    pub(crate) fn assign_tree(
+        &mut self,
+        path: &str,
+        owner: u32,
+        group: u32,
+    ) -> Result<(), VfsError> {
         let mut pending = vec![self.find_as_root(path)?];
         while let Some(id) = pending.pop() {
             let node = self.nodes.get_mut(id);

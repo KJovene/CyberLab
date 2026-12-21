@@ -1,5 +1,7 @@
 //! Opérations sur un disque, au format de `backend/corpus/README.md`.
 
+use std::ops::ControlFlow;
+
 use cyberlab_engine::vfs::{
     Author, Credentials, DIRECTORY_MODE, FILE_MODE, FinalLink, NodeInfo, NodeKind, Vfs, VfsError,
     WriteMode,
@@ -226,12 +228,12 @@ pub fn emojis(vfs: &Vfs) -> u64 {
 
 /// Tous les nœuds d'un disque, un dossier avant son contenu.
 pub fn all_nodes(vfs: &Vfs) -> Vec<(String, NodeInfo)> {
-    let paths = vfs.tree("/").expect("racine");
-    let described = paths.into_iter().map(|path| {
-        let info = vfs.lstat(&path, &Credentials::root());
-        (path, info.expect("nœud listé"))
+    let mut nodes = Vec::new();
+    let _ = vfs.visit_tree("/", |entry| {
+        nodes.push((entry.real_path(), entry.info()));
+        ControlFlow::<()>::Continue(())
     });
-    described.collect()
+    nodes
 }
 
 /// Ce qui occupe la place du disque : le contenu de chaque fichier et la cible de chaque lien.

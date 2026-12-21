@@ -19,7 +19,7 @@ pub use host::{Host, HostBuilder, HostId};
 pub use http::{Headers, HttpRequest, HttpResponse};
 pub use network::{is_ipv4, latency_ms};
 pub use service::{Service, ServiceContext};
-pub use sudoers::{SudoEntry, SudoRule, Sudoers};
+pub use sudoers::{SudoEntry, SudoGrant, SudoRule, Sudoers};
 pub use users::{Group, User, UserDatabase};
 
 use crate::clock::SimClock;

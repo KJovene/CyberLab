@@ -1,5 +1,5 @@
 use super::*;
-use crate::vfs::{Author, FILE_MODE, Permissions, WriteMode};
+use crate::vfs::{Author, FILE_MODE, Permissions, Vfs, WriteMode};
 
 fn host_with(accounts: impl IntoIterator<Item = Account>, files: &[(&str, &str)]) -> World {
     let mut machine = HostBuilder::new("10.10.0.10", "web01", "Linux");
@@ -183,4 +183,101 @@ fn les_fichiers_de_comptes_sont_relus_quand_ils_changent() {
     let files = world.host_mut(id).files_mut();
     files.remove("/etc/passwd", &Author::world(0)).unwrap();
     assert_eq!(web01(&world).users().credentials_of("lea"), None);
+}
+
+/// Une même lecture est partagée tant que les deux fichiers n'ont pas changé.
+#[test]
+fn les_comptes_ne_sont_relus_que_si_un_fichier_a_change() {
+    let mut world = host_with([Account::new("lea", "a")], &[]);
+    let id = world.resolve_host("web01", None).unwrap();
+    let author = Author::world(START_MS);
+    let mut last = web01(&world).users();
+    let mut rereads = |change: &dyn Fn(&mut Vfs, &Author<'_>) -> Result<(), VfsError>| {
+        change(world.host_mut(id).files_mut(), &author).unwrap();
+        let users = web01(&world).users();
+        let is_same = Rc::ptr_eq(&users, &last);
+        assert!(Rc::ptr_eq(&users, &web01(&world).users()));
+        last = users;
+        !is_same
+    };
+    let (replace, append) = (WriteMode::Replace, WriteMode::Append);
+    assert!(!rereads(
+        &|files, by| files.write("/tmp/x", "a", replace, 0o644, by)
+    ));
+    assert!(!rereads(&|files, by| files.set_mode(
+        "/etc/passwd",
+        0o600,
+        by
+    )));
+    assert!(!rereads(&|files, by| files.write(
+        "/etc/group",
+        "",
+        append,
+        0o644,
+        by
+    )));
+    assert!(rereads(&|files, by| files.write(
+        "/etc/group",
+        "a:x:1:\n",
+        append,
+        0o644,
+        by
+    )));
+    assert!(rereads(&|files, by| files.write(
+        "/etc/passwd",
+        "a",
+        replace,
+        0o644,
+        by
+    )));
+    assert!(rereads(&|files, by| files.write(
+        "/etc/passwd",
+        "b",
+        replace,
+        0o644,
+        by
+    )));
+    assert!(rereads(&|files, by| files.remove("/etc/passwd", by)));
+    assert!(rereads(&|files, by| files.write(
+        "/etc/passwd",
+        "b",
+        replace,
+        0o644,
+        by
+    )));
+    // Un autre fichier prend sa place, puis un lien.
+    assert!(rereads(&|files, by| files.rename(
+        "/tmp/x",
+        "/etc/passwd",
+        by
+    )));
+    assert!(rereads(&|files, by| files.rename(
+        "/etc/passwd",
+        "/tmp/y",
+        by
+    )));
+    assert!(rereads(&|files, by| files.symlink(
+        "/tmp/y",
+        "/etc/passwd",
+        by
+    )));
+    assert!(rereads(
+        &|files, by| files.write("/tmp/y", "c", append, 0o644, by)
+    ));
+}
+
+#[test]
+fn relire_les_comptes_parcourt_toujours_les_memes_chemins() {
+    let world = host_with([], &[]);
+    let host = web01(&world);
+    let steps = || {
+        let before = host.files().steps();
+        host.users();
+        host.files().steps() - before
+    };
+    assert_eq!(
+        [steps(), steps()],
+        [4, 4],
+        "comme dans le moteur TypeScript"
+    );
 }

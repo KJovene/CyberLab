@@ -13,6 +13,7 @@ mod permissions;
 mod removal;
 #[cfg(test)]
 mod tests;
+mod tree;
 mod walk;
 mod write;
 mod write_state;
@@ -22,6 +23,7 @@ pub use error::VfsError;
 pub use filesystem::Vfs;
 pub use info::{Device, NodeInfo, NodeKind};
 pub use permissions::{Credentials, Permissions};
+pub use tree::TreeEntry;
 pub use walk::FinalLink;
 pub use write::{DIRECTORY_MODE, FILE_MODE, WriteMode};
 pub use write_state::WriteState;
