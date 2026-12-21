@@ -2,8 +2,9 @@ use super::error::{LineError, Unported};
 use super::history::recalls_history;
 use super::lexer::{Word, split_words};
 use super::output::{ExecOutput, Screen};
-use crate::commands::{Command, CommandContext, CommandRegistry, CommandResult};
+use crate::commands::{Command, CommandContext, CommandRegistry, CommandResult, launch};
 use crate::events::{EventLog, FULL_LOG_MESSAGE, GameEvent};
+use crate::limits::{Budget, Interruption, LineLimits};
 use crate::mission::Game;
 use crate::session::Session;
 use crate::world::World;
@@ -25,47 +26,51 @@ struct SimpleCommand {
     runs_with_full_log: bool,
 }
 
-/// Terminal du joueur.
+/// Interprète des lignes du terminal. Il ne connaît que les commandes : l'état du joueur est dans sa `Session`.
 pub(crate) struct Shell {
     registry: CommandRegistry,
-    session: Session,
 }
 
 impl Shell {
-    pub(crate) fn for_player(world: &World) -> Self {
-        Self {
-            registry: CommandRegistry::with_defaults(),
-            session: Session::of_player(world),
-        }
+    pub(crate) fn new(registry: CommandRegistry) -> Self {
+        Self { registry }
     }
 
-    pub(crate) fn prompt(&self, world: &World) -> String {
-        self.session.prompt(world)
-    }
-
-    /// Exécute une ligne tapée.
+    /// Exécute une ligne tapée dans `session`.
     pub(crate) fn execute(
         &self,
         line: &str,
+        session: &mut Session,
         world: &mut World,
         events: &mut EventLog,
         game: &Game,
-    ) -> ExecOutput {
+        budget: &dyn Budget,
+    ) -> Result<ExecOutput, Interruption> {
         let command = self.parse(line);
         let is_always_run = matches!(&command, Ok(Some(command)) if command.runs_with_full_log);
         if events.is_full() && !is_always_run {
-            return ExecOutput::refusal(FULL_LOG_MESSAGE.to_owned(), 1);
+            return Ok(ExecOutput::refusal(FULL_LOG_MESSAGE.to_owned(), 1));
         }
         let command = match command {
             Ok(Some(command)) => command,
-            Ok(None) => return ExecOutput::empty(),
-            Err(error) => return error.into(),
+            Ok(None) => return Ok(ExecOutput::empty()),
+            Err(error) => return Ok(error.into()),
         };
-        let name = command.name.clone();
-        events.emit(GameEvent::CommandRun { name });
-        let mut context =
-            CommandContext::new(&command.arguments, &self.session, world, events, game);
-        let result = self.run(&command, &mut context);
+        events.emit(GameEvent::CommandRun {
+            name: command.name.clone(),
+        });
+        let limits = LineLimits::new(budget);
+        let result = match self.registry.get(&command.name) {
+            Some(program) => {
+                let arguments = &command.arguments;
+                let registry = &self.registry;
+                let mut context =
+                    CommandContext::new(arguments, registry, session, world, events, game, &limits);
+                launch(program, &mut context)?
+            }
+            None => not_found(&command.name),
+        };
+        limits.check_budget()?;
 
         let mut screen = Screen::default();
         // À l'écran, les erreurs d'une commande précèdent sa sortie.
@@ -73,9 +78,9 @@ impl Shell {
         screen.print(result.stdout());
         if events.is_full() && !is_always_run {
             screen.print_error(FULL_LOG_MESSAGE);
-            return screen.into_output(1);
+            return Ok(screen.into_output(1));
         }
-        screen.into_output(result.exit_code())
+        Ok(screen.into_output(result.exit_code()))
     }
 
     /// Commande d'une ligne, si elle n'utilise que ce qui est déjà porté ; `None` pour une ligne blanche.
@@ -115,25 +120,13 @@ impl Shell {
         let command = words.first().and_then(|name| self.registry.get(name.raw));
         command.is_some_and(Command::runs_with_full_log) && words.iter().all(is_literal)
     }
+}
 
-    fn run(&self, command: &SimpleCommand, context: &mut CommandContext<'_>) -> CommandResult {
-        let name = &command.name;
-        let Some(program) = self.registry.get(name) else {
-            let message = format!(
-                "bash: {name}: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
-            );
-            return CommandResult::failure(message, 127);
-        };
-        if command
-            .arguments
-            .first()
-            .is_some_and(|first| first == "--help")
-        {
-            let help = program.manual().short_help(name, program.summary());
-            return CommandResult::success(help);
-        }
-        program.run(context)
-    }
+fn not_found(name: &str) -> CommandResult {
+    let message = format!(
+        "bash: {name}: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+    );
+    CommandResult::failure(message, 127)
 }
 
 /// `NOM=valeur` ou `NOM+=valeur`, sans guillemets avant le signe égal.

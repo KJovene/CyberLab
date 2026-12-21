@@ -1,7 +1,8 @@
 //! Rejeu d'une partie enregistrée par le moteur TypeScript, et comparaison. Commun au corpus (`corpus.rs`) et à
 //! la comparaison aléatoire (`examples/fuzz.rs`).
 
-use cyberlab_engine::game::{MissionRun, RunAction, SavedAction, Transcript, Unlimited};
+use cyberlab_engine::game::{MissionRun, RunAction, SavedAction, Transcript};
+use cyberlab_engine::limits::Unlimited;
 use cyberlab_engine::mission::Mission;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -93,7 +94,9 @@ impl Player {
     fn play(&mut self, action: &Value) -> Value {
         let before = self.run.events().len();
         let output = match SavedAction::from(action.clone()) {
-            SavedAction::Known(RunAction::Cmd { line }) => json!(self.run.execute(&line)),
+            SavedAction::Known(RunAction::Cmd { line }) => {
+                json!(self.run.execute(&line).expect("ligne finie"))
+            }
             SavedAction::Known(RunAction::Hint) => json!(self.run.request_hint()),
             // Seule une sauvegarde relue peut contenir une autre action.
             other => {

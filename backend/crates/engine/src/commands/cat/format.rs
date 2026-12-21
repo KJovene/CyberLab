@@ -1,3 +1,8 @@
+use crate::limits::{Interruption, LineLimits};
+
+/// Lignes mises en forme entre deux vérifications du budget.
+const LINES_PER_CHECK: usize = 1024;
+
 /// Présentation des lignes ; par défaut, le texte est affiché tel quel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct LineStyle {
@@ -40,17 +45,25 @@ impl Formatter {
         self.output
     }
 
-    pub(super) fn append(&mut self, text: &str) {
+    pub(super) fn append(
+        &mut self,
+        text: &str,
+        limits: &LineLimits<'_>,
+    ) -> Result<(), Interruption> {
         if self.style == LineStyle::default() {
             self.output.push_str(text);
-            return;
+            return Ok(());
         }
-        for line in text.split_inclusive('\n') {
+        for (position, line) in text.split_inclusive('\n').enumerate() {
+            if position % LINES_PER_CHECK == 0 {
+                limits.check_budget()?;
+            }
             match line.strip_suffix('\n') {
                 Some(line) => self.append_line(line, true),
                 None => self.append_line(line, false),
             }
         }
+        Ok(())
     }
 
     /// `is_ended` : la ligne finit par un retour à la ligne (la dernière d'un texte peut ne pas en avoir).

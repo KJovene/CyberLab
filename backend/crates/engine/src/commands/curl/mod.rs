@@ -9,6 +9,7 @@ use options::Options;
 use transfer::Transfer;
 
 use super::{Command, CommandContext, CommandResult, Manual};
+use crate::limits::Interruption;
 
 const NAME: &str = "curl";
 
@@ -84,10 +85,10 @@ impl Command for Curl {
         &MANUAL
     }
 
-    fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {
-        match Options::parse(context.arguments()) {
+    fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        Ok(match Options::parse(context.arguments()) {
             Ok(options) => Transfer::new(&options).run(context),
             Err(refusal) => refusal,
-        }
+        })
     }
 }

@@ -36,6 +36,11 @@ pub fn parse_digits<T: FromStr>(text: &str) -> Option<T> {
     is_number(text).then(|| text.parse().ok()).flatten()
 }
 
+/// Longueur en unités UTF-16, celle que mesure JavaScript : un emoji en compte deux.
+pub fn utf16_length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

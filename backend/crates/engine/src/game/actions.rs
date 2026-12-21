@@ -41,6 +41,20 @@ pub enum RunAction {
     },
 }
 
+impl RunAction {
+    /// Valeurs du champ `type`, dans l'ordre des variantes (un test compare cette liste à l'énumération).
+    pub const TYPES: [&str; 8] = [
+        "cmd",
+        "hint",
+        "interrupt",
+        "file-write",
+        "fix-edit",
+        "fix-check",
+        "fix-reveal",
+        "script",
+    ];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]

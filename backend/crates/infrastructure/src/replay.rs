@@ -5,7 +5,8 @@ use cyberlab_application::domain::RunScore;
 use cyberlab_application::ports::{
     ReplayFailure, ReplayInput, ReplayOutcome, ReplayRunner, TechnicalError,
 };
-use cyberlab_engine::game::{Budget, MissionRun, Phase, ReplayError, Transcript};
+use cyberlab_engine::game::{MissionRun, Phase, ReplayError, Transcript};
+use cyberlab_engine::limits::{Budget, Interruption};
 use cyberlab_missions::MissionRegistry;
 
 use crate::blocking::{BlockingLane, LaneError};
@@ -70,7 +71,7 @@ fn replay(
         budget,
     )
     .map_err(|error| match error {
-        ReplayError::Budget => ReplayFailure::TooCostly,
+        ReplayError::Interrupted(Interruption::Budget) => ReplayFailure::TooCostly,
         ReplayError::World(error) => failed(error),
     })?;
     let state = run.state();

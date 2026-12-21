@@ -12,6 +12,7 @@ use options::Options;
 use scan::Scan;
 
 use super::{Command, CommandContext, CommandResult, Manual};
+use crate::limits::Interruption;
 
 const NAME: &str = "nmap";
 
@@ -74,20 +75,25 @@ impl Command for Nmap {
         &MANUAL
     }
 
-    fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {
+    fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        let limits = context.limits();
         let options = match Options::parse(context.arguments()) {
             Ok(options) => options,
-            Err(refusal) => return refusal,
+            Err(refusal) => return Ok(refusal),
         };
-        let scan = match Scan::prepare(&options, context.world()) {
-            Ok(scan) => scan,
-            Err(refusal) => return refusal,
-        };
+        let mut scan = Scan::new(&options);
+        for target in &options.targets {
+            limits.check_budget()?;
+            if let Err(refusal) = scan.add_target(target, context.world()) {
+                return Ok(refusal);
+            }
+        }
         let events = scan.events();
-        let result = scan.report(context.world().clock().now_ms());
+        let result = scan.report(context.world().clock().now_ms(), limits)?;
         for event in events {
+            limits.check_budget()?;
             context.emit(event);
         }
-        result
+        Ok(result)
     }
 }
