@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expectQuick, PERF } from "../testing/timing";
 import { makeSession } from "../testing/fixtures";
-import { expandHistory } from "./expand";
+import { expandHistory, HISTORY_HINT } from "./expand";
 import {
   limitMessage,
   limitText,
@@ -256,6 +256,32 @@ describe("historique : !! et !n", () => {
     // Comme bash : `[!…]` (motif) et `${!…}` ne sont pas des références à l'historique.
     expect(expandHistory("ls [!a]*.log; echo ${!HO*}", h)).toEqual({ ok: true, line: "ls [!a]*.log; echo ${!HO*}", changed: false });
     expect(expandHistory("echo [!a", h)).toEqual({ ok: false, error: "bash: !a: event not found" });
+  });
+
+  // Relevé avec un vrai bash interactif : la ligne est refusée, jamais interprétée autrement.
+  it.each(["&", ";", "|", ")", "<", ">"])("« ! » suivi de %s : événement introuvable, comme bash, avec un conseil", (c) => {
+    for (const line of [`echo a!${c}b`, `echo "a!${c}b"`]) {
+      const r = expandHistory(line, ["ls"]);
+      expect(r).toMatchObject({ ok: false });
+      expect((r as { error: string }).error.split("\n")).toEqual(["bash: !: event not found", HISTORY_HINT]);
+    }
+    expect(expandHistory(`echo 'a!${c}b'`, ["ls"])).toEqual({ ok: true, line: `echo 'a!${c}b'`, changed: false });
+  });
+
+  it("« ! » suivi d'un guillemet ou d'un accent grave : le texte cherché les comprend, comme bash", () => {
+    expect(expandHistory("echo a!'b'", ["ls"])).toMatchObject({ ok: false, error: expect.stringContaining("bash: !'b': event not found") });
+    expect(expandHistory("echo a!`b`", ["ls"])).toMatchObject({ ok: false, error: expect.stringContaining("bash: !`b`: event not found") });
+    expect(expandHistory('echo a!"b"', ["ls"])).toMatchObject({ ok: false, error: expect.stringContaining('bash: !"b": event not found') });
+  });
+
+  it("« !: » est refusé, avec le conseil entre guillemets doubles", () => {
+    expect(expandHistory('echo "Attention!: ok"', ["ls"])).toMatchObject({ ok: false, error: expect.stringMatching(/« !: ».*\n\(CyberLab\) hors apostrophes/) });
+    expect(expandHistory("echo a!:b", ["ls"])).toMatchObject({ ok: false, error: expect.stringMatching(/« !: »[^\n]*$/) });
+  });
+
+  it("dans des guillemets doubles, un événement introuvable donne aussi le conseil ; hors guillemets, non", () => {
+    expect(expandHistory('echo "Pixel!2024"', ["ls"])).toEqual({ ok: false, error: `bash: !2024: event not found\n${HISTORY_HINT}` });
+    expect(expandHistory("echo Pixel!2024", ["ls"])).toEqual({ ok: false, error: "bash: !2024: event not found" });
   });
 });
 
