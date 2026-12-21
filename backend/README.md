@@ -29,7 +29,21 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 - `HashMap` et `HashSet` sont refusés par clippy : leur ordre de parcours change. Utiliser `BTreeMap` et `BTreeSet`.
 - Ni `unwrap`, ni `expect`, ni `panic!` hors des tests, ni `todo!`, `unimplemented!` ou `unreachable!` ; pas de code `unsafe`.
 - `corpus/` contient les parties de référence que le moteur doit reproduire (voir son
-  [README](corpus/README.md)).
+  [README](corpus/README.md)) ; `crates/missions/tests/corpus.rs` les rejoue.
+
+## Où trouver quoi dans `engine`
+
+| Module | Rôle |
+|---|---|
+| `game` | la partie (`MissionRun`), son journal, ses objectifs, son score |
+| `shell` | lecture d'une ligne et mise en forme de sa sortie |
+| `commands` | une commande par type : un module et une ligne dans `CommandRegistry` |
+| `services` | services simulés (`HttpService`) et connexions vers eux |
+| `world`, `vfs` | machines, comptes et fichiers |
+| `events` | ce qui s'est passé : seule source des objectifs |
+
+Une mission est un module de `missions` et une entrée dans `registry.rs`. Ce que le moteur ne sait pas encore faire
+répond « (CyberLab) pas encore porté : … ».
 
 ## Vérifier
 

@@ -1,0 +1,20 @@
+//! Serveurs web simulés (Apache et nginx) et formats de HTTP.
+
+mod apache_config;
+mod error_page;
+mod form;
+mod header_rule;
+mod listing;
+mod server;
+mod site_path;
+mod software;
+mod static_site;
+mod status;
+#[cfg(test)]
+mod tests;
+mod url;
+
+pub use form::parse_form;
+pub use server::HttpService;
+pub use status::response_head;
+pub use url::{Url, url_scheme};

@@ -1,16 +1,18 @@
 use std::ops::RangeInclusive;
 
+use crate::text::parse_digits;
+
 /// Ensemble de ports écrit comme pour `nmap -p` : `22`, `22,80`, `20-25`, `-1024`, `-` (tous).
 ///
 /// Gardé en plages triées et disjointes : le coût ne dépend pas de leur taille.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PortRanges {
+pub(super) struct PortRanges {
     ranges: Vec<RangeInclusive<u16>>,
 }
 
 impl PortRanges {
     /// `None` si une partie n'est pas un port ou une plage de 1 à 65535.
-    pub fn parse(spec: &str) -> Option<Self> {
+    pub(super) fn parse(spec: &str) -> Option<Self> {
         let mut parts = spec
             .split(',')
             .map(parse_range)
@@ -29,17 +31,17 @@ impl PortRanges {
         Some(Self { ranges })
     }
 
-    pub fn count(&self) -> u32 {
+    pub(super) fn count(&self) -> u32 {
         let size = |range: &RangeInclusive<u16>| u32::from(range.end() - range.start()) + 1;
         self.ranges.iter().map(size).sum()
     }
 
-    pub fn contains(&self, port: u16) -> bool {
+    pub(super) fn contains(&self, port: u16) -> bool {
         self.ranges.iter().any(|range| range.contains(&port))
     }
 
     /// Tous les ports, dans l'ordre.
-    pub fn iter(&self) -> impl Iterator<Item = u16> {
+    pub(super) fn iter(&self) -> impl Iterator<Item = u16> {
         self.ranges.iter().cloned().flatten()
     }
 }
@@ -60,8 +62,7 @@ fn parse_port(text: &str, default: u16) -> Option<u16> {
     if text.is_empty() {
         return Some(default);
     }
-    let digits_only = text.bytes().all(|byte| byte.is_ascii_digit());
-    digits_only.then(|| text.parse().ok()).flatten()
+    parse_digits(text)
 }
 
 #[cfg(test)]

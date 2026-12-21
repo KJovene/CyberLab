@@ -1,5 +1,93 @@
-//! Scanner de réseau.
+//! `nmap` : machines et ports ouverts d'un réseau.
 
+mod options;
 mod port_ranges;
+mod report;
+mod scan;
+mod target;
+#[cfg(test)]
+mod tests;
 
-pub use port_ranges::PortRanges;
+use options::Options;
+use scan::Scan;
+
+use super::{Command, CommandContext, CommandResult, Manual};
+
+const NAME: &str = "nmap";
+
+static MANUAL: Manual = Manual {
+    synopsis: &["nmap [-sV] [-sn] [-Pn] [-p ports] cible..."],
+    description: &[
+        "nmap explore un réseau : il repère les machines allumées et, pour chacune, les ports ouverts. Un port est une porte numérotée par laquelle un service accepte des connexions : 22 pour SSH, 80 pour le web, 443 pour le web chiffré. C'est la première étape de presque tout test d'intrusion.",
+        "La cible est une adresse IP, un nom de machine ou un réseau /24 (256 adresses). Dans le résultat, open veut dire qu'un service écoute, closed que la machine répond mais que personne n'écoute, filtered qu'un pare-feu empêche de savoir.",
+        "Ne scanne que des machines pour lesquelles tu as une autorisation.",
+    ],
+    options: &[
+        (
+            "-p ports",
+            "ne teste que ces ports : -p 80, -p 22,80, -p 1-1024, ou -p- pour les 65535 (par défaut : les 1000 plus courants).",
+        ),
+        (
+            "-sV",
+            "détecte le logiciel et la version derrière chaque port ouvert.",
+        ),
+        (
+            "-sn",
+            "découverte seule : les machines allumées, sans scanner leurs ports.",
+        ),
+        (
+            "-Pn",
+            "ne vérifie pas d'abord que la machine répond (utile si le ping est bloqué).",
+        ),
+        ("-v", "plus de détails (accepté, sans effet dans CyberLab)."),
+    ],
+    examples: &[
+        ("nmap 10.10.0.10", "les 1000 ports courants d'une machine."),
+        (
+            "nmap -sV 10.10.0.10",
+            "idem, avec les versions des services.",
+        ),
+        ("nmap -p 80,443 10.10.0.10", "seulement les ports web."),
+        (
+            "nmap -sn 10.10.0.0/24",
+            "quelles machines sont allumées sur le réseau ?",
+        ),
+    ],
+    not_simulated: Some(
+        "-O (système), -A, -sC et les scripts (--script), -sU, -sS, -T, -oN et les autres sorties.",
+    ),
+    see_also: &["ping", "nc", "curl", "ss"],
+};
+
+pub(super) struct Nmap;
+
+impl Command for Nmap {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn summary(&self) -> &'static str {
+        "Scanne les ports et services d'une machine ou d'un réseau."
+    }
+
+    fn manual(&self) -> &Manual {
+        &MANUAL
+    }
+
+    fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {
+        let options = match Options::parse(context.arguments()) {
+            Ok(options) => options,
+            Err(refusal) => return refusal,
+        };
+        let scan = match Scan::prepare(&options, context.world()) {
+            Ok(scan) => scan,
+            Err(refusal) => return refusal,
+        };
+        let events = scan.events();
+        let result = scan.report(context.world().clock().now_ms());
+        for event in events {
+            context.emit(event);
+        }
+        result
+    }
+}

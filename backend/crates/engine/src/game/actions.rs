@@ -1,0 +1,73 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Action d'une partie que cette version connaît.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+pub enum RunAction {
+    /// Ligne tapée au terminal.
+    Cmd { line: String },
+    /// Bouton « Indice ».
+    Hint,
+    /// Ctrl+C pendant qu'un programme attend une saisie.
+    Interrupt,
+    /// Script bash de l'onglet Code, écrit dans `~/scripts`.
+    FileWrite { path: String, content: String },
+    /// Nouveau contenu d'un fichier à corriger.
+    FixEdit {
+        host: String,
+        path: String,
+        content: String,
+    },
+    /// Vérification de la correction.
+    FixCheck,
+    /// Affichage du correctif de référence.
+    FixReveal,
+    /// Script Python ou JavaScript : ses appels réseau et sa sortie, jamais son code.
+    Script {
+        lang: ScriptLanguage,
+        file: String,
+        /// Gardés tels quels : ce moteur ne les rejoue pas encore.
+        calls: Vec<Value>,
+        stdout: String,
+        stderr: String,
+        exit_code: i64,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScriptLanguage {
+    Python,
+    Js,
+}
+
+/// Élément du journal d'une partie enregistrée.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Value", untagged)]
+pub enum SavedAction {
+    Known(RunAction),
+    /// D'un type inconnu ou mal formée : gardée telle quelle, sans effet, pour qu'une sauvegarde faite par
+    /// une version plus récente ne perde rien.
+    Foreign(Value),
+}
+
+impl SavedAction {
+    /// Une modification de fichier à corriger ne lit jamais l'heure : elle seule n'avance pas l'horloge.
+    pub(super) fn advances_clock(&self) -> bool {
+        !matches!(self, Self::Known(RunAction::FixEdit { .. }))
+    }
+}
+
+impl From<Value> for SavedAction {
+    fn from(value: Value) -> Self {
+        match RunAction::deserialize(&value) {
+            Ok(action) => Self::Known(action),
+            Err(_) => Self::Foreign(value),
+        }
+    }
+}

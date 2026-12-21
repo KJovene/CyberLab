@@ -43,7 +43,7 @@ const LAYERS: [(&str, &[&str]); 6] = [
 /// hasard.
 const DETERMINISTIC: [(&str, &[&str]); 2] = [
     ("cyberlab-engine", &["serde", "serde_json", "thiserror"]),
-    ("cyberlab-missions", &[]),
+    ("cyberlab-missions", &["serde", "serde_json"]),
 ];
 
 /// Dépendances déclarées par chaque crate du projet, de toute sorte : normales, de test, de construction,

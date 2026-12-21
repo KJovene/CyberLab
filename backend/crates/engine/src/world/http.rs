@@ -16,9 +16,17 @@ impl Headers {
     /// Place un en-tête à la fin, à la place de celui du même nom.
     pub fn set(&mut self, name: impl Into<String>, value: impl Into<String>) {
         let name = name.into();
-        self.fields
-            .retain(|(existing, _)| !existing.eq_ignore_ascii_case(&name));
+        self.remove(&name);
         self.fields.push((name, value.into()));
+    }
+
+    /// Retire un en-tête et le renvoie, avec son nom tel qu'il était écrit.
+    pub fn remove(&mut self, name: &str) -> Option<(String, String)> {
+        let position = self
+            .fields
+            .iter()
+            .position(|(existing, _)| existing.eq_ignore_ascii_case(name))?;
+        Some(self.fields.remove(position))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {

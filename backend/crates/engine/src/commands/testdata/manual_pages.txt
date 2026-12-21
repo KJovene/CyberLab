@@ -1,0 +1,205 @@
+=== cat
+NOM
+    cat - Affiche le contenu de fichiers.
+
+SYNOPSIS
+    cat [-nbsAETv] [fichier...]
+
+DESCRIPTION
+    cat affiche le contenu d'un ou plusieurs fichiers texte, les uns à
+    la suite des autres. Sans fichier (ou avec -), il relit ce qu'on
+    lui envoie par un tube (|).
+
+    Il faut le droit de lecture (r) sur le fichier : sinon,
+    « Permission denied ».
+
+OPTIONS
+    -n  numérote toutes les lignes.
+    -b  numérote seulement les lignes non vides.
+    -s  fusionne les lignes vides successives.
+    -A  montre l'invisible : $ en fin de ligne, ^I pour une
+        tabulation, ^M pour un retour chariot Windows.
+    -E  seulement les $ de fin de ligne.
+    -T  seulement les tabulations (^I).
+    -v  seulement les autres caractères invisibles.
+
+EXEMPLES
+    cat /etc/passwd
+        la liste des comptes de la machine.
+
+    cat -n /etc/hosts
+        le fichier avec ses numéros de ligne.
+
+    cat -A /etc/hosts
+        repère les espaces et tabulations cachés.
+
+    cat /etc/passwd | grep bash
+        envoie le contenu à une autre commande.
+
+VOIR AUSSI
+    less, head, tail, grep
+=== cat --help
+Utilisation :
+  cat [-nbsAETv] [fichier...]
+Affiche le contenu de fichiers.
+Tape « man cat » pour la page complète (options et exemples).
+=== curl
+NOM
+    curl - Envoie une requête HTTP et affiche la réponse.
+
+SYNOPSIS
+    curl [-iIsSL] [-X méthode] [-d données] [-H en-tête] url
+
+DESCRIPTION
+    curl parle à un site web en ligne de commande. Une requête HTTP
+    demande une page (GET) ou envoie des données (POST) ; le serveur
+    répond par un code de statut (200 succès, 404 introuvable, 401 non
+    autorisé, 301 et 302 redirection), des en-têtes et un corps (le
+    contenu de la page).
+
+    Par défaut, curl affiche seulement le corps de la réponse.
+
+OPTIONS
+    -i  affiche aussi le statut et les en-têtes de la réponse (aussi
+        --include).
+    -I  requête HEAD : seulement le statut et les en-têtes (aussi
+        --head).
+    -d données
+        envoie des données dans le corps, par exemple -d
+        'user=admin&pass=1234' ; la méthode devient POST (aussi
+        --data).
+    -X méthode
+        force la méthode HTTP : GET, POST, PUT… (aussi --request).
+    -H 'Nom: valeur'
+        ajoute un en-tête à la requête (aussi --header).
+    -L  suit les redirections, 50 au plus (aussi --location).
+    -s  silencieux : masque la progression et les erreurs (aussi
+        --silent) ; -S réaffiche les erreurs (aussi --show-error).
+
+    Non simulé dans CyberLab : HTTPS, -o et -O (enregistrer dans un
+    fichier : utilise > fichier), -d @fichier, -u, -b, -c, -k, -v.
+
+EXEMPLES
+    curl http://10.10.0.10/
+        la page d'accueil.
+
+    curl -I http://10.10.0.10/
+        seulement les en-têtes : quel serveur, quelle version ?
+
+    curl http://10.10.0.10/robots.txt
+        les pages que le site demande de ne pas indexer.
+
+    curl -d 'user=admin&pass=admin' http://10.10.0.10/login
+        envoie un formulaire en POST.
+
+VOIR AUSSI
+    nmap, nc, node
+=== curl --help
+Utilisation :
+  curl [-iIsSL] [-X méthode] [-d données] [-H en-tête] url
+Envoie une requête HTTP et affiche la réponse.
+Tape « man curl » pour la page complète (options et exemples).
+=== hint
+NOM
+    hint - Donne un indice sur l'objectif en cours.
+
+SYNOPSIS
+    hint
+
+DESCRIPTION
+    hint donne un indice sur l'objectif en cours quand tu es bloqué.
+    Chaque appel donne un indice plus précis, sur trois niveaux.
+    Chaque indice utilisé réduit un peu l'expérience gagnée pour la
+    mission.
+
+EXEMPLES
+    hint
+        un indice pour l'objectif en cours.
+
+VOIR AUSSI
+    submit, help
+=== hint --help
+Utilisation :
+  hint
+Donne un indice sur l'objectif en cours.
+Tape « man hint » pour la page complète (options et exemples).
+=== nmap
+NOM
+    nmap - Scanne les ports et services d'une machine ou d'un réseau.
+
+SYNOPSIS
+    nmap [-sV] [-sn] [-Pn] [-p ports] cible...
+
+DESCRIPTION
+    nmap explore un réseau : il repère les machines allumées et, pour
+    chacune, les ports ouverts. Un port est une porte numérotée par
+    laquelle un service accepte des connexions : 22 pour SSH, 80 pour
+    le web, 443 pour le web chiffré. C'est la première étape de
+    presque tout test d'intrusion.
+
+    La cible est une adresse IP, un nom de machine ou un réseau /24
+    (256 adresses). Dans le résultat, open veut dire qu'un service
+    écoute, closed que la machine répond mais que personne n'écoute,
+    filtered qu'un pare-feu empêche de savoir.
+
+    Ne scanne que des machines pour lesquelles tu as une autorisation.
+
+OPTIONS
+    -p ports
+         ne teste que ces ports : -p 80, -p 22,80, -p 1-1024, ou -p-
+         pour les 65535 (par défaut : les 1000 plus courants).
+    -sV  détecte le logiciel et la version derrière chaque port
+         ouvert.
+    -sn  découverte seule : les machines allumées, sans scanner leurs
+         ports.
+    -Pn  ne vérifie pas d'abord que la machine répond (utile si le
+         ping est bloqué).
+    -v   plus de détails (accepté, sans effet dans CyberLab).
+
+    Non simulé dans CyberLab : -O (système), -A, -sC et les scripts
+    (--script), -sU, -sS, -T, -oN et les autres sorties.
+
+EXEMPLES
+    nmap 10.10.0.10
+        les 1000 ports courants d'une machine.
+
+    nmap -sV 10.10.0.10
+        idem, avec les versions des services.
+
+    nmap -p 80,443 10.10.0.10
+        seulement les ports web.
+
+    nmap -sn 10.10.0.0/24
+        quelles machines sont allumées sur le réseau ?
+
+VOIR AUSSI
+    ping, nc, curl, ss
+=== nmap --help
+Utilisation :
+  nmap [-sV] [-sn] [-Pn] [-p ports] cible...
+Scanne les ports et services d'une machine ou d'un réseau.
+Tape « man nmap » pour la page complète (options et exemples).
+=== submit
+NOM
+    submit - Soumet le flag trouvé pour valider la mission.
+
+SYNOPSIS
+    submit flag
+
+DESCRIPTION
+    submit valide la mission avec le flag que tu as trouvé. Un flag
+    ressemble à CYBERLAB{...} : copie-le en entier, accolades
+    comprises. Un flag incorrect est refusé : vérifie ce que tu as
+    copié et recommence.
+
+EXEMPLES
+    submit CYBERLAB{exemple}
+        soumet ce flag.
+
+VOIR AUSSI
+    hint
+=== submit --help
+Utilisation :
+  submit flag
+Soumet le flag trouvé pour valider la mission.
+Tape « man submit » pour la page complète (options et exemples).

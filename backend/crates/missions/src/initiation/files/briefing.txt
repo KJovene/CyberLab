@@ -1,0 +1,5 @@
+Studio Pixel, une petite agence web, vient de refaire son site. Elle veut savoir si un inconnu pourrait y entrer, et elle t'en donne l'autorisation officielle pour une seule machine : web01.studiopixel.local (10.10.0.10).
+
+Ton rôle : celui d'un pentesteur, un professionnel qui attaque un système avec l'accord de son propriétaire pour trouver ses failles avant les vrais pirates. C'est la règle d'or du métier : on ne teste QUE ce qu'on est autorisé à tester.
+
+Tu disposes d'un terminal (une machine Kali Linux). Commence par lire ton ordre de mission, puis suis les objectifs un par un. Tu peux demander un indice à tout moment.

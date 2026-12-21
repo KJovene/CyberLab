@@ -1,3 +1,4 @@
+use crate::text::parse_digits;
 use crate::vfs::{Credentials, Vfs};
 
 pub(super) const PASSWD_PATH: &str = "/etc/passwd";
@@ -35,6 +36,14 @@ const SYSTEM_GROUPS: [(&str, u32); 13] = [
 /// Groupe qui peut lire `/etc/shadow`.
 pub(super) const SHADOW_GID: u32 = 42;
 
+/// Nom et mot de passe du compte du joueur.
+pub(super) const PLAYER: &str = "recrue";
+
+/// Identité du joueur si les comptes de sa machine ne le décrivent pas.
+pub(super) fn default_player() -> Credentials {
+    Credentials::new(PLAYER, FIRST_ID, FIRST_ID, vec![FIRST_ID])
+}
+
 /// Compte d'une personne sur une machine.
 #[derive(Debug, Clone)]
 pub(super) struct Account {
@@ -47,8 +56,8 @@ impl Account {
     /// Compte du joueur sur sa machine.
     pub(super) fn player() -> Self {
         Self {
-            user: "recrue".to_owned(),
-            password: "recrue".to_owned(),
+            user: PLAYER.to_owned(),
+            password: PLAYER.to_owned(),
             groups: vec!["sudo".to_owned()],
         }
     }
@@ -182,8 +191,8 @@ impl User {
         };
         Some(Self {
             name: name.to_owned(),
-            uid: parse_id(uid)?,
-            gid: parse_id(gid)?,
+            uid: parse_digits(uid)?,
+            gid: parse_digits(gid)?,
             gecos: gecos.to_owned(),
             home: home.to_owned(),
             shell: shell.to_owned(),
@@ -219,7 +228,7 @@ impl Group {
         };
         Some(Self {
             name: name.to_owned(),
-            gid: parse_id(gid)?,
+            gid: parse_digits(gid)?,
             members: members
                 .split(',')
                 .filter(|member| !member.is_empty())
@@ -236,10 +245,4 @@ impl Group {
         let members = self.members.join(",");
         format!("{}:x:{}:{members}\n", self.name, self.gid)
     }
-}
-
-/// Numéro d'utilisateur ou de groupe, en chiffres seulement.
-fn parse_id(text: &str) -> Option<u32> {
-    let digits_only = text.bytes().all(|byte| byte.is_ascii_digit());
-    digits_only.then(|| text.parse().ok()).flatten()
 }

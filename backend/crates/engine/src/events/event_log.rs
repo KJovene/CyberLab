@@ -5,6 +5,10 @@ pub(super) const MAX_EVENTS: u32 = 200_000;
 /// Événements `command_run` gardés par partie, au plus : aucune mission ne s'en sert.
 pub(super) const MAX_COMMAND_RUN_EVENTS: u32 = 10_000;
 
+/// Refus d'une ligne une fois le journal plein.
+pub const FULL_LOG_MESSAGE: &str =
+    "(CyberLab) trop d'événements dans cette partie : recommence la mission";
+
 /// Journal des événements d'une partie, à la mémoire bornée.
 ///
 /// Un événement identique au précédent n'est pas ajouté (les `command_run` intercalés ne comptent pas), ni

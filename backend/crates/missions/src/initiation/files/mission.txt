@@ -1,0 +1,29 @@
+ORDRE DE MISSION - Studio Pixel
+================================
+
+Bienvenue, recrue.
+
+Studio Pixel est une petite agence web. Elle vient de refaire son site et
+elle voudrait savoir si un inconnu pourrait s'y introduire. Elle t'a donc
+AUTORISÉ, par écrit, à tester son site. C'est ce qui fait la différence
+entre un pentest et une intrusion : sans autorisation, on n'attaque rien.
+
+PÉRIMÈTRE AUTORISÉ
+  Une seule machine : web01.studiopixel.local (10.10.0.10)
+  Tout le reste est hors limites.
+
+OBJECTIF
+  Trouver un moyen d'entrer dans l'espace d'administration du site, puis
+  rapporter le flag. Un flag est une phrase secrète de la forme
+  CYBERLAB{...} : le trouver prouve que tu as réussi.
+
+PAR OÙ COMMENCER ?
+  - Tape « help » pour voir les commandes disponibles.
+  - Tape « man <commande> » pour lire le mode d'emploi d'une commande
+    (par exemple « man nmap »).
+  - Avance pas à pas. Le panneau des objectifs te guide.
+
+Quand tu as le flag, valide-le avec :  submit CYBERLAB{...}
+
+Bonne chance !
+-- La direction technique de Studio Pixel

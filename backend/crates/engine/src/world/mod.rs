@@ -20,6 +20,7 @@ pub use service::{Service, ServiceContext};
 use accounts::Account;
 
 use crate::clock::SimClock;
+use crate::vfs::Credentials;
 
 /// Les machines d'une partie et son horloge.
 #[derive(Debug)]
@@ -60,6 +61,12 @@ impl World {
     /// Machine du joueur.
     pub fn attacker(&self) -> HostId {
         self.attacker
+    }
+
+    /// Identité du joueur sur sa machine, même si la mission y a remplacé `/etc/passwd`.
+    pub fn player(&self) -> Credentials {
+        let known = self.host(self.attacker).credentials_of(accounts::PLAYER);
+        known.unwrap_or_else(accounts::default_player)
     }
 
     pub fn host(&self, id: HostId) -> &Host {
