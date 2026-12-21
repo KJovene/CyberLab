@@ -1,0 +1,67 @@
+# Interface de CyberLab
+
+Interface React et TypeScript. Le jeu lui-même est écrit en Rust : compilé en WebAssembly, il tourne dans le
+navigateur ; le serveur rejoue chaque partie enregistrée pour la vérifier.
+
+Refonte en cours : tant qu'elle n'est pas finie, l'application en service est celle de `../src`. Pour l'instant :
+connexion et mission « Premier contact ». Conception :
+[`docs/superpowers/specs/2026-12-21-refonte-rust-design.md`](../docs/superpowers/specs/2026-12-21-refonte-rust-design.md).
+
+## Lancer
+
+Il faut Node 22.12 ou plus, et Rust.
+
+```bash
+npm install
+../backend/scripts/build-wasm.sh             # moteur de jeu, à refaire quand il change
+../backend/scripts/build-wasm.sh --testing   # le même, avec de quoi l'arrêter : pour les tests
+```
+
+Puis, dans deux terminaux :
+
+```bash
+cd ../backend && CYBERLAB_MODE=developpement cargo run -p cyberlab-api   # http://127.0.0.1:4000
+npm run dev                                                              # http://localhost:5173
+```
+
+L'inscription n'existe pas encore ici : il faut une base qui contient déjà un compte, copiée avant le lancement
+(`DATABASE_URL`, voir [`../backend/README.md`](../backend/README.md)). `../backend/fixtures/legacy.db` convient ; ses
+comptes fictifs sont dans `../tools/corpus/fixtureDb.ts`.
+
+Le port ne change jamais tout seul : l'API refuse les requêtes d'une autre adresse que `PUBLIC_URL`. Si 5173 est pris,
+lance l'API avec `PUBLIC_URL=http://localhost:5273` et l'interface avec `npm run dev -- --port 5273`.
+
+| Commande | Rôle |
+|---|---|
+| `npm test` | tests, une fois (`npm run test:watch` : en continu) |
+| `npm run typecheck`, `npm run lint` | types ; règles de code et de couches |
+| `npm run build`, puis `npm run preview` | version de production dans `dist/`, servie sur le même port |
+
+## Couches
+
+Une couche par dossier de `src/`. La règle ESLint `cyberlab/layers` (`eslint/layers.js`) refuse tout autre import.
+
+| Dossier | Contenu | Peut importer |
+|---|---|---|
+| `domain/` | types et règles pures ; `generated/` vient de Rust, ne pas le modifier | rien |
+| `application/` | classes de l'application, et leurs ports dans `ports/` | `domain` |
+| `infrastructure/` | implémentation des ports : HTTP, moteur WebAssembly, navigateur | `application`, `domain` |
+| `presentation/` | composants React, pages, thèmes | `application`, `domain` |
+| `main.tsx` | assemblage : choisit l'implémentation de chaque port | tout |
+
+`domain` et `application` n'importent aucune bibliothèque et ne touchent pas au navigateur. `presentation` ne fait ni
+requête, ni accès au moteur ou au stockage : elle reçoit ses services par `useServices()`.
+
+## Où trouver quoi
+
+| Fichier | Rôle |
+|---|---|
+| `application/MissionPlayer.ts` | déroulé d'une mission : ouvrir, jouer, recommencer, repartir après un arrêt du moteur |
+| `application/Game.ts` | partie ouverte dans le moteur : journal et affichage |
+| `application/RunSynchronizer.ts` | sauvegarde automatique : une requête à la fois, nouveaux essais, refus du serveur |
+| `application/LoadMission.ts`, `SignIn.ts` | ouverture d'une mission, connexion |
+| `infrastructure/engine/WasmGameEngine.ts` | chargement et redémarrage du module Rust |
+| `presentation/App.tsx` | adresses des pages |
+| `presentation/theme/` | couleurs des 13 thèmes ; `public/theme-init.js` pose le thème avant le premier affichage |
+
+Les tests sont à côté du code. `application/testing/` et `presentation/testing.tsx` contiennent les ports simulés.
