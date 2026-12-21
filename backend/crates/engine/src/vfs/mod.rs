@@ -1,16 +1,27 @@
 //! Système de fichiers simulé d'une machine : chemins, liens symboliques et droits Unix.
 
 mod arena;
+mod attributes;
+mod author;
+mod content;
 mod error;
 mod filesystem;
+mod info;
 mod node;
 mod path;
 mod permissions;
+mod removal;
 #[cfg(test)]
 mod tests;
 mod walk;
+mod write;
+mod write_state;
 
+pub use author::Author;
 pub use error::VfsError;
 pub use filesystem::Vfs;
-pub use node::{NodeInfo, NodeKind};
+pub use info::{Device, NodeInfo, NodeKind};
 pub use permissions::{Credentials, Permissions};
+pub use walk::FinalLink;
+pub use write::{DIRECTORY_MODE, FILE_MODE, WriteMode};
+pub use write_state::WriteState;

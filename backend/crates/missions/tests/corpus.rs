@@ -4,12 +4,14 @@
 // Lit les fichiers du corpus, et s'arrête à la première erreur de lecture.
 #![allow(clippy::disallowed_methods, clippy::expect_used, clippy::panic)]
 
+mod json_difference;
 mod replay;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use replay::{Recording, Verdict, compare, difference};
+use json_difference::difference;
+use replay::{Recording, Verdict, compare};
 use serde::Deserialize;
 use serde_json::json;
 

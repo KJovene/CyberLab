@@ -1,7 +1,11 @@
 use super::WorldError;
-use super::accounts::{Account, GROUP_PATH, PASSWD_PATH, SHADOW_GID, UserDatabase};
+use super::accounts::Account;
 use super::shadow::shadow_file;
-use crate::vfs::{Credentials, NodeKind, Permissions, Vfs, VfsError};
+use super::sudoers::SUDOERS_PATH;
+use super::users::{GROUP_PATH, PASSWD_PATH, SHADOW_GID, UserDatabase};
+use crate::vfs::{
+    Author, Credentials, DIRECTORY_MODE, FILE_MODE, NodeKind, Permissions, Vfs, VfsError, WriteMode,
+};
 
 const DEBIAN_SUDOERS: &str = include_str!("debian_sudoers");
 
@@ -9,6 +13,8 @@ const DEBIAN_SUDOERS: &str = include_str!("debian_sudoers");
 pub(super) struct DiskSetup {
     hostname: String,
     files: Vfs,
+    /// Le monde lui-même, à la date de début de la partie.
+    author: Author<'static>,
 }
 
 impl DiskSetup {
@@ -16,12 +22,15 @@ impl DiskSetup {
         Self {
             hostname: hostname.to_owned(),
             files: Vfs::new(created_at_ms),
+            author: Author::world(created_at_ms),
         }
     }
 
     /// Crée un dossier et ceux qui y mènent.
     pub(super) fn add_directory(&mut self, path: &str) -> Result<(), WorldError> {
-        self.on(path, |files| files.create_directories(path))
+        self.on(path, |files, world| {
+            files.create_directories(path, DIRECTORY_MODE, DIRECTORY_MODE, world)
+        })
     }
 
     /// Écrit un fichier et crée les dossiers qui y mènent.
@@ -29,7 +38,9 @@ impl DiskSetup {
         if let Some((directory, _)) = path.rsplit_once('/') {
             self.add_directory(directory)?;
         }
-        self.on(path, |files| files.write(path, content))
+        self.on(path, |files, world| {
+            files.write(path, content, WriteMode::Replace, FILE_MODE, world)
+        })
     }
 
     /// Ajoute ce que tout système Linux possède et que la mission n'a pas fourni, puis donne à chaque compte
@@ -40,7 +51,7 @@ impl DiskSetup {
         self.ensure_file(PASSWD_PATH, &users.passwd_file(), (0, 0o644))?;
         self.ensure_file(GROUP_PATH, &users.group_file(), (0, 0o644))?;
         self.ensure_file("/etc/shadow", &shadow, (SHADOW_GID, 0o640))?;
-        self.ensure_file("/etc/sudoers", DEBIAN_SUDOERS, (0, 0o440))?;
+        self.ensure_file(SUDOERS_PATH, DEBIAN_SUDOERS, (0, 0o440))?;
         if self.is_missing("/etc/sudoers.d") {
             self.add_private_directory("/etc/sudoers.d", 0o750)?;
         }
@@ -62,32 +73,59 @@ impl DiskSetup {
             return Ok(());
         }
         self.add_file(path, content)?;
-        self.on(path, |files| {
+        self.on(path, |files, _| {
             files.set_permissions(path, Permissions::new(0, group, mode))
         })
     }
 
     fn add_private_directory(&mut self, path: &str, mode: u32) -> Result<(), WorldError> {
         self.add_directory(path)?;
-        self.on(path, |files| {
+        self.on(path, |files, _| {
             files.set_permissions(path, Permissions::new(0, 0, mode))
         })
     }
 
-    /// Donne à un compte son dossier personnel, s'il existe, et le ferme aux autres.
+    /// Donne à un compte son dossier personnel, s'il existe sous `/home`, et le ferme aux autres.
     fn assign_home(&mut self, account: &Account) -> Result<(), WorldError> {
         let home = account.home();
-        let kind = self.files.lstat(&home, &Credentials::root());
-        let owner = UserDatabase::read_from(&self.files).credentials_of(account.user());
-        let Some(owner) = owner else { return Ok(()) };
-        if !kind.is_ok_and(|info| info.kind() == NodeKind::Directory) {
+        if account.is_root() || !home.starts_with("/home/") || !self.is_directory(&home) {
             return Ok(());
         }
+        let users = UserDatabase::read_from(&self.files);
+        let Some(owner) = users.credentials_of(account.user()) else {
+            return Ok(());
+        };
         let (uid, gid) = (owner.uid(), owner.gid());
-        self.on(&home, |files| {
+        self.on(&home, |files, _| {
             files.assign_tree(&home, uid, gid)?;
             files.set_permissions(&home, Permissions::new(uid, gid, 0o750))
+        })?;
+        self.protect_ssh_keys(&format!("{home}/.ssh"), uid, gid)
+    }
+
+    /// Ferme aux autres un dossier `.ssh`, les clés privées et la liste des clés autorisées qu'il contient : sshd
+    /// l'exige.
+    fn protect_ssh_keys(&mut self, directory: &str, uid: u32, gid: u32) -> Result<(), WorldError> {
+        if !self.is_directory(directory) {
+            return Ok(());
+        }
+        self.on(directory, |files, _| {
+            files.set_permissions(directory, Permissions::new(uid, gid, 0o700))?;
+            for path in files.tree(directory)? {
+                let name = path.rsplit('/').next().unwrap_or_default();
+                let is_private_key = name.starts_with("id_") && !name.ends_with(".pub");
+                let is_file = files.lstat(&path, &Credentials::root())?.kind() == NodeKind::File;
+                if is_file && (is_private_key || name == "authorized_keys") {
+                    files.set_permissions(&path, Permissions::new(uid, gid, 0o600))?;
+                }
+            }
+            Ok(())
         })
+    }
+
+    fn is_directory(&self, path: &str) -> bool {
+        let info = self.files.lstat(path, &Credentials::root());
+        info.is_ok_and(|info| info.kind() == NodeKind::Directory)
     }
 
     fn is_missing(&self, path: &str) -> bool {
@@ -98,9 +136,9 @@ impl DiskSetup {
     fn on(
         &mut self,
         path: &str,
-        change: impl FnOnce(&mut Vfs) -> Result<(), VfsError>,
+        change: impl FnOnce(&mut Vfs, &Author<'_>) -> Result<(), VfsError>,
     ) -> Result<(), WorldError> {
-        change(&mut self.files).map_err(|source| WorldError::Disk {
+        change(&mut self.files, &self.author).map_err(|source| WorldError::Disk {
             hostname: self.hostname.clone(),
             path: path.to_owned(),
             source,

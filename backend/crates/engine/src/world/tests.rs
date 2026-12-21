@@ -5,6 +5,8 @@ use crate::clock::SimClock;
 use crate::events::{EventLog, GameEvent};
 use crate::vfs::{Credentials, NodeKind, VfsError};
 
+mod accounts;
+
 /// 8 décembre 2026, 13 h 32 UTC.
 const START_MS: i64 = 1_796_736_720_000;
 
@@ -169,10 +171,10 @@ recrue:$y$j9T$biG/5OGBr4JjQ8JXgi3L/k$r8E7Tq6xLGXxuyXl8Onp50yhnemBr8dJsK7dEOF3/Wc
     fn le_joueur_ne_lit_ni_shadow_ni_le_dossier_de_root() {
         let world = world();
         let kali = world.host(world.attacker());
-        let player = kali.credentials_of("recrue").unwrap();
+        let player = kali.users().credentials_of("recrue").unwrap();
         let sudoer = Credentials::new("recrue", 1000, 1000, vec![1000, 27]);
         assert_eq!(player, sudoer);
-        assert_eq!(kali.credentials_of("personne"), None);
+        assert_eq!(kali.users().credentials_of("personne"), None);
 
         let read = |path| kali.files().read(path, &player);
         assert_eq!(read("/home/recrue/mission.txt"), Ok("Bienvenue"));
@@ -189,7 +191,7 @@ recrue:$y$j9T$biG/5OGBr4JjQ8JXgi3L/k$r8E7Tq6xLGXxuyXl8Onp50yhnemBr8dJsK7dEOF3/Wc
         let kali = world.host(world.attacker());
         assert_eq!(kali.read_text("/etc/passwd"), Some(passwd));
         let player = Credentials::new("recrue", 1234, 50, vec![50, 27]);
-        assert_eq!(kali.credentials_of("recrue"), Some(player));
+        assert_eq!(kali.users().credentials_of("recrue"), Some(player));
         let home = kali.files().stat("/home/recrue", &Credentials::root());
         assert_eq!(home.unwrap().permissions().owner(), 1234);
     }

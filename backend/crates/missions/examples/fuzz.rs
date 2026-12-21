@@ -1,13 +1,19 @@
 //! Comparaison aléatoire des deux moteurs, lancée par `npm run corpus:fuzz` (voir `backend/corpus/README.md`).
 //!
 //! Lit un fichier écrit par `tools/corpus/fuzz/main.ts` : la description du monde d'essai sur la première ligne,
-//! puis une partie par ligne.
+//! puis une partie par ligne. Le champ `kind` d'une ligne dit sa sorte ; il est absent d'une partie de l'étape 1.
 
 // Outil de vérification : lit un fichier et s'arrête à la première erreur de lecture.
 #![allow(clippy::disallowed_methods, clippy::expect_used)]
 
+#[path = "../tests/file_suites/mod.rs"]
+mod file_suites;
+#[path = "../tests/json_difference/mod.rs"]
+mod json_difference;
 #[path = "../tests/replay/mod.rs"]
 mod replay;
+#[path = "../tests/short_form/mod.rs"]
+mod short_form;
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -21,7 +27,8 @@ use cyberlab_engine::services::http::HttpService;
 use cyberlab_engine::world::{
     HostBuilder, HttpRequest, HttpResponse, ServiceContext, World, WorldError,
 };
-use replay::{Recording, Verdict, compare};
+use file_suites::FileSuite;
+use replay::{Recording, Verdict};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -29,6 +36,12 @@ use serde_json::json;
 const APACHE_CONFIG_PATH: &str = "/etc/apache2/a.conf";
 /// Différences montrées en entier.
 const SHOWN_DIFFERENCES: usize = 10;
+
+/// Sorte d'une ligne.
+#[derive(Deserialize)]
+struct Kind {
+    kind: Option<String>,
+}
 
 /// Partie à comparer.
 #[derive(Deserialize)]
@@ -206,12 +219,22 @@ fn echo(request: &HttpRequest, _: &mut ServiceContext<'_>) -> HttpResponse {
 #[derive(Default)]
 struct Report {
     same: u32,
+    /// Suites arrêtées à une différence de `DIVERGENCES.md`.
+    accepted: u32,
     differences: Vec<String>,
     /// Pour chaque refus : son nombre et la ligne la plus courte qui le donne.
     refusals: BTreeMap<String, (u32, String)>,
 }
 
 impl Report {
+    fn add_files(&mut self, verdict: file_suites::Verdict) {
+        match verdict {
+            file_suites::Verdict::Same => self.same += 1,
+            file_suites::Verdict::AcceptedDifference => self.accepted += 1,
+            file_suites::Verdict::Different(difference) => self.differences.push(difference),
+        }
+    }
+
     fn add(&mut self, verdict: Verdict) {
         match verdict {
             Verdict::Same => self.same += 1,
@@ -238,8 +261,10 @@ impl Report {
         }
         let refused: u32 = self.refusals.values().map(|(count, _)| count).sum();
         println!(
-            "\n{} parties identiques, {refused} arrêtées à une ligne pas encore portée, {} différentes.",
+            "\n{} parties identiques, {refused} arrêtées à une ligne pas encore portée, {} à une différence acceptée, \
+             {} différentes.",
             self.same,
+            self.accepted,
             self.differences.len()
         );
     }
@@ -254,6 +279,19 @@ fn parse<T: DeserializeOwned>(line: &str) -> T {
     serde_json::from_str(line).expect("ligne au format de tools/corpus/fuzz")
 }
 
+/// Rejoue une partie de l'étape 1, dans le monde d'essai ou dans celui de « Premier contact ».
+fn compare_run(run: FuzzRun, world: &'static WorldSpec) -> Verdict {
+    let mission: &'static dyn Mission = if run.trial_world {
+        Box::leak(Box::new(TrialMission {
+            world,
+            apache_config: run.apache_config,
+        }))
+    } else {
+        first_mission()
+    };
+    replay::compare(mission, run.started_at_ms, &run.recording)
+}
+
 fn main() -> ExitCode {
     let file = env::args().nth(1).expect("fichier des parties");
     let text = fs::read_to_string(file).expect("fichier lisible");
@@ -264,16 +302,17 @@ fn main() -> ExitCode {
 
     let mut report = Report::default();
     for line in lines {
-        let run: FuzzRun = parse(line);
-        let mission: &'static dyn Mission = if run.trial_world {
-            Box::leak(Box::new(TrialMission {
-                world,
-                apache_config: run.apache_config,
-            }))
-        } else {
-            first_mission()
-        };
-        report.add(compare(mission, run.started_at_ms, &run.recording));
+        match parse::<Kind>(line).kind.as_deref() {
+            None => report.add(compare_run(parse(line), world)),
+            Some("fichiers") => {
+                let suite: FileSuite = parse(line);
+                report.add_files(file_suites::compare(&suite));
+            }
+            Some(other) => {
+                eprintln!("Sorte de partie pas encore portée : « {other} ».");
+                return ExitCode::FAILURE;
+            }
+        }
     }
     report.print();
     if report.differences.is_empty() {

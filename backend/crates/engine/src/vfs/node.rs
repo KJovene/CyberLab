@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
-use super::Permissions;
-use super::arena::NodeId;
-
-/// Taille annoncée d'un dossier (un bloc d'ext4).
-const DIRECTORY_SIZE: u64 = 4096;
+use super::arena::{NodeArena, NodeId};
+use super::content::{Directory, FileContent, character_count};
+use super::{Credentials, Device, NodeInfo, NodeKind, Permissions};
 
 /// Fichier, dossier ou lien d'une machine.
 #[derive(Debug)]
 pub(super) struct Node {
     ino: u64,
+    /// Dossier qui le contient, et son nom dans ce dossier. La racine se contient elle-même, sans nom.
+    parent: NodeId,
+    name: String,
     permissions: Permissions,
     mtime_ms: i64,
     content: NodeContent,
@@ -17,15 +18,27 @@ pub(super) struct Node {
 
 #[derive(Debug)]
 pub(super) enum NodeContent {
-    File(String),
+    File(FileContent),
     /// `/dev/null` : se lit vide, perd ce qu'on y écrit.
     NullDevice,
-    Directory(BTreeMap<String, NodeId>),
+    Directory(Directory),
     /// Lien symbolique, avec sa cible telle qu'écrite.
     Symlink(String),
 }
 
+impl NodeContent {
+    /// Place occupée, en caractères.
+    pub(super) fn characters(&self) -> u64 {
+        match self {
+            Self::File(file) => file.characters(),
+            Self::Symlink(target) => character_count(target),
+            Self::NullDevice | Self::Directory(_) => 0,
+        }
+    }
+}
+
 impl Node {
+    /// Nœud qui n'est encore dans aucun dossier.
     pub(super) fn new(
         ino: u64,
         permissions: Permissions,
@@ -34,10 +47,29 @@ impl Node {
     ) -> Self {
         Self {
             ino,
+            parent: NodeArena::ROOT,
+            name: String::new(),
             permissions,
             mtime_ms,
             content,
         }
+    }
+
+    pub(super) fn ino(&self) -> u64 {
+        self.ino
+    }
+
+    pub(super) fn parent(&self) -> NodeId {
+        self.parent
+    }
+
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(super) fn set_place(&mut self, parent: NodeId, name: String) {
+        self.parent = parent;
+        self.name = name;
     }
 
     pub(super) fn permissions(&self) -> Permissions {
@@ -48,6 +80,10 @@ impl Node {
         self.permissions = permissions;
     }
 
+    pub(super) fn set_mtime_ms(&mut self, mtime_ms: i64) {
+        self.mtime_ms = mtime_ms;
+    }
+
     pub(super) fn content(&self) -> &NodeContent {
         &self.content
     }
@@ -56,68 +92,36 @@ impl Node {
         &mut self.content
     }
 
+    pub(super) fn is_directory(&self) -> bool {
+        matches!(self.content, NodeContent::Directory(_))
+    }
+
     /// Contenu d'un dossier ; `None` pour les autres nœuds.
     pub(super) fn children(&self) -> Option<&BTreeMap<String, NodeId>> {
         match &self.content {
-            NodeContent::Directory(children) => Some(children),
+            NodeContent::Directory(directory) => Some(directory.children()),
             _ => None,
         }
     }
 
+    /// Vrai pour root et pour le propriétaire, seuls à pouvoir changer les droits d'un nœud.
+    pub(super) fn is_controlled_by(&self, who: &Credentials) -> bool {
+        who.is_root() || who.uid() == self.permissions.owner()
+    }
+
     pub(super) fn info(&self) -> NodeInfo {
         let (kind, size) = match &self.content {
-            NodeContent::File(text) => (NodeKind::File, text.len() as u64),
+            NodeContent::File(file) => (NodeKind::File, file.text().len() as u64),
             NodeContent::NullDevice => (NodeKind::File, 0),
-            NodeContent::Directory(_) => (NodeKind::Directory, DIRECTORY_SIZE),
+            NodeContent::Directory(_) => (NodeKind::Directory, NodeInfo::DIRECTORY_SIZE),
             NodeContent::Symlink(target) => (NodeKind::Symlink, target.len() as u64),
         };
-        NodeInfo {
-            kind,
-            ino: self.ino,
-            permissions: self.permissions,
-            mtime_ms: self.mtime_ms,
-            size,
+        let info = NodeInfo::new(kind, self.ino, self.permissions, self.mtime_ms, size);
+        match &self.content {
+            NodeContent::File(_) => info,
+            NodeContent::NullDevice => info.with_device(Device::NULL),
+            NodeContent::Directory(directory) => info.with_links(2 + directory.subdirectories()),
+            NodeContent::Symlink(target) => info.with_target(target),
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NodeKind {
-    File,
-    Directory,
-    Symlink,
-}
-
-/// Ce que `stat` et `lstat` renvoient d'un nœud.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NodeInfo {
-    kind: NodeKind,
-    ino: u64,
-    permissions: Permissions,
-    mtime_ms: i64,
-    size: u64,
-}
-
-impl NodeInfo {
-    pub fn kind(&self) -> NodeKind {
-        self.kind
-    }
-
-    pub fn ino(&self) -> u64 {
-        self.ino
-    }
-
-    pub fn permissions(&self) -> Permissions {
-        self.permissions
-    }
-
-    /// Date de modification, en millisecondes depuis 1970 (UTC).
-    pub fn mtime_ms(&self) -> i64 {
-        self.mtime_ms
-    }
-
-    /// Taille en octets (UTF-8) ; pour un lien, celle de sa cible.
-    pub fn size(&self) -> u64 {
-        self.size
     }
 }

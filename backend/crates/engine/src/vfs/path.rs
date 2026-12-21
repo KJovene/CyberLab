@@ -10,13 +10,16 @@ pub(super) fn components(path: &str) -> impl DoubleEndedIterator<Item = &str> {
     path.split('/').filter(|name| !name.is_empty())
 }
 
-/// Chemin absolu et simplifié (`.`, `..`, `~`) d'un chemin écrit depuis le dossier `cwd`.
+/// Chemin absolu et simplifié (`.`, `..`, `~`) d'un chemin écrit depuis le dossier `cwd`. `home` peut être vide :
+/// `~` désigne alors le dossier `cwd`.
 pub(super) fn resolve(cwd: &str, path: &str, home: &str) -> String {
-    let full = match path.strip_prefix('~') {
+    let mut full = match path.strip_prefix('~') {
         Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{home}{rest}"),
-        _ if path.starts_with('/') => path.to_owned(),
-        _ => format!("{cwd}/{path}"),
+        _ => path.to_owned(),
     };
+    if !full.starts_with('/') {
+        full = format!("{cwd}/{full}");
+    }
     let mut names = Vec::new();
     for name in components(&full) {
         match name {
@@ -28,6 +31,12 @@ pub(super) fn resolve(cwd: &str, path: &str, home: &str) -> String {
         }
     }
     format!("/{}", names.join("/"))
+}
+
+/// Chemin d'un nœud contenu dans le dossier `directory`.
+pub(super) fn join(directory: &str, name: &str) -> String {
+    let separator = if directory.ends_with('/') { "" } else { "/" };
+    format!("{directory}{separator}{name}")
 }
 
 pub(super) fn check_path_length(path: &str) -> Result<(), VfsError> {
