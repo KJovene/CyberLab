@@ -352,6 +352,10 @@
         "type": "cmd",
         "line": "bash scripts/crlf.sh | cat -A"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "0afd7bac",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

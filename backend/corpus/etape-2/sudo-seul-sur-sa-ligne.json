@@ -250,6 +250,124 @@
     {
       "action": {
         "type": "cmd",
+        "line": "sudo sudo -iu admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo -i ».",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo -i »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo sudo -u admin -i"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo -i ».",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo -i »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo sudo -uadmin -s; whoami"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo -s ».",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo -s »."
+          },
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo sudo -u -i id"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: unknown user -i",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: unknown user -i"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo sudo -l"
+      },
+      "output": {
+        "stdout": "Matching Defaults entries for root on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser root may run the following commands on kali:\n    (ALL : ALL) ALL\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "Matching Defaults entries for root on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser root may run the following commands on kali:\n    (ALL : ALL) ALL\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
         "line": "sudo whoami; echo fin"
       },
       "output": {
@@ -388,12 +506,36 @@
       },
       {
         "type": "cmd",
+        "line": "sudo sudo -iu admin"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo sudo -u admin -i"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo sudo -uadmin -s; whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo sudo -u -i id"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo sudo -l"
+      },
+      {
+        "type": "cmd",
         "line": "sudo whoami; echo fin"
       },
       {
         "type": "cmd",
         "line": "sudo su; whoami"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

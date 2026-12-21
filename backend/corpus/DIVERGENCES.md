@@ -19,6 +19,13 @@ Aucun scénario de l'étape 1 n'en dépend : tous ses fichiers doivent être rep
 |---|---|---|
 | Option courte de `curl` qui est un emoji (`curl -🔑 …`) | le message cite la moitié de l'emoji (substitut UTF-16 isolé) | texte invalide, impossible à représenter dans une chaîne Rust |
 
+### Accidents de JavaScript, à ne pas reproduire
+
+| Ligne | Moteur TypeScript | Moteur Rust |
+|---|---|---|
+| `[[:__proto__:]]`, `[[:constructor:]]`, `[[:valueOf:]]`, tout nom hérité de `Object` | erreur interne du simulateur, ou motif qui correspond à tout | classe inconnue, comme `[[:inconnue:]]` : les caractères écrits entre les crochets |
+| `umask ''` | « `` `undefined' : invalid symbolic mode operator `` » | le message de bash, dont le caractère cité est vide : `` bash: umask: `': invalid symbolic mode operator ``, code 1 |
+
 ## Constatées pendant le portage
 
 Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.

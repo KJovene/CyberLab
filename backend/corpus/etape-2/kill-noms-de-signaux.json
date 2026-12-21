@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "name": "kill-noms-de-signaux",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -l CLD IOT POLL RTMIN+20 RTMAX-1"
+      },
+      "output": {
+        "stdout": "17\n6\n29\n54\n63\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "17\n6\n29\n54\n63\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -l RTMIN+31 RTMAX-31"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: RTMIN+31: invalid signal specification",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: RTMIN+31: invalid signal specification"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -l RTMIN-1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: RTMIN-1: invalid signal specification",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: RTMIN-1: invalid signal specification"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -l SIGCLD sigpoll"
+      },
+      "output": {
+        "stdout": "17\n29\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "17\n29\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -l 34 49 50 64 65"
+      },
+      "output": {
+        "stdout": "RTMIN\nRTMIN+15\nRTMAX-14\nRTMAX\n",
+        "stderr": "bash: kill: 65: invalid signal specification",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: 65: invalid signal specification"
+          },
+          {
+            "stream": "stdout",
+            "text": "RTMIN\nRTMIN+15\nRTMAX-14\nRTMAX\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -CLD 1355; ps -p 1355"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1355 ?        08:40:50 tunnel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1355 ?        08:40:50 tunnel\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -IOT 1355"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1355,
+          "command": "tunnel -L 8081",
+          "signal": "ABRT"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -RTMIN+20 1356; ps -p 1356"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1356,
+          "command": "bash",
+          "signal": "RTMAX-10"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -POLL 1322"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1322,
+          "command": "/usr/local/bin/veilleur --port 7000",
+          "signal": "IO"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -POLL 99999; echo suite"
+      },
+      "output": {
+        "stdout": "suite\n",
+        "stderr": "bash: kill: (99999) - No such process",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: (99999) - No such process"
+          },
+          {
+            "stream": "stdout",
+            "text": "suite\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "process_respawned",
+          "host": "10.10.0.2",
+          "pid": 1366,
+          "command": "/usr/local/bin/veilleur --port 7000",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "kill -l CLD IOT POLL RTMIN+20 RTMAX-1"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -l RTMIN+31 RTMAX-31"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -l RTMIN-1"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -l SIGCLD sigpoll"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -l 34 49 50 64 65"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -CLD 1355; ps -p 1355"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -IOT 1355"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -RTMIN+20 1356; ps -p 1356"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -POLL 1322"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -POLL 99999; echo suite"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

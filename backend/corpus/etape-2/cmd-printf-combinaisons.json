@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "name": "cmd-printf-combinaisons",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%05.3d|%-05d|%+05d|% 05d|%+.2d]\\n' 7 7 7 7 7"
+      },
+      "output": {
+        "stdout": "[  007|7    |+0007| 0007|+07]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[  007|7    |+0007| 0007|+07]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%.0g|%#.0g|%.0e|%#.0f|%g|%g]\\n' 15 15 15 15 1e15 1e5"
+      },
+      "output": {
+        "stdout": "[2e+01|2e+01|2e+01|15|1e+15|100000]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[2e+01|2e+01|2e+01|15|1e+15|100000]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%.*d|%.*s|%.*f]\\n' -2 5 -1 abc -3 1.5"
+      },
+      "output": {
+        "stdout": "[5|abc|1.500000]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[5|abc|1.500000]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d %d %d %x\\n' -0x1F -010 +0x1f -0x1"
+      },
+      "output": {
+        "stdout": "-31 -8 31 ffffffffffffffff\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "-31 -8 31 ffffffffffffffff\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%#5x|%#05x|%-#5x|%#.4x|%#x|%#o]\\n' 10 10 10 10 0 0"
+      },
+      "output": {
+        "stdout": "[  0xa|000xa|0xa  |0x000a|0|0]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[  0xa|000xa|0xa  |0x000a|0|0]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%5c|%-5c|%.0s|%5b]\\n' ab ab ab 'a\\tb'"
+      },
+      "output": {
+        "stdout": "[    a|a    ||  a\tb]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[    a|a    ||  a\tb]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%i|%u|%X|%E|%G]\\n' -5 5 254 12345.678 1e-10"
+      },
+      "output": {
+        "stdout": "[-5|5|FE|1.234568E+04|1E-10]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[-5|5|FE|1.234568E+04|1E-10]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%+5.1f|%-8.2e|% f|%08.2f]\\n' 1 1 1 -1"
+      },
+      "output": {
+        "stdout": "[ +1.0|1.00e+00| 1.000000|-0001.00]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[ +1.0|1.00e+00| 1.000000|-0001.00]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d\\n' 0xG 08 1e3"
+      },
+      "output": {
+        "stdout": "0\n8\n1\n",
+        "stderr": "bash: printf: 0xG: invalid number\nbash: printf: 1e3: invalid number",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: 0xG: invalid number\nbash: printf: 1e3: invalid number"
+          },
+          {
+            "stream": "stdout",
+            "text": "0\n8\n1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "printf '[%05.3d|%-05d|%+05d|% 05d|%+.2d]\\n' 7 7 7 7 7"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%.0g|%#.0g|%.0e|%#.0f|%g|%g]\\n' 15 15 15 15 1e15 1e5"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%.*d|%.*s|%.*f]\\n' -2 5 -1 abc -3 1.5"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d %d %d %x\\n' -0x1F -010 +0x1f -0x1"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%#5x|%#05x|%-#5x|%#.4x|%#x|%#o]\\n' 10 10 10 10 0 0"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%5c|%-5c|%.0s|%5b]\\n' ab ab ab 'a\\tb'"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%i|%u|%X|%E|%G]\\n' -5 5 254 12345.678 1e-10"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%+5.1f|%-8.2e|% f|%08.2f]\\n' 1 1 1 -1"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d\\n' 0xG 08 1e3"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

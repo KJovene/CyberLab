@@ -372,6 +372,10 @@
         "type": "cmd",
         "line": "bash scripts/v.sh && echo non || echo oui"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "5d3f6424",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

@@ -490,6 +490,10 @@
         "type": "cmd",
         "line": "cd; source scripts/s.sh | cat; pwd"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "4ea9ca41",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

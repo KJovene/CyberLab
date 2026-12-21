@@ -1,0 +1,318 @@
+{
+  "version": 1,
+  "name": "syntaxe-boucles-et-mots-cles",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for ;"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `;'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 > f"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `>'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i > f"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `>'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in a; do echo; done > ;"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `;'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in a; do echo; done >"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `newline'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1 if"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: if: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: if: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "if"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "> f if"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: if: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: if: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "if"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1 for i in a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: for: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: for: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "for"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i; do echo; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i\ndo echo; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2 do"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error: unexpected end of file",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for $X in a; do echo; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: `$X': not a valid identifier",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in a; do echo $i; done | cat; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `done'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "for ;"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 > f"
+      },
+      {
+        "type": "cmd",
+        "line": "for i > f"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in a; do echo; done > ;"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in a; do echo; done >"
+      },
+      {
+        "type": "cmd",
+        "line": "X=1 if"
+      },
+      {
+        "type": "cmd",
+        "line": "> f if"
+      },
+      {
+        "type": "cmd",
+        "line": "X=1 for i in a"
+      },
+      {
+        "type": "cmd",
+        "line": "for i; do echo; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i\ndo echo; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2 do"
+      },
+      {
+        "type": "cmd",
+        "line": "for $X in a; do echo; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in a; do echo $i; done | cat; done"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "e3b2bbd3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

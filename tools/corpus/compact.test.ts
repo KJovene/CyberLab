@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fnv1a32, MAX_EVENTS_LISTED, MAX_TEXT_BYTES, shortList, shortOutput, shortText } from "./compact";
+import { canonical } from "./json";
 
 describe("forme courte des gros résultats", () => {
   it("empreinte FNV-1a de 32 bits (valeurs publiées)", () => {
@@ -18,6 +19,12 @@ describe("forme courte des gros résultats", () => {
     const output = { stdout: long, exitCode: 0, clear: false, chunks: [{ stream: "stdout", text: long }] };
     expect(shortOutput(output)).toEqual({ stdout: shortText(long), exitCode: 0, clear: false, chunks: [{ stream: "stdout", text: shortText(long) }] });
     expect(shortOutput(null)).toBeNull();
+  });
+
+  it("liste : exemple du README (accents, emoji et caractères de contrôle)", () => {
+    const text = [{ text: "é\u0001🔑", at: 1 }, { text: 'a\n"/', at: 2 }].map((item) => `${canonical(item)}\n`).join("");
+    expect(text).toBe('{"at":1,"text":"é\\u0001🔑"}\n{"at":2,"text":"a\\n\\"/"}\n');
+    expect(fnv1a32(Buffer.from(text))).toBe("07e3f304");
   });
 
   it("liste : l'ordre des clés d'un élément ne change pas l'empreinte, l'ordre des éléments si", () => {

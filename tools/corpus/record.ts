@@ -4,10 +4,14 @@
  *
  *   npm run corpus         régénère les dossiers `etape-*` de `backend/corpus/`
  *   npm run corpus:check   échoue si un fichier n'est pas à jour
+ *   npm run --silent corpus -- --state NOM [--steps N]
+ *                          n'écrit aucun fichier : affiche les disques à la fin d'un scénario de l'étape 2, ou après
+ *                          ses N premières étapes (le texte dont `final.disks` donne l'empreinte)
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import type { GameEvent } from "@/engine/events/eventLog";
 import { MissionRun, type FileWriteResult } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
@@ -20,7 +24,7 @@ import type { Scenario } from "./scenario";
 import { SCENARIOS } from "./scenarios";
 import { STAGE2_SCENARIOS } from "./stage2";
 import { TRIAL_MISSION } from "./trial/mission";
-import { worldState } from "./trial/state";
+import { diskHashes, diskText, serializeHost, worldState } from "./trial/state";
 import { recordFileSuite, serializeFileSuite } from "./vfs/record";
 import { FILE_SUITES } from "./vfs/suites";
 
@@ -54,6 +58,8 @@ export type CorpusFile = {
     xp: number;
     /** Journal à sauvegarder (sans les lignes vides ni les indices refusés). */
     actions: SavedAction[];
+    /** Mission d'essai seulement : empreinte du disque de chaque machine, par adresse. */
+    disks?: Record<string, string>;
   };
 };
 
@@ -127,6 +133,7 @@ export class Recorder {
       objectives: run.objectives().map((o) => ({ id: o.id, done: o.done, current: o.current })),
       xp: captured ? progressXp(def, mergeCapturedRun(def.xp, null, { hintsUsed, paths, fix: run.fixState() })) : 0,
       actions: [...run.actions()],
+      ...(def === TRIAL_MISSION ? { disks: diskHashes(run) } : {}),
     };
   }
 }
@@ -153,6 +160,12 @@ export function serializeCorpusFile(file: CorpusFile): string {
   return `${JSON.stringify({ ...file, steps }, null, 2)}\n`;
 }
 
+/** Les machines du monde d'essai, prêtes à jouer, au début d'une partie. */
+function preparedHosts(): Map<string, string> {
+  const { hosts } = new Recorder(TRIAL_MISSION, DEFAULT_STARTED_AT).run.session.world;
+  return new Map(hosts.map((host) => [`${host.hostname.split(".")[0]}.json`, serializeHost(host)]));
+}
+
 const scenarioFiles = (scenarios: readonly Scenario[]) => () => new Map(scenarios.map((s) => [`${s.name}.json`, serializeCorpusFile(recordScenario(s))]));
 
 /** Dossiers du corpus, et leur contenu attendu : nom de fichier → JSON. */
@@ -160,6 +173,7 @@ export const PARTS: readonly { folder: string; files: () => Map<string, string> 
   { folder: "etape-1", files: scenarioFiles(SCENARIOS) },
   { folder: "etape-2", files: scenarioFiles(STAGE2_SCENARIOS) },
   { folder: "etape-2-fichiers", files: () => new Map(FILE_SUITES.map((s) => [`${s.name}.json`, serializeFileSuite(recordFileSuite(s))])) },
+  { folder: "etape-2-monde", files: preparedHosts },
 ];
 
 export const corpusFolder = (folder: string) => fileURLToPath(new URL(`../../backend/corpus/${folder}`, import.meta.url));
@@ -196,8 +210,18 @@ export function writeCorpus(): void {
   }
 }
 
+/** Disques d'un scénario après ses `steps` premières étapes (toutes par défaut). */
+function printState(name: string, steps?: number): void {
+  const scenario = STAGE2_SCENARIOS.find((s) => s.name === name);
+  if (!scenario) throw new Error(`Aucun scénario de l'étape 2 ne s'appelle « ${name} ».`);
+  const { run } = playScenario({ ...scenario, actions: scenario.actions.slice(0, steps) }).recorder;
+  for (const host of run.session.world.hosts) process.stdout.write(`# ${host.ip}\n${diskText(host.vfs)}`);
+}
+
 function main(args: string[]): void {
-  if (!args.includes("--check")) return writeCorpus();
+  const { values } = parseArgs({ args, options: { check: { type: "boolean" }, state: { type: "string" }, steps: { type: "string" } } });
+  if (values.state !== undefined) return printState(values.state, values.steps === undefined ? undefined : Number(values.steps));
+  if (!values.check) return writeCorpus();
   const problems = checkCorpus();
   for (const p of problems) console.error(p);
   if (problems.length > 0) {

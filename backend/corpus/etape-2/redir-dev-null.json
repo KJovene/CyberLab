@@ -337,6 +337,10 @@
         "type": "cmd",
         "line": "echo c > lien; cat mission.txt"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "9446704a",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

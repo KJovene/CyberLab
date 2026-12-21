@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "name": "var-prefixe-etoile",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=abcxabcy; echo [${X#abc*}] [${X##abc*}] [${X#x*}] [${X##x*}]"
+      },
+      "output": {
+        "stdout": "[xabcy] [] [abcxabcy] [abcxabcy]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[xabcy] [] [abcxabcy] [abcxabcy]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X%*bcy}] [${X%%*bcy}] [${X%*q}] [${X%%*q}]"
+      },
+      "output": {
+        "stdout": "[abcxa] [] [abcxabcy] [abcxabcy]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[abcxa] [] [abcxabcy] [abcxabcy]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X%b*}] [${X%%b*}] [${X#*b}] [${X##*b}] [${X#*q}]"
+      },
+      "output": {
+        "stdout": "[abcxa] [a] [cxabcy] [cy] [abcxabcy]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[abcxa] [a] [cxabcy] [cy] [abcxabcy]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=abcxabcy; echo [${X#abc*}] [${X##abc*}] [${X#x*}] [${X##x*}]"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X%*bcy}] [${X%%*bcy}] [${X%*q}] [${X%%*q}]"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X%b*}] [${X%%b*}] [${X#*b}] [${X##*b}] [${X#*q}]"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}
