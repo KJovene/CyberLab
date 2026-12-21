@@ -1,4 +1,4 @@
-//! Monde simulé d'une partie : ses machines, leurs comptes et leurs services.
+//! Monde simulé d'une partie : ses machines, leurs comptes, leurs services et leurs processus.
 
 mod accounts;
 mod disk_setup;
@@ -6,6 +6,7 @@ mod error;
 mod host;
 mod http;
 mod network;
+mod processes;
 mod service;
 mod shadow;
 mod sudoers;
@@ -18,11 +19,16 @@ pub use error::WorldError;
 pub use host::{Host, HostBuilder, HostId};
 pub use http::{Headers, HttpRequest, HttpResponse};
 pub use network::{is_ipv4, latency_ms};
+pub use processes::{
+    Death, LoginId, LoginLog, LoginRecord, NewProcess, Percent, Pid, Process, ProcessTable,
+    Reaction, Respawn, Signal, SignalEffect, SignalOutcome, StoppedUnit,
+};
 pub use service::{Service, ServiceContext};
 pub use sudoers::{SudoEntry, SudoGrant, SudoRule, Sudoers};
 pub use users::{Group, User, UserDatabase};
 
 use crate::clock::SimClock;
+use crate::events::GameEvent;
 use crate::vfs::Credentials;
 
 /// Les machines d'une partie et son horloge.
@@ -82,6 +88,19 @@ impl World {
 
     pub fn host_mut(&mut self, id: HostId) -> &mut Host {
         &mut self.hosts[id.0 as usize]
+    }
+
+    /// Relance, sur chaque machine, les processus tués avant ce pas d'horloge que cron ou leur service doit relancer,
+    /// et renvoie les événements à noter. À appeler au début de chaque ligne : seul le premier appel d'un pas d'horloge
+    /// a un effet.
+    ///
+    /// `charge` reçoit le nombre de caractères de chaque crontab lue pour décider, à compter au travail de la ligne.
+    pub fn respawn_due(&mut self, charge: &mut dyn FnMut(u64)) -> Vec<GameEvent> {
+        let now_ms = self.clock.now_ms();
+        let hosts = self.hosts.iter_mut();
+        hosts
+            .flat_map(|host| host.respawn_due(now_ms, charge))
+            .collect()
     }
 
     /// Toutes les machines, celle du joueur d'abord.
