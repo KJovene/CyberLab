@@ -46,13 +46,41 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 Une mission est un module de `missions` et une entrée dans `registry.rs`. Ce que le moteur ne sait pas encore faire
 répond « (CyberLab) pas encore porté : … ».
 
+## Le moteur dans le navigateur
+
+`crates/engine-wasm` ne fait que convertir des données et appeler `MissionRun`. L'interface y accède par la classe
+`GameSession` (`create`, `restore`, `execute`, `requestHint`, `prompt`, `state`, `actions`, `transcript`, `free`), dont
+chaque appel est synchrone.
+
+| Script | Écrit | Dans git |
+|---|---|---|
+| `scripts/build-wasm.sh` | le module livré, dans `../frontend/src/infrastructure/wasm/` | non |
+| `scripts/build-wasm.sh --testing` | le même, plus `events()` et `crash()`, dans `../frontend/src/infrastructure/wasm-testing/` | non |
+| `scripts/generate-types.sh` | les types TypeScript, tirés des types Rust, dans `../frontend/src/domain/generated/` | oui |
+
+- **Charger** : `import init, { GameSession } from ".../wasm/engine"`, puis `await init()` une fois.
+- **Données** : elles passent par du texte JSON, le format des sauvegardes. Une action inconnue revient donc identique.
+- **Erreurs** : `create` et `restore` lèvent une `Error` avec un message en français (mission inconnue, date ou journal
+  illisible).
+- **Arrêt du moteur** : toute exception d'une autre méthode. Plus aucune partie ne répond : appelle
+  `__wbg_reset_state()`, qui repart d'une instance neuve sans rien télécharger, puis `GameSession.restore` avec le
+  dernier journal connu. N'appelle pas `free()` sur l'ancienne partie. `crash()`, dans le module de test, provoque cet
+  arrêt.
+- **Outils** : les scripts demandent Rust et Node, et installent le reste dans `.tools/`. La version de `wasm-bindgen`
+  est fixée dans `crates/engine-wasm/Cargo.toml`, celle de `wasm-opt` dans `build-wasm.sh`.
+- **Types** : un type Rust que l'interface reçoit porte `derive(ts_rs::TS)`, derrière la fonctionnalité `typescript`
+  absente des vraies compilations. Un nouveau type qu'aucun autre ne cite s'ajoute dans
+  `crates/engine-wasm/examples/generate_types.rs`.
+
 ## Vérifier
 
 Depuis ce dossier ; `rust-toolchain.toml` choisit la version de Rust.
 
 ```bash
 cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --check
-cargo check -p cyberlab-engine -p cyberlab-missions --target wasm32-unknown-unknown
+scripts/generate-types.sh --check
+scripts/build-wasm.sh && scripts/build-wasm.sh --testing
+node --test crates/engine-wasm/tests/*.mjs   # corpus rejoué par le module, erreurs, reprise après un arrêt
 ```

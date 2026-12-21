@@ -6,6 +6,7 @@ const TRUNCATED: &str = "\n(CyberLab) sortie tronquée à 1 Mio\n";
 
 /// Résultat d'une ligne tapée au terminal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct ExecOutput {
     stdout: String,
@@ -23,12 +24,14 @@ pub struct ExecOutput {
 
 /// Morceau de sortie.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct OutputChunk {
     stream: Stream,
     text: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Stream {
     Stdout,

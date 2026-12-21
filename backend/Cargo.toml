@@ -14,6 +14,14 @@ serde = { version = "1", features = ["derive"] }
 # `float_roundtrip` : un décimal relu puis réécrit garde sa valeur exacte.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
+
+# Module du navigateur (`scripts/build-wasm.sh`) : le plus léger possible.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
 
 # Règles communes. `engine-wasm` ne peut pas les hériter (code généré par `wasm-bindgen`) : il les recopie.
 [workspace.lints.rust]

@@ -2,6 +2,7 @@ use serde::Serialize;
 
 /// Thématique d'une mission : elle n'en a qu'une.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Topic {
     id: &'static str,
     label: &'static str,
@@ -62,6 +63,7 @@ impl Topic {
 
 /// Niveau, de 1 à 4.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Level {
     id: u8,
     label: &'static str,
@@ -87,6 +89,7 @@ impl Level {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Format {
     id: &'static str,
     label: &'static str,

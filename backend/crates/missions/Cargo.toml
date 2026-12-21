@@ -7,9 +7,14 @@ rust-version.workspace = true
 license-file.workspace = true
 publish.workspace = true
 
+[features]
+# Types TypeScript de l'interface (`scripts/generate-types.sh`).
+typescript = ["dep:ts-rs", "cyberlab-engine/typescript"]
+
 [dependencies]
 cyberlab-engine = { path = "../engine" }
 serde.workspace = true
+ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

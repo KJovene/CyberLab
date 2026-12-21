@@ -14,6 +14,7 @@ pub struct Game {
 
 /// Indice sur l'objectif en cours.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Hint {
     objective_label: &'static str,

@@ -1,0 +1,3 @@
+# Module WebAssembly du moteur, construit par ../backend/scripts/build-wasm.sh
+/src/infrastructure/wasm/
+/src/infrastructure/wasm-testing/

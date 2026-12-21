@@ -47,10 +47,20 @@ const DETERMINISTIC: [(&str, &[&str]); 2] = [
     ("cyberlab-missions", &["serde", "serde_json"]),
 ];
 
+/// Outils qui ne servent pas au jeu : les crates ci-dessus ne peuvent les déclarer que facultatifs, donc absents
+/// du serveur et du navigateur.
+const OPTIONAL_TOOLS: [&str; 1] = ["ts-rs"];
+
 /// Dépendances déclarées par chaque crate du projet, de toute sorte : normales, de test, de construction,
 /// facultatives ou propres à une plateforme.
 struct Workspace {
-    dependencies: BTreeMap<String, BTreeSet<String>>,
+    dependencies: BTreeMap<String, BTreeSet<Dependency>>,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Dependency {
+    name: String,
+    is_optional: bool,
 }
 
 impl Workspace {
@@ -69,7 +79,10 @@ impl Workspace {
     fn parse(metadata: &Value) -> Self {
         let dependencies = list(&metadata["packages"])
             .map(|package| {
-                let declared = list(&package["dependencies"]).map(|dep| text(&dep["name"]));
+                let declared = list(&package["dependencies"]).map(|dep| Dependency {
+                    name: text(&dep["name"]),
+                    is_optional: dep["optional"] == true,
+                });
                 (text(&package["name"]), declared.collect())
             })
             .collect();
@@ -87,11 +100,14 @@ impl Workspace {
             };
             let allowed_libraries = libraries.get(name.as_str());
             for dependency in dependencies {
-                let target = dependency.as_str();
+                let target = dependency.name.as_str();
                 let allowed = if layers.contains_key(target) {
                     allowed_layers.contains(&target)
                 } else {
-                    allowed_libraries.is_none_or(|libraries| libraries.contains(&target))
+                    allowed_libraries.is_none_or(|libraries| {
+                        libraries.contains(&target)
+                            || (dependency.is_optional && OPTIONAL_TOOLS.contains(&target))
+                    })
                 };
                 if !allowed {
                     violations.push(format!("{name} ne doit pas dépendre de {target}"));
@@ -168,5 +184,18 @@ fn le_moteur_et_les_missions_ne_declarent_que_des_bibliotheques_connues() {
             "cyberlab-missions ne doit pas dépendre de chrono",
             "cyberlab-missions ne doit pas dépendre de js-sys",
         ]
+    );
+}
+
+#[test]
+fn le_generateur_de_types_reste_facultatif_dans_le_moteur() {
+    let optional = json!({ "name": "ts-rs", "kind": null, "optional": true });
+    let workspace = project(&[
+        ("cyberlab-engine", &[on("ts-rs")]),
+        ("cyberlab-missions", &[optional]),
+    ]);
+    assert_eq!(
+        workspace.violations(),
+        ["cyberlab-engine ne doit pas dépendre de ts-rs"]
     );
 }

@@ -2,6 +2,7 @@ use serde::Serialize;
 
 /// Outil ou notion qu'une mission fait pratiquer. Une mission en cite de 1 à 8, choisis dans cette liste.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct Tag {
     id: &'static str,
     label: &'static str,
@@ -11,6 +12,7 @@ pub struct Tag {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum TagKind {
     Tool,

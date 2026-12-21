@@ -9,6 +9,7 @@ pub use tag::{Tag, TagKind};
 
 /// Fiche d'une mission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MissionCard {
     pub(crate) title: &'static str,
     pub(crate) topic: Topic,

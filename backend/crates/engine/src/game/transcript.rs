@@ -13,6 +13,7 @@ pub struct Transcript {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct TranscriptEntry {
     prompt: String,
     line: String,

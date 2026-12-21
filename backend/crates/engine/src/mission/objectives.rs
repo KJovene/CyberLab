@@ -11,6 +11,7 @@ pub(crate) struct ObjectiveTracker {
 
 /// Objectif et son avancement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(optional_fields))]
 #[serde(rename_all = "camelCase")]
 pub struct ObjectiveState {
     pub id: &'static str,
