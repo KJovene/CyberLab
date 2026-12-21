@@ -92,6 +92,26 @@
     {
       "action": {
         "type": "cmd",
+        "line": "X=a; Z=$X~/b; echo $Z; Z=$X:~/b; echo $Z"
+      },
+      "output": {
+        "stdout": "a~/b\na:/home/recrue/b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a~/b\na:/home/recrue/b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
         "line": "cd /tmp; echo ~+ ~-"
       },
       "output": {
@@ -253,6 +273,10 @@
       {
         "type": "cmd",
         "line": "P=~/a:~/b:x~; echo $P"
+      },
+      {
+        "type": "cmd",
+        "line": "X=a; Z=$X~/b; echo $Z; Z=$X:~/b; echo $Z"
       },
       {
         "type": "cmd",

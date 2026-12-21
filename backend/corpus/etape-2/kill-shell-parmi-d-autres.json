@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "name": "kill-shell-parmi-d-autres",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "admin",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -9 abc 99999 $$ 1315"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: abc: arguments must be process or job IDs\nbash: kill: (99999) - No such process\nKilled",
+        "exitCode": 137,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: abc: arguments must be process or job IDs\nbash: kill: (99999) - No such process\nKilled"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1365,
+          "command": "bash",
+          "signal": "KILL"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $?; ps -u admin"
+      },
+      "output": {
+        "stdout": "137\n    PID TTY          TIME CMD\n   1315 ?        00:00:00 rapport-nuit.sh\n   1340 pts/7    00:00:00 bash\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "137\n    PID TTY          TIME CMD\n   1315 ?        00:00:00 rapport-nuit.sh\n   1340 pts/7    00:00:00 bash\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "admin",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -9 abc $$ 2>/tmp/e"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Killed",
+        "exitCode": 137,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Killed"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/tmp/e"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1368,
+          "command": "bash",
+          "signal": "KILL"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /tmp/e"
+      },
+      "output": {
+        "stdout": "bash: kill: abc: arguments must be process or job IDs\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "bash: kill: abc: arguments must be process or job IDs\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/tmp/e"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -9 abc 99999 $$ 1315"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $?; ps -u admin"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -9 abc $$ 2>/tmp/e"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /tmp/e"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "4b4eb053",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

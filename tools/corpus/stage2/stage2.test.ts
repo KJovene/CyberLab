@@ -1,13 +1,16 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDefaultRegistry } from "@/engine/commands/registry";
 import type { ExecOutput } from "@/engine/shell/session";
 import { asRunAction, type SavedAction } from "@/engine/game/runActions";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
+import { Random } from "../fuzz/random";
+import { randomRun } from "../fuzz/runs";
 import { STAGE2_COMMANDS } from "../ported";
 import { fnv1a32 } from "../compact";
-import { corpusFolder, playScenario, serializeCorpusFile, type CorpusFile, type CorpusStep } from "../record";
+import { corpusFolder, playScenario, stateText, serializeCorpusFile, type CorpusFile, type CorpusStep } from "../record";
 import { passwordOf } from "../trial/passwords";
 import { diskHashes, diskText, worldState } from "../trial/state";
 import { textOf, TRIAL } from "../trial/world";
@@ -160,6 +163,37 @@ describe("parties rejouées", () => {
       seen.add(diskHashes(recorder.run)[kali.ip]);
     }
     expect(seen.size).toBe(changes.length + 1);
+  });
+
+  /** Empreintes du texte affiché par `--state`, machine par machine. */
+  const hashesOf = (text: string) =>
+    Object.fromEntries(text.split(/^# /m).slice(1).map((part) => [part.slice(0, part.indexOf("\n")), fnv1a32(Buffer.from(part.slice(part.indexOf("\n") + 1)))]));
+
+  it("--state affiche le texte haché d'un scénario, ou de ses premières étapes", () => {
+    expect(hashesOf(stateText("redir-ecrire"))).toEqual(fileOf("redir-ecrire").final.disks);
+    expect(stateText("redir-ecrire", { steps: "0" })).not.toContain("/home/recrue/f\"");
+    expect(stateText("redir-ecrire", { steps: "1" })).toContain("/home/recrue/f\"");
+    for (const steps of ["x", "", "-1", "1.5", "1e3"]) expect(() => stateText("redir-ecrire", { steps }), steps).toThrow("nombre entier");
+    expect(() => stateText("absent")).toThrow("absent");
+  });
+
+  it("--state lit aussi une partie « essai » gardée par la comparaison aléatoire", () => {
+    const random = new Random(3);
+    const runs = Array.from({ length: 30 }, (_, k) => randomRun(random, `partie ${k + 1}`, ["essai"])).filter((run) => run !== null);
+    const trialRun = runs.find((run) => "kind" in run && run.kind === "essai")!;
+    const other = runs.find((run) => !("kind" in run))!;
+    const directory = mkdtempSync(path.join(tmpdir(), "cyberlab-etat-"));
+    try {
+      const file = path.join(directory, "parties.jsonl");
+      writeFileSync(file, ["{}", ...runs.map((run) => JSON.stringify(run))].join("\n"));
+      const number = (run: { name: string }) => run.name.replace("partie ", "");
+      expect(hashesOf(stateText(file, { run: number(trialRun) }))).toEqual("final" in trialRun && trialRun.final.disks);
+      expect(() => stateText(file, { run: number(other) })).toThrow("essai");
+      expect(() => stateText(file, { run: "999" })).toThrow("partie 999");
+      expect(() => stateText(file)).toThrow("--run");
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
   });
 
   it("une page rechargée ne change ni sortie ni événement", () => {

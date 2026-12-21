@@ -1,160 +1,170 @@
-use super::commands::{may_restrict, names_several_machines, parse_entries};
+use std::rc::Rc;
+
+use super::commands::{may_restrict, names_several_machines, parse_grants};
+use super::subject::Subject;
 use super::syntax::{
     after_word, default_option, included_path, is_alias_definition, logical_lines, numeric_name,
     scoped_defaults, split_commas, split_subjects, unsupported_name, without_comment,
 };
-use super::{BlockingRule, Contents, SudoRule};
+use super::{Message, SudoRule, Sudoers};
 use crate::text::trim;
 use crate::vfs::{Credentials, Vfs};
 
 /// Profondeur des fichiers inclus les uns par les autres, comme la limite de sudo.
 const MAX_INCLUDE_DEPTH: u32 = 8;
-/// Travail accordé à la lecture de tous les fichiers, inclus compris, en octets : un fichier peut s'inclure
-/// lui-même plusieurs fois, donc être lu un nombre démesuré de fois.
-const MAX_READING: u64 = 2 * 1024 * 1024;
-/// Travail compté pour ouvrir un fichier, même vide.
+/// Travail accordé à la lecture de tous les fichiers, inclus compris : un fichier peut s'inclure lui-même plusieurs
+/// fois, donc être lu un nombre démesuré de fois. L'unité est l'octet de texte ; un nom d'un dossier, un composant de
+/// chemin parcouru en coûtent autant.
+pub(super) const MAX_READING: u64 = 2 * 1024 * 1024;
+/// Travail compté pour ouvrir un fichier, même vide ou absent.
 const OPENING_COST: u64 = 64;
+/// Règles écartées dont le message est gardé.
+pub(super) const MAX_MESSAGES: usize = 100;
 
 const UNKNOWN_SYNTAX: &str = "syntaxe non reconnue";
 
-/// Lit `/etc/sudoers` et les fichiers qu'il inclut.
+/// Lit `/etc/sudoers` et les fichiers qu'il inclut. Seules les règles qui concernent `subject` sont gardées.
 pub(super) struct Parser<'a> {
     files: &'a Vfs,
-    root: Credentials,
-    contents: Contents,
-    reading_left: u64,
+    subject: &'a Subject<'a>,
+    found: Sudoers,
 }
 
 /// Endroit d'une règle, cité dans les messages.
 #[derive(Clone, Copy)]
 struct Place<'a> {
-    file: &'a str,
+    file: &'a Rc<str>,
     line: u64,
 }
 
 impl Place<'_> {
-    fn message(self, reason: &str) -> String {
-        format!("{}, ligne {} : {reason}", self.file, self.line)
+    fn message(self, reason: impl Into<String>) -> Message {
+        Message {
+            line: self.line,
+            file: Rc::clone(self.file),
+            reason: reason.into(),
+        }
     }
 }
 
+/// Lecture abandonnée à une limite. Ce qui n'est pas lu pouvait restreindre quelqu'un : `sudo` est refusé à tous.
+struct Abandoned(Message);
+
 impl<'a> Parser<'a> {
-    pub(super) fn new(files: &'a Vfs) -> Self {
+    pub(super) fn new(files: &'a Vfs, subject: &'a Subject<'a>) -> Self {
         Self {
             files,
-            root: Credentials::root(),
-            contents: Contents::default(),
-            reading_left: MAX_READING,
+            subject,
+            found: Sudoers::default(),
         }
     }
 
-    pub(super) fn parse(mut self, path: &str) -> Contents {
+    pub(super) fn parse(mut self, path: &str) -> Sudoers {
+        let file = Rc::from(path);
         let start = Place {
-            file: path,
+            file: &file,
             line: 1,
         };
-        self.read_file(path, start, 0);
-        self.contents
+        if let Err(Abandoned(message)) = self.read_file(path, start, 0) {
+            self.found.blockers.push(message);
+        }
+        self.found
     }
 
     /// Lit un fichier, inclus à l'endroit `place` ; un fichier absent est ignoré.
-    fn read_file(&mut self, path: &str, place: Place<'_>, depth: u32) {
-        let Ok(text) = self.files.read(path, &self.root) else {
-            return;
-        };
-        if !self.spend(OPENING_COST + text.len() as u64, place) {
-            return;
+    fn read_file(&mut self, path: &str, place: Place<'_>, depth: u32) -> Result<(), Abandoned> {
+        let files = self.files;
+        let steps = files.steps();
+        let text = files.read(path, Credentials::shared_root());
+        let text = text.unwrap_or_default();
+        self.spend(files.steps() - steps + text.len() as u64, place)?;
+        let file = Rc::from(path);
+        for (line, text) in logical_lines(text) {
+            self.read_line(trim(&text), Place { file: &file, line }, depth)?;
         }
-        for (number, line) in logical_lines(text) {
-            let place = Place {
-                file: path,
-                line: number,
-            };
-            self.read_line(trim(&line), place, depth);
-        }
+        Ok(())
     }
 
-    /// Compte le travail d'une lecture ; faux quand il est épuisé. Ce qui n'est pas lu pouvait restreindre quelqu'un.
-    fn spend(&mut self, bytes: u64, place: Place<'_>) -> bool {
-        let left = self.reading_left.checked_sub(bytes);
-        self.reading_left = left.unwrap_or(0);
-        if left.is_none() {
-            self.block(None, place, "trop de fichiers inclus");
+    /// Compte le travail d'un fichier ou d'un dossier ouvert.
+    fn spend(&mut self, work: u64, place: Place<'_>) -> Result<(), Abandoned> {
+        self.found.reading_work += OPENING_COST + work;
+        if self.found.reading_work > MAX_READING {
+            return Err(Abandoned(place.message("trop de fichiers inclus")));
         }
-        left.is_some()
+        Ok(())
     }
 
-    fn read_line(&mut self, line: &str, place: Place<'_>, depth: u32) {
+    fn read_line(&mut self, line: &str, place: Place<'_>, depth: u32) -> Result<(), Abandoned> {
         if let Some((is_directory, target)) = included_path(line) {
-            if depth < MAX_INCLUDE_DEPTH {
-                self.include(
-                    is_directory,
-                    &absolute(target, place.file),
-                    place,
-                    depth + 1,
-                );
+            if depth == MAX_INCLUDE_DEPTH {
+                return Ok(());
             }
-            return;
+            let path = absolute(target, place.file);
+            return if is_directory {
+                self.read_directory(&path, place, depth + 1)
+            } else {
+                self.read_file(&path, place, depth + 1)
+            };
         }
         let line = without_comment(line);
         if line.is_empty() || is_alias_definition(line) {
-            return;
+            return Ok(());
         }
         if let Some(options) = after_word(line, "Defaults") {
             let options = split_commas(options).into_iter().map(default_option);
-            self.contents.defaults.extend(options);
+            self.found.defaults.extend(options);
+            Ok(())
         } else if let Some(scope) = scoped_defaults(line) {
-            self.ignore(place, &format!("« {scope} » non simulé"));
+            self.ignore(place, format!("« {scope} » non simulé"))
         } else {
-            self.read_rule(line, place);
+            self.read_rule(line, place)
         }
     }
 
-    fn include(&mut self, is_directory: bool, path: &str, place: Place<'_>, depth: u32) {
-        if !is_directory {
-            self.read_file(path, place, depth);
-            return;
-        }
-        let names = self.files.list(path, &self.root).unwrap_or_default();
-        if !self.spend(names.len() as u64, place) {
-            return;
-        }
+    fn read_directory(
+        &mut self,
+        path: &str,
+        place: Place<'_>,
+        depth: u32,
+    ) -> Result<(), Abandoned> {
+        let files = self.files;
+        let steps = files.steps();
+        let names = files.list(path, Credentials::shared_root());
+        let names = names.unwrap_or_default();
+        self.spend(files.steps() - steps + names.len() as u64, place)?;
         // Comme sudo : les noms qui finissent par « ~ » ou contiennent un point sont ignorés.
-        for name in names
-            .iter()
-            .filter(|n| !n.ends_with('~') && !n.contains('.'))
-        {
-            self.read_file(&format!("{path}/{name}"), place, depth);
+        let is_read = |name: &&str| !name.ends_with('~') && !name.contains('.');
+        for name in names.into_iter().filter(is_read) {
+            self.read_file(&format!("{path}/{name}"), place, depth)?;
         }
+        Ok(())
     }
 
     /// Règle `utilisateurs machines = commandes`.
-    fn read_rule(&mut self, line: &str, place: Place<'_>) {
+    fn read_rule(&mut self, line: &str, place: Place<'_>) -> Result<(), Abandoned> {
         let Some((left, commands)) = line.split_once('=') else {
-            self.block(None, place, UNKNOWN_SYNTAX);
-            return;
+            return self.block(place, UNKNOWN_SYNTAX);
         };
         let Some((who, machines)) = split_subjects(left) else {
-            self.drop_rule(None, commands, place, UNKNOWN_SYNTAX);
-            return;
+            return self.drop_rule(None, commands, place, UNKNOWN_SYNTAX);
         };
         if names_several_machines(commands) {
             let reason = "plusieurs hôtes dans une même règle";
-            self.drop_rule(Some(who), commands, place, reason);
-            return;
+            return self.drop_rule(Some(who), commands, place, reason);
         }
         let mut names = who.iter().chain(&machines);
-        let entries = match names.find_map(|name| unsupported_name(name)) {
+        let grants = match names.find_map(|name| unsupported_name(name)) {
             Some(reason) => Err(reason),
-            None => parse_entries(commands),
+            None => parse_grants(commands),
         };
-        match entries {
-            Ok(entries) => self.contents.rules.push(SudoRule {
-                who,
-                machines,
-                entries,
-            }),
-            Err(reason) => self.drop_rule(Some(who), commands, place, &reason),
+        match grants {
+            Ok(grants) => {
+                if self.subject.is_on(&machines) && self.subject.is_among(&who) {
+                    self.found.rules.push(SudoRule { grants });
+                }
+                Ok(())
+            }
+            Err(reason) => self.drop_rule(Some(who), commands, place, reason),
         }
     }
 
@@ -165,25 +175,43 @@ impl<'a> Parser<'a> {
         who: Option<Vec<String>>,
         commands: &str,
         place: Place<'_>,
-        reason: &str,
-    ) {
-        if may_restrict(commands) {
-            let is_known =
-                |name: &String| unsupported_name(name).is_none() || numeric_name(name).is_some();
-            let who = who.filter(|names| names.iter().all(is_known));
-            self.block(who, place, reason);
-        } else {
-            self.ignore(place, reason);
+        reason: impl Into<String>,
+    ) -> Result<(), Abandoned> {
+        if !may_restrict(commands) {
+            return self.ignore(place, reason);
+        }
+        let is_known =
+            |name: &String| unsupported_name(name).is_none() || numeric_name(name).is_some();
+        match who.filter(|names| names.iter().all(is_known)) {
+            Some(names) if !self.subject.is_among(&names) => Ok(()),
+            _ => self.block(place, reason),
         }
     }
 
-    fn ignore(&mut self, place: Place<'_>, reason: &str) {
-        self.contents.ignored.push(place.message(reason));
+    /// Note une règle écartée sans danger.
+    fn ignore(&mut self, place: Place<'_>, reason: impl Into<String>) -> Result<(), Abandoned> {
+        note(&mut self.found.ignored, place.message(reason));
+        self.check_messages(place)
     }
 
-    fn block(&mut self, who: Option<Vec<String>>, place: Place<'_>, reason: &str) {
-        let reason = place.message(reason);
-        self.contents.blocking.push(BlockingRule { who, reason });
+    /// Note une règle écartée qui pouvait restreindre l'utilisateur.
+    fn block(&mut self, place: Place<'_>, reason: impl Into<String>) -> Result<(), Abandoned> {
+        note(&mut self.found.blockers, place.message(reason));
+        self.check_messages(place)
+    }
+
+    fn check_messages(&self, place: Place<'_>) -> Result<(), Abandoned> {
+        if self.found.ignored.len() + self.found.blockers.len() > MAX_MESSAGES {
+            return Err(Abandoned(place.message("trop de règles non simulées")));
+        }
+        Ok(())
+    }
+}
+
+/// Ajoute un message, une seule fois si son fichier est lu plusieurs fois.
+fn note(messages: &mut Vec<Message>, message: Message) {
+    if !messages.contains(&message) {
+        messages.push(message);
     }
 }
 

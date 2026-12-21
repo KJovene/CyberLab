@@ -72,17 +72,17 @@
     {
       "action": {
         "type": "cmd",
-        "line": "kill -l SIGCLD sigpoll"
+        "line": "kill -l SIGCLD sigpoll RTMAX-20"
       },
       "output": {
-        "stdout": "17\n29\n",
+        "stdout": "17\n29\n44\n",
         "stderr": "",
         "exitCode": 0,
         "clear": false,
         "chunks": [
           {
             "stream": "stdout",
-            "text": "17\n29\n"
+            "text": "17\n29\n44\n"
           }
         ]
       },
@@ -313,7 +313,7 @@
       },
       {
         "type": "cmd",
-        "line": "kill -l SIGCLD sigpoll"
+        "line": "kill -l SIGCLD sigpoll RTMAX-20"
       },
       {
         "type": "cmd",

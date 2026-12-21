@@ -1,8 +1,4 @@
-use std::sync::LazyLock;
-
 use super::{Credentials, Permissions};
-
-static ROOT: LazyLock<Credentials> = LazyLock::new(Credentials::root);
 
 /// Qui modifie le disque, et quand : reçu par toute opération qui écrit.
 #[derive(Debug, Clone, Copy)]
@@ -45,7 +41,7 @@ impl Author<'static> {
     /// Le monde lui-même : les droits de root, mais ce qu'il crée prend le propriétaire et le groupe du dossier.
     pub fn world(now_ms: i64) -> Self {
         Self {
-            who: &ROOT,
+            who: Credentials::shared_root(),
             now_ms,
             is_world: true,
         }

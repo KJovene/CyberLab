@@ -135,7 +135,7 @@ const REVIEW: Scenario[] = [
     "pwd; echo $X; cat /tmp/i",
   ]),
   trial("revue5-journal-plein", "200 000 événements : la ligne s'arrête, puis tout est refusé sauf submit et hint", [
-    ...repeat(5, FLOOD), "echo refusé", reload, "echo $i; pwd", "su admin", "echo a > /tmp/z; submit CYBERLAB{monde_d_essai}", hint, "hint", "submit non", "!!",
+    ...repeat(5, FLOOD), "echo refusé", reload, "echo $i; pwd", "su admin", "echo a > /tmp/z; submit CYBERLAB{monde_d_essai}", hint, "hint", "submit non", "!!", "submit non > f", "submit non | cat", "X=1 submit non", "submit $X", "echo $?",
     saveFile("a.sh", ["echo a"]), "", "submit CYBERLAB{monde_d_essai}", reload, "true",
   ]),
   trial("revue5-journal-plein-en-saisie", "journal plein pendant une saisie de mot de passe : elle est refusée, Ctrl+C reste possible", [

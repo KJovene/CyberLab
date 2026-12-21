@@ -92,23 +92,6 @@ impl Vfs {
         self.nodes.find(ino).map(|id| self.nodes.path_of(id))
     }
 
-    /// Chemins d'un nœud et de tout ce qu'il contient : un dossier avant son contenu, noms triés, liens non
-    /// suivis. Sans contrôle de droits.
-    pub fn tree(&self, path: &str) -> Result<Vec<String>, VfsError> {
-        let mut paths = Vec::new();
-        let mut pending: Vec<(NodeId, String)> = vec![(self.find_as_root(path)?, path.to_owned())];
-        while let Some((id, path)) = pending.pop() {
-            let children = self.nodes.get(id).children().into_iter().flatten();
-            pending.extend(
-                children
-                    .rev()
-                    .map(|(name, child)| (*child, path::join(&path, name))),
-            );
-            paths.push(path);
-        }
-        Ok(paths)
-    }
-
     /// Refuse un opérande écrit avec un `/` final (`f/`) s'il existe sans être un dossier. `path` est
     /// l'opérande résolu ; s'il est introuvable, l'erreur viendra de l'opération elle-même.
     pub fn check_trailing_slash(
@@ -148,6 +131,6 @@ impl Vfs {
 
     /// Nœud désigné par un chemin, sans contrôle de droits ni lien final suivi.
     pub(super) fn find_as_root(&self, path: &str) -> Result<NodeId, VfsError> {
-        self.find(path, &Credentials::root(), FinalLink::Keep)
+        self.find(path, Credentials::shared_root(), FinalLink::Keep)
     }
 }

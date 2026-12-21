@@ -1,8 +1,6 @@
 //! Commandes d'une règle, à droite du « = » : `(root) NOPASSWD: /usr/bin/id, !/usr/bin/su`.
 
-use std::rc::Rc;
-
-use super::entry::{RunAs, SudoEntry};
+use super::entry::{RunAs, SudoEntry, SudoGrant};
 use super::syntax::{is_alias, split_commas, trim_start, unsupported_name};
 use crate::text::{is_white_space, trim};
 
@@ -26,19 +24,26 @@ const TAGS: [&str; 14] = [
 
 /// Lit les commandes d'une règle. Une parenthèse et une étiquette valent aussi pour les commandes qui suivent. L'erreur
 /// dit quelle forme n'est pas simulée.
-pub(super) fn parse_entries(commands: &str) -> Result<Vec<SudoEntry>, String> {
-    let mut entries = Vec::new();
-    let mut run_as = None;
+pub(super) fn parse_grants(commands: &str) -> Result<Vec<SudoGrant>, String> {
+    let mut grants = Vec::new();
+    let mut current = SudoGrant {
+        run_as: None,
+        entries: Vec::new(),
+    };
     let mut is_passwordless = false;
     for item in split_commas(commands) {
         let mut item = item;
         if item.starts_with('(') {
-            let (names, rest) = split_run_as(item).ok_or("parenthèse non fermée")?;
-            let mut all = names.users.iter().chain(&names.groups);
-            if let Some(reason) = all.find_map(|name| unsupported_name(name)) {
+            let (run_as, rest) = split_run_as(item).ok_or("parenthèse non fermée")?;
+            let mut names = run_as.users.iter().chain(&run_as.groups);
+            if let Some(reason) = names.find_map(|name| unsupported_name(name)) {
                 return Err(reason);
             }
-            run_as = Some(names);
+            grants.push(current);
+            current = SudoGrant {
+                run_as: Some(run_as),
+                entries: Vec::new(),
+            };
             item = rest;
         }
         while let Some((tag, rest)) = split_tag(item) {
@@ -57,19 +62,20 @@ pub(super) fn parse_entries(commands: &str) -> Result<Vec<SudoEntry>, String> {
         if command != "ALL" && !command.starts_with('/') {
             return Err(format!("commande « {item} » (alias ou chemin relatif)"));
         }
-        entries.push(SudoEntry {
-            run_as: run_as.clone(),
+        current.entries.push(SudoEntry {
             is_passwordless,
             is_negated: negated.is_some(),
             command: command.to_owned(),
         });
     }
-    Ok(entries)
+    grants.push(current);
+    grants.retain(|grant| !grant.entries.is_empty());
+    Ok(grants)
 }
 
 /// Lit `(utilisateurs : groupes)` en tête d'une commande, et renvoie aussi ce qui suit ; `None` si la parenthèse n'est
 /// pas fermée.
-fn split_run_as(item: &str) -> Option<(Rc<RunAs>, &str)> {
+fn split_run_as(item: &str) -> Option<(RunAs, &str)> {
     let (inside, rest) = item.strip_prefix('(')?.split_once(')')?;
     let mut lists = inside.split(':').map(|list| match trim(list) {
         "" => Vec::new(),
@@ -77,7 +83,7 @@ fn split_run_as(item: &str) -> Option<(Rc<RunAs>, &str)> {
     });
     let users = lists.next().unwrap_or_default();
     let groups = lists.next().unwrap_or_default();
-    Some((Rc::new(RunAs { users, groups }), trim(rest)))
+    Some((RunAs { users, groups }, trim(rest)))
 }
 
 /// Sépare une étiquette connue de ce qui la suit : `NOPASSWD: /bin/ls`.

@@ -115,6 +115,35 @@
     {
       "action": {
         "type": "cmd",
+        "line": "kill -STOP 1365; kill -CONT 1365; ps -p 1365"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1365 ?        00:00:01 bash\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1365 ?        00:00:01 bash\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
         "line": "kill -STOP 1322; kill 1322; kill -CONT 1322"
       },
       "output": {
@@ -145,14 +174,14 @@
         "line": "ps x"
       },
       "output": {
-        "stdout": "    PID TTY      STAT   TIME COMMAND\n   1355 ?        S    520:50 tunnel -L 8081\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1365 ?        R      0:02 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1368 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1369 pts/0    R+     0:00 ps x\n",
+        "stdout": "    PID TTY      STAT   TIME COMMAND\n   1355 ?        S    520:50 tunnel -L 8081\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1365 ?        R      0:03 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1369 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1370 pts/0    R+     0:00 ps x\n",
         "stderr": "",
         "exitCode": 0,
         "clear": false,
         "chunks": [
           {
             "stream": "stdout",
-            "text": "    PID TTY      STAT   TIME COMMAND\n   1355 ?        S    520:50 tunnel -L 8081\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1365 ?        R      0:02 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1368 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1369 pts/0    R+     0:00 ps x\n"
+            "text": "    PID TTY      STAT   TIME COMMAND\n   1355 ?        S    520:50 tunnel -L 8081\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1365 ?        R      0:03 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1369 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1370 pts/0    R+     0:00 ps x\n"
           }
         ]
       },
@@ -161,7 +190,7 @@
         {
           "type": "process_respawned",
           "host": "10.10.0.2",
-          "pid": 1368,
+          "pid": 1369,
           "command": "/usr/local/bin/veilleur --port 7000",
           "user": "recrue"
         },
@@ -217,6 +246,10 @@
       {
         "type": "cmd",
         "line": "ps -fp 1364,1365"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -STOP 1365; kill -CONT 1365; ps -p 1365"
       },
       {
         "type": "cmd",

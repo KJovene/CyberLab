@@ -242,6 +242,64 @@
     {
       "action": {
         "type": "cmd",
+        "line": "foo 2>> plein; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "test a -gt 1 2>> plein; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "test"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
         "line": "for i in 1 2; do echo $i; done >> plein"
       },
       "output": {
@@ -257,12 +315,7 @@
         ]
       },
       "prompt": "recrue@kali:~$ ",
-      "events": [
-        {
-          "type": "command_run",
-          "name": "echo"
-        }
-      ]
+      "events": []
     }
   ],
   "final": {
@@ -326,6 +379,14 @@
       {
         "type": "cmd",
         "line": "cat plein plein > trop"
+      },
+      {
+        "type": "cmd",
+        "line": "foo 2>> plein; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "test a -gt 1 2>> plein; echo $?"
       },
       {
         "type": "cmd",

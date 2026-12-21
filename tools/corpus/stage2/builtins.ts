@@ -6,7 +6,7 @@ const tests = (...expressions: string[]) => expressions.map((e, i) => (i % 2 ===
 
 const SHELL: Scenario[] = [
   trial("cmd-cd", "chemin, cd seul, cd -, cd --, dossier vide", [
-    "cd -", "cd /tmp; cd -", "echo $PWD $OLDPWD", "cd -; pwd", "cd", "cd notes; pwd; cd ..; pwd", "cd ./logs/../notes; pwd", "cd -- /srv; pwd", "cd ''; pwd",
+    "cd -", "cd /tmp; cd -", "echo $PWD $OLDPWD", "cd -; pwd", "cd", "cd notes; pwd; cd ..; pwd", "cd ./logs/../notes; pwd", "cd -- /srv; pwd", "cd ''; pwd", "cd /tmp; cd ''; echo $PWD $OLDPWD",
     "cd /; pwd; cd //srv//partage/; pwd", "cd ~/raccourci; pwd; cd ..; pwd", "cd /../..; pwd",
   ]),
   trial("cmd-cd-erreurs", "absent, fichier, droits, options, trop d'arguments", [

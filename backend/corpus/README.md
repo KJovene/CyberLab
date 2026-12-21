@@ -111,8 +111,12 @@ seulement et `target` pour un lien seulement. `/dev/null` a un contenu vide et l
 Quand seule l'empreinte diffère, compare les textes :
 
 1. `npm run --silent corpus -- --state NOM` affiche exactement les lignes hachées, après un titre `# adresse` par machine ;
-2. `--steps N` s'arrête après les N premières étapes : en changeant N, on trouve celle qui crée la différence ;
-3. avant tout, vérifie le monde de départ : les lignes de `nodes` dans `etape-2-monde/` sont écrites de la même façon.
+2. `--steps N` (nombre entier) s'arrête après les N premières étapes : en changeant N, on trouve celle qui crée la
+   différence ;
+3. pour une partie « essai » de la comparaison aléatoire, garde d'abord les parties (`npm run corpus:fuzz -- --with essai
+   --seed 42 --keep parties.jsonl`), puis désigne le fichier et le numéro annoncé, ici celui de « partie 12 » :
+   `npm run --silent corpus -- --state parties.jsonl --run 12` ;
+4. avant tout, vérifie le monde de départ : les lignes de `nodes` dans `etape-2-monde/` sont écrites de la même façon.
 
 ## Monde d'essai
 
@@ -145,7 +149,16 @@ Un compte sans `uid` prend le premier numéro libre à partir de 1000 (ceux déj
 défaut, `gid` vaut `uid`, `home` est `/home/<nom>` (`/root` pour root) et `shell` `/bin/bash`. Le compte `recrue` n'est pas
 dans le fichier : le moteur l'ajoute en dernier à la machine du joueur, avec le numéro 1000 et le groupe `sudo`.
 
-`etape-2-monde/` montre le résultat. Les mots de passe, comptes et adresses sont fictifs. Aucune commande de l'étape 2 ne
+`etape-2-monde/` montre le résultat au début d'une partie commencée le 8 décembre 2026 à 13:32:00 UTC :
+
+- `nodes` : le disque, une ligne par nœud, comme pour les empreintes ;
+- `processes` : la table entière, par numéro croissant : noyau, démons, services, processus déclarés, puis le terminal
+  (`qterminal`) et le shell du joueur, ouverts sur sa machine seulement. Chaque processus a les champs de
+  `monde-essai.json`, sauf que `startedAtMs` (millisecondes depuis 1970) remplace la date de départ. Un champ sans valeur
+  est absent, jamais `null` ;
+- `nextPid` : le prochain numéro attribué.
+
+Les mots de passe, comptes et adresses sont fictifs. Aucune commande de l'étape 2 ne
 supprime un fichier : `absent` attend l'étape 3.
 
 ## Opérations sur les fichiers
@@ -159,6 +172,8 @@ Un fichier de `etape-2-fichiers/` part d'un disque neuf, avec `/tmp` (1777) et `
 - un texte démesuré s'écrit `{ "prefix", "repeat", "times" }` ;
 - `mkdirp` crée tout un chemin : `mode` pour le dernier dossier, `parentMode` pour les autres ;
 - `walkSteps` donne le nombre de composants de chemin parcourus par l'opération précédente, pour le travail d'une ligne.
+  Les suites tirées au sort ne le demandent pas après `ELOOP` (plus de 40 liens) ni `ENAMETOOLONG`, où les moteurs peuvent
+  compter autrement. Il en va de même à travers un lien vers `.` ou `..`, une différence déjà acceptée.
 
 ## Comparaison
 

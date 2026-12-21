@@ -207,6 +207,77 @@
       },
       "prompt": "recrue@kali:~$ ",
       "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2; do bash; done < bin/modele.sh"
+      },
+      "output": {
+        "stdout": "modèle\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "modèle\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat bin/modele.sh | for i in 1; do bash; done"
+      },
+      "output": {
+        "stdout": "modèle\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "modèle\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
     }
   ],
   "final": {
@@ -266,6 +337,14 @@
       {
         "type": "cmd",
         "line": "for a do echo $a; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2; do bash; done < bin/modele.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "cat bin/modele.sh | for i in 1; do bash; done"
       }
     ],
     "disks": {

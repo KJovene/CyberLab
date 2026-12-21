@@ -246,6 +246,35 @@
     {
       "action": {
         "type": "cmd",
+        "line": "cd /tmp; cd ''; echo $PWD $OLDPWD"
+      },
+      "output": {
+        "stdout": "/tmp /srv\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/tmp /srv\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/tmp$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
         "line": "cd /; pwd; cd //srv//partage/; pwd"
       },
       "output": {
@@ -412,6 +441,10 @@
       {
         "type": "cmd",
         "line": "cd ''; pwd"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /tmp; cd ''; echo $PWD $OLDPWD"
       },
       {
         "type": "cmd",

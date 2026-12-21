@@ -29,7 +29,10 @@
     {"name":"mkdir","arguments":{"path":"/tmp/r/s"},"who":"root","atMs":1796736743000,"result":null},
     {"name":"rename","arguments":{"from":"/tmp/r","to":"/home/recrue/d"},"who":"recrue","atMs":1796736744000,"error":"ENOTEMPTY"},
     {"name":"rename","arguments":{"from":"/","to":"/"},"who":"recrue","atMs":1796736745000,"error":"EBUSY"},
-    {"name":"rename","arguments":{"from":"/absent","to":"/"},"who":"recrue","atMs":1796736746000,"error":"EBUSY"}
+    {"name":"rename","arguments":{"from":"/absent","to":"/"},"who":"recrue","atMs":1796736746000,"error":"EBUSY"},
+    {"name":"write","arguments":{"path":"/tmp/a","content":"a"},"who":"admin","atMs":1796736747000,"result":null},
+    {"name":"rename","arguments":{"from":"/tmp/a","to":"/srv/a"},"who":"recrue","atMs":1796736748000,"error":"EPERM"},
+    {"name":"rename","arguments":{"from":"/srv/f","to":"/tmp/a"},"who":"recrue","atMs":1796736749000,"error":"EACCES"}
   ],
   "tree": [
     {"path":"/","kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736723000,"size":4096},
@@ -44,7 +47,8 @@
     {"path":"/srv/d","kind":"dir","ino":10,"owner":0,"group":0,"mode":"755","mtimeMs":1796736725000,"size":4096},
     {"path":"/srv/d/e","kind":"dir","ino":11,"owner":0,"group":0,"mode":"755","mtimeMs":1796736725000,"size":4096},
     {"path":"/srv/f","kind":"file","ino":9,"owner":0,"group":0,"mode":"644","mtimeMs":1796736724000,"size":1},
-    {"path":"/tmp","kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736742000,"size":4096},
+    {"path":"/tmp","kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736747000,"size":4096},
+    {"path":"/tmp/a","kind":"file","ino":19,"owner":1001,"group":1001,"mode":"644","mtimeMs":1796736747000,"size":1},
     {"path":"/tmp/plein","kind":"dir","ino":15,"owner":0,"group":0,"mode":"755","mtimeMs":1796736740000,"size":4096},
     {"path":"/tmp/plein/x","kind":"file","ino":16,"owner":0,"group":0,"mode":"644","mtimeMs":1796736740000,"size":0},
     {"path":"/tmp/r","kind":"dir","ino":17,"owner":1000,"group":1000,"mode":"500","mtimeMs":1796736743000,"size":4096},

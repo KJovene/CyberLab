@@ -1,3 +1,5 @@
+use std::ops::ControlFlow;
+
 use super::*;
 
 #[test]
@@ -106,7 +108,7 @@ fn use_deep_directories() {
     let deep = "/a".repeat(2000);
     vfs.make_all(&deep).unwrap();
     vfs.assign_tree("/a", 7, 7).unwrap();
-    let tree = vfs.tree("/a").unwrap();
+    let tree = vfs.paths_in("/a").unwrap();
     assert_eq!((tree.len(), tree.last()), (2000, Some(&deep)));
     let info = vfs.info(&deep);
     assert_eq!(info.permissions().owner(), 7);
@@ -119,11 +121,27 @@ fn use_deep_directories() {
 }
 
 #[test]
-fn un_arbre_se_liste_dossier_d_abord_et_sans_suivre_les_liens() {
+fn un_arbre_se_parcourt_dossier_d_abord_et_sans_suivre_les_liens() {
     let mut vfs = vfs_with(&[("/d/b/f", ""), ("/d/b-c", ""), ("/d/a", "")]);
     vfs.link("/tmp", "/d/z").unwrap();
-    let tree = vfs.tree("/d").unwrap();
+    let tree = vfs.paths_in("/d").unwrap();
     assert_eq!(tree, ["/d", "/d/a", "/d/b", "/d/b/f", "/d/b-c", "/d/z"]);
-    assert_eq!(vfs.tree("/d/z").unwrap(), ["/d/z"]);
-    assert_eq!(vfs.tree("/absent"), Err(VfsError::NotFound));
+    assert_eq!(vfs.paths_in("/d/z").unwrap(), ["/d/z"]);
+    assert_eq!(vfs.paths_in("/absent"), Err(VfsError::NotFound));
+}
+
+#[test]
+fn un_parcours_montre_la_profondeur_et_s_arrete_a_la_demande() {
+    let vfs = vfs_with(&[("/d/b/f", "x"), ("/d/c", "")]);
+    let mut seen = Vec::new();
+    let stopped = vfs.visit_tree("/", |entry| {
+        seen.push((entry.name().to_owned(), entry.depth()));
+        match entry.info().size() {
+            1 => ControlFlow::Break(entry.real_path()),
+            _ => ControlFlow::Continue(()),
+        }
+    });
+    assert_eq!(stopped, Ok(ControlFlow::Break("/d/b/f".to_owned())));
+    let expected = [("", 0), ("d", 1), ("b", 2), ("f", 3)];
+    assert_eq!(seen, expected.map(|(name, depth)| (name.to_owned(), depth)));
 }

@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "name": "relance-chaque-jour",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo '@daily /home/recrue/bin/sauvegarde.sh' > /var/spool/cron/crontabs/recrue; kill 1310"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/var/spool/cron/crontabs/recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1310,
+          "command": "/bin/bash /home/recrue/bin/sauvegarde.sh",
+          "signal": "TERM"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -u recrue"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1322 ?        00:00:00 veilleur\n   1355 ?        08:40:50 tunnel\n   1356 pts/3    00:00:00 bash\n   1362 ?        00:00:00 qterminal\n   1363 pts/0    00:00:00 bash\n   1366 ?        00:00:00 bash\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1322 ?        00:00:00 veilleur\n   1355 ?        08:40:50 tunnel\n   1356 pts/3    00:00:00 bash\n   1362 ?        00:00:00 qterminal\n   1363 pts/0    00:00:00 bash\n   1366 ?        00:00:00 bash\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "process_respawned",
+          "host": "10.10.0.2",
+          "pid": 1366,
+          "command": "/bin/bash /home/recrue/bin/sauvegarde.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "echo '@daily /home/recrue/bin/sauvegarde.sh' > /var/spool/cron/crontabs/recrue; kill 1310"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -u recrue"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "1a186659",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

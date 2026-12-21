@@ -27,6 +27,9 @@ const PS: Scenario[] = [
   ]),
   trial("ps-dates", "départ dans la journée, un autre jour, une autre année", ["ps u -p 1355", "ps -fp 1360", "ps -fp 1310", "ps -fp 1340"], "2027-01-01T00:05:00.000Z"),
   trial("ps-heure", "le temps cumulé avance avec l'horloge", ["ps u -p 1310", ...Array.from({ length: 8 }, () => ":"), "ps u -p 1310", "sudo id", "ps -fp 1310"]),
+  trial("limite-texte-de-commande-dans-ps", "4 096 caractères montrés pour une autre commande du tube", [
+    "X=$(printf 'x%.0s' {1..1000}); Y=$X$X$X$X; ps -f | cat", "true $Y$X | ps -f", "true a \"$Y\" 'bcd' $X | ps -f",
+  ]),
 ];
 
 const KILL: Scenario[] = [
@@ -65,7 +68,7 @@ const KILL: Scenario[] = [
     "echo $(kill -9 1310; echo $?)", "ps x",
   ]),
   trial("kill-noms-de-signaux", "alias et signaux temps réel", [
-    "kill -l CLD IOT POLL RTMIN+20 RTMAX-1", "kill -l RTMIN+31 RTMAX-31", "kill -l RTMIN-1", "kill -l SIGCLD sigpoll", "kill -l 34 49 50 64 65",
+    "kill -l CLD IOT POLL RTMIN+20 RTMAX-1", "kill -l RTMIN+31 RTMAX-31", "kill -l RTMIN-1", "kill -l SIGCLD sigpoll RTMAX-20", "kill -l 34 49 50 64 65",
     "kill -CLD 1355; ps -p 1355", "kill -IOT 1355", "kill -RTMIN+20 1356; ps -p 1356", "kill -POLL 1322", "kill -POLL 99999; echo suite",
   ]),
 ];
@@ -87,7 +90,10 @@ const RESPAWN: Scenario[] = [
   ]),
   trial("relance-et-rechargement", "mêmes numéros après une page rechargée", ["kill 1322 1310", reload, "ps x", "kill 1355", reload, reload, "ps x"]),
   trial("relance-d-un-processus-arrete", "arrêté puis tué : il revient en marche, sans signal en attente", [
-    "kill -STOP 1310; kill -TERM 1310; ps u -p 1310", "kill -9 1310", "ps x", "ps -fp 1364,1365", "kill -STOP 1322; kill 1322; kill -CONT 1322", "ps x",
+    "kill -STOP 1310; kill -TERM 1310; ps u -p 1310", "kill -9 1310", "ps x", "ps -fp 1364,1365", "kill -STOP 1365; kill -CONT 1365; ps -p 1365", "kill -STOP 1322; kill 1322; kill -CONT 1322", "ps x",
+  ]),
+  trial("relance-chaque-jour", "@daily dans la crontab du joueur", [
+    ...TO_ROOT, "echo '@daily /home/recrue/bin/sauvegarde.sh' > /var/spool/cron/crontabs/recrue; kill 1310", "ps -u recrue",
   ]),
 ];
 
@@ -108,6 +114,9 @@ const SERVICES: Scenario[] = [
   ]),
   trial("service-systeme", "démons de base : toujours relancés", [
     ...TO_ROOT, "kill 233 262 517 540; ps -p 233,262,517,540", "ps -C systemd-journal -f; ps -C systemd-udevd; ps -C agetty", "kill 512; ps -C cron",
+  ]),
+  trial("service-signaux-propres", "INT et PIPE sont une fin normale, sans relance ; USR1 et ABRT relancent ; udevd l'est toujours", [
+    ...TO_ROOT, "kill -PIPE 600; ps -C sshd", "kill -INT 618; ps -C nginx", "kill -USR1 608; ps -C apache2", "kill -ABRT 512; ps -C cron", "kill -PIPE 262; ps -C systemd-udevd",
   ]),
 ];
 
@@ -138,6 +147,9 @@ const SHELLS: Scenario[] = [
     ...TO_ROOT,
     ...[1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 24, 25, 26, 27, 29, 30, 31, 34, 64].flatMap((n) => ["su admin", `kill -${n} $$`]),
     ...[2, 3, 15].flatMap((n) => ["su", `kill -${n} $(($$-1))`]),
+  ]),
+  trial("kill-shell-parmi-d-autres", "les erreurs d'avant sont gardées, les numéros d'après ne sont pas visés", [
+    ...TO_ADMIN, "kill -9 abc 99999 $$ 1315", "echo $?; ps -u admin", ...TO_ADMIN, "kill -9 abc $$ 2>/tmp/e", "cat /tmp/e",
   ]),
 ];
 

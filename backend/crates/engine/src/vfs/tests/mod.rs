@@ -1,3 +1,5 @@
+use std::ops::ControlFlow;
+
 use super::arena::MAX_NODES;
 use super::write::{MAX_FILE_SIZE, MAX_TOTAL_SIZE};
 use super::*;
@@ -38,6 +40,8 @@ trait Shortcuts {
     fn append_as(&mut self, path: &str, content: &str, who: &Credentials) -> Result<(), VfsError>;
     fn make_as(&mut self, path: &str, who: &Credentials) -> Result<(), VfsError>;
     fn info(&self, path: &str) -> NodeInfo;
+    /// Chemins d'un nœud et de tout ce qu'il contient.
+    fn paths_in(&self, path: &str) -> Result<Vec<String>, VfsError>;
 }
 
 impl Shortcuts for Vfs {
@@ -67,6 +71,15 @@ impl Shortcuts for Vfs {
 
     fn info(&self, path: &str) -> NodeInfo {
         self.lstat(path, &root()).unwrap()
+    }
+
+    fn paths_in(&self, path: &str) -> Result<Vec<String>, VfsError> {
+        let mut paths = Vec::new();
+        let _ = self.visit_tree(path, |entry| {
+            paths.push(entry.real_path());
+            ControlFlow::<()>::Continue(())
+        })?;
+        Ok(paths)
     }
 }
 

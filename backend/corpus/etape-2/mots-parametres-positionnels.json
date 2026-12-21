@@ -239,6 +239,112 @@
           "user": "recrue"
         }
       ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/p.sh a '' b"
+      },
+      "output": {
+        "stdout": "[a][b]\n[a][b]\n[a][][b]\n[a  b]\n[ab]\n[a][b]\n[a--b]\na  b|a  b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[a][b]\n[a][b]\n[a][][b]\n[a  b]\n[ab]\n[a][b]\n[a--b]\na  b|a  b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/p.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/p.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/p.sh",
+          "user": "recrue"
+        }
+      ]
     }
   ],
   "final": {
@@ -283,6 +389,10 @@
       {
         "type": "cmd",
         "line": "bash scripts/p.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/p.sh a '' b"
       }
     ],
     "disks": {

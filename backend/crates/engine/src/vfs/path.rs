@@ -33,12 +33,6 @@ pub(super) fn resolve(cwd: &str, path: &str, home: &str) -> String {
     format!("/{}", names.join("/"))
 }
 
-/// Chemin d'un nœud contenu dans le dossier `directory`.
-pub(super) fn join(directory: &str, name: &str) -> String {
-    let separator = if directory.ends_with('/') { "" } else { "/" };
-    format!("{directory}{separator}{name}")
-}
-
 pub(super) fn check_path_length(path: &str) -> Result<(), VfsError> {
     if path.len() >= PATH_MAX {
         return Err(VfsError::NameTooLong);
