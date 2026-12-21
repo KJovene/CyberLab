@@ -1,25 +1,30 @@
 use std::collections::BTreeMap;
 
 use super::Command;
+use super::builtins::{
+    Cd, Colon, Echo, Export, False, HistoryCommand, Printf, Pwd, Set, Test, True, Type, Umask,
+    Unset,
+};
 use super::cat::Cat;
+use super::clear::Clear;
 use super::curl::Curl;
+use super::env::Env;
 use super::game::{HintCommand, Submit};
+use super::id::Id;
 use super::nmap::Nmap;
+use super::which::Which;
+use super::whoami::WhoAmI;
 
 /// Commandes de CyberLab que ce moteur ne sait pas encore exécuter.
-const UNPORTED: [&str; 107] = [
+const UNPORTED: [&str; 87] = [
     ".",
-    ":",
-    "[",
     "awk",
     "base64",
     "basename",
     "bash",
-    "cd",
     "chgrp",
     "chmod",
     "chown",
-    "clear",
     "column",
     "comm",
     "cp",
@@ -30,11 +35,7 @@ const UNPORTED: [&str; 107] = [
     "diff",
     "dirname",
     "du",
-    "echo",
-    "env",
     "exit",
-    "export",
-    "false",
     "file",
     "find",
     "ftp",
@@ -42,10 +43,8 @@ const UNPORTED: [&str; 107] = [
     "groups",
     "head",
     "help",
-    "history",
     "hostname",
     "htop",
-    "id",
     "ifconfig",
     "ip",
     "journalctl",
@@ -67,9 +66,7 @@ const UNPORTED: [&str; 107] = [
     "pgrep",
     "ping",
     "pkill",
-    "printf",
     "ps",
-    "pwd",
     "python",
     "python3",
     "realpath",
@@ -78,7 +75,6 @@ const UNPORTED: [&str; 107] = [
     "rmdir",
     "sed",
     "seq",
-    "set",
     "sh",
     "sha1sum",
     "sha256sum",
@@ -94,25 +90,18 @@ const UNPORTED: [&str; 107] = [
     "systemctl",
     "tail",
     "tee",
-    "test",
     "top",
     "touch",
     "tr",
     "tree",
-    "true",
-    "type",
-    "umask",
     "uname",
     "uniq",
-    "unset",
     "uptime",
     "w",
     "watch",
     "wc",
     "whereis",
-    "which",
     "who",
-    "whoami",
     "xargs",
     "xxd",
 ];
@@ -128,11 +117,36 @@ impl CommandRegistry {
         let mut registry = Self {
             commands: BTreeMap::new(),
         };
-        registry.register(Box::new(Cat));
-        registry.register(Box::new(Curl));
-        registry.register(Box::new(HintCommand));
-        registry.register(Box::new(Nmap));
-        registry.register(Box::new(Submit));
+        let commands: [Box<dyn Command>; 25] = [
+            Box::new(Cat),
+            Box::new(Cd),
+            Box::new(Clear),
+            Box::new(Colon),
+            Box::new(Curl),
+            Box::new(Echo),
+            Box::new(Env),
+            Box::new(Export),
+            Box::new(False),
+            Box::new(HintCommand),
+            Box::new(HistoryCommand),
+            Box::new(Id),
+            Box::new(Nmap),
+            Box::new(Printf),
+            Box::new(Pwd),
+            Box::new(Set),
+            Box::new(Submit),
+            Box::new(Test::BRACKET),
+            Box::new(Test::COMMAND),
+            Box::new(True),
+            Box::new(Type),
+            Box::new(Umask),
+            Box::new(Unset),
+            Box::new(Which),
+            Box::new(WhoAmI),
+        ];
+        for command in commands {
+            registry.register(command);
+        }
         registry
     }
 
@@ -148,5 +162,10 @@ impl CommandRegistry {
     /// La commande existe dans CyberLab, mais pas encore ici.
     pub fn is_unported(&self, name: &str) -> bool {
         UNPORTED.contains(&name) && self.get(name).is_none()
+    }
+
+    /// La commande existe dans CyberLab, portée ou non.
+    pub(super) fn is_known(&self, name: &str) -> bool {
+        self.get(name).is_some() || UNPORTED.contains(&name)
     }
 }

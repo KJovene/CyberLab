@@ -43,6 +43,75 @@ Utilisation :
   cat [-nbsAETv] [fichier...]
 Affiche le contenu de fichiers.
 Tape « man cat » pour la page complète (options et exemples).
+=== cd
+NOM
+    cd - Change de répertoire courant.
+
+SYNOPSIS
+    cd [chemin]
+    cd -
+
+DESCRIPTION
+    cd change le répertoire courant : le dossier où tes commandes
+    travaillent. Un chemin qui commence par / part de la racine ;
+    sinon, il part du dossier courant. .. désigne le dossier parent et
+    ~ ton dossier personnel.
+
+    Sans argument, cd revient dans ton dossier personnel ($HOME) ; cd
+    - revient au dossier précédent ($OLDPWD) et l'affiche. Il faut le
+    droit x (traverser) sur un dossier pour y entrer.
+
+    Non simulé dans CyberLab : -L, -P, -e, -@ et CDPATH.
+
+EXEMPLES
+    cd /var/log
+        va dans le dossier des journaux.
+
+    cd ..
+        remonte d'un dossier.
+
+    cd
+        retourne dans ton dossier personnel.
+
+    cd -
+        revient au dossier précédent.
+
+VOIR AUSSI
+    pwd, ls
+=== cd --help
+cd: cd [chemin] | cd -
+    Change de répertoire courant.
+
+    cd change le répertoire courant : le dossier où tes commandes
+    travaillent. Un chemin qui commence par / part de la racine ;
+    sinon, il part du dossier courant. .. désigne le dossier parent et
+    ~ ton dossier personnel.
+
+    Tape « man cd » pour la page complète.
+=== clear
+NOM
+    clear - Efface l'écran du terminal.
+
+SYNOPSIS
+    clear
+
+DESCRIPTION
+    clear vide l'écran du terminal pour repartir sur une page propre.
+    Ton historique de commandes (history) n'est pas effacé.
+
+    Non simulé dans CyberLab : -x, -T.
+
+EXEMPLES
+    clear
+        efface l'écran.
+
+VOIR AUSSI
+    history
+=== clear --help
+Utilisation :
+  clear
+Efface l'écran du terminal.
+Tape « man clear » pour la page complète (options et exemples).
 === curl
 NOM
     curl - Envoie une requête HTTP et affiche la réponse.
@@ -99,6 +168,156 @@ Utilisation :
   curl [-iIsSL] [-X méthode] [-d données] [-H en-tête] url
 Envoie une requête HTTP et affiche la réponse.
 Tape « man curl » pour la page complète (options et exemples).
+=== echo
+NOM
+    echo - Affiche du texte.
+
+SYNOPSIS
+    echo [-neE] [texte...]
+
+DESCRIPTION
+    echo affiche ses arguments, séparés par une espace, suivis d'un
+    retour à la ligne. On s'en sert pour afficher une variable
+    ($HOME), écrire dans un fichier (avec >) ou envoyer du texte à une
+    autre commande (avec |).
+
+    Mets le texte entre apostrophes '…' pour qu'aucun caractère ($,
+    *, !) ne soit interprété par le shell.
+
+OPTIONS
+    -n  n'ajoute pas de retour à la ligne final.
+    -e  interprète les séquences \n (retour à la ligne), \t
+        (tabulation), \\ (barre oblique)…
+    -E  n'interprète pas ces séquences (par défaut).
+
+EXEMPLES
+    echo Salut le monde
+        affiche Salut le monde.
+
+    echo $HOME
+        affiche le chemin de ton dossier personnel.
+
+    echo -n bonjour | base64
+        encode le mot sans le retour à la ligne.
+
+    echo 'nouvelle ligne' >> notes.txt
+        ajoute une ligne à la fin d'un fichier.
+
+VOIR AUSSI
+    printf, cat
+=== echo --help
+echo: echo [-neE] [texte...]
+    Affiche du texte.
+
+    echo affiche ses arguments, séparés par une espace, suivis d'un
+    retour à la ligne. On s'en sert pour afficher une variable
+    ($HOME), écrire dans un fichier (avec >) ou envoyer du texte à une
+    autre commande (avec |).
+
+    Tape « man echo » pour la page complète.
+=== env
+NOM
+    env - Affiche les variables d'environnement (exportées).
+
+SYNOPSIS
+    env
+
+DESCRIPTION
+    env liste les variables d'environnement, une par ligne
+    (NOM=valeur) : celles que reçoivent les programmes lancés depuis
+    le shell. Elles sont créées avec export, ou présentes dès la
+    connexion (HOME, USER, PATH…).
+
+    Non simulé dans CyberLab : les options (-i, -u…) et la forme env
+    NOM=valeur commande : écris NOM=valeur commande.
+
+EXEMPLES
+    env
+        toutes les variables exportées.
+
+    env | grep PATH
+        retrouve une variable.
+
+    A=1 env
+        env voit A seulement pendant cette commande.
+
+VOIR AUSSI
+    export, unset, echo
+=== env --help
+Utilisation :
+  env
+Affiche les variables d'environnement (exportées).
+Tape « man env » pour la page complète (options et exemples).
+=== export
+NOM
+    export - Exporte des variables (visibles par env et les programmes
+      lancés).
+
+SYNOPSIS
+    export nom[=valeur]...
+    export [-p]
+
+DESCRIPTION
+    export rend une variable visible par les programmes lancés depuis
+    le shell (env la montre). Une variable créée par NOM=valeur reste
+    propre au shell tant qu'elle n'est pas exportée. Sans argument,
+    export liste les variables exportées (au format declare -x).
+
+OPTIONS
+    -p  liste les variables exportées (comme export seul).
+
+    Non simulé dans CyberLab : -n, -f.
+
+EXEMPLES
+    export CIBLE=10.10.0.10
+        crée la variable et l'exporte.
+
+    nmap $CIBLE
+        utilise la variable dans une commande.
+
+    export
+        liste les variables exportées.
+
+VOIR AUSSI
+    env, unset
+=== export --help
+export: export nom[=valeur]... | export [-p]
+    Exporte des variables (visibles par env et les programmes lancés).
+
+    export rend une variable visible par les programmes lancés depuis
+    le shell (env la montre). Une variable créée par NOM=valeur reste
+    propre au shell tant qu'elle n'est pas exportée. Sans argument,
+    export liste les variables exportées (au format declare -x).
+
+    Tape « man export » pour la page complète.
+=== false
+NOM
+    false - Ne fait rien et échoue (code de sortie 1).
+
+SYNOPSIS
+    false
+
+DESCRIPTION
+    false ne fait rien, en échouant (code de sortie 1). Utile pour
+    comprendre && et ||.
+
+EXEMPLES
+    false && echo oui
+        n'affiche rien.
+
+    false || echo non
+        affiche non.
+
+VOIR AUSSI
+    true, test
+=== false --help
+false: false
+    Ne fait rien et échoue (code de sortie 1).
+
+    false ne fait rien, en échouant (code de sortie 1). Utile pour
+    comprendre && et ||.
+
+    Tape « man false » pour la page complète.
 === hint
 NOM
     hint - Donne un indice sur l'objectif en cours.
@@ -123,6 +342,87 @@ Utilisation :
   hint
 Donne un indice sur l'objectif en cours.
 Tape « man hint » pour la page complète (options et exemples).
+=== history
+NOM
+    history - Affiche les commandes déjà tapées.
+
+SYNOPSIS
+    history [n]
+
+DESCRIPTION
+    history affiche la liste numérotée des commandes tapées pendant
+    cette session ; avec un nombre n, seulement les n dernières. La
+    flèche du haut du clavier rappelle aussi les commandes
+    précédentes.
+
+    Le shell sait les relancer : !! répète la dernière commande
+    (sudo !! la relance avec sudo), !n la commande numéro n, !-2
+    l'avant-dernière, !texte la plus récente qui commence par texte,
+    et !$ reprend le dernier mot de la commande précédente.
+
+    Non simulé dans CyberLab : les options (-c, -d, -w, -r…), !?texte?
+    et les modificateurs (:s, :p…).
+
+EXEMPLES
+    history
+        toutes tes commandes de la session.
+
+    history 5
+        les cinq dernières.
+
+    history | grep nmap
+        retrouve tes anciens scans.
+
+VOIR AUSSI
+    clear
+=== history --help
+history: history [n]
+    Affiche les commandes déjà tapées.
+
+    history affiche la liste numérotée des commandes tapées pendant
+    cette session ; avec un nombre n, seulement les n dernières. La
+    flèche du haut du clavier rappelle aussi les commandes
+    précédentes.
+
+    Tape « man history » pour la page complète.
+=== id
+NOM
+    id - Affiche ton identité (uid, gid, groupes).
+
+SYNOPSIS
+    id [-u|-g|-G] [-n] [utilisateur]
+
+DESCRIPTION
+    id affiche ton numéro d'utilisateur (uid), ton groupe principal
+    (gid) et tous tes groupes. L'uid 0 est celui de root,
+    l'administrateur. Être dans le groupe sudo permet souvent de
+    lancer des commandes en root.
+
+OPTIONS
+    -u  seulement l'uid.
+    -g  seulement le gid du groupe principal.
+    -G  tous les numéros de groupes.
+    -n  avec -u, -g ou -G : les noms au lieu des numéros.
+
+    Non simulé dans CyberLab : -r, -z, -Z (SELinux).
+
+EXEMPLES
+    id
+        uid, gid et groupes, avec leurs noms.
+
+    id -un
+        seulement ton nom.
+
+    id admin
+        l'identité d'un autre compte.
+
+VOIR AUSSI
+    whoami, groups, sudo
+=== id --help
+Utilisation :
+  id [-u|-g|-G] [-n] [utilisateur]
+Affiche ton identité (uid, gid, groupes).
+Tape « man id » pour la page complète (options et exemples).
 === nmap
 NOM
     nmap - Scanne les ports et services d'une machine ou d'un réseau.
@@ -179,6 +479,118 @@ Utilisation :
   nmap [-sV] [-sn] [-Pn] [-p ports] cible...
 Scanne les ports et services d'une machine ou d'un réseau.
 Tape « man nmap » pour la page complète (options et exemples).
+=== printf
+NOM
+    printf - Affiche du texte mis en forme (%s, %d, %x…).
+
+SYNOPSIS
+    printf format [argument...]
+
+DESCRIPTION
+    printf affiche du texte selon un modèle. Chaque % du format est
+    remplacé par l'argument suivant ; le format est réutilisé tant
+    qu'il reste des arguments. Il n'ajoute pas de retour à la ligne :
+    écris \n dans le format.
+
+    Conversions : %s texte, %d entier, %x et %X hexadécimal, %o octal,
+    %c caractère, %f nombre à virgule, %b texte avec séquences \n, %%
+    un signe %. Largeur et précision : %5s (aligné à droite), %-5s (à
+    gauche), %03d (zéros devant), %.2f (deux décimales).
+
+    Non simulé dans CyberLab : -v variable (résultat dans une
+    variable), %q, %(…)T.
+
+EXEMPLES
+    printf '%s-%d\n' port 80
+        affiche port-80.
+
+    printf '%s\n' a b c
+        une ligne par argument.
+
+    printf '%x\n' 255
+        255 en hexadécimal : ff.
+
+    printf '%-10s %5s\n' service port
+        des colonnes alignées.
+
+VOIR AUSSI
+    echo, awk
+=== printf --help
+printf: printf format [argument...]
+    Affiche du texte mis en forme (%s, %d, %x…).
+
+    printf affiche du texte selon un modèle. Chaque % du format est
+    remplacé par l'argument suivant ; le format est réutilisé tant
+    qu'il reste des arguments. Il n'ajoute pas de retour à la ligne :
+    écris \n dans le format.
+
+    Tape « man printf » pour la page complète.
+=== pwd
+NOM
+    pwd - Affiche le répertoire courant.
+
+SYNOPSIS
+    pwd
+
+DESCRIPTION
+    pwd affiche le chemin complet du dossier où tu te trouves (le
+    répertoire courant). L'invite en montre souvent une version
+    courte : ~ désigne ton dossier personnel.
+
+    Non simulé dans CyberLab : les options -L et -P.
+
+EXEMPLES
+    pwd
+        affiche par exemple /home/recrue.
+
+    cd /var/log && pwd
+        vérifie où tu es après un déplacement.
+
+VOIR AUSSI
+    cd, ls
+=== pwd --help
+pwd: pwd
+    Affiche le répertoire courant.
+
+    pwd affiche le chemin complet du dossier où tu te trouves (le
+    répertoire courant). L'invite en montre souvent une version
+    courte : ~ désigne ton dossier personnel.
+
+    Tape « man pwd » pour la page complète.
+=== set
+NOM
+    set - Options du shell (non simulé).
+
+SYNOPSIS
+    set
+
+DESCRIPTION
+    Dans bash, set liste toutes les variables ou change les options du
+    shell (set -e, set -x…). Ce n'est pas simulé dans CyberLab : tape
+    env pour voir les variables exportées, ou echo $NOM pour une
+    variable.
+
+    Non simulé dans CyberLab : set et toutes ses options.
+
+EXEMPLES
+    env
+        les variables exportées.
+
+    echo $HOME
+        la valeur d'une variable.
+
+VOIR AUSSI
+    env, export
+=== set --help
+set: set
+    Options du shell (non simulé).
+
+    Dans bash, set liste toutes les variables ou change les options du
+    shell (set -e, set -x…). Ce n'est pas simulé dans CyberLab : tape
+    env pour voir les variables exportées, ou echo $NOM pour une
+    variable.
+
+    Tape « man set » pour la page complète.
 === submit
 NOM
     submit - Soumet le flag trouvé pour valider la mission.
@@ -203,3 +615,357 @@ Utilisation :
   submit flag
 Soumet le flag trouvé pour valider la mission.
 Tape « man submit » pour la page complète (options et exemples).
+=== test
+NOM
+    test - Vérifie une condition (fichier, chaîne, entier).
+
+SYNOPSIS
+    test expression
+
+DESCRIPTION
+    test vérifie une condition : son code de sortie vaut 0 si elle est
+    vraie, 1 sinon. On l'enchaîne avec && (si vrai) et || (si faux). [
+    expression ] est la même commande ; son dernier argument doit
+    être ], entouré d'espaces.
+
+    Mets les variables entre guillemets ("$USER") : une variable vide
+    ou qui contient des espaces fausserait le test.
+
+OPTIONS
+    -e f   f existe ; -f : fichier ordinaire ; -d : dossier ; -L (ou
+           -h) : lien symbolique ; -p, -S, -b, -c : tube, socket,
+           périphérique.
+    -s f   f existe et n'est pas vide.
+    -r f   tu peux lire f ; -w : y écrire ; -x : l'exécuter (ou
+           traverser le dossier).
+    -u f   bit setuid ; -g : setgid ; -k : sticky ; -O : f
+           t'appartient ; -G : à ton groupe.
+    -z s   la chaîne s est vide ; -n s : elle ne l'est pas.
+    a = b  chaînes égales (aussi ==) ; a != b : différentes.
+    a -eq b
+           entiers égaux ; -ne différents, -lt <, -le ≤, -gt >, -ge ≥.
+    a -nt b
+           le fichier a est plus récent que b ; -ot : plus ancien ;
+           -ef : le même fichier.
+    !      négation ; -a : et ; -o : ou ; \( … \) : parenthèses.
+
+    Non simulé dans CyberLab : [[ … ]], -t (terminal), -N, -v
+    (variable définie).
+
+EXEMPLES
+    test -f /etc/passwd && echo oui
+        oui : le fichier existe.
+
+    test -w /etc/passwd || echo non
+        peux-tu modifier ce fichier ?
+
+    test "$USER" = root || echo pas root
+        compare deux chaînes.
+
+    test 3 -gt 2 && echo plus grand
+        compare deux entiers.
+
+VOIR AUSSI
+    [, true, false
+=== test --help
+test: test expression
+    Vérifie une condition (fichier, chaîne, entier).
+
+    test vérifie une condition : son code de sortie vaut 0 si elle est
+    vraie, 1 sinon. On l'enchaîne avec && (si vrai) et || (si faux). [
+    expression ] est la même commande ; son dernier argument doit
+    être ], entouré d'espaces.
+
+    Tape « man test » pour la page complète.
+=== true
+NOM
+    true - Ne fait rien et réussit (code de sortie 0).
+
+SYNOPSIS
+    true
+
+DESCRIPTION
+    true ne fait rien, avec succès (code de sortie 0). Utile pour
+    comprendre && (lance la suite si la commande réussit) et || (lance
+    la suite si elle échoue).
+
+EXEMPLES
+    true && echo oui
+        affiche oui.
+
+    true || echo non
+        n'affiche rien.
+
+VOIR AUSSI
+    false, test
+=== true --help
+true: true
+    Ne fait rien et réussit (code de sortie 0).
+
+    true ne fait rien, avec succès (code de sortie 0). Utile pour
+    comprendre && (lance la suite si la commande réussit) et || (lance
+    la suite si elle échoue).
+
+    Tape « man true » pour la page complète.
+=== type
+NOM
+    type - Indique comment le shell comprend un nom : mot-clé,
+      commande interne ou programme.
+
+SYNOPSIS
+    type [-tapPf] nom...
+
+DESCRIPTION
+    type dit comment le shell comprend un nom : un mot-clé (for), une
+    commande interne (cd, echo) ou un programme, avec son chemin.
+
+OPTIONS
+    -t  un seul mot : keyword, builtin ou file.
+    -a  toutes les possibilités : commande interne et programmes.
+    -p  le chemin du programme, s'il n'y a pas de commande interne du
+        même nom.
+    -P  le chemin du programme, toujours.
+    -f  ignore les fonctions (sans effet : CyberLab n'a pas de
+        fonctions).
+
+    Non simulé dans CyberLab : les alias et les fonctions.
+
+EXEMPLES
+    type cd
+        cd is a shell builtin.
+
+    type ls
+        ls is /usr/bin/ls.
+
+    type -a echo
+        echo est à la fois interne et un programme.
+
+VOIR AUSSI
+    which, help
+=== type --help
+type: type [-tapPf] nom...
+    Indique comment le shell comprend un nom : mot-clé, commande
+    interne ou programme.
+
+    type dit comment le shell comprend un nom : un mot-clé (for), une
+    commande interne (cd, echo) ou un programme, avec son chemin.
+
+    Tape « man type » pour la page complète.
+=== umask
+NOM
+    umask - Affiche ou change le masque des droits des nouveaux
+      fichiers.
+
+SYNOPSIS
+    umask [-S] [masque]
+
+DESCRIPTION
+    Les fichiers que tu crées partent des droits 666 (et les dossiers
+    de 777), moins les bits du masque. Avec le masque par défaut 022,
+    un nouveau fichier a les droits 644 (rw-r--r--).
+
+    Le masque vaut pour le shell en cours : il revient à 022 dans une
+    nouvelle session.
+
+OPTIONS
+    -S  affiche le masque en symbolique (u=rwx,g=rx,o=rx).
+    -p  affiche la commande qui redonne ce masque (umask 0022).
+
+EXEMPLES
+    umask
+        affiche le masque, par exemple 0022.
+
+    umask 077
+        les prochains fichiers ne seront lisibles que par toi.
+
+    umask -S
+        le même masque, en lettres.
+
+VOIR AUSSI
+    chmod, mkdir
+=== umask --help
+umask: umask [-S] [masque]
+    Affiche ou change le masque des droits des nouveaux fichiers.
+
+    Les fichiers que tu crées partent des droits 666 (et les dossiers
+    de 777), moins les bits du masque. Avec le masque par défaut 022,
+    un nouveau fichier a les droits 644 (rw-r--r--).
+
+    Tape « man umask » pour la page complète.
+=== unset
+NOM
+    unset - Supprime des variables.
+
+SYNOPSIS
+    unset [-v] nom...
+
+DESCRIPTION
+    unset supprime une variable du shell, et de l'environnement si
+    elle était exportée.
+
+OPTIONS
+    -v  des variables (par défaut).
+
+    Non simulé dans CyberLab : -f (fonctions), -n.
+
+EXEMPLES
+    unset CIBLE
+        supprime la variable CIBLE.
+
+VOIR AUSSI
+    export, env
+=== unset --help
+unset: unset [-v] nom...
+    Supprime des variables.
+
+    unset supprime une variable du shell, et de l'environnement si
+    elle était exportée.
+
+    Tape « man unset » pour la page complète.
+=== which
+NOM
+    which - Indique quel programme sera lancé pour une commande
+      (chemin dans PATH).
+
+SYNOPSIS
+    which [-a] commande...
+
+DESCRIPTION
+    which cherche le programme d'une commande dans les dossiers de la
+    variable PATH et affiche son chemin. Rien n'est affiché pour une
+    commande interne du shell (cd) : utilise type.
+
+OPTIONS
+    -a  tous les emplacements, pas seulement le premier.
+
+EXEMPLES
+    which nmap
+        affiche /usr/bin/nmap.
+
+    which ifconfig
+        affiche /usr/sbin/ifconfig.
+
+VOIR AUSSI
+    type, whereis
+=== which --help
+Utilisation :
+  which [-a] commande...
+Indique quel programme sera lancé pour une commande (chemin dans
+PATH).
+Tape « man which » pour la page complète (options et exemples).
+=== whoami
+NOM
+    whoami - Affiche ton nom d'utilisateur.
+
+SYNOPSIS
+    whoami
+
+DESCRIPTION
+    whoami affiche le nom du compte sous lequel tu travailles. Après
+    su, sudo -i ou ssh, c'est la façon la plus rapide de vérifier qui
+    tu es devenu.
+
+EXEMPLES
+    whoami
+        affiche par exemple recrue.
+
+    sudo whoami
+        affiche root si sudo t'y autorise.
+
+VOIR AUSSI
+    id, groups, su, sudo
+=== whoami --help
+Utilisation :
+  whoami
+Affiche ton nom d'utilisateur.
+Tape « man whoami » pour la page complète (options et exemples).
+=== :
+NOM
+    : - Ne fait rien et réussit (comme true).
+
+SYNOPSIS
+    : [argument...]
+
+DESCRIPTION
+    : ne fait rien et réussit, comme true ; ses arguments sont
+    développés puis ignorés.
+
+EXEMPLES
+    for i in 1 2 3; do :; done
+        une boucle qui ne fait rien.
+
+    : > vide.txt
+        crée (ou vide) un fichier.
+
+VOIR AUSSI
+    true
+=== : --help
+:: : [argument...]
+    Ne fait rien et réussit (comme true).
+
+    : ne fait rien et réussit, comme true ; ses arguments sont
+    développés puis ignorés.
+
+    Tape « man : » pour la page complète.
+=== [
+NOM
+    [ - Vérifie une condition : [ expression ] (comme test).
+
+SYNOPSIS
+    [ expression ]
+
+DESCRIPTION
+    test vérifie une condition : son code de sortie vaut 0 si elle est
+    vraie, 1 sinon. On l'enchaîne avec && (si vrai) et || (si faux). [
+    expression ] est la même commande ; son dernier argument doit
+    être ], entouré d'espaces.
+
+    Mets les variables entre guillemets ("$USER") : une variable vide
+    ou qui contient des espaces fausserait le test.
+
+OPTIONS
+    -e f   f existe ; -f : fichier ordinaire ; -d : dossier ; -L (ou
+           -h) : lien symbolique ; -p, -S, -b, -c : tube, socket,
+           périphérique.
+    -s f   f existe et n'est pas vide.
+    -r f   tu peux lire f ; -w : y écrire ; -x : l'exécuter (ou
+           traverser le dossier).
+    -u f   bit setuid ; -g : setgid ; -k : sticky ; -O : f
+           t'appartient ; -G : à ton groupe.
+    -z s   la chaîne s est vide ; -n s : elle ne l'est pas.
+    a = b  chaînes égales (aussi ==) ; a != b : différentes.
+    a -eq b
+           entiers égaux ; -ne différents, -lt <, -le ≤, -gt >, -ge ≥.
+    a -nt b
+           le fichier a est plus récent que b ; -ot : plus ancien ;
+           -ef : le même fichier.
+    !      négation ; -a : et ; -o : ou ; \( … \) : parenthèses.
+
+    Non simulé dans CyberLab : [[ … ]], -t (terminal), -N, -v
+    (variable définie).
+
+EXEMPLES
+    [ -f /etc/passwd ] && echo oui
+        oui : le fichier existe.
+
+    [ -w /etc/passwd ] || echo non
+        peux-tu modifier ce fichier ?
+
+    [ "$USER" = root ] || echo pas root
+        compare deux chaînes.
+
+    [ 3 -gt 2 ] && echo plus grand
+        compare deux entiers.
+
+VOIR AUSSI
+    test, true, false
+=== [ --help
+[: [ expression ]
+    Vérifie une condition : [ expression ] (comme test).
+
+    test vérifie une condition : son code de sortie vaut 0 si elle est
+    vraie, 1 sinon. On l'enchaîne avec && (si vrai) et || (si faux). [
+    expression ] est la même commande ; son dernier argument doit
+    être ], entouré d'espaces.
+
+    Tape « man [ » pour la page complète.

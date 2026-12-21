@@ -1,6 +1,6 @@
 use super::cursor::Cursor;
 use super::error::SyntaxError;
-use crate::shell::limit::LimitExceeded;
+use crate::limits::LimitExceeded;
 
 /// Guillemets et substitutions ouverts dans une même construction.
 pub(super) const MAX_NESTING: usize = 64;

@@ -1,7 +1,7 @@
 use thiserror::Error;
 
-use super::limit::LimitExceeded;
 use super::syntax::last_token;
+use crate::limits::LimitExceeded;
 use crate::text::{is_white_space, trim, utf16_length};
 
 #[cfg(test)]
@@ -245,9 +245,4 @@ fn last_word(line: &str) -> String {
         let mut parts = trim(line).rsplit(is_white_space);
         parts.next().unwrap_or_default().to_owned()
     })
-}
-
-/// Vrai si la ligne rappelle une commande de l'historique (`!!`, `!12`, `!cat`, `^a^b`).
-pub(super) fn recalls_history(line: &str) -> bool {
-    History::default().expand(line).is_err()
 }

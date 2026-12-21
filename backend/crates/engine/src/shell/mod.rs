@@ -1,22 +1,21 @@
-//! Terminal : lit une ligne, lance sa commande et met sa sortie en forme.
+//! Terminal : lit une ligne, la développe, l'exécute et met sa sortie en forme.
+//!
+//! Chaque couche ne connaît que celle qui la précède : syntaxe, développement, exécution, session.
 
-// À supprimer dès que l'interpréteur emploie `syntax`, `expansion` et `History`.
-#![allow(
-    dead_code,
-    unused_imports,
-    reason = "la syntaxe complète est prête avant l'interpréteur qui l'emploiera (plan 11, tâche 5)"
-)]
-
-mod error;
+mod execution;
 mod expansion;
 mod history;
 mod interpreter;
-mod lexer;
-mod limit;
 mod output;
+mod session;
+mod stop;
 mod syntax;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use interpreter::Shell;
+pub(crate) use history::History;
+pub(crate) use interpreter::{Input, Shell};
 pub use output::{ExecOutput, OutputChunk, Stream};
+pub use session::Environment;
+pub(crate) use session::{Session, ShellState};
+pub(crate) use syntax::{EscapeStyle, is_name};

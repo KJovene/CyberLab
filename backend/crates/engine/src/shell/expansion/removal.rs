@@ -1,6 +1,6 @@
 use super::pattern::Pattern;
 use super::pattern_text::PatternText;
-use crate::shell::limit::LimitExceeded;
+use crate::limits::LimitExceeded;
 
 /// Caractères d'une valeur, et d'un motif, quand chaque position doit être essayée.
 const MAX_VALUE_LENGTH: usize = 4096;
@@ -48,17 +48,13 @@ impl PatternWork {
         self.steps
     }
 
-    fn spend<E: From<LimitExceeded>>(
-        &mut self,
-        steps: u64,
-        checkpoint: &Checkpoint<'_, E>,
-    ) -> Result<(), E> {
-        let previous = self.steps;
-        self.steps += steps;
+    /// Compte un pas de plus.
+    fn spend<E: From<LimitExceeded>>(&mut self, checkpoint: &Checkpoint<'_, E>) -> Result<(), E> {
+        self.steps += 1;
         if self.steps > MAX_STEPS {
             return Err(STEP_LIMIT.into());
         }
-        if previous / STEPS_PER_CHECK != self.steps / STEPS_PER_CHECK {
+        if self.steps.is_multiple_of(STEPS_PER_CHECK) {
             checkpoint()?;
         }
         Ok(())
@@ -83,7 +79,7 @@ impl Removal {
         if is_value_too_long || pattern.characters().nth(MAX_VALUE_LENGTH).is_some() {
             return Err(VALUE_LIMIT.into());
         }
-        let mut count = || work.spend(1, checkpoint);
+        let mut count = || work.spend(checkpoint);
         let compiled = Pattern::compile_within(pattern, &mut count)?;
         let rest = self.try_each_position(value, &compiled, &mut count)?;
         Ok(rest.unwrap_or(value))

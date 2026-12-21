@@ -1,19 +1,30 @@
 //! Commandes du terminal.
 
+mod builtins;
 mod cat;
+mod clear;
 mod context;
 mod curl;
+mod env;
 mod game;
+mod id;
 mod manual;
 mod nmap;
 mod options;
+mod path_search;
+mod programs;
 mod registry;
 mod result;
 #[cfg(test)]
 mod tests;
+mod text_output;
+mod which;
+mod whoami;
 
 pub use context::CommandContext;
+pub(crate) use context::{CommandCall, LineContext};
 pub use manual::Manual;
+pub(crate) use programs::program_at;
 pub use registry::CommandRegistry;
 pub use result::CommandResult;
 
@@ -33,6 +44,11 @@ pub trait Command {
         false
     }
 
+    /// `--help` en premier argument affiche son aide courte au lieu de la lancer.
+    fn has_help_option(&self) -> bool {
+        true
+    }
+
     /// Une erreur est une réponse comme une autre ; seule une interruption abandonne la ligne entière.
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption>;
 }
@@ -42,14 +58,18 @@ pub(crate) fn launch(
     command: &dyn Command,
     context: &mut CommandContext<'_>,
 ) -> Result<CommandResult, Interruption> {
-    if context
+    let asks_help = context
         .arguments()
         .first()
-        .is_some_and(|first| first == "--help")
-    {
-        let help = command
-            .manual()
-            .short_help(command.name(), command.summary());
+        .is_some_and(|first| first == "--help");
+    if asks_help && command.has_help_option() {
+        let (name, summary, manual) = (command.name(), command.summary(), command.manual());
+        // Une commande interne a l'aide de `help nom`, comme dans bash.
+        let help = if programs::is_builtin(name) {
+            manual.builtin_help(name, summary)
+        } else {
+            manual.short_help(name, summary)
+        };
         return Ok(CommandResult::success(help));
     }
     command.run(context)

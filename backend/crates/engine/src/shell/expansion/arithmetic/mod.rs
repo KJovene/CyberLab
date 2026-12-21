@@ -9,4 +9,4 @@ mod token;
 mod tree;
 
 pub(crate) use error::ArithmeticError;
-pub(crate) use evaluator::{ArithmeticWork, Variables, evaluate};
+pub(crate) use evaluator::{ArithmeticWork, evaluate};

@@ -251,7 +251,7 @@ mod replay {
             name: "boucle",
             run: |context| {
                 loop {
-                    context.limits().check_budget()?;
+                    context.check_budget()?;
                 }
             },
         }));
@@ -275,7 +275,7 @@ mod replay {
             name: "longue",
             run: |context| {
                 for _ in 0..100_000 {
-                    context.limits().check_budget()?;
+                    context.check_budget()?;
                 }
                 Ok(CommandResult::success("fini"))
             },

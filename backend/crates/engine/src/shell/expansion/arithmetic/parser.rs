@@ -1,7 +1,7 @@
 use super::error::{ArithmeticError, Problem};
 use super::token::{BinaryOperator, Token, TokenKind, tokenize};
 use super::tree::{Binary, Node, NodeId, Tree, UnaryOperator};
-use crate::shell::limit::LimitExceeded;
+use crate::limits::LimitExceeded;
 use crate::text::trim_end;
 
 /// Parenthèses, signes, `**` et `?:` ouverts les uns dans les autres.

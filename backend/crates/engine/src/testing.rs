@@ -10,8 +10,7 @@ use crate::limits::{Budget, Interruption, Unlimited};
 use crate::mission::{FlagPath, Game, Mission, Objective, has_captured_flag};
 use crate::services::TcpService;
 use crate::services::http::HttpService;
-use crate::session::Session;
-use crate::shell::{ExecOutput, Shell};
+use crate::shell::{ExecOutput, Input, Session, Shell};
 use crate::world::{HostBuilder, HttpResponse, World, WorldError};
 
 /// 8 décembre 2026, 13 h 32 UTC.
@@ -192,14 +191,18 @@ impl Terminal {
         line: &str,
         budget: &dyn Budget,
     ) -> Result<ExecOutput, Interruption> {
-        self.shell.execute(
-            line,
+        if crate::text::is_blank(line) {
+            return Ok(ExecOutput::empty());
+        }
+        let executed = self.shell.execute(
+            Input::Typed(line),
             &mut self.session,
             &mut self.world,
             &mut self.events,
             &self.game,
             budget,
-        )
+        )?;
+        Ok(executed.output)
     }
 
     pub(crate) fn prompt(&self) -> String {
@@ -221,6 +224,11 @@ impl Terminal {
         self.events.all()
     }
 
+    /// Disque de la machine du joueur.
+    pub(crate) fn files(&self) -> &crate::vfs::Vfs {
+        self.world.host(self.world.attacker()).files()
+    }
+
     pub(crate) fn events_mut(&mut self) -> &mut EventLog {
         &mut self.events
     }
@@ -233,7 +241,16 @@ impl Terminal {
     reason = "seul moyen de choisir la taille de la pile"
 )]
 pub(crate) fn on_small_stack(check: impl FnOnce() + Send + 'static) {
-    let thread = std::thread::Builder::new().stack_size(256 * 1024);
+    on_stack(256 * 1024, check);
+}
+
+/// Lance `check` avec `size` octets de pile.
+#[allow(
+    clippy::disallowed_types,
+    reason = "seul moyen de choisir la taille de la pile"
+)]
+pub(crate) fn on_stack(size: usize, check: impl FnOnce() + Send + 'static) {
+    let thread = std::thread::Builder::new().stack_size(size);
     let finished = thread.spawn(check).unwrap().join();
     finished.unwrap_or_else(|failure| std::panic::resume_unwind(failure));
 }

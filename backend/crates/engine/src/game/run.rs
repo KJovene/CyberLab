@@ -8,8 +8,7 @@ use crate::commands::CommandRegistry;
 use crate::events::{EventLog, GameEvent};
 use crate::limits::{Budget, Interruption, Unlimited};
 use crate::mission::{Game, Hint, Mission, ObjectiveState, ObjectiveTracker, has_captured_flag};
-use crate::session::Session;
-use crate::shell::{ExecOutput, Shell};
+use crate::shell::{ExecOutput, Input, Session, Shell};
 use crate::text::is_blank;
 use crate::world::{World, WorldError};
 
@@ -109,32 +108,34 @@ impl MissionRun {
     /// Le jeu n'a pas de budget : aucune interruption n'y est attendue. S'il en venait une, la ligne n'est pas au
     /// journal et le monde a pu changer : la partie est à restaurer depuis son dernier journal.
     pub fn execute(&mut self, line: &str) -> Result<ExecOutput, Interruption> {
-        self.execute_within(line, &Unlimited)
+        self.execute_within(Input::Typed(line), &Unlimited)
     }
 
     fn execute_within(
         &mut self,
-        line: &str,
+        input: Input<'_>,
         budget: &dyn Budget,
     ) -> Result<ExecOutput, Interruption> {
-        if is_blank(line) {
+        let (Input::Typed(typed) | Input::Replayed(typed)) = input;
+        if is_blank(typed) {
             return Ok(ExecOutput::empty());
         }
         self.start_action();
         let prompt = self.prompt();
-        let output = self.shell.execute(
-            line,
+        let executed = self.shell.execute(
+            input,
             &mut self.session,
             &mut self.world,
             &mut self.events,
             &self.game,
             budget,
         )?;
-        self.transcript.record(prompt, line, &output);
-        let line = line.to_owned();
-        self.journal
-            .append(SavedAction::Known(RunAction::Cmd { line }));
-        Ok(output)
+        self.transcript.record(prompt, typed, &executed.output);
+        if let Some(line) = executed.line {
+            self.journal
+                .append(SavedAction::Known(RunAction::Cmd { line }));
+        }
+        Ok(executed.output)
     }
 
     /// Bouton « Indice ». `None`, sans rien noter, si tous les objectifs sont remplis.
@@ -192,6 +193,11 @@ impl MissionRun {
         self.events.all()
     }
 
+    /// Monde de la partie, pour le voir sans le changer.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
     /// Lignes tapées et leurs sorties, vides si elles ne sont pas gardées.
     pub fn transcript(&self) -> &[TranscriptEntry] {
         self.transcript.entries()
@@ -207,7 +213,7 @@ impl MissionRun {
             budget.check()?;
             match action {
                 SavedAction::Known(RunAction::Cmd { line }) => {
-                    self.execute_within(&line, budget)?;
+                    self.execute_within(Input::Replayed(&line), budget)?;
                 }
                 SavedAction::Known(RunAction::Hint) => {
                     self.request_hint();

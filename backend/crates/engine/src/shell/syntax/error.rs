@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use crate::shell::limit::LimitExceeded;
+use crate::limits::LimitExceeded;
 
 /// Texte que le shell ne peut pas lire : message de bash, ou refus de ce qui n'est pas simulé.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

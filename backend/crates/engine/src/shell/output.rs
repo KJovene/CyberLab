@@ -1,7 +1,10 @@
+use std::borrow::Cow;
+
 use serde::Serialize;
 
-/// Caractères gardés de chaque flux d'une ligne, au plus.
-const MAX_LENGTH: usize = 1024 * 1024;
+use crate::limits::MAX_OUTPUT_LENGTH;
+use crate::text::cut;
+
 const TRUNCATED: &str = "\n(CyberLab) sortie tronquée à 1 Mio\n";
 
 /// Résultat d'une ligne tapée au terminal.
@@ -68,22 +71,80 @@ impl ExecOutput {
     pub fn exit_code(&self) -> u8 {
         self.exit_code
     }
+
+    /// L'écran a été effacé avant cette sortie.
+    pub(crate) fn clears_screen(&self) -> bool {
+        self.clear
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.stdout.is_empty() && self.stderr.is_empty()
+    }
+
+    /// Montre d'abord la ligne rappelée de l'historique, sur la sortie d'erreur comme bash. Un écran effacé l'emporte.
+    pub(super) fn after_recalled_line(self, line: &str) -> Self {
+        if self.clear {
+            return self;
+        }
+        let chunk = |stream, text| OutputChunk { stream, text };
+        let mut chunks = self.chunks.unwrap_or_else(|| {
+            // Sans aucune commande lancée, il n'y a que le message d'erreur.
+            let message = Some(self.stderr.clone()).filter(|message| !message.is_empty());
+            let message = message.map(|message| chunk(Stream::Stderr, message));
+            message.into_iter().collect()
+        });
+        match chunks.first_mut() {
+            Some(first) if first.stream == Stream::Stderr => {
+                first.text = format!("{line}\n{}", first.text);
+            }
+            _ => chunks.insert(0, chunk(Stream::Stderr, line.to_owned())),
+        }
+        let separator = if self.stderr.is_empty() { "" } else { "\n" };
+        Self {
+            stderr: format!("{line}{separator}{}", self.stderr),
+            chunks: Some(chunks),
+            ..self
+        }
+    }
 }
 
-/// Sortie d'une ligne en cours, dans l'ordre d'affichage.
+/// Écran pendant une ligne : ce qui s'affiche, dans l'ordre.
 #[derive(Debug, Default)]
 pub(super) struct Screen {
     chunks: Vec<OutputChunk>,
+    output: StreamLength,
+    errors: StreamLength,
+    is_cleared: bool,
+}
+
+/// Longueur déjà affichée d'un flux.
+#[derive(Debug, Default)]
+struct StreamLength {
+    characters: u64,
+    /// La suite n'est plus affichée.
+    is_full: bool,
 }
 
 impl Screen {
     pub(super) fn print(&mut self, text: &str) {
-        self.add(Stream::Stdout, truncated(text, TRUNCATED));
+        self.add(Stream::Stdout, text);
     }
 
-    /// Affiche un message d'erreur, écrit sans retour à la ligne final.
+    /// Affiche un message d'erreur. Deux messages de suite sont séparés par un retour à la ligne : celui qui termine le
+    /// texte est retiré.
     pub(super) fn print_error(&mut self, message: &str) {
-        self.add(Stream::Stderr, truncated(message, TRUNCATED.trim_end()));
+        self.add(
+            Stream::Stderr,
+            message.strip_suffix('\n').unwrap_or(message),
+        );
+    }
+
+    /// `clear` : ce qui précède disparaît.
+    pub(super) fn clear(&mut self) {
+        *self = Self {
+            is_cleared: true,
+            ..Self::default()
+        };
     }
 
     pub(super) fn into_output(self, exit_code: u8) -> ExecOutput {
@@ -95,31 +156,50 @@ impl Screen {
             stdout: texts(Stream::Stdout).concat(),
             stderr: texts(Stream::Stderr).join("\n"),
             exit_code,
-            clear: false,
+            clear: self.is_cleared,
             masked: None,
             chunks: Some(self.chunks),
         }
     }
 
-    fn add(&mut self, stream: Stream, text: String) {
-        if text.is_empty() {
+    fn add(&mut self, stream: Stream, text: &str) {
+        let (length, notice) = match stream {
+            Stream::Stdout => (&mut self.output, TRUNCATED),
+            Stream::Stderr => (&mut self.errors, TRUNCATED.trim_end()),
+        };
+        if text.is_empty() || length.is_full {
             return;
         }
+        let room = MAX_OUTPUT_LENGTH - length.characters;
+        let (kept, notice) = match cut(text, room) {
+            Some(kept) => {
+                length.is_full = true;
+                (kept, notice)
+            }
+            None => {
+                length.characters += text.chars().count() as u64;
+                (text, "")
+            }
+        };
         match self.chunks.last_mut() {
             Some(last) if last.stream == stream => {
                 if stream == Stream::Stderr {
                     last.text.push('\n');
                 }
-                last.text.push_str(&text);
+                last.text.extend([kept, notice]);
             }
-            _ => self.chunks.push(OutputChunk { stream, text }),
+            _ => self.chunks.push(OutputChunk {
+                stream,
+                text: format!("{kept}{notice}"),
+            }),
         }
     }
 }
 
-fn truncated(text: &str, notice: &str) -> String {
-    match text.char_indices().nth(MAX_LENGTH) {
-        Some((end, _)) => format!("{}{notice}", &text[..end]),
-        None => text.to_owned(),
+/// Sortie d'une commande, coupée au-delà de la limite avec un avertissement.
+pub(super) fn truncated(text: &str) -> Cow<'_, str> {
+    match cut(text, MAX_OUTPUT_LENGTH) {
+        Some(kept) => format!("{kept}{TRUNCATED}").into(),
+        None => text.into(),
     }
 }

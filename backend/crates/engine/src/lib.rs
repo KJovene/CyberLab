@@ -11,7 +11,6 @@ pub mod game;
 pub mod limits;
 pub mod mission;
 pub mod services;
-mod session;
 pub mod shell;
 #[cfg(test)]
 mod testing;

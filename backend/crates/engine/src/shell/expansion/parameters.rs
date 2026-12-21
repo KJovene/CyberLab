@@ -1,0 +1,171 @@
+//! Paramètres du shell : ce que désigne un nom, et les formes de `${…}`.
+
+use std::rc::Rc;
+
+use super::removal::Removal;
+use super::scope::ExpansionScope;
+use crate::shell::stop::{Stop, Unported};
+use crate::shell::syntax::{is_name_character, is_name_start};
+use crate::text::is_number;
+
+/// Paramètres désignés par un seul caractère.
+const SPECIAL_NAMES: &str = "@*?#$!-";
+/// Options du shell, montrées par `$-` : celles d'un bash interactif.
+const SHELL_OPTIONS: &str = "himBHs";
+
+/// Valeur d'une variable, d'un paramètre positionnel ou d'un paramètre spécial ; `None` s'il n'est pas défini.
+pub(super) fn value_of(name: &str, scope: &dyn ExpansionScope) -> Result<Option<Rc<str>>, Stop> {
+    let positional = scope.parameters().positional();
+    let value: Option<Rc<str>> = match name {
+        "?" => Some(scope.last_status().to_string().into()),
+        "#" => Some(positional.len().to_string().into()),
+        "0" => Some(scope.parameters().zero().into()),
+        "@" | "*" => (!positional.is_empty()).then(|| positional.join(" ").into()),
+        "$" => return Err(Unported::ShellNumber.into()),
+        // Aucune tâche de fond.
+        "!" => None,
+        "-" => Some(SHELL_OPTIONS.into()),
+        "RANDOM" | "SRANDOM" => return Err(random_refused(name)),
+        _ if is_number(name) => {
+            let index = name.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+            let parameter = index.and_then(|index| positional.get(index));
+            parameter.map(|value| value.as_str().into())
+        }
+        _ => scope.variable(name).cloned(),
+    };
+    Ok(value)
+}
+
+fn random_refused(name: &str) -> Stop {
+    Stop::expansion(format!(
+        "bash: (CyberLab) ${name} n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)"
+    ))
+}
+
+/// `${…}` : un paramètre, et ce qu'on en fait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Parameter<'t> {
+    pub(super) name: &'t str,
+    pub(super) operation: Operation<'t>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Operation<'t> {
+    /// `${X}`
+    Value,
+    /// `${#X}`
+    Length,
+    /// `${X-mot}` et formes voisines.
+    Test {
+        test: Test,
+        /// Avec `:`, une valeur vide compte comme absente.
+        rejects_empty: bool,
+        word: &'t str,
+    },
+    /// `${X#motif}` et formes voisines.
+    Remove { removal: Removal, pattern: &'t str },
+}
+
+/// Ce que fait `${X…mot}` selon que `X` est défini ou non.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Test {
+    /// `-` : le mot remplace une valeur absente.
+    Default,
+    /// `=` : de même, et la variable le garde.
+    Assign,
+    /// `+` : le mot remplace une valeur présente.
+    Alternative,
+    /// `?` : une valeur absente est une erreur, dont le mot est le message.
+    Require,
+}
+
+impl<'t> Parameter<'t> {
+    /// Lit ce qui est entre les accolades.
+    pub(super) fn read(text: &'t str) -> Result<Self, Stop> {
+        // `${##}`, `${#-}`, `${#?}` sont des longueurs ; `${#-x}` une valeur par défaut de `$#`.
+        if let Some(name) = text.strip_prefix('#')
+            && split_name(name).is_some_and(|(_, rest)| rest.is_empty())
+            && name != "$"
+        {
+            return Ok(Self {
+                name,
+                operation: Operation::Length,
+            });
+        }
+        if text.starts_with('!') && text.len() > 1 {
+            return Err(unsupported(text, " (indirection)"));
+        }
+        let (name, rest) = split_name(text).ok_or_else(|| bad_substitution(text))?;
+        let operation = Operation::read(rest).ok_or_else(|| {
+            if rest.starts_with([':', '/', '^', ',', '@']) {
+                unsupported(text, "")
+            } else {
+                bad_substitution(text)
+            }
+        })?;
+        Ok(Self { name, operation })
+    }
+
+    /// `$@` ou `$*`.
+    pub(super) fn is_all(name: &str) -> bool {
+        matches!(name, "@" | "*")
+    }
+}
+
+impl<'t> Operation<'t> {
+    fn read(text: &'t str) -> Option<Self> {
+        if text.is_empty() {
+            return Some(Self::Value);
+        }
+        for (symbol, removal) in [
+            ("##", Removal::LongestPrefix),
+            ("#", Removal::ShortestPrefix),
+            ("%%", Removal::LongestSuffix),
+            ("%", Removal::ShortestSuffix),
+        ] {
+            if let Some(pattern) = text.strip_prefix(symbol) {
+                return Some(Self::Remove { removal, pattern });
+            }
+        }
+        let after_colon = text.strip_prefix(':');
+        let mut word = after_colon.unwrap_or(text).chars();
+        let test = match word.next()? {
+            '-' => Test::Default,
+            '=' => Test::Assign,
+            '+' => Test::Alternative,
+            '?' => Test::Require,
+            _ => return None,
+        };
+        Some(Self::Test {
+            test,
+            rejects_empty: after_colon.is_some(),
+            word: word.as_str(),
+        })
+    }
+}
+
+/// Nom de paramètre qui commence `text`, et ce qui le suit.
+fn split_name(text: &str) -> Option<(&str, &str)> {
+    let first = text.chars().next()?;
+    let belongs: fn(char) -> bool = if is_name_start(first) {
+        is_name_character
+    } else if first.is_ascii_digit() {
+        |character| character.is_ascii_digit()
+    } else if SPECIAL_NAMES.contains(first) {
+        return Some(text.split_at(1));
+    } else {
+        return None;
+    };
+    let end = text.find(|character| !belongs(character));
+    Some(text.split_at(end.unwrap_or(text.len())))
+}
+
+fn bad_substitution(text: &str) -> Stop {
+    Stop::expansion(format!("bash: ${{{text}}}: bad substitution"))
+}
+
+fn unsupported(text: &str, detail: &str) -> Stop {
+    Stop::expansion(format!(
+        "bash: (CyberLab) la forme « ${{{text}}} »{detail} n'est pas simulée"
+    ))
+}

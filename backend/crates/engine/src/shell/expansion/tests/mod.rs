@@ -1,11 +1,12 @@
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
-use super::{
-    ArithmeticError, ArithmeticWork, Pattern, PatternText, PatternWork, Removal, evaluate,
-};
-use crate::shell::limit::LimitExceeded;
+use super::arithmetic::{ArithmeticError, ArithmeticWork, evaluate};
+use super::pattern::Pattern;
+use super::pattern_text::PatternText;
+use super::removal::{PatternWork, Removal};
+use crate::limits::LimitExceeded;
 use crate::testing::on_small_stack;
 
 mod arithmetic {
@@ -25,7 +26,7 @@ mod arithmetic {
         values: &Values,
         work: &mut ArithmeticWork,
     ) -> Result<i64, ArithmeticError> {
-        let lookup = |name: &str| Ok(values.get(name).map(|value| Cow::from(value.as_str())));
+        let lookup = |name: &str| Ok(values.get(name).map(|value| Rc::from(value.as_str())));
         evaluate(expression, &lookup, work)
     }
 
@@ -123,7 +124,7 @@ mod arithmetic {
                 Self::Arithmetic(error)
             }
         }
-        let refuse = |_: &str| -> Result<Option<Cow<'static, str>>, Stop> { Err(Stop::Refused) };
+        let refuse = |_: &str| -> Result<Option<Rc<str>>, Stop> { Err(Stop::Refused) };
         let mut work = ArithmeticWork::default();
         assert_eq!(evaluate("1+RANDOM", &refuse, &mut work), Err(Stop::Refused));
         assert_eq!(evaluate("0&&RANDOM", &refuse, &mut work), Ok(0));
