@@ -126,7 +126,7 @@ Il faut Node.js 24 et [Rust](https://rustup.rs). Depuis la racine, dans un premi
 
 ```bash
 cd backend
-mkdir -p data && rm -f data/refonte.db* && cp fixtures/legacy.db data/refonte.db
+mkdir -p data && rm -f data/refonte.db data/refonte.db-wal data/refonte.db-shm && cp fixtures/legacy.db data/refonte.db
 CYBERLAB_MODE=developpement cargo run -p cyberlab-api
 ```
 
