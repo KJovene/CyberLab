@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::rc::Rc;
 
@@ -123,6 +124,7 @@ impl HostBuilder {
     }
 
     pub(super) fn build(self, created_at_ms: i64) -> Result<Host, WorldError> {
+        self.check_ports()?;
         let mut disk = DiskSetup::new(&self.hostname, created_at_ms);
         for path in &self.directories {
             disk.add_directory(path)?;
@@ -138,5 +140,18 @@ impl HostBuilder {
             is_up: self.is_up,
             services: self.services,
         })
+    }
+
+    /// Un port n'appartient qu'à un service.
+    fn check_ports(&self) -> Result<(), WorldError> {
+        let mut ports = BTreeSet::new();
+        for service in &self.services {
+            let port = service.port();
+            if !ports.insert(port) {
+                let hostname = self.hostname.clone();
+                return Err(WorldError::DuplicatePort { hostname, port });
+            }
+        }
+        Ok(())
     }
 }

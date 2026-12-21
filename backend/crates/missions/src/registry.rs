@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use cyberlab_engine::game::Mission;
+use cyberlab_engine::mission::Mission;
 
 use crate::catalogue::MissionCard;
 use crate::initiation;

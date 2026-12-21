@@ -14,7 +14,9 @@ mod status;
 mod tests;
 mod url;
 
-pub use form::parse_form;
+/// Type d'une page, sauf indication contraire.
+const HTML: &str = "text/html; charset=UTF-8";
+
 pub use server::HttpService;
 pub use status::response_head;
 pub use url::{Url, url_scheme};

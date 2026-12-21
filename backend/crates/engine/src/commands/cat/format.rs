@@ -1,16 +1,9 @@
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Numbering {
-    #[default]
-    None,
-    AllLines,
-    /// Lignes non vides seulement.
-    FilledLines,
-}
-
 /// Présentation des lignes ; par défaut, le texte est affiché tel quel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct LineStyle {
-    pub(super) numbering: Numbering,
+    pub(super) numbers_lines: bool,
+    /// Seulement les lignes non vides : l'emporte sur `numbers_lines`.
+    pub(super) numbers_filled_lines: bool,
     /// Une seule ligne vide à la suite.
     pub(super) squeezes_blank_lines: bool,
     /// `$` en fin de ligne.
@@ -67,10 +60,10 @@ impl Formatter {
             return;
         }
         self.after_blank_line = is_blank;
-        let is_numbered = match self.style.numbering {
-            Numbering::None => false,
-            Numbering::AllLines => true,
-            Numbering::FilledLines => !is_blank,
+        let is_numbered = if self.style.numbers_filled_lines {
+            !is_blank
+        } else {
+            self.style.numbers_lines
         };
         if is_numbered {
             self.numbered_lines += 1;

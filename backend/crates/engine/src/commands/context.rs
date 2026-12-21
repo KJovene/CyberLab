@@ -1,5 +1,5 @@
 use crate::events::{EventLog, GameEvent};
-use crate::game::{Game, Hint};
+use crate::mission::{Game, Hint};
 use crate::services::{ConnectError, Connection};
 use crate::session::Session;
 use crate::vfs::{Vfs, VfsError};
@@ -69,7 +69,7 @@ impl<'a> CommandContext<'a> {
     pub fn send_http(
         &mut self,
         connection: &Connection,
-        request: HttpRequest,
+        request: &HttpRequest,
     ) -> Option<HttpResponse> {
         connection.send_http(request, self.world, self.events)
     }

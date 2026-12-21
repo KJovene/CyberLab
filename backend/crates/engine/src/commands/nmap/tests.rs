@@ -1,4 +1,10 @@
-use crate::testing::{Terminal, player_machine, web_server};
+use std::rc::Rc;
+
+use crate::clock::SimClock;
+use crate::events::GameEvent;
+use crate::services::TcpService;
+use crate::testing::{START_MS, Terminal, player_machine, web_server};
+use crate::world::{HostBuilder, World};
 
 #[test]
 fn une_machine_eteinte_n_est_scannee_qu_avec_pn() {
@@ -23,6 +29,37 @@ PORT     STATE  SERVICE    VERSION
 Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel
 ";
     assert!(report.contains(table), "{report}");
+}
+
+#[test]
+fn les_ports_et_les_machines_sont_dans_l_ordre_des_numeros() {
+    let local = |port| Rc::new(TcpService::new(port, "essai", "1"));
+    let machine = player_machine()
+        .service(local(8080))
+        .service(local(21))
+        .service(local(443));
+    let late = HostBuilder::new("10.10.0.200", "c", "Linux");
+    let clock = SimClock::new(START_MS);
+    let world = World::new(clock, machine, vec![late, web_server()]).unwrap();
+    let mut terminal = Terminal::in_world(world);
+    let report = terminal.print("nmap 10.10.0.0/24");
+    let lines_with = |text: &str| -> Vec<&str> {
+        let lines = report.lines().filter(|line| line.contains(text));
+        lines
+            .filter_map(|line| line.split(' ').nth(if text == "report" { 4 } else { 0 }))
+            .collect()
+    };
+    assert_eq!(lines_with("report"), ["kali", "web01.test.local", "c"]);
+    assert_eq!(lines_with("essai"), ["21/tcp", "443/tcp", "8080/tcp"]);
+    let discovered: Vec<u16> = terminal
+        .events()
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::PortDiscovered { port, .. } => Some(*port),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(discovered, [21, 443, 8080, 22, 80]);
 }
 
 /// 0,125 s : `toFixed(2)` de JavaScript donne 0.13, l'arrondi de Rust 0.12.

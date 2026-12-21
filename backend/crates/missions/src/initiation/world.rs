@@ -5,7 +5,7 @@ use cyberlab_engine::events::GameEvent;
 use cyberlab_engine::services::TcpService;
 use cyberlab_engine::services::http::HttpService;
 use cyberlab_engine::world::{
-    Headers, Host, HostBuilder, HttpRequest, HttpResponse, ServiceContext, World, WorldError,
+    Host, HostBuilder, HttpRequest, HttpResponse, ServiceContext, World, WorldError,
 };
 
 use super::{FLAG, PLAYER_IP, TARGET_IP};
@@ -23,7 +23,7 @@ pub(super) fn create(clock: SimClock) -> Result<World, WorldError> {
 
     let website = HttpService::new("Apache httpd 2.4.52 ((Ubuntu))")
         .route("GET", "/login", |_, _| {
-            html(200, include_str!("files/login.html"))
+            HttpResponse::new(200, include_str!("files/login.html"))
         })
         .route("POST", "/login", log_in);
     let ssh = TcpService::new(
@@ -45,7 +45,7 @@ fn log_in(request: &HttpRequest, context: &mut ServiceContext<'_>) -> HttpRespon
     let user = request.form_field("user").unwrap_or_default();
     let password = request.form_field("pass").unwrap_or_default();
     if !is_known(context.host(), user, password) {
-        return html(401, include_str!("files/login_failed.html"));
+        return HttpResponse::new(401, include_str!("files/login_failed.html"));
     }
     let host = context.host().ip().to_owned();
     context.emit(GameEvent::LoginSuccess {
@@ -54,7 +54,7 @@ fn log_in(request: &HttpRequest, context: &mut ServiceContext<'_>) -> HttpRespon
         user: user.to_owned(),
         method: None,
     });
-    html(200, &admin_page(user))
+    HttpResponse::new(200, admin_page(user))
 }
 
 /// Les comptes sont relus à chaque connexion : le joueur pourra les corriger.
@@ -67,10 +67,4 @@ fn admin_page(user: &str) -> String {
     include_str!("files/admin.html")
         .replace("{flag}", FLAG)
         .replace("{user}", user)
-}
-
-fn html(status: u16, page: &str) -> HttpResponse {
-    let mut headers = Headers::default();
-    headers.set("Content-Type", "text/html; charset=UTF-8");
-    HttpResponse::new(status, headers, page)
 }

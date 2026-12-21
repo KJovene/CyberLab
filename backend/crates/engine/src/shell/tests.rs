@@ -226,6 +226,22 @@ fn une_commande_inconnue_est_notee_avec_le_message_de_bash() {
     assert_eq!(terminal.events(), [event]);
 }
 
+#[test]
+fn une_commande_a_4096_mots_au_plus() {
+    let mut terminal = Terminal::new();
+    let line = |words: usize| format!("nmpa{}", " a".repeat(words - 1));
+    let refused = terminal.run(&line(4097));
+    let message = "bash: (CyberLab) nombre de mots d'une commande limité à 4096";
+    assert_eq!((refused.stderr(), refused.exit_code()), (message, 1));
+    let chunks = &serde_json::json!(refused)["chunks"];
+    assert_eq!(
+        chunks,
+        &serde_json::json!([{ "stream": "stderr", "text": message }])
+    );
+    assert_eq!(terminal.events(), []);
+    assert_eq!(terminal.run(&line(4096)).exit_code(), 127);
+}
+
 mod full_log {
     use super::*;
 

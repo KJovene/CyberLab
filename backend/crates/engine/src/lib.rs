@@ -8,6 +8,7 @@ pub mod clock;
 pub mod commands;
 pub mod events;
 pub mod game;
+pub mod mission;
 pub mod services;
 mod session;
 pub mod shell;

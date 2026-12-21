@@ -5,7 +5,7 @@ use crate::events::GameEvent;
 
 /// Avancement dans une mission, déduit des événements de la partie.
 #[derive(Clone, Copy)]
-pub(super) struct ObjectiveTracker {
+pub(crate) struct ObjectiveTracker {
     mission: &'static dyn Mission,
 }
 
@@ -23,11 +23,11 @@ pub struct ObjectiveState {
 }
 
 impl ObjectiveTracker {
-    pub(super) fn new(mission: &'static dyn Mission) -> Self {
+    pub(crate) fn new(mission: &'static dyn Mission) -> Self {
         Self { mission }
     }
 
-    pub(super) fn states(self, events: &[GameEvent]) -> Vec<ObjectiveState> {
+    pub(crate) fn states(self, events: &[GameEvent]) -> Vec<ObjectiveState> {
         let mut current_found = false;
         let objectives = self.mission.objectives().iter();
         objectives
@@ -53,7 +53,7 @@ impl ObjectiveTracker {
     }
 
     /// Chemins vers le flag déjà suivis.
-    pub(super) fn paths_found(self, events: &[GameEvent]) -> Vec<&'static str> {
+    pub(crate) fn paths_found(self, events: &[GameEvent]) -> Vec<&'static str> {
         let paths = self.mission.paths().iter();
         paths
             .filter(|path| path.is_achieved(events))
@@ -61,11 +61,7 @@ impl ObjectiveTracker {
             .collect()
     }
 
-    pub(super) fn is_captured(self, events: &[GameEvent]) -> bool {
-        events.contains(&GameEvent::FlagSubmitted { correct: true })
-    }
-
-    pub(super) fn hints_used(self, events: &[GameEvent]) -> u32 {
+    pub(crate) fn hints_used(self, events: &[GameEvent]) -> u32 {
         let is_hint = |event: &&GameEvent| matches!(event, GameEvent::HintUsed { .. });
         events.iter().filter(is_hint).count() as u32
     }

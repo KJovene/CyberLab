@@ -7,7 +7,7 @@ mod world;
 
 use cyberlab_engine::clock::SimClock;
 use cyberlab_engine::events::GameEvent;
-use cyberlab_engine::game::{FlagPath, Mission, Objective};
+use cyberlab_engine::mission::{FlagPath, Mission, Objective, has_captured_flag};
 use cyberlab_engine::world::{World, WorldError};
 
 use crate::catalogue::{Format, Level, MissionCard, Tag, Topic};
@@ -135,10 +135,6 @@ fn has_logged_in(events: &[GameEvent]) -> bool {
     events
         .iter()
         .any(|event| matches!(event, GameEvent::LoginSuccess { host, .. } if host == TARGET_IP))
-}
-
-fn has_captured_flag(events: &[GameEvent]) -> bool {
-    events.contains(&GameEvent::FlagSubmitted { correct: true })
 }
 
 fn has_used_leaked_account(events: &[GameEvent]) -> bool {

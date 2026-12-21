@@ -26,10 +26,14 @@ pub fn is_blank(text: &str) -> bool {
     text.chars().all(is_white_space)
 }
 
+/// Vrai pour un texte fait de chiffres seulement, un au moins.
+pub fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// Nombre écrit en chiffres seulement, sans signe ; `None` s'il ne tient pas dans `T`.
 pub fn parse_digits<T: FromStr>(text: &str) -> Option<T> {
-    let digits_only = text.bytes().all(|byte| byte.is_ascii_digit());
-    digits_only.then(|| text.parse().ok()).flatten()
+    is_number(text).then(|| text.parse().ok()).flatten()
 }
 
 #[cfg(test)]

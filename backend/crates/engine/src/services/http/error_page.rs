@@ -1,7 +1,5 @@
 use super::software::Software;
-use crate::world::{Headers, HttpRequest, HttpResponse};
-
-pub(super) const HTML: &str = "text/html; charset=UTF-8";
+use crate::world::{HttpRequest, HttpResponse};
 
 /// Refus d'un serveur web.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,21 +21,16 @@ impl ErrorPages<'_> {
     pub(super) fn respond(&self, error: HttpError, request: &HttpRequest) -> HttpResponse {
         let is_nginx = self.software.is_nginx();
         let method_refused = error == HttpError::MethodNotAllowed;
-        let mut headers = Headers::default();
-        headers.set("Content-Type", HTML);
-        if method_refused && !is_nginx {
-            headers.set("Allow", "GET,POST,OPTIONS,HEAD");
-        }
         let body = if is_nginx {
             self.nginx_page(error)
         } else {
             self.apache_page(error, request)
         };
-        let response = HttpResponse::new(error.status(), headers, body);
-        if method_refused && is_nginx {
-            response.with_reason("Not Allowed")
-        } else {
-            response
+        let response = HttpResponse::new(error.status(), body);
+        match (method_refused, is_nginx) {
+            (true, true) => response.with_reason("Not Allowed"),
+            (true, false) => response.with_header("Allow", "GET,POST,OPTIONS,HEAD"),
+            (false, _) => response,
         }
     }
 

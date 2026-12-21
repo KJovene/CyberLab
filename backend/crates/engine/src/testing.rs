@@ -4,11 +4,11 @@ use std::rc::Rc;
 
 use crate::clock::SimClock;
 use crate::events::{EventLog, GameEvent};
-use crate::game::{FlagPath, Game, Mission, Objective};
+use crate::mission::{FlagPath, Game, Mission, Objective, has_captured_flag};
 use crate::services::TcpService;
 use crate::services::http::HttpService;
 use crate::shell::{ExecOutput, Shell};
-use crate::world::{Headers, HostBuilder, HttpResponse, World, WorldError};
+use crate::world::{HostBuilder, HttpResponse, World, WorldError};
 
 /// 8 décembre 2026, 13 h 32 UTC.
 pub(crate) const START_MS: i64 = 1_796_736_720_000;
@@ -26,9 +26,9 @@ pub(crate) fn web_server() -> HostBuilder {
         let is_admin = request.form_field("user") == Some("admin")
             && request.form_field("pass") == Some("admin");
         if is_admin {
-            respond(200, "OK")
+            HttpResponse::new(200, "OK")
         } else {
-            respond(401, "Unauthorized")
+            HttpResponse::new(401, "Unauthorized")
         }
     });
     target_with(login)
@@ -42,25 +42,10 @@ pub(crate) fn target_with(web: HttpService) -> HostBuilder {
         .service(Rc::new(web))
 }
 
-pub(crate) fn respond(status: u16, body: &str) -> HttpResponse {
-    HttpResponse::new(status, Headers::default(), body)
-}
-
-/// Réponse avec un en-tête.
-pub(crate) fn respond_with(status: u16, (name, value): (&str, &str), body: &str) -> HttpResponse {
-    let mut headers = Headers::default();
-    headers.set(name, value);
-    HttpResponse::new(status, headers, body)
-}
-
 /// Mission en deux objectifs : scanner la cible, valider le flag.
 pub(crate) struct TestMission;
 
 pub(crate) static TEST_MISSION: TestMission = TestMission;
-
-fn is_captured(events: &[GameEvent]) -> bool {
-    events.contains(&GameEvent::FlagSubmitted { correct: true })
-}
 
 static OBJECTIVES: [Objective; 2] = [
     Objective::new("scan", "scanner", ["h1", "h2", "h3"], |events| {
@@ -69,10 +54,15 @@ static OBJECTIVES: [Objective; 2] = [
         events.iter().any(is_web)
     })
     .with_guide("Utilise nmap."),
-    Objective::new("flag", "flag", ["f1", "f2", "f3"], is_captured),
+    Objective::new("flag", "flag", ["f1", "f2", "f3"], has_captured_flag),
 ];
 
-static PATHS: [FlagPath; 1] = [FlagPath::new("p1", "chemin", "catégorie", is_captured)];
+static PATHS: [FlagPath; 1] = [FlagPath::new(
+    "p1",
+    "chemin",
+    "catégorie",
+    has_captured_flag,
+)];
 
 impl Mission for TestMission {
     fn id(&self) -> &'static str {
@@ -115,7 +105,10 @@ impl Terminal {
 
     pub(crate) fn on(attacker: HostBuilder, target: HostBuilder) -> Self {
         let clock = SimClock::new(START_MS);
-        let world = World::new(clock, attacker, vec![target]).unwrap();
+        Self::in_world(World::new(clock, attacker, vec![target]).unwrap())
+    }
+
+    pub(crate) fn in_world(world: World) -> Self {
         Self {
             shell: Shell::for_player(&world),
             world,

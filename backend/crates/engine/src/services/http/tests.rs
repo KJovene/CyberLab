@@ -3,7 +3,7 @@ use std::rc::Rc;
 use super::*;
 use crate::clock::SimClock;
 use crate::events::EventLog;
-use crate::testing::{START_MS, player_machine, respond, target_with, web_server};
+use crate::testing::{START_MS, player_machine, target_with, web_server};
 use crate::world::{
     Headers, HostBuilder, HttpRequest, HttpResponse, Service, ServiceContext, World,
 };
@@ -176,7 +176,9 @@ mod configured_apache {
         let service = apache()
             .apache_config("/etc/apache2/apache2.conf")
             .apache_config(SITE)
-            .route("POST", "/sauvegardes/envoi.php", |_, _| respond(200, "OK"));
+            .route("POST", "/sauvegardes/envoi.php", |_, _| {
+                HttpResponse::new(200, "OK")
+            });
         let mut target = target_with(service)
             .directory("/var/www/html/sauvegardes/anciennes")
             .file("/etc/apache2/apache2.conf", GLOBAL)
@@ -190,6 +192,7 @@ mod configured_apache {
             ("k", "x".repeat(973)),
             ("m", "é".repeat(262_144)),
             ("n", "x".repeat(10_200)),
+            ("o", "x".repeat(10_300)),
             // Jamais montrés.
             (".htaccess", String::new()),
             ("brouillon~", String::new()),
@@ -240,6 +243,12 @@ mod configured_apache {
         }
         assert_eq!(site.ask("POST", "/sauvegardes/envoi.php").status(), 403);
         assert_eq!(site.get("/index.html").status(), 200);
+    }
+
+    #[test]
+    fn une_section_de_dossier_ne_vise_pas_un_fichier() {
+        let config = "<Directory /var/www/html/index.html>\nRequire all denied\n</Directory>\n";
+        assert_eq!(site(config).get("/index.html").status(), 200);
     }
 
     #[test]
@@ -419,7 +428,7 @@ mod addresses {
 
     #[test]
     fn un_champ_mal_encode_reste_tel_quel() {
-        let form = parse_form("a=%C3%A9+%21&b=%zz+x&c=%ff&d=%2&&=v&e==");
+        let form = super::super::form::parse_form("a=%C3%A9+%21&b=%zz+x&c=%ff&d=%2&&=v&e==");
         let field = |name: &str| form.get(name).map(String::as_str);
         assert_eq!(field("a"), Some("é !"));
         assert_eq!(field("b"), Some("%zz x"));

@@ -100,6 +100,10 @@ impl DiskSetup {
         path: &str,
         change: impl FnOnce(&mut Vfs) -> Result<(), VfsError>,
     ) -> Result<(), WorldError> {
-        change(&mut self.files).map_err(|source| WorldError::new(&self.hostname, path, source))
+        change(&mut self.files).map_err(|source| WorldError::Disk {
+            hostname: self.hostname.clone(),
+            path: path.to_owned(),
+            source,
+        })
     }
 }

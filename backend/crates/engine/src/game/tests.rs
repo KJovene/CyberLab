@@ -195,7 +195,7 @@ mod clock {
                 json!({ "type": "fix-edit", "host": "h", "path": "p", "content": "" }),
                 "01",
             ),
-            (json!({ "type": "fix-edit" }), "02"),
+            (json!({ "type": "fix-edit" }), "01"),
         ] {
             let mut run = restore(saved(json!([action])));
             assert_eq!(second_shown(&mut run), second, "{action}");

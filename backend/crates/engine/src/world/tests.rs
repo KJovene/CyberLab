@@ -59,7 +59,7 @@ impl Service for Greeter {
             user,
             method: None,
         });
-        Some(HttpResponse::new(200, Headers::default(), body))
+        Some(HttpResponse::new(200, body))
     }
 }
 
@@ -192,6 +192,14 @@ recrue:$y$j9T$biG/5OGBr4JjQ8JXgi3L/k$r8E7Tq6xLGXxuyXl8Onp50yhnemBr8dJsK7dEOF3/Wc
         assert_eq!(kali.credentials_of("recrue"), Some(player));
         let home = kali.files().stat("/home/recrue", &Credentials::root());
         assert_eq!(home.unwrap().permissions().owner(), 1234);
+    }
+
+    #[test]
+    fn deux_services_ne_partagent_pas_un_port() {
+        let target = web_server().service(Rc::new(Greeter));
+        let world = World::new(SimClock::new(START_MS), player_machine(), vec![target]);
+        let message = world.unwrap_err().to_string();
+        assert_eq!(message, "web01.test.local : deux services sur le port 80");
     }
 
     #[test]
@@ -360,7 +368,9 @@ mod services {
         assert_eq!(request.headers().get("host"), Some("web01"));
         assert_eq!(request.body(), "corps");
 
-        let response = HttpResponse::new(405, headers, "").with_reason("Not Allowed");
+        let response = HttpResponse::new(405, "")
+            .with_headers(headers)
+            .with_reason("Not Allowed");
         assert_eq!(response.reason(), Some("Not Allowed"));
         assert_eq!(response.headers().get("Host"), Some("web01"));
     }

@@ -41,6 +41,11 @@ impl Command for Submit {
         &SUBMIT_MANUAL
     }
 
+    /// Un essai de flag et un indice sont toujours notés, même dans un journal plein.
+    fn runs_with_full_log(&self) -> bool {
+        true
+    }
+
     fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {
         let flag = context.arguments().join(" ");
         if is_blank(&flag) {
@@ -67,6 +72,11 @@ impl Command for HintCommand {
 
     fn manual(&self) -> &Manual {
         &HINT_MANUAL
+    }
+
+    /// Un essai de flag et un indice sont toujours notés, même dans un journal plein.
+    fn runs_with_full_log(&self) -> bool {
+        true
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {

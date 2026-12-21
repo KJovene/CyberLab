@@ -57,9 +57,13 @@ pub enum SavedAction {
 }
 
 impl SavedAction {
-    /// Une modification de fichier à corriger ne lit jamais l'heure : elle seule n'avance pas l'horloge.
+    /// Une modification de fichier à corriger, même mal formée, ne lit jamais l'heure : elle seule n'avance pas
+    /// l'horloge.
     pub(super) fn advances_clock(&self) -> bool {
-        !matches!(self, Self::Known(RunAction::FixEdit { .. }))
+        match self {
+            Self::Known(action) => !matches!(action, RunAction::FixEdit { .. }),
+            Self::Foreign(value) => value["type"] != "fix-edit",
+        }
     }
 }
 

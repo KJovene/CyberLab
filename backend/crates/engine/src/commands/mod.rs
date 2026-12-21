@@ -26,5 +26,10 @@ pub trait Command {
 
     fn manual(&self) -> &Manual;
 
+    /// La commande s'exécute encore quand le journal des événements de la partie est plein.
+    fn runs_with_full_log(&self) -> bool {
+        false
+    }
+
     fn run(&self, context: &mut CommandContext<'_>) -> CommandResult;
 }

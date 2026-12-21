@@ -1,12 +1,14 @@
 use thiserror::Error;
 
-use super::ExecOutput;
+use super::output::{ExecOutput, Screen};
 
 /// Ligne refusée avant d'être exécutée.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub(super) enum LineError {
     #[error("bash: unexpected EOF while looking for matching `{0}'")]
     UnclosedQuote(char),
+    #[error("bash: (CyberLab) nombre de mots d'une commande limité à {0}")]
+    TooManyWords(usize),
     #[error("(CyberLab) pas encore porté : {0}")]
     Unported(Unported),
 }
@@ -58,10 +60,16 @@ impl From<Unported> for LineError {
 
 impl From<LineError> for ExecOutput {
     fn from(error: LineError) -> Self {
-        let exit_code = match error {
-            LineError::UnclosedQuote(_) => 2,
-            LineError::Unported(_) => 1,
-        };
-        Self::refusal(error.to_string(), exit_code)
+        let message = error.to_string();
+        match error {
+            LineError::UnclosedQuote(_) => Self::refusal(message, 2),
+            LineError::Unported(_) => Self::refusal(message, 1),
+            // La ligne est comprise : bash l'abandonne au moment de lancer la commande.
+            LineError::TooManyWords(_) => {
+                let mut screen = Screen::default();
+                screen.print_error(&message);
+                screen.into_output(1)
+            }
+        }
     }
 }

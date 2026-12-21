@@ -1,8 +1,22 @@
 use std::collections::BTreeMap;
 
+use crate::world::HttpRequest;
+
+const FORM_TYPE: &str = "application/x-www-form-urlencoded";
+
+/// Champs du corps d'une requête, s'il est annoncé comme un formulaire.
+pub(super) fn submitted_form(request: &HttpRequest) -> BTreeMap<String, String> {
+    let content_type = request.headers().get("Content-Type").unwrap_or_default();
+    if content_type.to_ascii_lowercase().starts_with(FORM_TYPE) {
+        parse_form(request.body())
+    } else {
+        BTreeMap::new()
+    }
+}
+
 /// Champs d'un texte `a=1&b=x%20y` (paramètres d'une adresse ou formulaire). Le dernier champ d'un même nom
 /// l'emporte.
-pub fn parse_form(text: &str) -> BTreeMap<String, String> {
+pub(super) fn parse_form(text: &str) -> BTreeMap<String, String> {
     text.split('&')
         .filter(|field| !field.is_empty())
         .map(|field| {

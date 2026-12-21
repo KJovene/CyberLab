@@ -1,4 +1,4 @@
-use super::Mission;
+use crate::mission::Mission;
 
 const PERCENT_LOST_PER_HINT: u32 = 10;
 const LOWEST_PERCENT: u32 = 50;

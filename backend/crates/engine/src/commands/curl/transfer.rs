@@ -107,7 +107,7 @@ impl<'a> Transfer<'a> {
             .with_body(&self.body);
         // Un service qui ne parle pas HTTP est vu comme un port fermé.
         context
-            .send_http(&connection, request)
+            .send_http(&connection, &request)
             .ok_or_else(unreachable)
     }
 

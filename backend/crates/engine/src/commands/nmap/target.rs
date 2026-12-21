@@ -1,6 +1,6 @@
 use super::NAME;
 use crate::commands::CommandResult;
-use crate::text::parse_digits;
+use crate::text::{is_number, parse_digits};
 use crate::world::{Host, World, is_ipv4};
 
 /// Ce qu'une cible désigne.
@@ -62,8 +62,7 @@ pub(super) fn live_hosts<'w>(world: &'w World, prefix: &str) -> Vec<&'w Host> {
 /// `10.10.0.0/24` : adresse et masque.
 fn split_mask(text: &str) -> Option<(&str, &str)> {
     let (address, mask) = text.split_once('/')?;
-    let is_number = !mask.is_empty() && mask.bytes().all(|byte| byte.is_ascii_digit());
-    (is_ipv4(address) && is_number).then_some((address, mask))
+    (is_ipv4(address) && is_number(mask)).then_some((address, mask))
 }
 
 fn unsupported_mask(mask: &str) -> CommandResult {

@@ -28,7 +28,8 @@ Un fichier par scénario, décrit par le type `CorpusFile` de `tools/corpus/reco
 - `output` est la sortie du terminal pour une action `cmd`, l'indice pour une action `hint` (`null` s'il n'y en a plus),
   et `null` pour une action de type inconnu ou mal formée ;
 - une action inconnue ou mal formée n'a aucun effet, reste à sa place dans `final.actions` et fait avancer l'horloge
-  d'un pas, comme les autres. Le corpus l'obtient en restaurant la partie depuis son journal suivi de cette action ;
+  d'un pas, comme les autres (sauf `fix-edit`, même mal formée : elle ne lit jamais l'heure). Le corpus l'obtient en
+  restaurant la partie depuis son journal suivi de cette action ;
 - une ligne vide ou blanche et un indice refusé ne vont pas dans `final.actions` et n'avancent pas l'horloge ;
 - rejouer `final.actions` depuis `startedAt` redonne les mêmes événements et le même état ;
 - `chunks` (dans une sortie) donne l'ordre d'affichage : les erreurs d'une commande avant sa sortie.

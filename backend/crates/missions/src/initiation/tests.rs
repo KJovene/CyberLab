@@ -1,4 +1,5 @@
-use cyberlab_engine::game::{Mission, MissionRun, Phase};
+use cyberlab_engine::game::{MissionRun, Phase};
+use cyberlab_engine::mission::Mission;
 
 use super::MISSION;
 

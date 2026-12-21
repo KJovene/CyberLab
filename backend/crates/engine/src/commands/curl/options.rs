@@ -1,13 +1,27 @@
 use super::NAME;
 use crate::commands::CommandResult;
-use crate::commands::options::{Argument, OptionError, OptionSpec};
+use crate::commands::options::{Argument, OptionSpec};
 use crate::text::trim;
 
 const USAGE: &str = "curl: try 'curl --help' or 'curl --manual' for more information";
 
-const OPTIONS: OptionSpec = OptionSpec {
-    flags: "iIsSL",
-    valued: "XdH",
+type Flag = fn(&mut Options);
+type Setting = fn(&mut Options, &str) -> Result<(), CommandResult>;
+
+const OPTIONS: OptionSpec<Flag, Setting> = OptionSpec {
+    command: NAME,
+    flags: &[
+        ('i', |options| options.includes_head = true),
+        ('I', |options| options.is_head_only = true),
+        ('s', |options| options.is_silent = true),
+        ('S', |options| options.shows_errors = true),
+        ('L', |options| options.follows_redirects = true),
+    ],
+    valued: &[
+        ('X', Options::set_method),
+        ('d', Options::add_data),
+        ('H', Options::add_header),
+    ],
     long: &[
         ("--include", 'i'),
         ("--head", 'I'),
@@ -19,6 +33,10 @@ const OPTIONS: OptionSpec = OptionSpec {
         ("--header", 'H'),
     ],
     has_end_marker: false,
+    missing_value: |_, letter| {
+        let message = format!("curl: option -{letter}: requires parameter\n{USAGE}");
+        CommandResult::failure(message, 2)
+    },
 };
 
 /// Requête demandée sur la ligne de commande.
@@ -43,10 +61,10 @@ impl Options {
         let mut options = Self::default();
         let mut urls = Vec::new();
         for argument in OPTIONS.read(arguments) {
-            match argument.map_err(refusal)? {
+            match argument? {
                 Argument::Operand(url) => urls.push(url),
-                Argument::Flag(letter) => options.set_flag(letter),
-                Argument::Valued(letter, value) => options.set_value(letter, value)?,
+                Argument::Flag(set) => set(&mut options),
+                Argument::Valued(set, value) => set(&mut options, value)?,
             }
         }
         // Une seule adresse est demandée : la première.
@@ -56,41 +74,24 @@ impl Options {
         Ok(options)
     }
 
-    fn set_flag(&mut self, letter: char) {
-        match letter {
-            'i' => self.includes_head = true,
-            'I' => self.is_head_only = true,
-            'L' => self.follows_redirects = true,
-            's' => self.is_silent = true,
-            'S' => self.shows_errors = true,
-            _ => {}
-        }
-    }
-
-    fn set_value(&mut self, letter: char, value: &str) -> Result<(), CommandResult> {
-        match letter {
-            'X' => self.method = Some(value.to_owned()),
-            'd' if value.starts_with('@') => {
-                return Err(CommandResult::unsupported_option(NAME, "-d @fichier"));
-            }
-            'd' => self.data.push(value.to_owned()),
-            // `-H` : un en-tête sans nom ou sans « : » est ignoré.
-            _ => {
-                let header = value.split_once(':').filter(|(name, _)| !name.is_empty());
-                let header = header.map(|(name, text)| (trim(name).into(), trim(text).into()));
-                self.headers.extend(header);
-            }
-        }
+    fn set_method(&mut self, method: &str) -> Result<(), CommandResult> {
+        self.method = Some(method.to_owned());
         Ok(())
     }
-}
 
-fn refusal(error: OptionError) -> CommandResult {
-    match error {
-        OptionError::Unsupported(option) => CommandResult::unsupported_option(NAME, &option),
-        OptionError::MissingValue(letter) => CommandResult::failure(
-            format!("curl: option -{letter}: requires parameter\n{USAGE}"),
-            2,
-        ),
+    fn add_data(&mut self, data: &str) -> Result<(), CommandResult> {
+        if data.starts_with('@') {
+            return Err(CommandResult::unsupported_option(NAME, "-d @fichier"));
+        }
+        self.data.push(data.to_owned());
+        Ok(())
+    }
+
+    /// Un en-tête sans nom ou sans « : » est ignoré, comme dans le vrai `curl`.
+    fn add_header(&mut self, header: &str) -> Result<(), CommandResult> {
+        let fields = header.split_once(':').filter(|(name, _)| !name.is_empty());
+        let fields = fields.map(|(name, value)| (trim(name).into(), trim(value).into()));
+        self.headers.extend(fields);
+        Ok(())
     }
 }

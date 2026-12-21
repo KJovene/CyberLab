@@ -1,10 +1,11 @@
+use super::HTML;
 use super::apache_config::AccessRules;
-use super::error_page::{HTML, HttpError};
+use super::error_page::HttpError;
 use super::listing::DirectoryListing;
 use super::site_path::SitePath;
 use crate::calendar::UtcDate;
 use crate::vfs::{Credentials, NodeKind, Vfs};
-use crate::world::{Headers, HttpRequest, HttpResponse};
+use crate::world::{HttpRequest, HttpResponse};
 
 /// Fichiers d'un site, servis tels quels.
 pub(super) struct StaticSite<'a> {
@@ -48,10 +49,7 @@ impl StaticSite<'_> {
 
     fn redirect_to_directory(&self, request: &HttpRequest) -> HttpResponse {
         let location = format!("http://{}{}/", self.host_header, request.path());
-        let mut headers = Headers::default();
-        headers.set("Location", location);
-        headers.set("Content-Type", HTML);
-        HttpResponse::new(301, headers, "")
+        HttpResponse::new(301, "").with_header("Location", location)
     }
 
     /// Liste d'un dossier sans page d'accueil, si la configuration d'Apache le permet.
@@ -86,9 +84,7 @@ pub(super) fn is_directory(files: &Vfs, path: &str) -> bool {
 }
 
 fn page(content_type: &str, body: impl Into<String>) -> HttpResponse {
-    let mut headers = Headers::default();
-    headers.set("Content-Type", content_type);
-    HttpResponse::new(200, headers, body)
+    HttpResponse::new(200, body).with_header("Content-Type", content_type)
 }
 
 fn content_type(file: &str) -> &'static str {

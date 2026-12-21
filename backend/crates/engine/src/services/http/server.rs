@@ -1,9 +1,12 @@
+use super::HTML;
 use super::apache_config::{AccessRules, ApacheConfig};
-use super::error_page::{ErrorPages, HTML, HttpError};
+use super::error_page::{ErrorPages, HttpError};
+use super::form::submitted_form;
 use super::site_path::SitePath;
 use super::software::Software;
 use super::static_site::{StaticSite, is_directory};
 use crate::calendar::UtcDate;
+use crate::text::is_number;
 use crate::world::{Headers, Host, HttpRequest, HttpResponse, Service, ServiceContext};
 
 const DEFAULT_PORT: u16 = 80;
@@ -136,7 +139,7 @@ impl HttpService {
         Some(AccessRules::new(&configs, directory, url))
     }
 
-    /// Réponse telle qu'envoyée : en-têtes du serveur d'abord, corps retiré pour `HEAD`.
+    /// Réponse telle qu'envoyée : en-têtes du serveur d'abord, HTML par défaut, corps retiré pour `HEAD`.
     fn seal(
         &self,
         response: HttpResponse,
@@ -158,12 +161,11 @@ impl HttpService {
         for rule in access.map(AccessRules::headers).unwrap_or_default() {
             rule.apply(&mut headers, response.status());
         }
-        let is_head = request.method() == "HEAD";
-        let body = if is_head { "" } else { response.body() };
-        let sealed = HttpResponse::new(response.status(), headers, body);
-        match response.reason() {
-            Some(reason) => sealed.with_reason(reason),
-            None => sealed,
+        let sealed = response.with_headers(headers);
+        if request.method() == "HEAD" {
+            sealed.without_body()
+        } else {
+            sealed
         }
     }
 }
@@ -186,6 +188,7 @@ impl Service for HttpService {
         request: &HttpRequest,
         context: &mut ServiceContext<'_>,
     ) -> Option<HttpResponse> {
+        let request = &request.clone().with_form(submitted_form(request));
         let path = SitePath::parse(request.path());
         let access = path
             .as_ref()
@@ -199,7 +202,7 @@ impl Service for HttpService {
 /// `web01:8080` sans son port.
 fn without_port(host_header: &str) -> &str {
     match host_header.rsplit_once(':') {
-        Some((name, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => name,
+        Some((name, port)) if is_number(port) => name,
         _ => host_header,
     }
 }

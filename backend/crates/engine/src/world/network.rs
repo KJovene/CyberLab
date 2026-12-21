@@ -1,12 +1,10 @@
 //! Adresses et latences du réseau simulé.
 
+use crate::text::parse_digits;
+
 /// Quatre nombres de 0 à 255, d'un à trois chiffres chacun.
 pub fn is_ipv4(text: &str) -> bool {
-    let is_octet = |part: &str| {
-        (1..=3).contains(&part.len())
-            && part.bytes().all(|byte| byte.is_ascii_digit())
-            && part.parse::<u16>().is_ok_and(|octet| octet <= 255)
-    };
+    let is_octet = |part: &str| part.len() <= 3 && parse_digits::<u8>(part).is_some();
     text.split('.').count() == 4 && text.split('.').all(is_octet)
 }
 

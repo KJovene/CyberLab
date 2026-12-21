@@ -1,6 +1,7 @@
 //! Les dépendances déclarées par chaque crate, vérifiées sur les vrais manifestes (`cargo metadata`).
 
-#![allow(clippy::expect_used)] // un test s'arrête à la première erreur
+// Lance `cargo metadata`, et s'arrête à la première erreur.
+#![allow(clippy::disallowed_types, clippy::expect_used)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;

@@ -2,9 +2,9 @@ use super::error::{LineError, Unported};
 use super::history::recalls_history;
 use super::lexer::{Word, split_words};
 use super::output::{ExecOutput, Screen};
-use crate::commands::{CommandContext, CommandRegistry, CommandResult};
+use crate::commands::{Command, CommandContext, CommandRegistry, CommandResult};
 use crate::events::{EventLog, FULL_LOG_MESSAGE, GameEvent};
-use crate::game::Game;
+use crate::mission::Game;
 use crate::session::Session;
 use crate::world::World;
 
@@ -13,15 +13,16 @@ const KEYWORDS: [&str; 19] = [
     "for", "do", "done", "while", "until", "if", "then", "else", "elif", "fi", "case", "esac",
     "select", "function", "time", "coproc", "{", "}", "!",
 ];
-/// Commandes encore acceptées quand le journal des événements est plein : leurs événements y entrent toujours.
-const GAME_COMMANDS: [&str; 2] = ["submit", "hint"];
+/// Mots d'une commande, son nom compris.
+const MAX_WORDS: usize = 4096;
 
 /// Commande à lancer : la seule forme de ligne portée.
 #[derive(Debug)]
 struct SimpleCommand {
     name: String,
     arguments: Vec<String>,
-    is_for_the_game: bool,
+    /// Acceptée même si le journal des événements est plein.
+    runs_with_full_log: bool,
 }
 
 /// Terminal du joueur.
@@ -51,8 +52,8 @@ impl Shell {
         game: &Game,
     ) -> ExecOutput {
         let command = self.parse(line);
-        let is_game_command = matches!(&command, Ok(Some(command)) if command.is_for_the_game);
-        if events.is_full() && !is_game_command {
+        let is_always_run = matches!(&command, Ok(Some(command)) if command.runs_with_full_log);
+        if events.is_full() && !is_always_run {
             return ExecOutput::refusal(FULL_LOG_MESSAGE.to_owned(), 1);
         }
         let command = match command {
@@ -70,7 +71,7 @@ impl Shell {
         // À l'écran, les erreurs d'une commande précèdent sa sortie.
         screen.print_error(result.stderr());
         screen.print(result.stdout());
-        if events.is_full() && !is_game_command {
+        if events.is_full() && !is_always_run {
             screen.print_error(FULL_LOG_MESSAGE);
             return screen.into_output(1);
         }
@@ -92,6 +93,9 @@ impl Shell {
         if KEYWORDS.contains(&name.raw) {
             return Err(Unported::Keyword(name.raw.to_owned()).into());
         }
+        if words.len() > MAX_WORDS {
+            return Err(LineError::TooManyWords(MAX_WORDS));
+        }
         if name.text.contains('/') {
             return Err(Unported::CommandPath(name.text.clone()).into());
         }
@@ -101,8 +105,15 @@ impl Shell {
         Ok(Some(SimpleCommand {
             name: name.text.clone(),
             arguments: arguments.iter().map(|word| word.text.clone()).collect(),
-            is_for_the_game: is_game_command(&words),
+            runs_with_full_log: self.runs_with_full_log(&words),
         }))
+    }
+
+    /// Le nom doit être écrit sans guillemets, et la ligne sans caractère de substitution.
+    fn runs_with_full_log(&self, words: &[Word<'_>]) -> bool {
+        let is_literal = |word: &Word<'_>| !word.raw.contains(['`', '$']);
+        let command = words.first().and_then(|name| self.registry.get(name.raw));
+        command.is_some_and(Command::runs_with_full_log) && words.iter().all(is_literal)
     }
 
     fn run(&self, command: &SimpleCommand, context: &mut CommandContext<'_>) -> CommandResult {
@@ -123,13 +134,6 @@ impl Shell {
         }
         program.run(context)
     }
-}
-
-/// `submit …` ou `hint`, écrits sans guillemets autour du nom ni caractère de substitution.
-fn is_game_command(words: &[Word<'_>]) -> bool {
-    let is_literal = |word: &Word<'_>| !word.raw.contains(['`', '$']);
-    let name = words.first().map(|word| word.raw);
-    name.is_some_and(|name| GAME_COMMANDS.contains(&name)) && words.iter().all(is_literal)
 }
 
 /// `NOM=valeur` ou `NOM+=valeur`, sans guillemets avant le signe égal.

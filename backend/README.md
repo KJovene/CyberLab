@@ -35,10 +35,11 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 
 | Module | Rôle |
 |---|---|
-| `game` | la partie (`MissionRun`), son journal, ses objectifs, son score |
+| `game` | la partie (`MissionRun`), son journal, son score, son rejeu |
+| `mission` | ce qu'est une mission (`Mission`) et ses règles : objectifs, flag, indices |
 | `shell` | lecture d'une ligne et mise en forme de sa sortie |
 | `commands` | une commande par type : un module et une ligne dans `CommandRegistry` |
-| `services` | services simulés (`HttpService`) et connexions vers eux |
+| `services` | services simulés (`HttpService`…) et connexions vers eux |
 | `world`, `vfs` | machines, comptes et fichiers |
 | `events` | ce qui s'est passé : seule source des objectifs |
 

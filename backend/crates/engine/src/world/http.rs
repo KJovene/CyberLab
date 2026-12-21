@@ -116,13 +116,29 @@ pub struct HttpResponse {
 }
 
 impl HttpResponse {
-    pub fn new(status: u16, headers: Headers, body: impl Into<String>) -> Self {
+    pub fn new(status: u16, body: impl Into<String>) -> Self {
         Self {
             status,
             reason: None,
-            headers,
+            headers: Headers::default(),
             body: body.into(),
         }
+    }
+
+    pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.headers.set(name, value);
+        self
+    }
+
+    /// Remplace tous les en-têtes.
+    pub fn with_headers(mut self, headers: Headers) -> Self {
+        self.headers = headers;
+        self
+    }
+
+    pub fn without_body(mut self) -> Self {
+        self.body.clear();
+        self
     }
 
     /// Texte de la ligne de statut, s'il diffère de la norme (nginx : « Not Allowed »).

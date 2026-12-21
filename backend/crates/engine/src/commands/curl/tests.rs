@@ -3,51 +3,44 @@ use std::rc::Rc;
 
 use crate::events::GameEvent;
 use crate::services::http::HttpService;
-use crate::testing::{Terminal, player_machine, respond, respond_with, target_with, web_server};
+use crate::testing::{Terminal, player_machine, target_with, web_server};
+use crate::world::{HttpRequest, HttpResponse, ServiceContext};
 
 const URL: &str = "http://10.10.0.10";
 
 /// Terminal face à un site qui redirige.
 fn redirecting_site() -> Terminal {
-    let to = |location| ("Location", location);
+    let to = |status, location: &'static str| {
+        move |_: &HttpRequest, _: &mut ServiceContext<'_>| {
+            HttpResponse::new(status, "moved").with_header("Location", location)
+        }
+    };
     let site = HttpService::new("nginx 1.18.0")
-        .route("GET", "/old", move |_, _| {
-            respond_with(301, to("/new"), "moved")
-        })
-        .route("POST", "/old", move |_, _| {
-            respond_with(301, to("/new"), "moved")
-        })
-        .route("POST", "/keep", move |_, _| {
-            respond_with(307, to("/new"), "moved")
-        })
-        .route("PUT", "/see", move |_, _| {
-            respond_with(303, to("/new"), "moved")
-        })
-        .route("PUT", "/old", move |_, _| {
-            respond_with(302, to("/new"), "moved")
-        })
-        .route("GET", "/a/b", move |_, _| {
-            respond_with(302, to("c?x=1"), "")
-        })
+        .route("GET", "/old", to(301, "/new"))
+        .route("POST", "/old", to(301, "/new"))
+        .route("POST", "/keep", to(307, "/new"))
+        .route("PUT", "/see", to(303, "/new"))
+        .route("PUT", "/old", to(302, "/new"))
+        .route("GET", "/a/b", to(302, "c?x=1"))
         .route("GET", "/a/c", |request, _| {
-            respond(200, request.query_parameter("x").unwrap_or("rien"))
+            HttpResponse::new(200, request.query_parameter("x").unwrap_or("rien"))
         })
-        .route("GET", "/full", move |_, _| {
-            respond_with(302, to("http://10.10.0.10/new"), "")
+        .route("GET", "/full", to(302, "http://10.10.0.10/new"))
+        .route("GET", "/https", to(302, "https://10.10.0.10/"))
+        .route("GET", "/lost", to(302, "http://inconnu/"))
+        .route("GET", "/loop", to(302, "/loop"))
+        .route("POST", "/spy", to(302, "/received"))
+        .route("GET", "/received", |request, _| {
+            HttpResponse::new(200, format!("corps : « {} »", request.body()))
         })
-        .route("GET", "/https", move |_, _| {
-            respond_with(302, to("https://10.10.0.10/"), "")
+        .route("GET", "/bare", |_, _| {
+            HttpResponse::new(302, "sans adresse")
         })
-        .route("GET", "/lost", move |_, _| {
-            respond_with(302, to("http://inconnu/"), "")
+        .route("GET", "/new", |_, _| HttpResponse::new(200, "arrivé"))
+        .route("POST", "/new", |request, _| {
+            HttpResponse::new(200, request.body())
         })
-        .route("GET", "/loop", move |_, _| {
-            respond_with(302, to("/loop"), "")
-        })
-        .route("GET", "/bare", |_, _| respond(302, "sans adresse"))
-        .route("GET", "/new", |_, _| respond(200, "arrivé"))
-        .route("POST", "/new", |request, _| respond(200, request.body()))
-        .route("PUT", "/new", |_, _| respond(200, "put"));
+        .route("PUT", "/new", |_, _| HttpResponse::new(200, "put"));
     Terminal::on(player_machine(), target_with(site))
 }
 
@@ -78,6 +71,7 @@ fn un_post_redirige_devient_un_get_sauf_307() {
     assert_eq!(print(&format!("-d x=1 {URL}/old")), "arrivé");
     assert_eq!(print(&format!("-d x=1 {URL}/keep")), "x=1");
     assert_eq!(print(&format!("-X PUT {URL}/see")), "arrivé");
+    assert_eq!(print(&format!("-d x=1 {URL}/spy")), "corps : «  »");
     assert_eq!(print(&format!("-X PUT {URL}/old")), "put");
 }
 
@@ -102,7 +96,7 @@ fn le_service_recoit_le_formulaire_les_en_tetes_et_les_parametres() {
     let spy = Rc::clone(&seen);
     let site = HttpService::new("nginx 1.18.0").route("POST", "/x", move |request, _| {
         spy.replace(Some(request.clone()));
-        respond(200, "")
+        HttpResponse::new(200, "")
     });
     let mut terminal = Terminal::on(player_machine(), target_with(site));
     terminal.run(r#"curl -H "X-Test: 1" -d "n=a+b%21&k=v" "http://10.10.0.10/x?q=1""#);
@@ -117,11 +111,18 @@ fn le_service_recoit_le_formulaire_les_en_tetes_et_les_parametres() {
 }
 
 #[test]
+fn le_type_d_un_formulaire_s_ecrit_dans_n_importe_quelle_casse() {
+    let form = "-d 'user=admin&pass=admin' -H 'content-type: Application/X-WWW-Form-Urlencoded; a'";
+    let page = Terminal::new().print(&format!("curl {form} {URL}/login"));
+    assert_eq!(page, "OK");
+}
+
+#[test]
 fn localhost_designe_la_machine_ou_tourne_curl() {
     let local = HttpService::new("nginx 1.18.0")
         .on_port(8080)
         .route("GET", "/", |_, context| {
-            respond(200, &format!("ici {}\n", context.host().hostname()))
+            HttpResponse::new(200, format!("ici {}\n", context.host().hostname()))
         });
     let machine = player_machine().service(Rc::new(local));
     let mut terminal = Terminal::on(machine, web_server());

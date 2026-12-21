@@ -29,7 +29,7 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Écrire un nom de plus de 255 octets dans un dossier absent | « File name too long » | « No such file or directory » | le noyau suit le chemin de gauche à droite : le dossier absent est vu d'abord |
 | Écrire à travers un lien qui désigne `.` ou `..` | crée un fichier nommé `.` ou `..` | « Is a directory » | ces noms désignent toujours des dossiers |
 | Créer un lien symbolique à la place de `/` | « Is a directory » | « File exists » | `ln` et le noyau disent que le nom est pris |
-| Action `fix-edit` mal formée dans une sauvegarde | n'avance pas l'horloge | l'avance d'une seconde | toute action mal formée suit la même règle ; le serveur les refuse, seule une sauvegarde déjà en base pourrait en contenir |
+| En-tête ajouté par Apache dont le nom est un nombre (`Header set 1 x`) | affiché en premier | affiché à sa place, après les autres | JavaScript range d'abord les clés entières d'un objet ; Apache garde l'ordre |
 | Liste d'un dossier web qui contient un lien cassé | erreur interne du simulateur | le lien n'est pas montré | Apache ne le montre pas non plus |
 
 ## Provisoires

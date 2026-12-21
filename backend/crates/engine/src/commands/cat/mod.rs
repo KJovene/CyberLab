@@ -4,9 +4,11 @@ mod format;
 #[cfg(test)]
 mod tests;
 
-use format::{Formatter, LineStyle, Numbering};
+use std::convert::Infallible;
 
-use super::options::{Argument, OptionError, OptionSpec};
+use format::{Formatter, LineStyle};
+
+use super::options::{Argument, OptionSpec, gnu_missing_value};
 use super::{Command, CommandContext, CommandResult, Manual};
 
 const NAME: &str = "cat";
@@ -15,9 +17,35 @@ const MAX_FILES: usize = 64;
 const MAX_LENGTH: usize = 1024 * 1024;
 const LENGTH_NOTICE: &str = "(CyberLab) entrée limitée à 1 Mio par commande";
 
-const OPTIONS: OptionSpec = OptionSpec {
-    flags: "nbsETvAetu",
-    valued: "",
+/// Changement qu'une option apporte à la présentation.
+type StyleChange = fn(&mut LineStyle);
+
+const OPTIONS: OptionSpec<StyleChange, Infallible> = OptionSpec {
+    command: NAME,
+    flags: &[
+        ('n', |style| style.numbers_lines = true),
+        ('b', |style| style.numbers_filled_lines = true),
+        ('s', |style| style.squeezes_blank_lines = true),
+        ('E', |style| style.shows_ends = true),
+        ('T', |style| style.shows_tabs = true),
+        ('v', |style| style.shows_invisible = true),
+        ('A', |style| {
+            style.shows_invisible = true;
+            style.shows_ends = true;
+            style.shows_tabs = true;
+        }),
+        ('e', |style| {
+            style.shows_invisible = true;
+            style.shows_ends = true;
+        }),
+        ('t', |style| {
+            style.shows_invisible = true;
+            style.shows_tabs = true;
+        }),
+        // Sortie sans tampon : sans effet, comme dans GNU.
+        ('u', |_| {}),
+    ],
+    valued: &[],
     long: &[
         ("--number", 'n'),
         ("--number-nonblank", 'b'),
@@ -28,6 +56,7 @@ const OPTIONS: OptionSpec = OptionSpec {
         ("--show-all", 'A'),
     ],
     has_end_marker: true,
+    missing_value: gnu_missing_value,
 };
 
 static MANUAL: Manual = Manual {
@@ -92,14 +121,10 @@ fn parse(arguments: &[String]) -> Result<(LineStyle, Vec<&str>), CommandResult> 
     let mut style = LineStyle::default();
     let mut files = Vec::new();
     for argument in OPTIONS.read(arguments) {
-        match argument {
-            Ok(Argument::Operand(file)) => files.push(file),
-            Ok(Argument::Flag(letter) | Argument::Valued(letter, _)) => apply(letter, &mut style),
-            Err(OptionError::Unsupported(option)) => {
-                return Err(CommandResult::unsupported_option(NAME, &option));
-            }
-            // Aucune option de `cat` ne prend de valeur.
-            Err(OptionError::MissingValue(_)) => {}
+        match argument? {
+            Argument::Operand(file) => files.push(file),
+            Argument::Flag(change) => change(&mut style),
+            Argument::Valued(never, _) => match never {},
         }
     }
     if files.len() > MAX_FILES {
@@ -107,19 +132,6 @@ fn parse(arguments: &[String]) -> Result<(LineStyle, Vec<&str>), CommandResult> 
         return Err(CommandResult::failure(message, 126));
     }
     Ok((style, files))
-}
-
-fn apply(letter: char, style: &mut LineStyle) {
-    match letter {
-        // `-b` l'emporte sur `-n`, quel que soit leur ordre.
-        'n' if style.numbering == Numbering::None => style.numbering = Numbering::AllLines,
-        'b' => style.numbering = Numbering::FilledLines,
-        's' => style.squeezes_blank_lines = true,
-        _ => {}
-    }
-    style.shows_ends |= "EAe".contains(letter);
-    style.shows_tabs |= "TAt".contains(letter);
-    style.shows_invisible |= "vAet".contains(letter);
 }
 
 fn concatenate(

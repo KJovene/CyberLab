@@ -5,6 +5,11 @@ use crate::world::{World, WorldError};
 /// Condition vérifiée sur les événements de la partie, jamais sur l'heure ni sur le texte des commandes.
 type Condition = fn(&[GameEvent]) -> bool;
 
+/// Le flag de la mission a été validé.
+pub fn has_captured_flag(events: &[GameEvent]) -> bool {
+    events.contains(&GameEvent::FlagSubmitted { correct: true })
+}
+
 /// Mission jouable. Ce qui ne sert qu'à la présenter (titre, thématique…) est dans le catalogue.
 pub trait Mission: Sync {
     fn id(&self) -> &'static str;

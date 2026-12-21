@@ -2,13 +2,12 @@ use serde::Serialize;
 use thiserror::Error;
 
 use super::journal::Journal;
-use super::objectives::ObjectiveTracker;
 use super::{
-    Budget, CapturedRun, Game, Hint, Mission, ObjectiveState, RunAction, SavedAction, ScoringRules,
-    Transcript, TranscriptEntry,
+    Budget, CapturedRun, RunAction, SavedAction, ScoringRules, Transcript, TranscriptEntry,
 };
 use crate::clock::SimClock;
 use crate::events::{EventLog, GameEvent};
+use crate::mission::{Game, Hint, Mission, ObjectiveState, ObjectiveTracker, has_captured_flag};
 use crate::shell::{ExecOutput, Shell};
 use crate::text::is_blank;
 use crate::world::{World, WorldError};
@@ -136,7 +135,7 @@ impl MissionRun {
         let objectives = self.objectives.states(events);
         let paths = self.objectives.paths_found(events);
         let hints_used = self.objectives.hints_used(events);
-        let is_captured = self.objectives.is_captured(events);
+        let is_captured = has_captured_flag(events);
         RunState {
             phase: if is_captured {
                 Phase::Captured
@@ -157,7 +156,7 @@ impl MissionRun {
     /// Ce que la partie rapporte à la progression ; `None` tant que le flag n'est pas validé.
     pub fn captured_run(&self) -> Option<CapturedRun> {
         let events = self.events.all();
-        self.objectives.is_captured(events).then(|| {
+        has_captured_flag(events).then(|| {
             let paths = self.objectives.paths_found(events).into_iter();
             let paths = paths.map(str::to_owned).collect();
             CapturedRun::new(self.objectives.hints_used(events), paths, None)
