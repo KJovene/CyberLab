@@ -1,0 +1,304 @@
+{
+  "version": 1,
+  "name": "su-dossier-absent",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su - fantome"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: warning: cannot change directory to /home/fantome: No such file or directory",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "fantome@kali:/$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "fantome",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd; cd; echo $?"
+      },
+      "output": {
+        "stdout": "/\n1\n",
+        "stderr": "bash: cd: /home/fantome: No such file or directory",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: cd: /home/fantome: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "fantome@kali:/$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "pwd"
+        },
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "logout\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "logout\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su fantome"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Boùh!42"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: Authentication failure",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su fantome"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "fantome@kali:/home/recrue$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $HOME; echo ~"
+      },
+      "output": {
+        "stdout": "/home/fantome\n/home/fantome\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/fantome\n/home/fantome\n"
+          }
+        ]
+      },
+      "prompt": "fantome@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su - fantome"
+      },
+      {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      {
+        "type": "cmd",
+        "line": "pwd; cd; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "su fantome"
+      },
+      {
+        "type": "cmd",
+        "line": "Boùh!42"
+      },
+      {
+        "type": "cmd",
+        "line": "su fantome"
+      },
+      {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $HOME; echo ~"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      }
+    ]
+  }
+}

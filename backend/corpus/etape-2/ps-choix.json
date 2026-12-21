@@ -1,0 +1,376 @@
+{
+  "version": 1,
+  "name": "ps-choix",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -u appli"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n    812 ?        00:00:03 rendu\n    813 ?        00:00:00 rendu\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n    812 ?        00:00:03 rendu\n    813 ?        00:00:00 rendu\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -u admin,appli"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n    812 ?        00:00:03 rendu\n    813 ?        00:00:00 rendu\n   1315 ?        00:00:00 rapport-nuit.sh\n   1340 pts/7    00:00:00 bash\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n    812 ?        00:00:03 rendu\n    813 ?        00:00:00 rendu\n   1315 ?        00:00:00 rapport-nuit.sh\n   1340 pts/7    00:00:00 bash\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p 1"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n      1 ?        00:00:00 init\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n      1 ?        00:00:00 init\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p 1,512 -f"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nroot           1       0  0 13:17 ?        00:00:00 /sbin/init\nroot         512       1  0 13:17 ?        00:00:00 /usr/sbin/cron -f\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nroot           1       0  0 13:17 ?        00:00:00 /sbin/init\nroot         512       1  0 13:17 ?        00:00:00 /usr/sbin/cron -f\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p '1 2 3'"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n      1 ?        00:00:00 init\n      2 ?        00:00:00 kthreadd\n      3 ?        00:00:00 rcu_gp\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n      1 ?        00:00:00 init\n      2 ?        00:00:00 kthreadd\n      3 ?        00:00:00 rcu_gp\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -C apache2"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n    608 ?        00:00:00 apache2\n    609 ?        00:00:00 apache2\n    610 ?        00:00:00 apache2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n    608 ?        00:00:00 apache2\n    609 ?        00:00:00 apache2\n    610 ?        00:00:00 apache2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -C cron,nginx"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n    512 ?        00:00:00 cron\n    618 ?        00:00:00 nginx\n    619 ?        00:00:00 nginx\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n    512 ?        00:00:00 cron\n    618 ?        00:00:00 nginx\n    619 ?        00:00:00 nginx\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -fp 812"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nappli        812       1  0 13:18 ?        00:00:03 /opt/appli/rendu --port 9000\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nappli        812       1  0 13:18 ?        00:00:03 /opt/appli/rendu --port 9000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -fu recrue"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nrecrue      1310       1 97 13:20 ?        00:11:29 /bin/bash /home/recrue/bin/sauvegarde.sh\nrecrue      1322       1  0 13:21 ?        00:00:00 /usr/local/bin/veilleur --port 7000\nrecrue      1355    1310 12 Dec05 ?        08:40:51 tunnel -L 8081\nrecrue      1356       1  0 13:31 pts/3    00:00:00 bash\nrecrue      1362       1  0 13:32 ?        00:00:00 /usr/bin/qterminal\nrecrue      1363    1362  0 13:32 pts/0    00:00:00 bash\nrecrue      1372    1363  0 13:32 pts/0    00:00:00 ps -fu recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nrecrue      1310       1 97 13:20 ?        00:11:29 /bin/bash /home/recrue/bin/sauvegarde.sh\nrecrue      1322       1  0 13:21 ?        00:00:00 /usr/local/bin/veilleur --port 7000\nrecrue      1355    1310 12 Dec05 ?        08:40:51 tunnel -L 8081\nrecrue      1356       1  0 13:31 pts/3    00:00:00 bash\nrecrue      1362       1  0 13:32 ?        00:00:00 /usr/bin/qterminal\nrecrue      1363    1362  0 13:32 pts/0    00:00:00 bash\nrecrue      1372    1363  0 13:32 pts/0    00:00:00 ps -fu recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p1310 -u"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "error: list of user names must follow -u\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "error: list of user names must follow -u\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1)."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p 99999; echo $?"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -C absent; echo $?"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -u superviseur u"
+      },
+      "output": {
+        "stdout": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nsupervi+    1360  150  0.0   4096     0 ?        R    2025  1000000:19 calcul?long\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nsupervi+    1360  150  0.0   4096     0 ?        R    2025  1000000:19 calcul?long\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "ps -u appli"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -u admin,appli"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p 1"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p 1,512 -f"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p '1 2 3'"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -C apache2"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -C cron,nginx"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -fp 812"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -fu recrue"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p1310 -u"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p 99999; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -C absent; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -u superviseur u"
+      }
+    ]
+  }
+}

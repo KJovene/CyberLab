@@ -1,0 +1,347 @@
+{
+  "version": 1,
+  "name": "sudo-evenements",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo whoami"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          }
+        ],
+        "masked": true
+      },
+      "prompt": "[sudo] password for recrue: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "non"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Sorry, try again.",
+        "exitCode": 0,
+        "clear": false,
+        "masked": true
+      },
+      "prompt": "[sudo] password for recrue: ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "recrue"
+      },
+      "output": {
+        "stdout": "root\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo foo"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: foo: command not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: foo: command not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo cat absent"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\ncat: absent: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\ncat: absent: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -s"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -u admin id"
+      },
+      "output": {
+        "stdout": "uid=1001(admin) gid=1001(admin) groups=1001(admin),4(adm),1004(projet)\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=1001(admin) gid=1001(admin) groups=1001(admin),4(adm),1004(projet)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "non"
+      },
+      {
+        "type": "cmd",
+        "line": "recrue"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo foo"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo cat absent"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -s"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -u admin id"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami"
+      }
+    ]
+  }
+}

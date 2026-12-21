@@ -1,0 +1,360 @@
+{
+  "version": 1,
+  "name": "rappel-dans-une-ligne",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id"
+      },
+      "output": {
+        "stdout": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo !!"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\n",
+        "stderr": "sudo id\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo id\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo un"
+      },
+      "output": {
+        "stdout": "un\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "un\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!!; !!"
+      },
+      "output": {
+        "stdout": "un\nun\n",
+        "stderr": "echo un; echo un",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo un; echo un"
+          },
+          {
+            "stream": "stdout",
+            "text": "un\nun\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo !! | cat"
+      },
+      "output": {
+        "stdout": "echo un\nun\n",
+        "stderr": "echo echo un; echo un | cat",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo echo un; echo un | cat"
+          },
+          {
+            "stream": "stdout",
+            "text": "echo un\nun\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(!1)"
+      },
+      "output": {
+        "stdout": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n",
+        "stderr": "echo $(id)",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo $(id)"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo '$X' > f"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!e >> f; cat f"
+      },
+      "output": {
+        "stdout": "$X\n",
+        "stderr": "echo '$X' > f >> f; cat f",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo '$X' > f >> f; cat f"
+          },
+          {
+            "stream": "stdout",
+            "text": "$X\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami && !-2"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "whoami && echo '$X' > f",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "whoami && echo '$X' > f"
+          },
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "id"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      {
+        "type": "cmd",
+        "line": "echo un"
+      },
+      {
+        "type": "cmd",
+        "line": "echo un; echo un"
+      },
+      {
+        "type": "cmd",
+        "line": "echo echo un; echo un | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(id)"
+      },
+      {
+        "type": "cmd",
+        "line": "echo '$X' > f"
+      },
+      {
+        "type": "cmd",
+        "line": "echo '$X' > f >> f; cat f"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami && echo '$X' > f"
+      }
+    ]
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "name": "var-motif-quelconque",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "F=abcabc.log; echo ${F#?} ${F%?} ${F%???}"
+      },
+      "output": {
+        "stdout": "bcabc.log abcabc.lo abcabc.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "bcabc.log abcabc.lo abcabc.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${F#[a-b]} ${F##[!c]*c} ${F#*b*} ${F##*b*b}"
+      },
+      "output": {
+        "stdout": "bcabc.log .log cabc.log c.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "bcabc.log .log cabc.log c.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${F%c*} ${F%%c*} ${F%[a-z]*[a-z]} ${F#z?}"
+      },
+      "output": {
+        "stdout": "abcab ab abcabc.l abcabc.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "abcab ab abcabc.l abcabc.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "D=2026-12-08; echo ${D%-??} ${D%%-*} ${D#[0-9][0-9]} ${D##*[!0-9]}"
+      },
+      "output": {
+        "stdout": "2026-12 2026 26-12-08 08\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "2026-12 2026 26-12-08 08\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${D#[[:digit:]]} ${D%[[:digit:]][[:digit:]]}"
+      },
+      "output": {
+        "stdout": "026-12-08 2026-12-\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "026-12-08 2026-12-\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "F=abcabc.log; echo ${F#?} ${F%?} ${F%???}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${F#[a-b]} ${F##[!c]*c} ${F#*b*} ${F##*b*b}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${F%c*} ${F%%c*} ${F%[a-z]*[a-z]} ${F#z?}"
+      },
+      {
+        "type": "cmd",
+        "line": "D=2026-12-08; echo ${D%-??} ${D%%-*} ${D#[0-9][0-9]} ${D##*[!0-9]}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${D#[[:digit:]]} ${D%[[:digit:]][[:digit:]]}"
+      }
+    ]
+  }
+}

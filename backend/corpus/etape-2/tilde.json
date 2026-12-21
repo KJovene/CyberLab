@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "name": "tilde",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ~ ~/notes \"~\" x~ ~root ~recrue ~admin"
+      },
+      "output": {
+        "stdout": "/home/recrue /home/recrue/notes ~ x~ /root /home/recrue ~admin\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue /home/recrue/notes ~ x~ /root /home/recrue ~admin\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo '~'/a \\~ ~\"/a\" ~/\"a b\""
+      },
+      "output": {
+        "stdout": "~/a ~ ~/a /home/recrue/a b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "~/a ~ ~/a /home/recrue/a b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "D=~/notes; echo $D"
+      },
+      "output": {
+        "stdout": "/home/recrue/notes\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue/notes\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "P=~/a:~/b:x~; echo $P"
+      },
+      "output": {
+        "stdout": "/home/recrue/a:/home/recrue/b:x~\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue/a:/home/recrue/b:x~\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /tmp; echo ~+ ~-"
+      },
+      "output": {
+        "stdout": "/tmp /home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/tmp /home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/tmp$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "HOME=/srv; echo ~ ~/x"
+      },
+      "output": {
+        "stdout": "/srv /srv/x\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/srv /srv/x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/tmp$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset HOME; echo ~"
+      },
+      "output": {
+        "stdout": "/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/tmp$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a=~ ~x/y"
+      },
+      "output": {
+        "stdout": "a=~ ~x/y\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a=~ ~x/y\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/tmp$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo {~,~/a}"
+      },
+      "output": {
+        "stdout": "/home/recrue /home/recrue/a\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue /home/recrue/a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/tmp$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo ~ ~/notes \"~\" x~ ~root ~recrue ~admin"
+      },
+      {
+        "type": "cmd",
+        "line": "echo '~'/a \\~ ~\"/a\" ~/\"a b\""
+      },
+      {
+        "type": "cmd",
+        "line": "D=~/notes; echo $D"
+      },
+      {
+        "type": "cmd",
+        "line": "P=~/a:~/b:x~; echo $P"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /tmp; echo ~+ ~-"
+      },
+      {
+        "type": "cmd",
+        "line": "HOME=/srv; echo ~ ~/x"
+      },
+      {
+        "type": "cmd",
+        "line": "unset HOME; echo ~"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a=~ ~x/y"
+      },
+      {
+        "type": "cmd",
+        "line": "echo {~,~/a}"
+      }
+    ]
+  }
+}

@@ -8,12 +8,19 @@ Ces fichiers sont générés : ne les modifie pas à la main.
 
 | Commande (à la racine du dépôt) | Effet |
 |---|---|
-| `npm run corpus` | rejoue les scénarios et réécrit `etape-1/` |
+| `npm run corpus` | rejoue les scénarios et réécrit les dossiers `etape-*` (environ 10 secondes) |
 | `npm run corpus:check` | échoue si un fichier n'est pas à jour (aussi vérifié par `npm test`) |
 | `npm run corpus:fuzz` | compare les deux moteurs sur des parties tirées au sort (voir plus bas) |
 | `npm run fixture:db` | refait `../fixtures/legacy.db` |
 
-Les scénarios et ce que chacun couvre sont dans `tools/corpus/` (`scenarios.ts`, `networkScenarios.ts`, `generated.ts`).
+| Dossier ou fichier | Contenu | Écrit par (`tools/corpus/`) |
+|---|---|---|
+| `etape-1/` | mission « Premier contact », cinq commandes | `scenarios.ts`, `networkScenarios.ts`, `generated.ts` |
+| `etape-2/` | mission « essai » : le shell complet, les comptes, les processus | `stage2/`, un fichier par famille de sujets |
+| `etape-2-fichiers/` | opérations faites directement sur un disque, sans shell | `vfs/suites.ts` |
+| `monde-essai.json` | la mission « essai » et son monde, lus par les deux moteurs | à la main |
+
+Ce que couvre chaque scénario est écrit à côté de lui, dans son champ `covers`.
 
 ## Format
 
@@ -31,9 +38,74 @@ Un fichier par scénario, décrit par le type `CorpusFile` de `tools/corpus/reco
 - une action inconnue ou mal formée n'a aucun effet, reste à sa place dans `final.actions` et fait avancer l'horloge
   d'un pas, comme les autres (sauf `fix-edit`, même mal formée : elle ne lit jamais l'heure). Le corpus l'obtient en
   restaurant la partie depuis son journal suivi de cette action ;
-- une ligne vide ou blanche et un indice refusé ne vont pas dans `final.actions` et n'avancent pas l'horloge ;
+- `output` d'une action `interrupt` est aussi une sortie de terminal ; celle d'un `file-write` est
+  `{ "ok": true, "changed": … }` ou `{ "ok": false, "message": … }` ;
+- une ligne vide ou blanche, un indice refusé, un Ctrl+C sans programme en cours, un rappel d'historique introuvable et
+  un `file-write` refusé ou sans changement ne vont pas dans `final.actions` et n'avancent pas l'horloge ;
+- un programme interactif lit tout, même une ligne vide : elle est alors journalisée ;
+- le journal garde la ligne développée (`echo a` et non `!!`), et une seule action pour plusieurs `file-write` du même
+  fichier à la suite ;
 - rejouer `final.actions` depuis `startedAt` redonne les mêmes événements et le même état ;
 - `chunks` (dans une sortie) donne l'ordre d'affichage : les erreurs d'une commande avant sa sortie.
+
+### Page rechargée
+
+L'action `{ "type": "recharge" }` de l'étape 2 est une action inconnue comme une autre : la partie est restaurée depuis
+son journal suivi d'elle, puis continue. Elle peut tomber dans un shell ouvert, au milieu d'un mot de passe ou après une
+ligne arrêtée par une limite. L'enregistreur vérifie que l'invite, les événements, les disques, les processus et les
+variables sont les mêmes avant et après ; les étapes suivantes le montrent à l'autre moteur.
+
+### Ce que montre le terminal
+
+Il se déduit des étapes, sans être enregistré : une entrée par ligne tapée (sauf une ligne blanche à l'invite du shell)
+et par Ctrl+C reçu par un programme (`^C`), avec l'invite de l'étape précédente. À l'invite d'un mot de passe
+(`Password: `, `[sudo] password for …`), la ligne montrée est vide. Une sortie avec `clear` efface les entrées d'avant ;
+elle n'en laisse une que si ses `chunks` ne sont pas vides. Une partie rechargée montre les lignes de son journal, donc
+sans rappel d'historique.
+
+### Très gros résultats
+
+À l'étape 2, un texte de `output` de plus de 8 192 octets UTF-8 est remplacé par
+`{ "bytes", "fnv1a32", "start", "end" }` (100 caractères au début et à la fin), et une liste `events` de plus de 200
+éléments par `{ "count", "fnv1a32", "first", "last" }` (3 éléments à chaque bout). Pour comparer, appliquer la même
+transformation à son propre résultat.
+
+L'empreinte est FNV-1a sur 32 bits, en 8 chiffres hexadécimaux : départ `0x811c9dc5`, puis pour chaque octet « ou »
+exclusif et multiplication par `0x01000193`. `foobar` donne `bf9cf968`. Celle d'une liste porte sur ses éléments en JSON
+sans espace, clés triées, chacun suivi d'un retour à la ligne. Le code de référence est `tools/corpus/compact.ts`.
+
+## Monde d'essai
+
+`monde-essai.json` décrit la mission « essai ». La première machine est celle du joueur.
+
+| Champ | Sens |
+|---|---|
+| `objectives[].done`, `paths[].achieved` | vrai si le journal contient un événement qui a au moins ces champs, avec ces valeurs |
+| `files`, `cron` | un texte est donné tel quel, ou en liste de lignes terminées chacune par un retour à la ligne |
+| `links` | liens symboliques : chemin → cible |
+| `attributes` | appliqués après les fichiers et les liens, sans suivre un lien : `owner` et `group` en numéros, `mode` en octal |
+| `modifiedSecondsAgo`, `startedSecondsAgo` | secondes avant le début de la partie ; sans la première, un fichier date du début |
+| `accounts` | mot de passe vide : compte verrouillé ; les numéros absents sont attribués à partir de 1000 |
+| `processes[].respawn` | `true` : toujours relancé ; `{ "cron": texte }` : tant qu'une tâche de cron lance ce texte |
+| `watches[].test` | le contenu contient (`contains`), est exactement (`equals`) ou n'est pas (`differs`) ce texte |
+| `watches[].script`, `watches[].absent` | nom du test de ce qu'un script a écrit ; la disparition du fichier compte aussi |
+| `services` | comme dans la comparaison aléatoire de l'étape 1 (`tools/corpus/trial/services.ts`) |
+
+Le compte `recrue` n'y est pas : le moteur l'ajoute à la machine du joueur. La préparation habituelle d'une machine vient
+ensuite : dossiers personnels remis à leur propriétaire, `/root` en 700, `/tmp` en 1777. Les mots de passe, comptes et
+adresses sont fictifs. Aucune commande de l'étape 2 ne supprime un fichier : `absent` attend l'étape 3.
+
+## Opérations sur les fichiers
+
+Un fichier de `etape-2-fichiers/` part d'un disque neuf, avec `/tmp` (1777) et `/dev/null`, créés à `startedAtMs`.
+
+- `operations` : dans l'ordre, l'opération (`name`), ses arguments, qui la fait (`who`, décrit dans `users`), quand
+  (`atMs`), puis son résultat (`result`, `null` s'il n'y en a pas) ou son erreur (`error`, code du noyau) ;
+- `tree` : tous les nœuds à la fin, un dossier avant son contenu, noms triés ; forme courte au-delà de 200 ;
+- les droits sont en octal (`"644"`) ; sans `mode`, 644 pour un fichier et 755 pour un dossier ;
+- un texte démesuré s'écrit `{ "prefix", "repeat", "times" }` ;
+- `mkdirp` crée tout un chemin : `mode` pour le dernier dossier, `parentMode` pour les autres ;
+- `walkSteps` donne le nombre de composants de chemin parcourus par l'opération précédente, pour le travail d'une ligne.
 
 ## Comparaison
 
@@ -84,6 +156,16 @@ Un `!` reste un simple caractère entre guillemets simples, après une barre obl
 blanc ou `=`, et devant le `"` qui ferme des guillemets doubles. `tools/corpus/record.test.ts`
 vérifie qu'aucun scénario n'utilise une forme de ce tableau.
 
+## Portée de l'étape 2
+
+Toute la syntaxe du shell simulé, avec ces commandes : celles de l'étape 1, `true`, `false`, `:`, `cd`, `pwd`, `export`,
+`unset`, `env`, `set`, `test`, `[`, `echo`, `printf`, `umask`, `history`, `type`, `which`, `clear`, `id`, `whoami`,
+`bash`, `sh`, `source`, `.`, `exit`, `su`, `sudo`, `ps`, `kill`. La liste est dans `tools/corpus/ported.ts`.
+
+`tools/corpus/stage2/stage2.test.ts` refuse un scénario où le nom d'une autre commande apparaît, même comme simple
+argument, dans une ligne, un script ou une règle de sudo. Deux limites n'ont pas de scénario, faute de place :
+l'expiration de `sudo` (900 actions) et le journal des fichiers plein (1 Mo).
+
 ## Comparaison aléatoire
 
 Le corpus ne couvre que ce qu'on a pensé à écrire. `npm run corpus:fuzz` fait jouer au moteur TypeScript des parties
@@ -94,6 +176,8 @@ portage ; les suites de tests ne le lancent pas. Il faut environ 30 secondes, pl
 npm run corpus:fuzz                              # graine 1, 5 000 parties
 npm run corpus:fuzz -- --seed 42 --runs 20000
 npm run corpus:fuzz -- --keep parties.jsonl      # garde les parties jouées
+npm run corpus:fuzz -- --with essai,fichiers     # ajoute les parties de l'étape 2 (voir plus bas)
+npm run corpus:fuzz -- --record-only             # ne lance que le moteur TypeScript
 ```
 
 La même graine redonne les mêmes parties. Une ligne que le moteur Rust refuse (« pas encore porté ») arrête la
@@ -101,8 +185,17 @@ comparaison de sa partie, sans être une différence ; le bilan compte ces refus
 qu'aucun ne porte sur une syntaxe déjà portée.
 
 Pour comparer une nouvelle commande : un fichier dans `tools/corpus/fuzz/lines/` et une ligne dans `lines/index.ts`. Les
-fichiers et les services du monde d'essai sont décrits dans `tools/corpus/fuzz/world.ts`, pour les deux moteurs. Une
-différence trouvée puis corrigée mérite un scénario du corpus ou un test.
+fichiers et les services du monde d'essai de l'étape 1 sont décrits dans `tools/corpus/fuzz/world.ts`, pour les deux
+moteurs. Une différence trouvée puis corrigée mérite un scénario du corpus ou un test.
+
+`--with` ajoute deux sortes de parties, une sur deux, que `examples/fuzz.rs` ne sait pas encore lire (il s'arrête à la
+première). Leur ligne a un champ `kind`, absent des autres :
+
+- `"essai"` : `name`, `startedAtMs`, `steps` et `final`, comme les autres, dans le monde de `monde-essai.json` ;
+- `"fichiers"` : une suite au format de `etape-2-fichiers/`.
+
+Leurs textes ne sont jamais en forme courte, sauf ceux des opérations de fichiers. Une fois les deux sortes lues,
+ajoute-les à la valeur par défaut de `--with` dans `tools/corpus/fuzz/main.ts`.
 
 ## Base d'essai `../fixtures/legacy.db`
 

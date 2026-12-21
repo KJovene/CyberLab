@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "name": "var-speciales",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $$ $0 $# [$@] [$*] [$!] $-"
+      },
+      "output": {
+        "stdout": "1363 bash 0 [] [] [] himBHs\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1363 bash 0 [] [] [] himBHs\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo $$) | cat"
+      },
+      "output": {
+        "stdout": "1363\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1363\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $1 $9 ${10}"
+      },
+      "output": {
+        "stdout": "\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $RANDOM; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) $RANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) $RANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $SRANDOM"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) $SRANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) $SRANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${#}"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo $$ $0 $# [$@] [$*] [$!] $-"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo $$) | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $1 $9 ${10}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $RANDOM; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $SRANDOM"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${#}"
+      }
+    ]
+  }
+}

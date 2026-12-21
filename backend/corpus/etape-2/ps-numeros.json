@@ -1,0 +1,369 @@
+{
+  "version": 1,
+  "name": "ps-numeros",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $$; ps -p $$"
+      },
+      "output": {
+        "stdout": "1363\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1363\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1365 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1365 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps | cat | cat"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1366 pts/0    00:00:00 ps\n   1367 pts/0    00:00:00 cat\n   1368 pts/0    00:00:00 cat\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1366 pts/0    00:00:00 ps\n   1367 pts/0    00:00:00 cat\n   1368 pts/0    00:00:00 cat\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1369 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1369 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "admin",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $$; ps"
+      },
+      "output": {
+        "stdout": "1371\n    PID TTY          TIME CMD\n   1371 pts/0    00:00:00 bash\n   1372 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1371\n    PID TTY          TIME CMD\n   1371 pts/0    00:00:00 bash\n   1372 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1373 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1373 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $$"
+      },
+      "output": {
+        "stdout": "1375\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1375\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo $$; ps -p $$"
+      },
+      {
+        "type": "cmd",
+        "line": "ps"
+      },
+      {
+        "type": "cmd",
+        "line": "ps | cat | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "ps"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $$; ps"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "ps"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $$"
+      }
+    ]
+  }
+}

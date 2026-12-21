@@ -1,0 +1,321 @@
+{
+  "version": 1,
+  "name": "script-environnement",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "y.sh",
+        "content": "echo \"[$Y]\"\nexport Y=interne\nenv\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Y=2; bash scripts/y.sh"
+      },
+      "output": {
+        "stdout": "[]\nHOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=interne\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[]\nHOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=interne\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "env"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export Y; bash scripts/y.sh; echo $Y"
+      },
+      "output": {
+        "stdout": "[2]\nHOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=interne\n2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[2]\nHOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=interne\n2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "env"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Z=3 bash scripts/y.sh"
+      },
+      "output": {
+        "stdout": "[2]\nHOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=interne\nZ=3\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[2]\nHOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=interne\nZ=3\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "env"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/y.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Y=4 bash -c 'echo $Y'; echo $Y"
+      },
+      "output": {
+        "stdout": "4\n2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "4\n2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset Y; bash -c 'echo [$Y] $? $HOME'"
+      },
+      "output": {
+        "stdout": "[] 0 /home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[] 0 /home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "y.sh",
+        "content": "echo \"[$Y]\"\nexport Y=interne\nenv\n"
+      },
+      {
+        "type": "cmd",
+        "line": "Y=2; bash scripts/y.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "export Y; bash scripts/y.sh; echo $Y"
+      },
+      {
+        "type": "cmd",
+        "line": "Z=3 bash scripts/y.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "Y=4 bash -c 'echo $Y'; echo $Y"
+      },
+      {
+        "type": "cmd",
+        "line": "unset Y; bash -c 'echo [$Y] $? $HOME'"
+      }
+    ]
+  }
+}

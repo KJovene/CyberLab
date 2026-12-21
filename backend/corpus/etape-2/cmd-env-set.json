@@ -1,0 +1,256 @@
+{
+  "version": 1,
+  "name": "cmd-env-set",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "env"
+      },
+      "output": {
+        "stdout": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "env"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "env A=1 pwd"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) « env A=1 pwd » n'est pas simulé : tape plutôt « A=1 pwd » (avec NOM=valeur devant si besoin).",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) « env A=1 pwd » n'est pas simulé : tape plutôt « A=1 pwd » (avec NOM=valeur devant si besoin)."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "env -i"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "env: option '-i' non simulée dans CyberLab. Tape « man env » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "env: option '-i' non simulée dans CyberLab. Tape « man env » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "set"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM ».",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "set"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "set -e"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM ».",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "set a b"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM ».",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "env x | cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) « env x » n'est pas simulé : tape plutôt « x » (avec NOM=valeur devant si besoin).",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) « env x » n'est pas simulé : tape plutôt « x » (avec NOM=valeur devant si besoin)."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "env"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A=été env"
+      },
+      "output": {
+        "stdout": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nA=été\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nA=été\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "env"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "env"
+      },
+      {
+        "type": "cmd",
+        "line": "env A=1 pwd"
+      },
+      {
+        "type": "cmd",
+        "line": "env -i"
+      },
+      {
+        "type": "cmd",
+        "line": "set"
+      },
+      {
+        "type": "cmd",
+        "line": "set -e"
+      },
+      {
+        "type": "cmd",
+        "line": "set a b"
+      },
+      {
+        "type": "cmd",
+        "line": "env x | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "A=été env"
+      }
+    ]
+  }
+}

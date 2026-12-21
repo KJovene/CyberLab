@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "name": "liens-et-points",
+  "startedAtMs": 1796736720000,
+  "users": {"root":{"uid":0,"gid":0,"groups":[0]},"recrue":{"uid":1000,"gid":1000,"groups":[1000,27]},"admin":{"uid":1001,"gid":1001,"groups":[1001,4,1004]},"stagiaire":{"uid":1002,"gid":1002,"groups":[1002,1004]}},
+  "operations": [
+    {"name":"mkdirp","arguments":{"path":"/home/recrue"},"who":"root","atMs":1796736721000,"result":null},
+    {"name":"chown","arguments":{"path":"/home/recrue","owner":1000,"group":1000},"who":"root","atMs":1796736722000,"result":null},
+    {"name":"mkdirp","arguments":{"path":"/home/recrue/a/b"},"who":"recrue","atMs":1796736723000,"result":null},
+    {"name":"write","arguments":{"path":"/home/recrue/f","content":"f"},"who":"recrue","atMs":1796736724000,"result":null},
+    {"name":"symlink","arguments":{"target":"../../f","path":"/home/recrue/a/b/haut"},"who":"recrue","atMs":1796736725000,"result":null},
+    {"name":"read","arguments":{"path":"/home/recrue/a/b/haut"},"who":"recrue","atMs":1796736726000,"result":"f"},
+    {"name":"symlink","arguments":{"target":"./b/.","path":"/home/recrue/a/point"},"who":"recrue","atMs":1796736727000,"result":null},
+    {"name":"realpath","arguments":{"path":"/home/recrue/a/point"},"who":"recrue","atMs":1796736728000,"result":"/home/recrue/a/b"},
+    {"name":"symlink","arguments":{"target":"../../../../../tmp","path":"/home/recrue/racine"},"who":"recrue","atMs":1796736729000,"result":null},
+    {"name":"realpath","arguments":{"path":"/home/recrue/racine"},"who":"recrue","atMs":1796736730000,"result":"/tmp"},
+    {"name":"symlink","arguments":{"target":"/","path":"/home/recrue/tout"},"who":"recrue","atMs":1796736731000,"result":null},
+    {"name":"realpath","arguments":{"path":"/home/recrue/tout/home/recrue/f"},"who":"recrue","atMs":1796736732000,"result":"/home/recrue/f"},
+    {"name":"realpath","arguments":{"path":"/home/recrue/tout"},"who":"recrue","atMs":1796736733000,"result":"/"}
+  ],
+  "tree": [
+    {"path":"/","kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736721000,"size":4096},
+    {"path":"/dev","kind":"dir","ino":4,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096},
+    {"path":"/dev/null","kind":"file","ino":5,"owner":0,"group":0,"mode":"666","mtimeMs":1796736720000,"size":0},
+    {"path":"/home","kind":"dir","ino":6,"owner":0,"group":0,"mode":"755","mtimeMs":1796736721000,"size":4096},
+    {"path":"/home/recrue","kind":"dir","ino":7,"owner":1000,"group":1000,"mode":"755","mtimeMs":1796736731000,"size":4096},
+    {"path":"/home/recrue/a","kind":"dir","ino":8,"owner":1000,"group":1000,"mode":"755","mtimeMs":1796736727000,"size":4096},
+    {"path":"/home/recrue/a/b","kind":"dir","ino":9,"owner":1000,"group":1000,"mode":"755","mtimeMs":1796736725000,"size":4096},
+    {"path":"/home/recrue/a/b/haut","kind":"symlink","ino":11,"owner":1000,"group":1000,"mode":"777","mtimeMs":1796736725000,"size":7,"target":"../../f"},
+    {"path":"/home/recrue/a/point","kind":"symlink","ino":12,"owner":1000,"group":1000,"mode":"777","mtimeMs":1796736727000,"size":5,"target":"./b/."},
+    {"path":"/home/recrue/f","kind":"file","ino":10,"owner":1000,"group":1000,"mode":"644","mtimeMs":1796736724000,"size":1},
+    {"path":"/home/recrue/racine","kind":"symlink","ino":13,"owner":1000,"group":1000,"mode":"777","mtimeMs":1796736729000,"size":18,"target":"../../../../../tmp"},
+    {"path":"/home/recrue/tout","kind":"symlink","ino":14,"owner":1000,"group":1000,"mode":"777","mtimeMs":1796736731000,"size":1,"target":"/"},
+    {"path":"/tmp","kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736720000,"size":4096}
+  ]
+}

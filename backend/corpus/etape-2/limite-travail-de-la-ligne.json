@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "name": "limite-travail-de-la-ligne",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=$(printf '#%.0s' {1..999}); for i in {1..99}; do echo $X; done > b.sh; echo true >> b.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..500}; do bash b.sh; done; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) arrêt : plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) arrêt : plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 1272,
+        "fnv1a32": "09107596",
+        "first": [
+          {
+            "type": "command_run",
+            "name": "bash"
+          },
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/b.sh"
+          },
+          {
+            "type": "script_run",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/b.sh",
+            "user": "recrue"
+          }
+        ],
+        "last": [
+          {
+            "type": "script_ended",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/b.sh",
+            "user": "recrue"
+          },
+          {
+            "type": "command_run",
+            "name": "bash"
+          },
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/b.sh"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..5}; do bash b.sh; done; echo fini"
+      },
+      "output": {
+        "stdout": "fini\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "fini\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=$(printf '#%.0s' {1..999}); for i in {1..99}; do echo $X; done > b.sh; echo true >> b.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..500}; do bash b.sh; done; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..5}; do bash b.sh; done; echo fini"
+      }
+    ]
+  }
+}

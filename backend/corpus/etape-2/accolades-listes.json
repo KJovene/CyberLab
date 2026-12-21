@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "name": "accolades-listes",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo {a,b}{1,2}"
+      },
+      "output": {
+        "stdout": "a1 a2 b1 b2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a1 a2 b1 b2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo x{a,{b,c}}y {} {a} '{a,b}' {a,b"
+      },
+      "output": {
+        "stdout": "xay xby xcy {} {a} {a,b} {a,b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "xay xby xcy {} {a} {a,b} {a,b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a{,b} {,} {a,b}} {{a,b}"
+      },
+      "output": {
+        "stdout": "a ab a} b} {a {b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a ab a} b} {a {b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo {a\\,b,c} {\"a,b\",c} \"{a,b}\""
+      },
+      "output": {
+        "stdout": "a,b c a,b c {a,b}\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a,b c a,b c {a,b}\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1; echo {$X,2} ${X}{a,b} {a,$(echo b)}"
+      },
+      "output": {
+        "stdout": "1 2 1a 1b a b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1 2 1a 1b a b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo CYBERLAB{un} {a,b"
+      },
+      "output": {
+        "stdout": "CYBERLAB{un} {a,b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "CYBERLAB{un} {a,b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo {a,b}*.txt"
+      },
+      "output": {
+        "stdout": "a*.txt b*.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a*.txt b*.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo {a,b}{1,2}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo x{a,{b,c}}y {} {a} '{a,b}' {a,b"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a{,b} {,} {a,b}} {{a,b}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo {a\\,b,c} {\"a,b\",c} \"{a,b}\""
+      },
+      {
+        "type": "cmd",
+        "line": "X=1; echo {$X,2} ${X}{a,b} {a,$(echo b)}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo CYBERLAB{un} {a,b"
+      },
+      {
+        "type": "cmd",
+        "line": "echo {a,b}*.txt"
+      }
+    ]
+  }
+}

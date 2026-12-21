@@ -1,0 +1,357 @@
+{
+  "version": 1,
+  "name": "su-environnement",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1; export Y=2; cd logs"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "cd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su stagiaire"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Stage-2026"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "stagiaire@kali:/home/recrue/logs$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "stagiaire",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [$X] [$Y] $PWD $OLDPWD; env"
+      },
+      "output": {
+        "stdout": "[1] [2] /home/recrue/logs /home/recrue\nHOME=/home/stagiaire\nUSER=stagiaire\nLOGNAME=stagiaire\nPWD=/home/recrue/logs\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=2\nOLDPWD=/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[1] [2] /home/recrue/logs /home/recrue\nHOME=/home/stagiaire\nUSER=stagiaire\nLOGNAME=stagiaire\nPWD=/home/recrue/logs\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nY=2\nOLDPWD=/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "stagiaire@kali:/home/recrue/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "env"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=3; export Z=4; umask 077"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "stagiaire@kali:/home/recrue/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "umask"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [$X] [$Z]; umask"
+      },
+      "output": {
+        "stdout": "[1] []\n0022\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[1] []\n0022\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "umask"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue/logs# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $USER $LOGNAME $HOME; whoami"
+      },
+      "output": {
+        "stdout": "recrue recrue /root\nroot\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "recrue recrue /root\nroot\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue/logs# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=1; export Y=2; cd logs"
+      },
+      {
+        "type": "cmd",
+        "line": "su stagiaire"
+      },
+      {
+        "type": "cmd",
+        "line": "Stage-2026"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [$X] [$Y] $PWD $OLDPWD; env"
+      },
+      {
+        "type": "cmd",
+        "line": "X=3; export Z=4; umask 077"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [$X] [$Z]; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $USER $LOGNAME $HOME; whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      }
+    ]
+  }
+}

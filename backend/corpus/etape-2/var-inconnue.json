@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "name": "var-inconnue",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a $NOPE b"
+      },
+      "output": {
+        "stdout": "a b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf \"[%s]\" \"$NOPE\" $NOPE; echo"
+      },
+      "output": {
+        "stdout": "[]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf \"[%s]\" \"\" $NOPE\"\"; echo"
+      },
+      "output": {
+        "stdout": "[][]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[][]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $NOPE"
+      },
+      "output": {
+        "stdout": "\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "$NOPE"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "\"$NOPE\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: : command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: : command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": ""
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "$NOPE echo suite"
+      },
+      "output": {
+        "stdout": "suite\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "suite\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo a $NOPE b"
+      },
+      {
+        "type": "cmd",
+        "line": "printf \"[%s]\" \"$NOPE\" $NOPE; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "printf \"[%s]\" \"\" $NOPE\"\"; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $NOPE"
+      },
+      {
+        "type": "cmd",
+        "line": "$NOPE"
+      },
+      {
+        "type": "cmd",
+        "line": "\"$NOPE\""
+      },
+      {
+        "type": "cmd",
+        "line": "$NOPE echo suite"
+      }
+    ]
+  }
+}

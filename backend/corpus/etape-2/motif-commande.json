@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "name": "motif-commande",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ech*"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ech*: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ech*: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ech*"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bin/sans-e*"
+      },
+      "output": {
+        "stdout": "sans\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "sans\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bin/sans-entete.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/sans-entete.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/sans-entete.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/sans-entete.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a > vid*.txt; cat vide.txt"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/vide.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/vide.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a > *.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: *.txt: ambiguous redirect",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: *.txt: ambiguous redirect"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat < logs/a*"
+      },
+      "output": {
+        "stdout": "1\n2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/a.log"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat < logs/*.log"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: logs/*.log: ambiguous redirect",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: logs/*.log: ambiguous redirect"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for f in logs/?.log; do echo $f; done"
+      },
+      "output": {
+        "stdout": "logs/a.log\nlogs/b.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "logs/a.log\nlogs/b.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "ech*"
+      },
+      {
+        "type": "cmd",
+        "line": "bin/sans-e*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a > vid*.txt; cat vide.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a > *.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat < logs/a*"
+      },
+      {
+        "type": "cmd",
+        "line": "cat < logs/*.log"
+      },
+      {
+        "type": "cmd",
+        "line": "for f in logs/?.log; do echo $f; done"
+      }
+    ]
+  }
+}

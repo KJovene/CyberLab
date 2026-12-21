@@ -1,0 +1,315 @@
+{
+  "version": 1,
+  "name": "ps-apres-su",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su - admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "admin@kali:~$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "admin",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -f"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nadmin       1365    1364  0 13:32 pts/0    00:00:00 -bash\nadmin       1366    1365  0 13:32 pts/0    00:00:00 ps -f\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nadmin       1365    1364  0 13:32 pts/0    00:00:00 -bash\nadmin       1366    1365  0 13:32 pts/0    00:00:00 ps -f\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps x"
+      },
+      "output": {
+        "stdout": "    PID TTY      STAT   TIME COMMAND\n   1315 ?        S      0:00 /opt/appli/rapport-nuit.sh\n   1340 pts/7    Ss+    0:00 -bash\n   1365 pts/0    S      0:00 -bash\n   1367 pts/0    R+     0:00 ps x\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY      STAT   TIME COMMAND\n   1315 ?        S      0:00 /opt/appli/rapport-nuit.sh\n   1340 pts/7    Ss+    0:00 -bash\n   1365 pts/0    S      0:00 -bash\n   1367 pts/0    R+     0:00 ps x\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -u appli -s"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          }
+        ]
+      },
+      "prompt": "appli@kali:/home/admin$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "admin",
+          "to": "appli",
+          "via": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -f"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nappli       1369    1368  0 13:32 pts/0    00:00:00 bash\nappli       1370    1369  0 13:32 pts/0    00:00:00 ps -f\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nappli       1369    1368  0 13:32 pts/0    00:00:00 bash\nappli       1370    1369  0 13:32 pts/0    00:00:00 ps -f\n"
+          }
+        ]
+      },
+      "prompt": "appli@kali:/home/admin$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps aux"
+      },
+      "output": {
+        "stdout": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot           1  0.0  0.6 168120 12960 ?        Ss   13:17   0:00 /sbin/init\nroot           2  0.0  0.0      0     0 ?        S    13:17   0:00 [kthreadd]\nroot           3  0.0  0.0      0     0 ?        I<   13:17   0:00 [rcu_gp]\nroot           4  0.0  0.0      0     0 ?        I<   13:17   0:00 [rcu_par_gp]\nroot           5  0.0  0.0      0     0 ?        I<   13:17   0:00 [slub_flushwq]\nroot           6  0.0  0.0      0     0 ?        I<   13:17   0:00 [netns]\nroot           8  0.0  0.0      0     0 ?        I<   13:17   0:00 [kworker/0:0H-events_highpri]\nroot          10  0.0  0.0      0     0 ?        I<   13:17   0:00 [mm_percpu_wq]\nroot          11  0.0  0.0      0     0 ?        I    13:17   0:00 [rcu_tasks_kthread]\nroot          13  0.0  0.0      0     0 ?        S    13:17   0:00 [ksoftirqd/0]\nroot          14  0.0  0.0      0     0 ?        I    13:17   0:00 [rcu_preempt]\nroot          15  0.0  0.0      0     0 ?        S    13:17   0:00 [migration/0]\nroot          17  0.0  0.0      0     0 ?        S    13:17   0:00 [cpuhp/0]\nroot          22  0.0  0.0      0     0 ?        S    13:17   0:00 [kdevtmpfs]\nroot          28  0.0  0.0      0     0 ?        S    13:17   0:00 [kswapd0]\nroot         233  0.0  0.7  41484 14848 ?        Ss   13:17   0:00 /lib/systemd/systemd-journald\nroot         262  0.0  0.3  25476  6464 ?        Ss   13:17   0:00 /lib/systemd/systemd-udevd\nroot         512  0.0  0.1   6608  2732 ?        Ss   13:17   0:00 /usr/sbin/cron -f\nroot         517  0.0  0.3  25324  7988 ?        Ss   13:17   0:00 /lib/systemd/systemd-logind\nroot         540  0.0  0.0   5868  1052 tty1     Ss+  13:17   0:00 /sbin/agetty -o -p -- \\u --noclear - linux\nroot         600  0.0  0.4  15432  9216 ?        Ss   13:17   0:00 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups\nroot         608  0.0  0.2   6644  4688 ?        Ss   13:17   0:00 /usr/sbin/apache2 -k start\nwww-data     609  0.0  0.2 1998736  4344 ?        Sl   13:17   0:00 /usr/sbin/apache2 -k start\nwww-data     610  0.0  0.2 1998736  4344 ?        Sl   13:17   0:00 /usr/sbin/apache2 -k start\nroot         618  0.0  0.0  10348  1584 ?        Ss   13:17   0:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;\nwww-data     619  0.0  0.1  10984  3528 ?        S    13:17   0:00 nginx: worker process\nappli        812  0.4  3.1 116474 62432 ?        Ssl  13:18   0:03 /opt/appli/rendu --port 9000\nappli        813  0.0  0.4  18597  8056 ?        S    13:18   0:00 /opt/appli/rendu --aide\nrecrue      1310 97.3  0.2  11346  4028 ?        R    13:20  11:27 /bin/bash /home/recrue/bin/sauvegarde.sh\nadmin       1315  0.0  0.1   7721  2014 ?        S    13:20   0:00 /opt/appli/rapport-nuit.sh\nrecrue      1322  0.1  0.3  14972  6042 ?        S    13:21   0:00 /usr/local/bin/veilleur --port 7000\nadmin       1340  0.0  0.3  14972  6042 pts/7    Ss+  Dec06   0:00 -bash\nrecrue      1355 12.5  1.2   5000  1200 ?        S    Dec05 520:50 tunnel -L 8081\nrecrue      1356  0.0  0.2  11346  4028 pts/3    Ss   13:31   0:00 bash\nsupervi+    1360  150  0.0   4096     0 ?        R    2025  1000000:10 calcul?long\nroot        1361  0.0  0.0      0     0 ?        S    13:20   0:00 [thread-essai]\nrecrue      1362  0.3  4.4 427016 89404 ?        Sl   13:32   0:00 /usr/bin/qterminal\nrecrue      1363  0.0  0.2   9128  5376 pts/0    Ss   13:32   0:00 bash\nroot        1364  0.0  0.3  10504  4752 pts/0    S+   13:32   0:00 su - admin\nadmin       1365  0.0  0.3   8928  5112 pts/0    S    13:32   0:00 -bash\nroot        1368  0.0  0.3  10504  4752 pts/0    S+   13:32   0:00 sudo -u appli -s\nappli       1369  0.0  0.3   8928  5112 pts/0    S    13:32   0:00 bash\nappli       1371  0.0  0.1  10360  3972 pts/0    R+   13:32   0:00 ps aux\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot           1  0.0  0.6 168120 12960 ?        Ss   13:17   0:00 /sbin/init\nroot           2  0.0  0.0      0     0 ?        S    13:17   0:00 [kthreadd]\nroot           3  0.0  0.0      0     0 ?        I<   13:17   0:00 [rcu_gp]\nroot           4  0.0  0.0      0     0 ?        I<   13:17   0:00 [rcu_par_gp]\nroot           5  0.0  0.0      0     0 ?        I<   13:17   0:00 [slub_flushwq]\nroot           6  0.0  0.0      0     0 ?        I<   13:17   0:00 [netns]\nroot           8  0.0  0.0      0     0 ?        I<   13:17   0:00 [kworker/0:0H-events_highpri]\nroot          10  0.0  0.0      0     0 ?        I<   13:17   0:00 [mm_percpu_wq]\nroot          11  0.0  0.0      0     0 ?        I    13:17   0:00 [rcu_tasks_kthread]\nroot          13  0.0  0.0      0     0 ?        S    13:17   0:00 [ksoftirqd/0]\nroot          14  0.0  0.0      0     0 ?        I    13:17   0:00 [rcu_preempt]\nroot          15  0.0  0.0      0     0 ?        S    13:17   0:00 [migration/0]\nroot          17  0.0  0.0      0     0 ?        S    13:17   0:00 [cpuhp/0]\nroot          22  0.0  0.0      0     0 ?        S    13:17   0:00 [kdevtmpfs]\nroot          28  0.0  0.0      0     0 ?        S    13:17   0:00 [kswapd0]\nroot         233  0.0  0.7  41484 14848 ?        Ss   13:17   0:00 /lib/systemd/systemd-journald\nroot         262  0.0  0.3  25476  6464 ?        Ss   13:17   0:00 /lib/systemd/systemd-udevd\nroot         512  0.0  0.1   6608  2732 ?        Ss   13:17   0:00 /usr/sbin/cron -f\nroot         517  0.0  0.3  25324  7988 ?        Ss   13:17   0:00 /lib/systemd/systemd-logind\nroot         540  0.0  0.0   5868  1052 tty1     Ss+  13:17   0:00 /sbin/agetty -o -p -- \\u --noclear - linux\nroot         600  0.0  0.4  15432  9216 ?        Ss   13:17   0:00 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups\nroot         608  0.0  0.2   6644  4688 ?        Ss   13:17   0:00 /usr/sbin/apache2 -k start\nwww-data     609  0.0  0.2 1998736  4344 ?        Sl   13:17   0:00 /usr/sbin/apache2 -k start\nwww-data     610  0.0  0.2 1998736  4344 ?        Sl   13:17   0:00 /usr/sbin/apache2 -k start\nroot         618  0.0  0.0  10348  1584 ?        Ss   13:17   0:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;\nwww-data     619  0.0  0.1  10984  3528 ?        S    13:17   0:00 nginx: worker process\nappli        812  0.4  3.1 116474 62432 ?        Ssl  13:18   0:03 /opt/appli/rendu --port 9000\nappli        813  0.0  0.4  18597  8056 ?        S    13:18   0:00 /opt/appli/rendu --aide\nrecrue      1310 97.3  0.2  11346  4028 ?        R    13:20  11:27 /bin/bash /home/recrue/bin/sauvegarde.sh\nadmin       1315  0.0  0.1   7721  2014 ?        S    13:20   0:00 /opt/appli/rapport-nuit.sh\nrecrue      1322  0.1  0.3  14972  6042 ?        S    13:21   0:00 /usr/local/bin/veilleur --port 7000\nadmin       1340  0.0  0.3  14972  6042 pts/7    Ss+  Dec06   0:00 -bash\nrecrue      1355 12.5  1.2   5000  1200 ?        S    Dec05 520:50 tunnel -L 8081\nrecrue      1356  0.0  0.2  11346  4028 pts/3    Ss   13:31   0:00 bash\nsupervi+    1360  150  0.0   4096     0 ?        R    2025  1000000:10 calcul?long\nroot        1361  0.0  0.0      0     0 ?        S    13:20   0:00 [thread-essai]\nrecrue      1362  0.3  4.4 427016 89404 ?        Sl   13:32   0:00 /usr/bin/qterminal\nrecrue      1363  0.0  0.2   9128  5376 pts/0    Ss   13:32   0:00 bash\nroot        1364  0.0  0.3  10504  4752 pts/0    S+   13:32   0:00 su - admin\nadmin       1365  0.0  0.3   8928  5112 pts/0    S    13:32   0:00 -bash\nroot        1368  0.0  0.3  10504  4752 pts/0    S+   13:32   0:00 sudo -u appli -s\nappli       1369  0.0  0.3   8928  5112 pts/0    S    13:32   0:00 bash\nappli       1371  0.0  0.1  10360  3972 pts/0    R+   13:32   0:00 ps aux\n"
+          }
+        ]
+      },
+      "prompt": "appli@kali:/home/admin$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "logout\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "logout\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -ef"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nroot           1       0  0 13:17 ?        00:00:00 /sbin/init\nroot           2       0  0 13:17 ?        00:00:00 [kthreadd]\nroot           3       2  0 13:17 ?        00:00:00 [rcu_gp]\nroot           4       2  0 13:17 ?        00:00:00 [rcu_par_gp]\nroot           5       2  0 13:17 ?        00:00:00 [slub_flushwq]\nroot           6       2  0 13:17 ?        00:00:00 [netns]\nroot           8       2  0 13:17 ?        00:00:00 [kworker/0:0H-events_highpri]\nroot          10       2  0 13:17 ?        00:00:00 [mm_percpu_wq]\nroot          11       2  0 13:17 ?        00:00:00 [rcu_tasks_kthread]\nroot          13       2  0 13:17 ?        00:00:00 [ksoftirqd/0]\nroot          14       2  0 13:17 ?        00:00:00 [rcu_preempt]\nroot          15       2  0 13:17 ?        00:00:00 [migration/0]\nroot          17       2  0 13:17 ?        00:00:00 [cpuhp/0]\nroot          22       2  0 13:17 ?        00:00:00 [kdevtmpfs]\nroot          28       2  0 13:17 ?        00:00:00 [kswapd0]\nroot         233       1  0 13:17 ?        00:00:00 /lib/systemd/systemd-journald\nroot         262       1  0 13:17 ?        00:00:00 /lib/systemd/systemd-udevd\nroot         512       1  0 13:17 ?        00:00:00 /usr/sbin/cron -f\nroot         517       1  0 13:17 ?        00:00:00 /lib/systemd/systemd-logind\nroot         540       1  0 13:17 tty1     00:00:00 /sbin/agetty -o -p -- \\u --noclear - linux\nroot         600       1  0 13:17 ?        00:00:00 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups\nroot         608       1  0 13:17 ?        00:00:00 /usr/sbin/apache2 -k start\nwww-data     609     608  0 13:17 ?        00:00:00 /usr/sbin/apache2 -k start\nwww-data     610     608  0 13:17 ?        00:00:00 /usr/sbin/apache2 -k start\nroot         618       1  0 13:17 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;\nwww-data     619     618  0 13:17 ?        00:00:00 nginx: worker process\nappli        812       1  0 13:18 ?        00:00:03 /opt/appli/rendu --port 9000\nappli        813     812  0 13:18 ?        00:00:00 /opt/appli/rendu --aide\nrecrue      1310       1 97 13:20 ?        00:11:30 /bin/bash /home/recrue/bin/sauvegarde.sh\nadmin       1315       1  0 13:20 ?        00:00:00 /opt/appli/rapport-nuit.sh\nrecrue      1322       1  0 13:21 ?        00:00:00 /usr/local/bin/veilleur --port 7000\nadmin       1340       1  0 Dec06 pts/7    00:00:00 -bash\nrecrue      1355    1310 12 Dec05 ?        08:40:51 tunnel -L 8081\nrecrue      1356       1  0 13:31 pts/3    00:00:00 bash\nsupervi+    1360       1 99 2025  ?        694-10:40:15 calcul?long\nroot        1361       1  0 13:20 ?        00:00:00 [thread-essai]\nrecrue      1362       1  0 13:32 ?        00:00:00 /usr/bin/qterminal\nrecrue      1363    1362  0 13:32 pts/0    00:00:00 bash\nrecrue      1372    1363  0 13:32 pts/0    00:00:00 ps -ef\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nroot           1       0  0 13:17 ?        00:00:00 /sbin/init\nroot           2       0  0 13:17 ?        00:00:00 [kthreadd]\nroot           3       2  0 13:17 ?        00:00:00 [rcu_gp]\nroot           4       2  0 13:17 ?        00:00:00 [rcu_par_gp]\nroot           5       2  0 13:17 ?        00:00:00 [slub_flushwq]\nroot           6       2  0 13:17 ?        00:00:00 [netns]\nroot           8       2  0 13:17 ?        00:00:00 [kworker/0:0H-events_highpri]\nroot          10       2  0 13:17 ?        00:00:00 [mm_percpu_wq]\nroot          11       2  0 13:17 ?        00:00:00 [rcu_tasks_kthread]\nroot          13       2  0 13:17 ?        00:00:00 [ksoftirqd/0]\nroot          14       2  0 13:17 ?        00:00:00 [rcu_preempt]\nroot          15       2  0 13:17 ?        00:00:00 [migration/0]\nroot          17       2  0 13:17 ?        00:00:00 [cpuhp/0]\nroot          22       2  0 13:17 ?        00:00:00 [kdevtmpfs]\nroot          28       2  0 13:17 ?        00:00:00 [kswapd0]\nroot         233       1  0 13:17 ?        00:00:00 /lib/systemd/systemd-journald\nroot         262       1  0 13:17 ?        00:00:00 /lib/systemd/systemd-udevd\nroot         512       1  0 13:17 ?        00:00:00 /usr/sbin/cron -f\nroot         517       1  0 13:17 ?        00:00:00 /lib/systemd/systemd-logind\nroot         540       1  0 13:17 tty1     00:00:00 /sbin/agetty -o -p -- \\u --noclear - linux\nroot         600       1  0 13:17 ?        00:00:00 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups\nroot         608       1  0 13:17 ?        00:00:00 /usr/sbin/apache2 -k start\nwww-data     609     608  0 13:17 ?        00:00:00 /usr/sbin/apache2 -k start\nwww-data     610     608  0 13:17 ?        00:00:00 /usr/sbin/apache2 -k start\nroot         618       1  0 13:17 ?        00:00:00 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;\nwww-data     619     618  0 13:17 ?        00:00:00 nginx: worker process\nappli        812       1  0 13:18 ?        00:00:03 /opt/appli/rendu --port 9000\nappli        813     812  0 13:18 ?        00:00:00 /opt/appli/rendu --aide\nrecrue      1310       1 97 13:20 ?        00:11:30 /bin/bash /home/recrue/bin/sauvegarde.sh\nadmin       1315       1  0 13:20 ?        00:00:00 /opt/appli/rapport-nuit.sh\nrecrue      1322       1  0 13:21 ?        00:00:00 /usr/local/bin/veilleur --port 7000\nadmin       1340       1  0 Dec06 pts/7    00:00:00 -bash\nrecrue      1355    1310 12 Dec05 ?        08:40:51 tunnel -L 8081\nrecrue      1356       1  0 13:31 pts/3    00:00:00 bash\nsupervi+    1360       1 99 2025  ?        694-10:40:15 calcul?long\nroot        1361       1  0 13:20 ?        00:00:00 [thread-essai]\nrecrue      1362       1  0 13:32 ?        00:00:00 /usr/bin/qterminal\nrecrue      1363    1362  0 13:32 pts/0    00:00:00 bash\nrecrue      1372    1363  0 13:32 pts/0    00:00:00 ps -ef\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su - admin"
+      },
+      {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -f"
+      },
+      {
+        "type": "cmd",
+        "line": "ps x"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -u appli -s"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -f"
+      },
+      {
+        "type": "cmd",
+        "line": "ps aux"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -ef"
+      }
+    ]
+  }
+}

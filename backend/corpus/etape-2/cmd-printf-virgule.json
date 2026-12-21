@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "name": "cmd-printf-virgule",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%.0f %.0f %.1f %.2f %.0e|\\n' 2.5 3.5 0.25 0.125 25"
+      },
+      "output": {
+        "stdout": "2 4 0.2 0.12 2e+01|\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "2 4 0.2 0.12 2e+01|\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%g %g %g %G %e %#g %+.3f\\n' 1e20 100000 0.0001 1e-10 0 1 3.14159"
+      },
+      "output": {
+        "stdout": "1e+20 100000 0.0001 1E-10 0.000000e+00 1.00000 +3.142\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1e+20 100000 0.0001 1E-10 0.000000e+00 1.00000 +3.142\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%f %f %g %F\\n' inf -inf nan inf"
+      },
+      "output": {
+        "stdout": "inf -inf nan INF\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "inf -inf nan INF\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%f %f\\n' abc 0x10"
+      },
+      "output": {
+        "stdout": "0.000000 16.000000\n",
+        "stderr": "bash: printf: abc: invalid number",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: abc: invalid number"
+          },
+          {
+            "stream": "stdout",
+            "text": "0.000000 16.000000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%.20f %.30g\\n' 0.1 0.1"
+      },
+      "output": {
+        "stdout": "0.10000000000000000555 0.100000000000000005551115123126\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0.10000000000000000555 0.100000000000000005551115123126\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%08.3f|%-9.2f|%+f\\n' -3.14159 2 0"
+      },
+      "output": {
+        "stdout": "-003.142|2.00     |+0.000000\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "-003.142|2.00     |+0.000000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%.3f\\n' 1e22 -0 .5 5."
+      },
+      "output": {
+        "stdout": "10000000000000000000000.000\n-0.000\n0.500\n5.000\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "10000000000000000000000.000\n-0.000\n0.500\n5.000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%.40f\\n' 1e-30"
+      },
+      "output": {
+        "stdout": "0.0000000000000000000000000000010000000000\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0.0000000000000000000000000000010000000000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "printf '%.0f %.0f %.1f %.2f %.0e|\\n' 2.5 3.5 0.25 0.125 25"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%g %g %g %G %e %#g %+.3f\\n' 1e20 100000 0.0001 1e-10 0 1 3.14159"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%f %f %g %F\\n' inf -inf nan inf"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%f %f\\n' abc 0x10"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%.20f %.30g\\n' 0.1 0.1"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%08.3f|%-9.2f|%+f\\n' -3.14159 2 0"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%.3f\\n' 1e22 -0 .5 5."
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%.40f\\n' 1e-30"
+      }
+    ]
+  }
+}

@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "name": "su-saisie-de-commandes",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo avant"
+      },
+      "output": {
+        "stdout": "avant\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "avant\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo piège > /tmp/x; whoami"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: Authentication failure",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!!"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: Authentication failure",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": " Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: Authentication failure",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /tmp/x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /tmp/x: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /tmp/x: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "history"
+      },
+      "output": {
+        "stdout": "    1  echo avant\n    2  su admin\n    3  su admin\n    4  su admin\n    5  cat /tmp/x\n    6  history\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    1  echo avant\n    2  su admin\n    3  su admin\n    4  su admin\n    5  cat /tmp/x\n    6  history\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "history"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo avant"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "echo piège > /tmp/x; whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "!!"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": " Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /tmp/x"
+      },
+      {
+        "type": "cmd",
+        "line": "history"
+      }
+    ]
+  }
+}

@@ -1,0 +1,360 @@
+{
+  "version": 1,
+  "name": "mots-decoupage",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "L=\"a  b   c\""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '<%s>' $L; echo"
+      },
+      "output": {
+        "stdout": "<a><b><c>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a><b><c>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '<%s>' \"$L\"; echo"
+      },
+      "output": {
+        "stdout": "<a  b   c>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a  b   c>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "IFS=,; L=x,y,,z; printf '<%s>' $L; echo"
+      },
+      "output": {
+        "stdout": "<x><y><><z>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<x><y><><z>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '<%s>' ,$L,; echo"
+      },
+      "output": {
+        "stdout": "<,x><y><><z,>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<,x><y><><z,>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "IFS=\" ,\"; L=\"a , b,c  d\"; printf '<%s>' $L; echo"
+      },
+      "output": {
+        "stdout": "<a><b><c><d>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a><b><c><d>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "IFS=; L='a b'; printf '<%s>' $L; echo"
+      },
+      "output": {
+        "stdout": "<a b>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a b>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset IFS; printf '<%s>' $L; echo"
+      },
+      "output": {
+        "stdout": "<a><b>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a><b>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "T=$'a\\tb\\nd'; printf '<%s>' $T; echo"
+      },
+      "output": {
+        "stdout": "<a><b><d>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a><b><d>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "V=' a '; printf '<%s>' x$V'y'; echo"
+      },
+      "output": {
+        "stdout": "<x><a><y>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<x><a><y>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "L=\"a  b   c\""
+      },
+      {
+        "type": "cmd",
+        "line": "printf '<%s>' $L; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '<%s>' \"$L\"; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "IFS=,; L=x,y,,z; printf '<%s>' $L; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '<%s>' ,$L,; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "IFS=\" ,\"; L=\"a , b,c  d\"; printf '<%s>' $L; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "IFS=; L='a b'; printf '<%s>' $L; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "unset IFS; printf '<%s>' $L; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "T=$'a\\tb\\nd'; printf '<%s>' $T; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "V=' a '; printf '<%s>' x$V'y'; echo"
+      }
+    ]
+  }
+}

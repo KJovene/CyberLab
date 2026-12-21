@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "name": "boucle-redirections",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for x in 1 2; do echo $x; done > f; cat f"
+      },
+      "output": {
+        "stdout": "1\n2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for x in b a; do echo $x; done | cat -n"
+      },
+      "output": {
+        "stdout": "     1\tb\n     2\ta\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\tb\n     2\ta\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for f in mission.txt absent; do cat $f; echo; done"
+      },
+      "output": {
+        "stdout": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\n\n\n",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\n\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2; do cat; done < hotes.txt"
+      },
+      "output": {
+        "stdout": "10.10.0.10\n10.10.0.99\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "10.10.0.10\n10.10.0.99\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo un | for i in 1 2; do cat -n; done"
+      },
+      "output": {
+        "stdout": "     1\tun\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\tun\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; do echo a; done > nope/x; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "bash: nope/x: No such file or directory",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: nope/x: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; do cat absent; done 2>&1 | cat -n"
+      },
+      "output": {
+        "stdout": "     1\tcat: absent: No such file or directory\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\tcat: absent: No such file or directory\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2; do echo $i; done >> f 2>&1; cat f"
+      },
+      "output": {
+        "stdout": "1\n2\n1\n2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n2\n1\n2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "for x in 1 2; do echo $x; done > f; cat f"
+      },
+      {
+        "type": "cmd",
+        "line": "for x in b a; do echo $x; done | cat -n"
+      },
+      {
+        "type": "cmd",
+        "line": "for f in mission.txt absent; do cat $f; echo; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2; do cat; done < hotes.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "echo un | for i in 1 2; do cat -n; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; do echo a; done > nope/x; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; do cat absent; done 2>&1 | cat -n"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2; do echo $i; done >> f 2>&1; cat f"
+      }
+    ]
+  }
+}

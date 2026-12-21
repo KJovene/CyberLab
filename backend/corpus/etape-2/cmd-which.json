@@ -1,0 +1,394 @@
+{
+  "version": 1,
+  "name": "cmd-which",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which cat id curl submit"
+      },
+      "output": {
+        "stdout": "/usr/bin/cat\n/usr/bin/id\n/usr/bin/curl\n/usr/local/bin/submit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/usr/bin/cat\n/usr/bin/id\n/usr/bin/curl\n/usr/local/bin/submit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which -a cat outil"
+      },
+      "output": {
+        "stdout": "/usr/bin/cat\n/bin/cat\n/usr/local/bin/outil\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/usr/bin/cat\n/bin/cat\n/usr/local/bin/outil\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which cd; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which absent cat; echo $?"
+      },
+      "output": {
+        "stdout": "/usr/bin/cat\n1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/usr/bin/cat\n1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which -s cat; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which -z cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Illegal option -z\nUsage: /usr/bin/which [-as] args",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "Illegal option -z\nUsage: /usr/bin/which [-as] args"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "PATH=/home/recrue/bin:$PATH; which modele.sh cat"
+      },
+      "output": {
+        "stdout": "/home/recrue/bin/modele.sh\n/usr/bin/cat\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue/bin/modele.sh\n/usr/bin/cat\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "PATH=bin::.; which modele.sh sans-x.sh; echo $?"
+      },
+      "output": {
+        "stdout": "bin/modele.sh\n1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "bin/modele.sh\n1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which ./bin/modele.sh /bin/cat bin/absent"
+      },
+      "output": {
+        "stdout": "./bin/modele.sh\n/bin/cat\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "./bin/modele.sh\n/bin/cat\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "PATH=/nope; which cat; type cat; cat vide.txt; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "bash: type: cat: not found",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: type: cat: not found"
+          },
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "type"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/vide.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "outil"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: outil: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: outil: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "outil"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "which cat id curl submit"
+      },
+      {
+        "type": "cmd",
+        "line": "which -a cat outil"
+      },
+      {
+        "type": "cmd",
+        "line": "which cd; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "which absent cat; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "which"
+      },
+      {
+        "type": "cmd",
+        "line": "which -s cat; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "which -z cat"
+      },
+      {
+        "type": "cmd",
+        "line": "PATH=/home/recrue/bin:$PATH; which modele.sh cat"
+      },
+      {
+        "type": "cmd",
+        "line": "PATH=bin::.; which modele.sh sans-x.sh; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "which ./bin/modele.sh /bin/cat bin/absent"
+      },
+      {
+        "type": "cmd",
+        "line": "PATH=/nope; which cat; type cat; cat vide.txt; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "outil"
+      }
+    ]
+  }
+}

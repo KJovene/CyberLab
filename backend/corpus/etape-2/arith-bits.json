@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "name": "arith-bits",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((6&3)) $((6|3)) $((6^3)) $((~5)) $((1<<4)) $((256>>4)) $((-8>>1))"
+      },
+      "output": {
+        "stdout": "2 7 5 -6 16 16 -4\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "2 7 5 -6 16 16 -4\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((1<<63)) $((1<<64)) $((1<<-1)) $((5&3|4^1))"
+      },
+      "output": {
+        "stdout": "-9223372036854775808 1 -9223372036854775808 5\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "-9223372036854775808 1 -9223372036854775808 5\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo $((6&3)) $((6|3)) $((6^3)) $((~5)) $((1<<4)) $((256>>4)) $((-8>>1))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((1<<63)) $((1<<64)) $((1<<-1)) $((5&3|4^1))"
+      }
+    ]
+  }
+}

@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "name": "sudoers-regles-ecartees",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf 'Defaults:recrue !lecture\\nDefaults>root x\\nrecrue ALL=(ALL) NOPASSWD: id\\n!recrue ALL=ALL\\nADMINS ALL=ALL\\nrecrue ALL=NOPASSWD: /usr/bin/id\\n+res ALL=ALL\\nrecrue ALL=(OPS) ALL\\n' > /etc/sudoers"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 1 : « Defaults:recrue » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 2 : « Defaults>root » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « id » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 4 : négation « !recrue »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 5 : alias « ADMINS »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 7 : nom « +res »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 8 : alias « OPS »)",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 1 : « Defaults:recrue » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 2 : « Defaults>root » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « id » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 4 : négation « !recrue »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 5 : alias « ADMINS »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 7 : nom « +res »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 8 : alias « OPS »)"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      "output": {
+        "stdout": "User recrue may run the following commands on kali:\n    (root) NOPASSWD: /usr/bin/id\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 1 : « Defaults:recrue » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 2 : « Defaults>root » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « id » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 4 : négation « !recrue »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 5 : alias « ADMINS »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 7 : nom « +res »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 8 : alias « OPS »)",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 1 : « Defaults:recrue » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 2 : « Defaults>root » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « id » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 4 : négation « !recrue »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 5 : alias « ADMINS »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 7 : nom « +res »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 8 : alias « OPS »)"
+          },
+          {
+            "stream": "stdout",
+            "text": "User recrue may run the following commands on kali:\n    (root) NOPASSWD: /usr/bin/id\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo whoami"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 1 : « Defaults:recrue » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 2 : « Defaults>root » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « id » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 4 : négation « !recrue »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 5 : alias « ADMINS »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 7 : nom « +res »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 8 : alias « OPS »)",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 1 : « Defaults:recrue » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 2 : « Defaults>root » non simulé)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 3 : commande « id » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 4 : négation « !recrue »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 5 : alias « ADMINS »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 7 : nom « +res »)\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 8 : alias « OPS »)"
+          }
+        ],
+        "masked": true
+      },
+      "prompt": "[sudo] password for recrue: ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "recrue"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Sorry, user recrue is not allowed to execute '/usr/bin/whoami' as root on kali.",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo",
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "printf 'Defaults:recrue !lecture\\nDefaults>root x\\nrecrue ALL=(ALL) NOPASSWD: id\\n!recrue ALL=ALL\\nADMINS ALL=ALL\\nrecrue ALL=NOPASSWD: /usr/bin/id\\n+res ALL=ALL\\nrecrue ALL=(OPS) ALL\\n' > /etc/sudoers"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "recrue"
+      }
+    ]
+  }
+}

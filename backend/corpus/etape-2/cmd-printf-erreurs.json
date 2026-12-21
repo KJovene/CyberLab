@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "name": "cmd-printf-erreurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "printf: usage: printf [-v var] format [arguments]",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "printf: usage: printf [-v var] format [arguments]"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%z\\n' a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: printf: `z': invalid format character",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: `z': invalid format character"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf 'a%' b"
+      },
+      "output": {
+        "stdout": "a",
+        "stderr": "bash: printf: `': invalid format character",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: `': invalid format character"
+          },
+          {
+            "stream": "stdout",
+            "text": "a"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d %q\\n' x y"
+      },
+      "output": {
+        "stdout": "0 ",
+        "stderr": "bash: printf: x: invalid number\nbash: printf: `q': invalid format character",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: x: invalid number\nbash: printf: `q': invalid format character"
+          },
+          {
+            "stream": "stdout",
+            "text": "0 "
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf -v x a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "printf: option '-v' non simulée dans CyberLab. Tape « man printf » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "printf: option '-v' non simulée dans CyberLab. Tape « man printf » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf --"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "printf: usage: printf [-v var] format [arguments]",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "printf: usage: printf [-v var] format [arguments]"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '\\x41\\102\\e[0m\\q\\n' | cat -v"
+      },
+      "output": {
+        "stdout": "AB^[[0m\\q\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "AB^[[0m\\q\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%5'"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: printf: `5': invalid format character",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: `5': invalid format character"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%s\\n' \"$(printf 'a\\nb')\""
+      },
+      "output": {
+        "stdout": "a\nb\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\nb\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "printf"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%z\\n' a"
+      },
+      {
+        "type": "cmd",
+        "line": "printf 'a%' b"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d %q\\n' x y"
+      },
+      {
+        "type": "cmd",
+        "line": "printf -v x a"
+      },
+      {
+        "type": "cmd",
+        "line": "printf --"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '\\x41\\102\\e[0m\\q\\n' | cat -v"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%5'"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%s\\n' \"$(printf 'a\\nb')\""
+      }
+    ]
+  }
+}

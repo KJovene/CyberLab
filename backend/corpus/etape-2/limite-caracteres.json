@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "name": "limite-caracteres",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=$(printf '%01000000d' 0); echo ${#X}"
+      },
+      "output": {
+        "stdout": "1000000\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1000000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $X $X > /dev/null; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de caractères produits par le développement d'une commande limité à 1048576",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de caractères produits par le développement d'une commande limité à 1048576"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo {1..100}$X > /dev/null"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de caractères produits par le développement d'une commande limité à 1048576",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de caractères produits par le développement d'une commande limité à 1048576"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Y=$X$X; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de caractères produits par le développement d'une commande limité à 1048576",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de caractères produits par le développement d'une commande limité à 1048576"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${#Y}"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat < /dev/null > ${X}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 1000026,
+          "fnv1a32": "bfaea118",
+          "start": "bash: 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "end": "00000000000000000000000000000000000000000000000000000000000000000000000000000000: File name too long"
+        },
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 1000026,
+              "fnv1a32": "bfaea118",
+              "start": "bash: 0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "end": "00000000000000000000000000000000000000000000000000000000000000000000000000000000: File name too long"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=$(printf '%01000000d' 0); echo ${#X}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $X $X > /dev/null; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "echo {1..100}$X > /dev/null"
+      },
+      {
+        "type": "cmd",
+        "line": "Y=$X$X; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${#Y}"
+      },
+      {
+        "type": "cmd",
+        "line": "cat < /dev/null > ${X}"
+      }
+    ]
+  }
+}

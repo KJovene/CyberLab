@@ -2,28 +2,34 @@
  * Corpus de référence de la refonte : le moteur TypeScript joue chaque scénario et enregistre ses résultats
  * exacts, que le moteur Rust doit reproduire (natif et WebAssembly).
  *
- *   npm run corpus         régénère `backend/corpus/etape-1/`
+ *   npm run corpus         régénère les dossiers `etape-*` de `backend/corpus/`
  *   npm run corpus:check   échoue si un fichier n'est pas à jour
  */
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { GameEvent } from "@/engine/events/eventLog";
-import { MissionRun } from "@/engine/game/missionRun";
+import { MissionRun, type FileWriteResult } from "@/engine/game/missionRun";
 import type { MissionDefinition } from "@/engine/game/missionTypes";
 import { asRunAction, type SavedAction } from "@/engine/game/runActions";
 import { mergeCapturedRun, progressXp } from "@/engine/game/scoring";
 import type { ExecOutput } from "@/engine/shell/session";
 import { getMission } from "@/missions";
+import { shortList, shortOutput } from "./compact";
 import type { Scenario } from "./scenario";
 import { SCENARIOS } from "./scenarios";
+import { STAGE2_SCENARIOS } from "./stage2";
+import { TRIAL_MISSION } from "./trial/mission";
+import { worldState } from "./trial/state";
+import { recordFileSuite, serializeFileSuite } from "./vfs/record";
+import { FILE_SUITES } from "./vfs/suites";
 
 export type HintOutput = { objectiveLabel: string; level: number; text: string } | null;
 
 export type CorpusStep = {
   action: SavedAction;
   /** `null` : action sans sortie (type inconnu), ou indice refusé. */
-  output: ExecOutput | HintOutput;
+  output: ExecOutput | HintOutput | FileWriteResult;
   /** Invite après l'action. */
   prompt: string;
   /** Événements ajoutés au journal par l'action, dans l'ordre. */
@@ -51,15 +57,13 @@ export type CorpusFile = {
   };
 };
 
-export const CORPUS_DIR = fileURLToPath(new URL("../../backend/corpus/etape-1", import.meta.url));
-
 /** Date de début des scénarios qui n'en imposent pas. */
 const DEFAULT_STARTED_AT = "2026-12-08T13:32:00.000Z";
 
 /** Partie en cours d'enregistrement : joue les actions une à une par l'interface publique de `MissionRun`. */
 export class Recorder {
   private readonly startedAt: Date;
-  private run: MissionRun;
+  run: MissionRun;
 
   constructor(
     private readonly def: MissionDefinition,
@@ -83,6 +87,10 @@ export class Recorder {
         return this.run.execute(known.line);
       case "hint":
         return this.run.requestHint();
+      case "interrupt":
+        return this.run.interrupt();
+      case "file-write":
+        return this.run.writeFile(known.path, known.content);
       default:
         throw new Error(`Action « ${known.type} » : pas portée à cette étape, elle n'a pas sa place dans ce corpus.`);
     }
@@ -90,13 +98,19 @@ export class Recorder {
 
   /**
    * Action de type inconnu, ou mal formée : seule une sauvegarde relue peut en contenir. La partie est donc
-   * restaurée depuis son journal suivi de cette action, comme à la réouverture d'une mission.
+   * restaurée depuis son journal suivi de cette action, comme à la réouverture d'une mission. Même au milieu d'un
+   * mot de passe ou après une ligne arrêtée, elle doit retrouver le même monde et la même invite.
    */
   private insertForeign(action: SavedAction): null {
-    const events = this.run.events.all().length;
-    this.run = MissionRun.restore(this.def, [...this.run.actions(), action], { startedAt: this.startedAt });
-    if (this.run.events.all().length !== events) throw new Error("La partie restaurée diffère de la partie jouée.");
+    const before = worldState(this.run);
+    this.run = this.replay([...this.run.actions(), action]);
+    if (worldState(this.run) !== before) throw new Error("La partie restaurée diffère de la partie jouée.");
     return null;
+  }
+
+  /** La même partie, rejouée d'un coup depuis un journal. */
+  replay(actions: readonly SavedAction[]): MissionRun {
+    return MissionRun.restore(this.def, actions, { startedAt: this.startedAt });
   }
 
   final(): CorpusFile["final"] {
@@ -117,61 +131,79 @@ export class Recorder {
   }
 }
 
-export function recordScenario(scenario: Scenario): CorpusFile {
-  const def = getMission(scenario.mission);
-  if (!def) throw new Error(`Mission inconnue : ${scenario.mission}`);
+function missionOf(id: string): MissionDefinition {
+  const mission = id === TRIAL_MISSION.id ? TRIAL_MISSION : getMission(id);
+  if (!mission) throw new Error(`Mission inconnue : ${id}`);
+  return mission;
+}
+
+/** Joue un scénario ; `recorder` donne la partie telle qu'elle est à la fin. */
+export function playScenario(scenario: Scenario): { recorder: Recorder; file: CorpusFile } {
   const startedAt = scenario.startedAt ?? DEFAULT_STARTED_AT;
-  const recorder = new Recorder(def, startedAt);
-  const steps = scenario.actions.map((a) => recorder.step(a));
-  return { version: 1, name: scenario.name, mission: scenario.mission, startedAt, steps, final: recorder.final() };
+  const recorder = new Recorder(missionOf(scenario.mission), startedAt);
+  const steps = scenario.actions.map((action) => recorder.step(action));
+  return { recorder, file: { version: 1, name: scenario.name, mission: scenario.mission, startedAt, steps, final: recorder.final() } };
 }
 
+export const recordScenario = (scenario: Scenario): CorpusFile => playScenario(scenario).file;
+
+/** JSON d'une partie ; les très gros résultats y sont en forme courte (`compact.ts`). */
 export function serializeCorpusFile(file: CorpusFile): string {
-  return `${JSON.stringify(file, null, 2)}\n`;
+  const steps = file.steps.map((step) => ({ ...step, output: shortOutput(step.output), events: shortList(step.events) }));
+  return `${JSON.stringify({ ...file, steps }, null, 2)}\n`;
 }
 
-/** Contenu attendu du dossier du corpus : nom de fichier → JSON. */
-function expectedFiles(): Map<string, string> {
-  return new Map(SCENARIOS.map((s) => [`${s.name}.json`, serializeCorpusFile(recordScenario(s))]));
+const scenarioFiles = (scenarios: readonly Scenario[]) => () => new Map(scenarios.map((s) => [`${s.name}.json`, serializeCorpusFile(recordScenario(s))]));
+
+/** Dossiers du corpus, et leur contenu attendu : nom de fichier → JSON. */
+export const PARTS: readonly { folder: string; files: () => Map<string, string> }[] = [
+  { folder: "etape-1", files: scenarioFiles(SCENARIOS) },
+  { folder: "etape-2", files: scenarioFiles(STAGE2_SCENARIOS) },
+  { folder: "etape-2-fichiers", files: () => new Map(FILE_SUITES.map((s) => [`${s.name}.json`, serializeFileSuite(recordFileSuite(s))])) },
+];
+
+export const corpusFolder = (folder: string) => fileURLToPath(new URL(`../../backend/corpus/${folder}`, import.meta.url));
+
+function existingFiles(directory: string): string[] {
+  return existsSync(directory) ? readdirSync(directory).filter((f) => f.endsWith(".json")) : [];
 }
 
-function existingFiles(): string[] {
-  return readdirSync(CORPUS_DIR).filter((f) => f.endsWith(".json"));
-}
-
-/** Écarts entre le dossier et les scénarios (vide : à jour). */
+/** Écarts entre les dossiers et les scénarios (vide : à jour). */
 export function checkCorpus(): string[] {
-  const expected = expectedFiles();
-  const existing = new Set(existingFiles());
-  return [
-    ...[...expected].flatMap(([name, json]) => {
-      if (!existing.has(name)) return [`${name} : absent`];
-      return readFileSync(path.join(CORPUS_DIR, name), "utf8") === json ? [] : [`${name} : pas à jour`];
-    }),
-    ...[...existing].filter((name) => !expected.has(name)).map((name) => `${name} : sans scénario`),
-  ];
+  return PARTS.flatMap(({ folder, files }) => {
+    const directory = corpusFolder(folder);
+    const expected = files();
+    const existing = new Set(existingFiles(directory));
+    return [
+      ...[...expected].flatMap(([name, json]) => {
+        if (!existing.has(name)) return [`${folder}/${name} : absent`];
+        return readFileSync(path.join(directory, name), "utf8") === json ? [] : [`${folder}/${name} : pas à jour`];
+      }),
+      ...[...existing].filter((name) => !expected.has(name)).map((name) => `${folder}/${name} : sans scénario`),
+    ];
+  });
 }
 
-/** Réécrit le dossier (les fichiers sans scénario sont retirés) ; renvoie le nombre de fichiers. */
-export function writeCorpus(): number {
-  mkdirSync(CORPUS_DIR, { recursive: true });
-  const expected = expectedFiles();
-  for (const name of existingFiles()) if (!expected.has(name)) rmSync(path.join(CORPUS_DIR, name));
-  for (const [name, json] of expected) writeFileSync(path.join(CORPUS_DIR, name), json);
-  return expected.size;
+/** Réécrit les dossiers (les fichiers sans scénario sont retirés). */
+export function writeCorpus(): void {
+  for (const { folder, files } of PARTS) {
+    const directory = corpusFolder(folder);
+    mkdirSync(directory, { recursive: true });
+    const expected = files();
+    for (const name of existingFiles(directory)) if (!expected.has(name)) rmSync(path.join(directory, name));
+    for (const [name, json] of expected) writeFileSync(path.join(directory, name), json);
+    console.log(`${expected.size} fichiers enregistrés dans ${directory}`);
+  }
 }
 
 function main(args: string[]): void {
-  if (!args.includes("--check")) {
-    console.log(`${writeCorpus()} scénarios enregistrés dans ${CORPUS_DIR}`);
-    return;
-  }
+  if (!args.includes("--check")) return writeCorpus();
   const problems = checkCorpus();
   for (const p of problems) console.error(p);
   if (problems.length > 0) {
     console.error("Corpus pas à jour : lance « npm run corpus ».");
     process.exitCode = 1;
-  } else console.log(`Corpus à jour (${SCENARIOS.length} scénarios).`);
+  } else console.log(`Corpus à jour (${SCENARIOS.length + STAGE2_SCENARIOS.length} scénarios, ${FILE_SUITES.length} suites de fichiers).`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

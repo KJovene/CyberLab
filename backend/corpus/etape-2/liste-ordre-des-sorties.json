@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "name": "liste-ordre-des-sorties",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent; echo x"
+      },
+      "output": {
+        "stdout": "x\n",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a; cat absent; echo b"
+      },
+      "output": {
+        "stdout": "a\nb\n",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a; echo b; cat x; cat y"
+      },
+      "output": {
+        "stdout": "a\nb\n",
+        "stderr": "cat: x: No such file or directory\ncat: y: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\nb\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "cat: x: No such file or directory\ncat: y: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt absent vide.txt"
+      },
+      "output": {
+        "stdout": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\n",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          },
+          {
+            "stream": "stdout",
+            "text": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/vide.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -n a; echo b >&2; echo c"
+      },
+      "output": {
+        "stdout": "ac\n",
+        "stderr": "b",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a"
+          },
+          {
+            "stream": "stderr",
+            "text": "b"
+          },
+          {
+            "stream": "stdout",
+            "text": "c\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat absent; echo x"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a; cat absent; echo b"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a; echo b; cat x; cat y"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt absent vide.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -n a; echo b >&2; echo c"
+      }
+    ]
+  }
+}

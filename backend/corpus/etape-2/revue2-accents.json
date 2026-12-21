@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "name": "revue2-accents",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=éàé; echo ${X#é} ${X%é} ${X##*à} ${#X} ${X#?}"
+      },
+      "output": {
+        "stdout": "àé éà é 3 àé\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "àé éà é 3 àé\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%-5s|%5s|%.2s|%c]\\n' é éàü éàü éa"
+      },
+      "output": {
+        "stdout": "[é    |  éàü|éà|é]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[é    |  éàü|éà|é]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd logs; echo [é-ü]* [!é]* ?té*"
+      },
+      "output": {
+        "stdout": "été.log B2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "été.log B2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%s\\n' 'é' | cat -v"
+      },
+      "output": {
+        "stdout": "eM-LM-^A\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "eM-LM-^A\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X='é'; echo ${#X} ${X#?} ${X#é}"
+      },
+      "output": {
+        "stdout": "2 ́ é\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "2 ́ é\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ é = 'é' ]; echo $?; [ é \\> e ]; echo $?"
+      },
+      "output": {
+        "stdout": "1\n0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "> ~/été; cat < ~/été; echo ~/ét*"
+      },
+      "output": {
+        "stdout": "/home/recrue/été\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue/été\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/été"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/été"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=éàé; echo ${X#é} ${X%é} ${X##*à} ${#X} ${X#?}"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%-5s|%5s|%.2s|%c]\\n' é éàü éàü éa"
+      },
+      {
+        "type": "cmd",
+        "line": "cd logs; echo [é-ü]* [!é]* ?té*"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%s\\n' 'é' | cat -v"
+      },
+      {
+        "type": "cmd",
+        "line": "X='é'; echo ${#X} ${X#?} ${X#é}"
+      },
+      {
+        "type": "cmd",
+        "line": "[ é = 'é' ]; echo $?; [ é \\> e ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "> ~/été; cat < ~/été; echo ~/ét*"
+      }
+    ]
+  }
+}

@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "name": "comptes-objectifs-par-su",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire la consigne",
+        "level": 1,
+        "text": "Un texte t'attend dans ton dossier."
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "consigne",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "hint"
+      },
+      "output": {
+        "stdout": "[Indice 2/3 – Lire la consigne] Il s'appelle mission.txt.",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Indice 2/3 – Lire la consigne] Il s'appelle mission.txt."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "hint"
+        },
+        {
+          "type": "hint_used",
+          "objectiveId": "consigne",
+          "level": 2
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire la consigne",
+        "level": 3,
+        "text": "Tape : cat mission.txt"
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "consigne",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit CYBERLAB{monde_d_essai}"
+      },
+      "output": {
+        "stdout": "[+] Flag valide ! Mission accomplie.",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[+] Flag valide ! Mission accomplie."
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": true
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire la consigne",
+        "level": 3,
+        "text": "Tape : cat mission.txt"
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "consigne",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire la consigne",
+        "level": 3,
+        "text": "Tape : cat mission.txt"
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "consigne",
+          "level": 3
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "submit non"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "[-] Flag incorrect. Vérifie ce que tu as copié.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "[-] Flag incorrect. Vérifie ce que tu as copié."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "submit"
+        },
+        {
+          "type": "flag_submitted",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 2,
+    "total": 4,
+    "captured": true,
+    "hintsUsed": 5,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": true,
+        "current": false
+      }
+    ],
+    "xp": 50,
+    "actions": [
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "submit CYBERLAB{monde_d_essai}"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "submit non"
+      }
+    ]
+  }
+}

@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "name": "limite-motifs-de-chemins",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do > /tmp/f$i; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 1000,
+        "fnv1a32": "4807a304",
+        "first": [
+          {
+            "type": "file_created",
+            "host": "10.10.0.2",
+            "path": "/tmp/f1"
+          },
+          {
+            "type": "file_created",
+            "host": "10.10.0.2",
+            "path": "/tmp/f2"
+          },
+          {
+            "type": "file_created",
+            "host": "10.10.0.2",
+            "path": "/tmp/f3"
+          }
+        ],
+        "last": [
+          {
+            "type": "file_created",
+            "host": "10.10.0.2",
+            "path": "/tmp/f998"
+          },
+          {
+            "type": "file_created",
+            "host": "10.10.0.2",
+            "path": "/tmp/f999"
+          },
+          {
+            "type": "file_created",
+            "host": "10.10.0.2",
+            "path": "/tmp/f1000"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "> /tmp/f0"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/tmp/f0"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo /tmp/f1 /tmp/f1?0"
+      },
+      "output": {
+        "stdout": "/tmp/f1 /tmp/f100 /tmp/f110 /tmp/f120 /tmp/f130 /tmp/f140 /tmp/f150 /tmp/f160 /tmp/f170 /tmp/f180 /tmp/f190\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/tmp/f1 /tmp/f100 /tmp/f110 /tmp/f120 /tmp/f130 /tmp/f140 /tmp/f150 /tmp/f160 /tmp/f170 /tmp/f180 /tmp/f190\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo /tmp/f*; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de chemins trouvés par un motif limité à 1000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de chemins trouvés par un motif limité à 1000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /tmp; echo f*[!0] > /dev/null; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/tmp$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do > /tmp/f$i; done"
+      },
+      {
+        "type": "cmd",
+        "line": "> /tmp/f0"
+      },
+      {
+        "type": "cmd",
+        "line": "echo /tmp/f1 /tmp/f1?0"
+      },
+      {
+        "type": "cmd",
+        "line": "echo /tmp/f*; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /tmp; echo f*[!0] > /dev/null; echo $?"
+      }
+    ]
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "name": "cmd-pwd-whoami",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd"
+      },
+      "output": {
+        "stdout": "/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "pwd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd -P"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "pwd: option '-P' non simulée dans CyberLab. Tape « man pwd » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "pwd: option '-P' non simulée dans CyberLab. Tape « man pwd » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd -L"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "pwd: option '-L' non simulée dans CyberLab. Tape « man pwd » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "pwd: option '-L' non simulée dans CyberLab. Tape « man pwd » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd x"
+      },
+      "output": {
+        "stdout": "/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd -- -x"
+      },
+      "output": {
+        "stdout": "/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami x"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "PWD=/x; pwd; echo $PWD"
+      },
+      "output": {
+        "stdout": "/home/recrue\n/x\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue\n/x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "pwd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "pwd"
+      },
+      {
+        "type": "cmd",
+        "line": "pwd -P"
+      },
+      {
+        "type": "cmd",
+        "line": "pwd -L"
+      },
+      {
+        "type": "cmd",
+        "line": "pwd x"
+      },
+      {
+        "type": "cmd",
+        "line": "pwd -- -x"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami x"
+      },
+      {
+        "type": "cmd",
+        "line": "PWD=/x; pwd; echo $PWD"
+      }
+    ]
+  }
+}

@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "name": "cmd-cd-erreurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /nope"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: /nope: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: /nope: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: mission.txt: Not a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: mission.txt: Not a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd a b"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: too many arguments",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: too many arguments"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd -P"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cd: option '-P' non simulée dans CyberLab. Tape « man cd » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cd: option '-P' non simulée dans CyberLab. Tape « man cd » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /srv/prive"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: /srv/prive: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: /srv/prive: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /root"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: /root: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: /root: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd boucle-a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: boucle-a: Too many levels of symbolic links",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: boucle-a: Too many levels of symbolic links"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd casse"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: casse: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: casse: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset HOME; cd"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: HOME not set",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: HOME not set"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "cd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "HOME=; cd; pwd"
+      },
+      "output": {
+        "stdout": "/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "pwd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "HOME=/nope; cd"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: /nope: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: /nope: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "OLDPWD=/nope; cd -"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: cd: /nope: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: cd: /nope: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /srv/ferme; pwd"
+      },
+      "output": {
+        "stdout": "/srv/ferme\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/srv/ferme\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:/srv/ferme$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "pwd"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cd /nope"
+      },
+      {
+        "type": "cmd",
+        "line": "cd mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cd a b"
+      },
+      {
+        "type": "cmd",
+        "line": "cd -P"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /srv/prive"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /root"
+      },
+      {
+        "type": "cmd",
+        "line": "cd boucle-a"
+      },
+      {
+        "type": "cmd",
+        "line": "cd casse"
+      },
+      {
+        "type": "cmd",
+        "line": "unset HOME; cd"
+      },
+      {
+        "type": "cmd",
+        "line": "HOME=; cd; pwd"
+      },
+      {
+        "type": "cmd",
+        "line": "HOME=/nope; cd"
+      },
+      {
+        "type": "cmd",
+        "line": "OLDPWD=/nope; cd -"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /srv/ferme; pwd"
+      }
+    ]
+  }
+}

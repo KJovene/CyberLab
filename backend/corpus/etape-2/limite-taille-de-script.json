@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "name": "limite-taille-de-script",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=$(printf '#%.0s' {1..1000}); for i in {1..100}; do echo -n $X; done > gros.sh; bash gros.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "gros.sh: line 1: (CyberLab) ligne limitée à 4096 caractères",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "gros.sh: line 1: (CyberLab) ligne limitée à 4096 caractères"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -n '#' >> gros.sh; bash gros.sh; echo $?"
+      },
+      "output": {
+        "stdout": "126\n",
+        "stderr": "bash: gros.sh: (CyberLab) script trop long (100000 caractères au plus)",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: gros.sh: (CyberLab) script trop long (100000 caractères au plus)"
+          },
+          {
+            "stream": "stdout",
+            "text": "126\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./gros.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./gros.sh: Permission denied",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./gros.sh: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./gros.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source gros.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: gros.sh: (CyberLab) script trop long (100000 caractères au plus)",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: gros.sh: (CyberLab) script trop long (100000 caractères au plus)"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=$(printf '#%.0s' {1..1000}); for i in {1..100}; do echo -n $X; done > gros.sh; bash gros.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -n '#' >> gros.sh; bash gros.sh; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "./gros.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "source gros.sh"
+      }
+    ]
+  }
+}

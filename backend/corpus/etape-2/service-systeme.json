@@ -1,0 +1,253 @@
+{
+  "version": 1,
+  "name": "service-systeme",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill 233 262 517 540; ps -p 233,262,517,540"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 233,
+          "command": "/lib/systemd/systemd-journald",
+          "signal": "TERM"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "systemd-journald",
+          "action": "killed",
+          "state": "active"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 262,
+          "command": "/lib/systemd/systemd-udevd",
+          "signal": "TERM"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "systemd-udevd",
+          "action": "killed",
+          "state": "active"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 517,
+          "command": "/lib/systemd/systemd-logind",
+          "signal": "TERM"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "systemd-logind",
+          "action": "killed",
+          "state": "active"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 540,
+          "command": "/sbin/agetty -o -p -- \\u --noclear - linux",
+          "signal": "TERM"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "getty@tty1",
+          "action": "killed",
+          "state": "active"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -C systemd-journal -f; ps -C systemd-udevd; ps -C agetty"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nroot        1366       1  0 13:32 ?        00:00:00 /lib/systemd/systemd-journald\n    PID TTY          TIME CMD\n   1367 ?        00:00:00 systemd-udevd\n    PID TTY          TIME CMD\n   1369 tty1     00:00:00 agetty\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nroot        1366       1  0 13:32 ?        00:00:00 /lib/systemd/systemd-journald\n    PID TTY          TIME CMD\n   1367 ?        00:00:00 systemd-udevd\n    PID TTY          TIME CMD\n   1369 tty1     00:00:00 agetty\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill 512; ps -C cron"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 512,
+          "command": "/usr/sbin/cron -f",
+          "signal": "TERM"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "cron",
+          "action": "killed",
+          "state": "inactive"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "kill 233 262 517 540; ps -p 233,262,517,540"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -C systemd-journal -f; ps -C systemd-udevd; ps -C agetty"
+      },
+      {
+        "type": "cmd",
+        "line": "kill 512; ps -C cron"
+      }
+    ]
+  }
+}

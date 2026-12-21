@@ -1,0 +1,376 @@
+{
+  "version": 1,
+  "name": "cmd-umask",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask; umask -S; umask -p"
+      },
+      "output": {
+        "stdout": "0022\nu=rwx,g=rx,o=rx\numask 0022\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0022\nu=rwx,g=rx,o=rx\numask 0022\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "umask"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 077; umask"
+      },
+      "output": {
+        "stdout": "0077\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0077\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 999"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: umask: 999: octal number out of range",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: umask: 999: octal number out of range"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask u=rwx,g=rx,o=; umask"
+      },
+      "output": {
+        "stdout": "0027\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0027\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask -S 027"
+      },
+      "output": {
+        "stdout": "u=rwx,g=rx,o=\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "u=rwx,g=rx,o=\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask g+rw; umask"
+      },
+      "output": {
+        "stdout": "0007\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0007\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 7; umask"
+      },
+      "output": {
+        "stdout": "0007\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0007\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 1777"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: umask: 1777: octal number out of range",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: umask: 1777: octal number out of range"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 08"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: umask: 08: octal number out of range",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: umask: 08: octal number out of range"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: umask: `x': invalid symbolic mode operator",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: umask: `x': invalid symbolic mode operator"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask -x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask u=g; umask"
+      },
+      "output": {
+        "stdout": "0117\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0117\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 0 1; umask"
+      },
+      "output": {
+        "stdout": "0000\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask a-w,o+r; umask -S"
+      },
+      "output": {
+        "stdout": "u=rx,g=rx,o=rx\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "u=rx,g=rx,o=rx\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "umask; umask -S; umask -p"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 077; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 999"
+      },
+      {
+        "type": "cmd",
+        "line": "umask u=rwx,g=rx,o=; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask -S 027"
+      },
+      {
+        "type": "cmd",
+        "line": "umask g+rw; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 7; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 1777"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 08"
+      },
+      {
+        "type": "cmd",
+        "line": "umask x"
+      },
+      {
+        "type": "cmd",
+        "line": "umask -x"
+      },
+      {
+        "type": "cmd",
+        "line": "umask u=g; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 0 1; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask a-w,o+r; umask -S"
+      }
+    ]
+  }
+}

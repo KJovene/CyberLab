@@ -1,0 +1,294 @@
+{
+  "version": 1,
+  "name": "relance-evenements",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill 1322 1310"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1322,
+          "command": "/usr/local/bin/veilleur --port 7000",
+          "signal": "TERM"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1310,
+          "command": "/bin/bash /home/recrue/bin/sauvegarde.sh",
+          "signal": "TERM"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "process_respawned",
+          "host": "10.10.0.2",
+          "pid": 1364,
+          "command": "/usr/local/bin/veilleur --port 7000",
+          "user": "recrue"
+        },
+        {
+          "type": "process_respawned",
+          "host": "10.10.0.2",
+          "pid": 1365,
+          "command": "/bin/bash /home/recrue/bin/sauvegarde.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill 1322"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: (1322) - No such process",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: (1322) - No such process"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": ""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: Authentication failure",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -9 1310"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: (1310) - No such process",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: (1310) - No such process"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "hint"
+      },
+      "output": {
+        "objectiveLabel": "Lire la consigne",
+        "level": 1,
+        "text": "Un texte t'attend dans ton dossier."
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "hint_used",
+          "objectiveId": "consigne",
+          "level": 1
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": ""
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "interrupt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "true"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 1,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "kill 1322 1310"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a"
+      },
+      {
+        "type": "cmd",
+        "line": "kill 1322"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": ""
+      },
+      {
+        "type": "cmd",
+        "line": "kill -9 1310"
+      },
+      {
+        "type": "hint"
+      },
+      {
+        "type": "cmd",
+        "line": "true"
+      }
+    ]
+  }
+}

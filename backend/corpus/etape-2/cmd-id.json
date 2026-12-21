@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "name": "cmd-id",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id"
+      },
+      "output": {
+        "stdout": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id -u; id -un; id -g; id -gn"
+      },
+      "output": {
+        "stdout": "1000\nrecrue\n1000\nrecrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1000\nrecrue\n1000\nrecrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id -G; id -Gn; id -nG"
+      },
+      "output": {
+        "stdout": "1000 27\nrecrue sudo\nrecrue sudo\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1000 27\nrecrue sudo\nrecrue sudo\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id admin"
+      },
+      "output": {
+        "stdout": "uid=1001(admin) gid=1001(admin) groups=1001(admin),4(adm),1004(projet)\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "uid=1001(admin) gid=1001(admin) groups=1001(admin),4(adm),1004(projet)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id -un admin; id -Gn stagiaire"
+      },
+      "output": {
+        "stdout": "admin\nstagiaire projet\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "admin\nstagiaire projet\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id personne"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "id: 'personne': no such user",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "id: 'personne': no such user"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id -n"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "id: cannot print only names or real IDs in default format",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "id: cannot print only names or real IDs in default format"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id -x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "id: option '-x' non simulée dans CyberLab. Tape « man id » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "id: option '-x' non simulée dans CyberLab. Tape « man id » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id recrue admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "id: extra operand 'admin'\nTry 'id --help' for more information.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "id: extra operand 'admin'\nTry 'id --help' for more information."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id root; id www-data; id appli"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\nuid=33(www-data) gid=33(www-data) groups=33(www-data)\nuid=990(appli) gid=990(appli) groups=990(appli)\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\nuid=33(www-data) gid=33(www-data) groups=33(www-data)\nuid=990(appli) gid=990(appli) groups=990(appli)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id -u personne"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "id: 'personne': no such user",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "id: 'personne': no such user"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "id"
+      },
+      {
+        "type": "cmd",
+        "line": "id -u; id -un; id -g; id -gn"
+      },
+      {
+        "type": "cmd",
+        "line": "id -G; id -Gn; id -nG"
+      },
+      {
+        "type": "cmd",
+        "line": "id admin"
+      },
+      {
+        "type": "cmd",
+        "line": "id -un admin; id -Gn stagiaire"
+      },
+      {
+        "type": "cmd",
+        "line": "id personne"
+      },
+      {
+        "type": "cmd",
+        "line": "id -n"
+      },
+      {
+        "type": "cmd",
+        "line": "id -x"
+      },
+      {
+        "type": "cmd",
+        "line": "id recrue admin"
+      },
+      {
+        "type": "cmd",
+        "line": "id root; id www-data; id appli"
+      },
+      {
+        "type": "cmd",
+        "line": "id -u personne"
+      }
+    ]
+  }
+}

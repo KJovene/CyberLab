@@ -1,0 +1,757 @@
+{
+  "version": 1,
+  "name": "surveille-script",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/rapport.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/rapport.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport-script"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash bin/rapport.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport-script"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo 10.10.0.10 > rapport.txt; bash bin/modele.sh"
+      },
+      "output": {
+        "stdout": "modèle\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "modèle\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "ajout.sh",
+        "content": "echo fini >> ~/rapport.txt\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/ajout.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/ajout.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/ajout.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/ajout.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/ajout.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "tout.sh",
+        "content": "bash bin/rapport.sh\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/tout.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/tout.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/tout.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/tout.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport-script"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/tout.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "sortie.sh",
+        "content": "echo 10.10.0.10\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sortie.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/sortie.sh > rapport.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sortie.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sortie.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport-script"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sortie.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/sortie.sh | cat > rapport.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sortie.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sortie.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sortie.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source bin/rapport.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport-script"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo 10.10.0.10 > rapport.txt'"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash < bin/rapport.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/rapport.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "./bin/rapport.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash bin/rapport.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo 10.10.0.10 > rapport.txt; bash bin/modele.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "ajout.sh",
+        "content": "echo fini >> ~/rapport.txt\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/ajout.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "tout.sh",
+        "content": "bash bin/rapport.sh\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/tout.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "sortie.sh",
+        "content": "echo 10.10.0.10\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/sortie.sh > rapport.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/sortie.sh | cat > rapport.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "source bin/rapport.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo 10.10.0.10 > rapport.txt'"
+      },
+      {
+        "type": "cmd",
+        "line": "bash < bin/rapport.sh"
+      }
+    ]
+  }
+}

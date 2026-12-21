@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "name": "limite-motifs-de-valeur",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=$(printf '%04096d' 0); echo ${#X}; Y=${X##*[z]}; echo ${#Y}"
+      },
+      "output": {
+        "stdout": "4096\n4096\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "4096\n4096\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=${X}0; echo ${X##*[z]}; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de caractères d'une valeur filtrée par ${…#…} ou ${…%…} limité à 4096",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de caractères d'une valeur filtrée par ${…#…} ou ${…%…} limité à 4096"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Y=${X%%0*}; echo [$Y] ${X##*0}"
+      },
+      "output": {
+        "stdout": "[]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Y=$(printf '%02000d' 0); for i in {1..1000}; do : ${Y##*[z]}; done; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne limité à 16777216",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne limité à 16777216"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": ":"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=$(printf '%04096d' 0); echo ${#X}; Y=${X##*[z]}; echo ${#Y}"
+      },
+      {
+        "type": "cmd",
+        "line": "X=${X}0; echo ${X##*[z]}; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "Y=${X%%0*}; echo [$Y] ${X##*0}"
+      },
+      {
+        "type": "cmd",
+        "line": "Y=$(printf '%02000d' 0); for i in {1..1000}; do : ${Y##*[z]}; done; echo jamais"
+      }
+    ]
+  }
+}

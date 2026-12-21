@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "name": "comptes-fichiers",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/passwd /etc/group"
+      },
+      "output": {
+        "stdout": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nadmin:x:1001:1001:admin,,,:/home/admin:/bin/bash\nstagiaire:x:1002:1002:stagiaire,,,:/home/stagiaire:/bin/bash\nappli:x:990:990:appli,,,:/opt/appli:/usr/sbin/nologin\nfantome:x:1003:1003:fantome,,,:/home/fantome:/bin/bash\nrecrue:x:1000:1000:recrue,,,:/home/recrue:/bin/bash\nroot:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:admin\ntty:x:5:\ndisk:x:6:\nsudo:x:27:recrue\nwww-data:x:33:\nshadow:x:42:\nusers:x:100:\ncrontab:x:101:\nnogroup:x:65534:\nadmin:x:1001:\nstagiaire:x:1002:\nappli:x:990:\nfantome:x:1003:\nrecrue:x:1000:\nprojet:x:1004:admin,stagiaire\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nnobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\nadmin:x:1001:1001:admin,,,:/home/admin:/bin/bash\nstagiaire:x:1002:1002:stagiaire,,,:/home/stagiaire:/bin/bash\nappli:x:990:990:appli,,,:/opt/appli:/usr/sbin/nologin\nfantome:x:1003:1003:fantome,,,:/home/fantome:/bin/bash\nrecrue:x:1000:1000:recrue,,,:/home/recrue:/bin/bash\nroot:x:0:\ndaemon:x:1:\nbin:x:2:\nsys:x:3:\nadm:x:4:admin\ntty:x:5:\ndisk:x:6:\nsudo:x:27:recrue\nwww-data:x:33:\nshadow:x:42:\nusers:x:100:\ncrontab:x:101:\nnogroup:x:65534:\nadmin:x:1001:\nstagiaire:x:1002:\nappli:x:990:\nfantome:x:1003:\nrecrue:x:1000:\nprojet:x:1004:admin,stagiaire\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/shadow"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /etc/shadow: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /etc/shadow: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/shadow"
+      },
+      "output": {
+        "stdout": "root:$y$j9T$xGAZFOM3ZmDz0m1TKG5TLQ$LuUdT4MxLWnB8iHVO813r0yhneGhLut36K77Ee/Jlms:20432:0:99999:7:::\ndaemon:*:20432:0:99999:7:::\nbin:*:20432:0:99999:7:::\nsys:*:20432:0:99999:7:::\nwww-data:*:20432:0:99999:7:::\nnobody:*:20432:0:99999:7:::\nadmin:$y$j9T$Mw7poYhJkAEjdIYbhwszsg$HWe3TuqhX8R9si3jMOJ9JcKbJoC13.Vd6UB/QENNFaW:20432:0:99999:7:::\nstagiaire:$y$j9T$8krtugzhecqLHoCHvUaj86$3mExVOIBZenvKeznO0nXHkcnjMQ19kLdqg5ZisrVb4I:20432:0:99999:7:::\nappli:!:20432:0:99999:7:::\nfantome:$y$j9T$3mKpdOuh38V3.mJJQutZRW$uAbVWczZ0wi1z.yTzAanScHfmMDn4MUfJAUr3kE1Mgd:20432:0:99999:7:::\nrecrue:$y$j9T$biG/5OGBr4JjQ8JXgi3L/k$r8E7Tq6xLGXxuyXl8Onp50yhnemBr8dJsK7dEOF3/Wc:20432:0:99999:7:::\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "root:$y$j9T$xGAZFOM3ZmDz0m1TKG5TLQ$LuUdT4MxLWnB8iHVO813r0yhneGhLut36K77Ee/Jlms:20432:0:99999:7:::\ndaemon:*:20432:0:99999:7:::\nbin:*:20432:0:99999:7:::\nsys:*:20432:0:99999:7:::\nwww-data:*:20432:0:99999:7:::\nnobody:*:20432:0:99999:7:::\nadmin:$y$j9T$Mw7poYhJkAEjdIYbhwszsg$HWe3TuqhX8R9si3jMOJ9JcKbJoC13.Vd6UB/QENNFaW:20432:0:99999:7:::\nstagiaire:$y$j9T$8krtugzhecqLHoCHvUaj86$3mExVOIBZenvKeznO0nXHkcnjMQ19kLdqg5ZisrVb4I:20432:0:99999:7:::\nappli:!:20432:0:99999:7:::\nfantome:$y$j9T$3mKpdOuh38V3.mJJQutZRW$uAbVWczZ0wi1z.yTzAanScHfmMDn4MUfJAUr3kE1Mgd:20432:0:99999:7:::\nrecrue:$y$j9T$biG/5OGBr4JjQ8JXgi3L/k$r8E7Tq6xLGXxuyXl8Onp50yhnemBr8dJsK7dEOF3/Wc:20432:0:99999:7:::\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/shadow"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/sudoers.d/appli"
+      },
+      "output": {
+        "stdout": "appli ALL=(root) NOPASSWD: /usr/bin/kill, /usr/bin/whoami \"\"\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "appli ALL=(root) NOPASSWD: /usr/bin/kill, /usr/bin/whoami \"\"\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers.d/appli"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat /etc/passwd /etc/group"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/shadow"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/shadow"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/sudoers.d/appli"
+      }
+    ]
+  }
+}

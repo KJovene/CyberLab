@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "name": "limite-arith-variables",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A1=1; A2=A1; A3=A2; A4=A3; A5=A4; A6=A5; A7=A6; A8=A7; A9=A8"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A10=A9; A11=A10; A12=A11; A13=A12; A14=A13; A15=A14; A16=A15; A17=A16"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((A16))"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((A17)); echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 1: expression recursion level exceeded",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 1: expression recursion level exceeded"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "U='- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - '"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "B1=1; B2=${U}B1; B3=${U}B2; B4=${U}B3; B5=${U}B4; B6=${U}B5"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((B5))"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((B6)); echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) niveau d'imbrication de l'évaluation d'une expression $((…)) (variables comprises) limité à 256",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) niveau d'imbrication de l'évaluation d'une expression $((…)) (variables comprises) limité à 256"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "A1=1; A2=A1; A3=A2; A4=A3; A5=A4; A6=A5; A7=A6; A8=A7; A9=A8"
+      },
+      {
+        "type": "cmd",
+        "line": "A10=A9; A11=A10; A12=A11; A13=A12; A14=A13; A15=A14; A16=A15; A17=A16"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((A16))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((A17)); echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "U='- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - '"
+      },
+      {
+        "type": "cmd",
+        "line": "B1=1; B2=${U}B1; B3=${U}B2; B4=${U}B3; B5=${U}B4; B6=${U}B5"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((B5))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((B6)); echo jamais"
+      }
+    ]
+  }
+}

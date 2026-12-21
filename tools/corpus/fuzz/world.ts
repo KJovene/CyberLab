@@ -1,21 +1,14 @@
 /**
- * Monde d'essai de la comparaison aléatoire. Il n'est décrit qu'ici : ce module le construit pour le moteur
- * TypeScript, et `backend/crates/missions/examples/fuzz.rs` le reconstruit depuis sa description en JSON.
+ * Monde d'essai de l'étape 1 (réseau, site d'Apache) pour la comparaison aléatoire. Il n'est décrit qu'ici : ce
+ * module le construit pour le moteur TypeScript, et `backend/crates/missions/examples/fuzz.rs` le reconstruit depuis
+ * sa description en JSON. Celui de l'étape 2 (comptes, scripts, processus) est dans `../trial/`.
  */
 import type { MissionDefinition } from "@/engine/game/missionTypes";
-import { createHttpService, type HttpRoute } from "@/engine/services/http";
-import type { Host, HttpRequest, HttpResponse, Service } from "@/engine/world/types";
+import type { Host } from "@/engine/world/types";
 import { Vfs } from "@/engine/world/vfs";
 import { getMission } from "@/missions";
+import { buildService, type RouteSpec, type ServiceSpec } from "../trial/services";
 
-type RouteSpec = { method: string; path: string } & (
-  | { kind: "fixed"; status: number; headers: [string, string][]; body: string }
-  /** Renvoie ce que le service a compris de la requête. */
-  | { kind: "echo" }
-);
-type ServiceSpec =
-  | { kind: "tcp"; port: number; name: string; version: string }
-  | { kind: "http"; port: number; version: string; apacheConfig: string[]; routes: RouteSpec[] };
 type HostSpec = {
   ip: string;
   hostname: string;
@@ -168,26 +161,6 @@ Require all denied
     webServer("10.1.0.1", "loin", "Caddy 2 x", "linux"),
   ],
 };
-
-function echo(request: HttpRequest): HttpResponse {
-  // Ordre des octets, celui des clés d'un `BTreeMap` de Rust.
-  const sorted = (fields: Record<string, string>) => Object.entries(fields).sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-  const host = Object.entries(request.headers).find(([name]) => name.toLowerCase() === "host")?.[1] ?? null;
-  const seen = [request.method, request.path, sorted(request.query), sorted(request.form), request.body, host];
-  return { status: 200, headers: {}, body: `${JSON.stringify(seen)}\n` };
-}
-
-const buildRoute = (route: RouteSpec): HttpRoute => ({
-  method: route.method,
-  path: route.path,
-  handle: route.kind === "echo" ? echo : () => ({ status: route.status, headers: Object.fromEntries(route.headers), body: route.body }),
-});
-
-function buildService(spec: ServiceSpec): Service {
-  if (spec.kind === "tcp") return { port: spec.port, protocol: "tcp", name: spec.name, version: spec.version };
-  const { port, version, apacheConfig, routes } = spec;
-  return createHttpService({ port, version, routes: routes.map(buildRoute), ...(apacheConfig.length > 0 ? { apacheConfig } : {}) });
-}
 
 function buildHost(spec: HostSpec, apacheConfig: string | null): Host {
   const files = { ...spec.files };

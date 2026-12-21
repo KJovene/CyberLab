@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "name": "motif-crochets",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd logs; echo [ab].* [!a].log [^a].log"
+      },
+      "output": {
+        "stdout": "a.log b.log b.log b.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a.log b.log b.log b.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [a-c]* [A-Z]*"
+      },
+      "output": {
+        "stdout": "a.log b.log c.txt B2.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a.log b.log c.txt B2.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [[:lower:]].* [[:upper:]]* *[[:digit:]]*"
+      },
+      "output": {
+        "stdout": "a.log b.log c.txt B2.log B2.log x[1].log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a.log b.log c.txt B2.log B2.log x[1].log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [ab *[ []*"
+      },
+      "output": {
+        "stdout": "[ab *[ []*\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[ab *[ []*\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo x[[]1].log x\\[1]*"
+      },
+      "output": {
+        "stdout": "x[1].log x[1].log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "x[1].log x[1].log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [é-ü]* [!a-z]*"
+      },
+      "output": {
+        "stdout": "été.log B2.log été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "été.log B2.log été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo []a]* [a-]* [[:inconnue:]a]*"
+      },
+      "output": {
+        "stdout": "a.log a.log [[:inconnue:]a]*\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a.log a.log [[:inconnue:]a]*\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [[:space:]]* *[[:blank:]]* *[[:punct:]]txt"
+      },
+      "output": {
+        "stdout": "[[:space:]]* deux mots.log c.txt zèbre.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[[:space:]]* deux mots.log c.txt zèbre.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cd logs; echo [ab].* [!a].log [^a].log"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [a-c]* [A-Z]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [[:lower:]].* [[:upper:]]* *[[:digit:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [ab *[ []*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo x[[]1].log x\\[1]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [é-ü]* [!a-z]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo []a]* [a-]* [[:inconnue:]a]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [[:space:]]* *[[:blank:]]* *[[:punct:]]txt"
+      }
+    ]
+  }
+}

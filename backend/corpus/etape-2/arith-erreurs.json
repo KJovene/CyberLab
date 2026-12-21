@@ -1,0 +1,315 @@
+{
+  "version": 1,
+  "name": "arith-erreurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((1/0)); echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 1/0: division by 0 (error token is \"0\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 1/0: division by 0 (error token is \"0\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((5%0))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 5%0: division by 0 (error token is \"0\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 5%0: division by 0 (error token is \"0\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((2**-1))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 2**-1: exponent less than 0 (error token is \"-1\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 2**-1: exponent less than 0 (error token is \"-1\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((1+))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 1+: syntax error: operand expected (error token is \"+\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 1+: syntax error: operand expected (error token is \"+\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((*2))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: *2: syntax error: operand expected (error token is \"*2\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: *2: syntax error: operand expected (error token is \"*2\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((1 2))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 1 2: syntax error in expression (error token is \"2\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 1 2: syntax error in expression (error token is \"2\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(((1))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: unexpected EOF while looking for matching `)'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((1)"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: unexpected EOF while looking for matching `)'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((a.b))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: a.b: syntax error: invalid arithmetic operator (error token is \".b\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: a.b: syntax error: invalid arithmetic operator (error token is \".b\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((1 @ 2))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 1 @ 2: syntax error: invalid arithmetic operator (error token is \"@ 2\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 1 @ 2: syntax error: invalid arithmetic operator (error token is \"@ 2\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(( 1 + ( 2 ))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: unexpected EOF while looking for matching `)'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo $((1/0)); echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((5%0))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((2**-1))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((1+))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((*2))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((1 2))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(((1))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((1)"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((a.b))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((1 @ 2))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(( 1 + ( 2 ))"
+      }
+    ]
+  }
+}

@@ -1,0 +1,262 @@
+{
+  "mission": {
+    "id": "essai",
+    "flag": "CYBERLAB{monde_d_essai}",
+    "xp": 100,
+    "objectives": [
+      {
+        "id": "consigne",
+        "label": "Lire la consigne",
+        "hints": ["Un texte t'attend dans ton dossier.", "Il s'appelle mission.txt.", "Tape : cat mission.txt"],
+        "done": { "type": "file_read", "host": "10.10.0.2", "path": "/home/recrue/mission.txt" }
+      },
+      {
+        "id": "rapport",
+        "label": "Écrire le rapport avec un script",
+        "hints": ["Le rapport nomme la machine du site.", "C'est un script qui doit l'écrire.", "Tape : bash bin/rapport.sh"],
+        "done": { "type": "file_matched", "path": "/home/recrue/rapport.txt", "check": "rapport-script" }
+      },
+      {
+        "id": "root",
+        "label": "Devenir root",
+        "hints": ["Un seul compte peut tout lire.", "Pense à su ou à sudo.", "Tape : sudo -i"],
+        "done": { "type": "user_switched", "host": "10.10.0.2", "to": "root" }
+      },
+      {
+        "id": "flag",
+        "label": "Valider le flag",
+        "hints": ["Il est dans le dossier de root.", "Il s'appelle flag.txt.", "Tape : submit suivi du flag"],
+        "done": { "type": "flag_submitted", "correct": true }
+      }
+    ],
+    "paths": [
+      {
+        "id": "par-sudo",
+        "label": "Les droits de sudo",
+        "category": "Droits",
+        "achieved": { "type": "user_switched", "to": "root", "via": "sudo" }
+      },
+      {
+        "id": "par-su",
+        "label": "Le mot de passe de root",
+        "category": "Mots de passe",
+        "achieved": { "type": "user_switched", "to": "root", "via": "su" }
+      }
+    ]
+  },
+  "hosts": [
+    {
+      "ip": "10.10.0.2",
+      "hostname": "kali",
+      "os": "Kali GNU/Linux Rolling",
+      "up": true,
+      "accounts": [
+        { "user": "admin", "password": "Adm1n-pw", "groups": ["adm", "projet"] },
+        { "user": "stagiaire", "password": "Stage-2026", "groups": ["projet"] },
+        { "user": "appli", "password": "", "uid": 990, "gid": 990, "home": "/opt/appli", "shell": "/usr/sbin/nologin" },
+        { "user": "fantome", "password": "Bouh!42" },
+        { "user": "root", "password": "R00t-essai" }
+      ],
+      "directories": ["/etc", "/home/admin", "/home/stagiaire", "/home/recrue/a-b", "/srv/depot", "/srv/ferme", "/opt/appli/journal"],
+      "files": {
+        "/home/recrue/mission.txt": ["Bienvenue dans le monde d'essai.", "Lis cette consigne, puis explore."],
+        "/home/recrue/sans-fin.txt": "pas de retour à la ligne",
+        "/home/recrue/vide.txt": "",
+        "/home/recrue/preuve.txt": ["preuve intacte"],
+        "/home/recrue/hotes.txt": ["10.10.0.10", "10.10.0.99"],
+        "/home/recrue/notes/todo.txt": ["scanner", "visiter"],
+        "/home/recrue/logs/a.log": ["1", "2"],
+        "/home/recrue/logs/b.log": ["3"],
+        "/home/recrue/logs/B2.log": ["majuscule"],
+        "/home/recrue/logs/c.txt": ["x"],
+        "/home/recrue/logs/.cache.log": ["caché"],
+        "/home/recrue/logs/deux mots.log": ["deux", "mots"],
+        "/home/recrue/logs/été.log": ["chaud"],
+        "/home/recrue/logs/zèbre.txt": ["rayé"],
+        "/home/recrue/logs/x[1].log": ["crochets"],
+        "/home/recrue/t/a/x": ["ax"],
+        "/home/recrue/t/a-b/x": ["a-bx"],
+        "/home/recrue/bin/args.sh": [
+          "#!/bin/bash",
+          "echo \"$0|$1|$2|$#\"",
+          "for a in \"$@\"; do echo \"[$a]\"; done",
+          "for a in $*; do echo \"<$a>\"; done",
+          "echo \"$*\""
+        ],
+        "/home/recrue/bin/rapport.sh": [
+          "#!/bin/bash",
+          "# Écrit le rapport : les machines de la liste.",
+          "for h in $(cat ~/hotes.txt); do",
+          "  echo \"machine $h\"",
+          "done > ~/rapport.txt"
+        ],
+        "/home/recrue/bin/modele.sh": ["#!/bin/bash", "echo modèle"],
+        "/home/recrue/bin/modele2.sh": ["#!/bin/bash", "echo modèle 2"],
+        "/home/recrue/bin/sans-x.sh": ["#!/bin/bash", "echo bonjour"],
+        "/home/recrue/bin/par-sh.sh": ["#!/bin/sh", "echo sh"],
+        "/home/recrue/bin/par-env.sh": ["#!/usr/bin/env   bash", "echo env"],
+        "/home/recrue/bin/sans-entete.sh": ["echo sans"],
+        "/home/recrue/bin/perl.pl": ["#!/usr/bin/perl", "print 1;"],
+        "/home/recrue/bin/options.sh": ["#!/bin/bash -e", "echo options"],
+        "/home/recrue/bin/binaire": "\u007fELF\u0002\u0001\u0000\u0000programme\u0000",
+        "/home/recrue/bin/tour.sh": ["echo tour", "./bin/tour.sh", "echo jamais"],
+        "/home/recrue/bin/erreurs.sh": [
+          "echo a",
+          "foo",
+          "cd /absent",
+          "for i in 1; do",
+          "  bar",
+          "done",
+          "echo $(baz)",
+          "cat absent"
+        ],
+        "/home/recrue/bin/sauvegarde.sh": ["#!/bin/bash", "echo sauvegarde"],
+        "/home/admin/notes.txt": ["notes d'admin"],
+        "/opt/appli/app.conf": ["port=9000"],
+        "/opt/appli/rapport-nuit.sh": ["#!/bin/bash", "echo nuit"],
+        "/srv/partage/public.txt": ["texte public"],
+        "/srv/partage/secret.txt": ["texte confidentiel"],
+        "/srv/partage/groupe.txt": ["réservé au projet"],
+        "/srv/prive/f": ["privé"],
+        "/srv/secret.sh": ["echo secret"],
+        "/srv/ferme/ici.txt": ["dossier en lecture seule"],
+        "/usr/local/bin/outil": ["#!/bin/bash", "echo \"outil $1\""],
+        "/usr/local/bin/setuid": ["#!/bin/bash", "id"],
+        "/usr/local/bin/setgid": ["#!/bin/bash", "id"],
+        "/usr/bin/cat": "\u007fELF\u0002\u0001\u0000\u0000cat\u0000",
+        "/usr/bin/whoami": ["#!/bin/bash", "echo \"faux programme\""],
+        "/var/log/journal.log": ["ligne 1", "ligne 2"],
+        "/var/log/prive.log": ["journal privé"],
+        "/var/www/html/index.html": ["<h1>kali</h1>"],
+        "/root/flag.txt": ["CYBERLAB{monde_d_essai}"],
+        "/etc/hosts": ["127.0.0.1\tlocalhost", "10.10.0.10\tweb01.test.local web01"],
+        "/etc/crontab": [
+          "SHELL=/bin/bash",
+          "# m h dom mon dow utilisateur commande",
+          "17 * * * * root /usr/local/bin/outil horaire"
+        ],
+        "/etc/cron.d/rapport": ["# Rapport de l'application", "@hourly admin /opt/appli/rapport-nuit.sh"],
+        "/etc/systemd/system/rendu.service": ["[Unit]", "Description=Service de rendu"],
+        "/etc/sudoers": [
+          "# Règles de sudo",
+          "Defaults\tenv_reset",
+          "Defaults\tsecure_path=\"/usr/sbin:/usr/bin\", !lecture",
+          "",
+          "Cmnd_Alias\tSHELLS = /bin/bash",
+          "root\tALL=(ALL:ALL) ALL",
+          "%sudo\tALL=(ALL:ALL) ALL",
+          "recrue\tALL=(root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*, !/usr/bin/cat /var/log/prive.log",
+          "admin\tkali=(appli) NOPASSWD: ALL, (root) PASSWD: /bin/cat, \\",
+          "\t/usr/bin/ps, !/usr/bin/cat /etc/shadow",
+          "recrue\tALL=(ALL) NOPASSWD: ps",
+          "stagiaire\tALL=(ALL) NOPASSWD: ALL, !SHELLS",
+          "@includedir /etc/sudoers.d"
+        ],
+        "/etc/sudoers.d/appli": ["appli ALL=(root) NOPASSWD: /usr/bin/kill, /usr/bin/whoami \"\""],
+        "/etc/sudoers.d/ignore.moi": ["recrue ALL=(ALL) NOPASSWD: ALL"],
+        "/etc/sudoers.d/vieux~": ["recrue ALL=(ALL) NOPASSWD: ALL"]
+      },
+      "links": {
+        "/home/recrue/lien": "mission.txt",
+        "/home/recrue/casse": "absent",
+        "/home/recrue/boucle-a": "boucle-b",
+        "/home/recrue/boucle-b": "boucle-a",
+        "/home/recrue/nul": "/dev/null",
+        "/home/recrue/raccourci": "notes",
+        "/home/recrue/vers-prive": "/srv/prive/f"
+      },
+      "attributes": {
+        "/home/recrue/bin/args.sh": { "mode": "755" },
+        "/home/recrue/bin/rapport.sh": { "mode": "755" },
+        "/home/recrue/bin/modele.sh": { "mode": "755" },
+        "/home/recrue/bin/modele2.sh": { "mode": "755" },
+        "/home/recrue/bin/par-sh.sh": { "mode": "755" },
+        "/home/recrue/bin/par-env.sh": { "mode": "755" },
+        "/home/recrue/bin/sans-entete.sh": { "mode": "755" },
+        "/home/recrue/bin/perl.pl": { "mode": "755" },
+        "/home/recrue/bin/options.sh": { "mode": "755" },
+        "/home/recrue/bin/binaire": { "mode": "755" },
+        "/home/recrue/bin/tour.sh": { "mode": "755" },
+        "/home/recrue/bin/erreurs.sh": { "mode": "755" },
+        "/home/recrue/bin/sauvegarde.sh": { "mode": "755" },
+        "/home/recrue/notes/todo.txt": { "modifiedSecondsAgo": 86400 },
+        "/opt/appli": { "owner": 990, "group": 990 },
+        "/opt/appli/journal": { "owner": 990, "group": 990, "mode": "700" },
+        "/opt/appli/rapport-nuit.sh": { "owner": 990, "group": 990, "mode": "755" },
+        "/srv/partage/secret.txt": { "owner": 1001, "group": 1001, "mode": "600" },
+        "/srv/partage/groupe.txt": { "owner": 0, "group": 1004, "mode": "640" },
+        "/srv/prive": { "owner": 1001, "group": 1001, "mode": "700" },
+        "/srv/depot": { "owner": 1001, "group": 1004, "mode": "2777" },
+        "/srv/ferme": { "owner": 1000, "group": 1000, "mode": "555" },
+        "/srv/secret.sh": { "mode": "711" },
+        "/usr/local/bin/outil": { "mode": "755", "modifiedSecondsAgo": 40000000 },
+        "/usr/local/bin/setuid": { "mode": "4755" },
+        "/usr/local/bin/setgid": { "mode": "2755" },
+        "/usr/bin/cat": { "mode": "755" },
+        "/usr/bin/whoami": { "mode": "755" },
+        "/var/log/prive.log": { "group": 4, "mode": "640" },
+        "/root/flag.txt": { "mode": "600" },
+        "/etc/sudoers": { "mode": "440" },
+        "/etc/sudoers.d": { "mode": "750" }
+      },
+      "processes": [
+        { "pid": 812, "ppid": 1, "user": "appli", "command": "/opt/appli/rendu --port 9000", "startedSecondsAgo": 840, "cpu": 0.4, "mem": 3.1, "stat": "Ssl", "service": "rendu" },
+        { "pid": 813, "ppid": 812, "user": "appli", "command": "/opt/appli/rendu --aide", "startedSecondsAgo": 839, "cpu": 0, "mem": 0.4, "service": "rendu" },
+        { "pid": 1310, "ppid": 1, "user": "recrue", "command": "/bin/bash /home/recrue/bin/sauvegarde.sh", "startedSecondsAgo": 700, "cpu": 97.3, "mem": 0.2, "respawn": { "cron": "/home/recrue/bin/sauvegarde.sh" } },
+        { "pid": 1315, "ppid": 1, "user": "admin", "command": "/opt/appli/rapport-nuit.sh", "startedSecondsAgo": 690, "cpu": 0, "mem": 0.1, "respawn": { "cron": "/opt/appli/rapport-nuit.sh" } },
+        { "pid": 1322, "ppid": 1, "user": "recrue", "command": "/usr/local/bin/veilleur --port 7000", "startedSecondsAgo": 650, "cpu": 0.1, "mem": 0.3, "respawn": true },
+        { "pid": 1340, "ppid": 1, "user": "admin", "command": "-bash", "startedSecondsAgo": 200000, "cpu": 0, "mem": 0.3, "tty": "pts/7", "stat": "Ss+", "from": "10.10.0.50" },
+        { "pid": 1355, "ppid": 1310, "user": "recrue", "command": "tunnel -L 8081", "startedSecondsAgo": 250000, "cpu": 12.5, "mem": 1.2, "vsz": 5000, "rss": 1200 },
+        { "pid": 1356, "ppid": 1, "user": "recrue", "command": "bash", "startedSecondsAgo": 60, "cpu": 0, "mem": 0.2, "tty": "pts/3", "stat": "Ss" },
+        { "pid": 1360, "ppid": 1, "user": "superviseur", "command": "calcul\tlong", "startedSecondsAgo": 40000000, "cpu": 150, "mem": 0 },
+        { "pid": 1361, "ppid": 1, "user": "root", "command": "[thread-essai]", "startedSecondsAgo": 700, "cpu": 0, "mem": 0, "kernel": true }
+      ],
+      "cron": {
+        "recrue": [
+          "# Sauvegarde toutes les cinq minutes",
+          "SHELL=/bin/bash",
+          "@reboot /home/recrue/bin/args.sh",
+          "*/5 * * * * /home/recrue/bin/sauvegarde.sh"
+        ]
+      },
+      "watches": [
+        { "path": "/home/recrue/rapport.txt", "check": "rapport", "test": { "contains": "10.10.0.10" }, "script": "rapport-script" },
+        { "path": "/home/recrue/preuve.txt", "check": "intacte", "test": { "equals": "preuve intacte\n" } },
+        { "path": "/home/recrue/preuve.txt", "check": "abimee", "test": { "differs": "preuve intacte\n" }, "absent": true }
+      ],
+      "services": [
+        { "kind": "tcp", "port": 22, "name": "ssh", "version": "OpenSSH 9.2p1 Debian 2" },
+        { "kind": "http", "port": 80, "version": "Apache httpd 2.4.58", "apacheConfig": [], "routes": [] },
+        { "kind": "http", "port": 8080, "version": "nginx 1.24.0", "apacheConfig": [], "routes": [] },
+        { "kind": "tcp", "port": 9000, "name": "rendu", "version": "rendu 2.1" }
+      ]
+    },
+    {
+      "ip": "10.10.0.10",
+      "hostname": "web01.test.local",
+      "os": "Ubuntu 22.04",
+      "up": true,
+      "accounts": [{ "user": "deploy", "password": "Deploy-essai" }],
+      "directories": [],
+      "files": { "/var/www/html/index.html": ["<h1>Site d'essai</h1>"] },
+      "links": {},
+      "attributes": {},
+      "processes": [],
+      "cron": {},
+      "watches": [],
+      "services": [
+        { "kind": "tcp", "port": 22, "name": "ssh", "version": "OpenSSH 8.9p1" },
+        {
+          "kind": "http",
+          "port": 80,
+          "version": "nginx 1.18.0",
+          "apacheConfig": [],
+          "routes": [
+            { "kind": "fixed", "method": "GET", "path": "/etat", "status": 200, "headers": [["Content-Type", "text/plain"]], "body": "en service\n" },
+            { "kind": "echo", "method": "POST", "path": "/echo" }
+          ]
+        }
+      ]
+    }
+  ]
+}

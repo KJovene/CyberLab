@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "name": "var-valeur-par-defaut",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${A:-defaut} ${A-x} [${A:+plein}] [${A+plein}]"
+      },
+      "output": {
+        "stdout": "defaut x [] []\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "defaut x [] []\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A=\"\"; echo \"[${A:-vide}] [${A-vide}] [${A:+plein}] [${A+plein}]\""
+      },
+      "output": {
+        "stdout": "[vide] [] [] [plein]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[vide] [] [] [plein]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A=v; echo ${A:-defaut} ${A-x} ${A:+plein} ${A+plein}"
+      },
+      "output": {
+        "stdout": "v v plein plein\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "v v plein plein\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${B:-\"a  b\"} ${B:-a  b}"
+      },
+      "output": {
+        "stdout": "a  b a b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a  b a b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"${B:-a  b}\" ${B:-$A} ${B:-${C:-fin}}"
+      },
+      "output": {
+        "stdout": "a  b v fin\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a  b v fin\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${B:-$(echo calculé)} ${B:-*.txt} ${B:-~}"
+      },
+      "output": {
+        "stdout": "calculé hotes.txt mission.txt preuve.txt sans-fin.txt vide.txt /home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "calculé hotes.txt mission.txt preuve.txt sans-fin.txt vide.txt /home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${B:-}x"
+      },
+      "output": {
+        "stdout": "x\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo ${A:-defaut} ${A-x} [${A:+plein}] [${A+plein}]"
+      },
+      {
+        "type": "cmd",
+        "line": "A=\"\"; echo \"[${A:-vide}] [${A-vide}] [${A:+plein}] [${A+plein}]\""
+      },
+      {
+        "type": "cmd",
+        "line": "A=v; echo ${A:-defaut} ${A-x} ${A:+plein} ${A+plein}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${B:-\"a  b\"} ${B:-a  b}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"${B:-a  b}\" ${B:-$A} ${B:-${C:-fin}}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${B:-$(echo calculé)} ${B:-*.txt} ${B:-~}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${B:-}x"
+      }
+    ]
+  }
+}

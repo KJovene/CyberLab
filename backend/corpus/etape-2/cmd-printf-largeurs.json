@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "name": "cmd-printf-largeurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%5s|%-5s|%.2s|%5.1s]\\n' ab ab abc abc"
+      },
+      "output": {
+        "stdout": "[   ab|ab   |ab|    a]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[   ab|ab   |ab|    a]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%5s|%-5s]\\n' été été"
+      },
+      "output": {
+        "stdout": "[  été|été  ]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[  été|été  ]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%05d|%+d|% d|%-5d|%5d]\\n' 42 42 42 42 -42"
+      },
+      "output": {
+        "stdout": "[00042|+42| 42|42   |  -42]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[00042|+42| 42|42   |  -42]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%.3d|%.0d|%5.3d]\\n' 5 0 7"
+      },
+      "output": {
+        "stdout": "[005||  007]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[005||  007]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%*s|%-*s|%.*f]\\n' 4 a 4 b 1 2.55"
+      },
+      "output": {
+        "stdout": "[   a|b   |2.5]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[   a|b   |2.5]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%*s]\\n' -4 a"
+      },
+      "output": {
+        "stdout": "[a   ]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[a   ]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '[%#x|%#o|%#X|%x|%X|%o]\\n' 255 8 255 255 255 8"
+      },
+      "output": {
+        "stdout": "[0xff|010|0XFF|ff|FF|10]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[0xff|010|0XFF|ff|FF|10]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%5%|%-3c|\\n' x"
+      },
+      "output": {
+        "stdout": "%|x  |\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "%|x  |\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "printf '[%5s|%-5s|%.2s|%5.1s]\\n' ab ab abc abc"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%5s|%-5s]\\n' été été"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%05d|%+d|% d|%-5d|%5d]\\n' 42 42 42 42 -42"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%.3d|%.0d|%5.3d]\\n' 5 0 7"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%*s|%-*s|%.*f]\\n' 4 a 4 b 1 2.55"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%*s]\\n' -4 a"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '[%#x|%#o|%#X|%x|%X|%o]\\n' 255 8 255 255 255 8"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%5%|%-3c|\\n' x"
+      }
+    ]
+  }
+}

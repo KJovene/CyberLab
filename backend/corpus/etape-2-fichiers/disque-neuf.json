@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "name": "disque-neuf",
+  "startedAtMs": 1796736720000,
+  "users": {"root":{"uid":0,"gid":0,"groups":[0]},"recrue":{"uid":1000,"gid":1000,"groups":[1000,27]},"admin":{"uid":1001,"gid":1001,"groups":[1001,4,1004]},"stagiaire":{"uid":1002,"gid":1002,"groups":[1002,1004]}},
+  "operations": [
+    {"name":"list","arguments":{"path":"/"},"who":"root","atMs":1796736721000,"result":["dev","tmp"]},
+    {"name":"stat","arguments":{"path":"/"},"who":"root","atMs":1796736722000,"result":{"kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096,"links":4}},
+    {"name":"stat","arguments":{"path":"/tmp"},"who":"root","atMs":1796736723000,"result":{"kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736720000,"size":4096,"links":2}},
+    {"name":"stat","arguments":{"path":"/dev/null"},"who":"root","atMs":1796736724000,"result":{"kind":"file","ino":5,"owner":0,"group":0,"mode":"666","mtimeMs":1796736720000,"size":0,"links":1,"device":{"major":1,"minor":3}}},
+    {"name":"read","arguments":{"path":"/dev/null"},"who":"root","atMs":1796736725000,"result":""},
+    {"name":"nodeCount","arguments":{},"who":"root","atMs":1796736726000,"result":3},
+    {"name":"usage","arguments":{},"who":"root","atMs":1796736727000,"result":0},
+    {"name":"pathOfIno","arguments":{"ino":2},"who":"root","atMs":1796736728000,"result":"/"},
+    {"name":"pathOfIno","arguments":{"ino":5},"who":"root","atMs":1796736729000,"result":"/dev/null"},
+    {"name":"pathOfIno","arguments":{"ino":99},"who":"root","atMs":1796736730000,"result":null}
+  ],
+  "tree": [
+    {"path":"/","kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096},
+    {"path":"/dev","kind":"dir","ino":4,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096},
+    {"path":"/dev/null","kind":"file","ino":5,"owner":0,"group":0,"mode":"666","mtimeMs":1796736720000,"size":0},
+    {"path":"/tmp","kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736720000,"size":4096}
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "name": "limite-sortie",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=$(printf '%0200000d' 0)"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2 3 4 5 6; do printf %s $X; done"
+      },
+      "output": {
+        "stdout": {
+          "bytes": 1048614,
+          "fnv1a32": "d1e915d3",
+          "start": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "end": "0000000000000000000000000000000000000000000000000000000000000000\n(CyberLab) sortie tronquée à 1 Mio\n"
+        },
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": {
+              "bytes": 1048614,
+              "fnv1a32": "d1e915d3",
+              "start": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "end": "0000000000000000000000000000000000000000000000000000000000000000\n(CyberLab) sortie tronquée à 1 Mio\n"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2 3 4 5 6; do printf %s $X >&2; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 1048618,
+          "fnv1a32": "76d9e883",
+          "start": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "end": "00000000000000000000000000000000000000000000000000000000000000000\n(CyberLab) sortie tronquée à 1 Mio"
+        },
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 1048618,
+              "fnv1a32": "76d9e883",
+              "start": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "end": "00000000000000000000000000000000000000000000000000000000000000000\n(CyberLab) sortie tronquée à 1 Mio"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2 3 4 5 6; do printf %s $X; done | cat"
+      },
+      "output": {
+        "stdout": {
+          "bytes": 1048614,
+          "fnv1a32": "d1e915d3",
+          "start": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "end": "0000000000000000000000000000000000000000000000000000000000000000\n(CyberLab) sortie tronquée à 1 Mio\n"
+        },
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": {
+              "bytes": 1048614,
+              "fnv1a32": "d1e915d3",
+              "start": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+              "end": "0000000000000000000000000000000000000000000000000000000000000000\n(CyberLab) sortie tronquée à 1 Mio\n"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ok"
+      },
+      "output": {
+        "stdout": "ok\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ok\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=$(printf '%0200000d' 0)"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2 3 4 5 6; do printf %s $X; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2 3 4 5 6; do printf %s $X >&2; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2 3 4 5 6; do printf %s $X; done | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ok"
+      }
+    ]
+  }
+}

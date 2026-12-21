@@ -1,0 +1,373 @@
+{
+  "version": 1,
+  "name": "cmd-exit",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "false; exit"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "false"
+        },
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit 3 && echo b"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 3,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      "output": {
+        "stdout": "3\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "3\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit 256; echo jamais"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit -1"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 255,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit abc"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "bash: exit: abc: numeric argument required",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: exit: abc: numeric argument required"
+          },
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit 1 2; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 1\n",
+        "stderr": "bash: exit: too many arguments",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: exit: too many arguments"
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(exit 300) $?; X=$(exit 300); echo $?"
+      },
+      "output": {
+        "stdout": "0\n44\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n44\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "exit"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit +5"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 5,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "false; exit"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "exit 3 && echo b"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "exit 256; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "exit -1"
+      },
+      {
+        "type": "cmd",
+        "line": "exit abc"
+      },
+      {
+        "type": "cmd",
+        "line": "exit 1 2; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(exit 300) $?; X=$(exit 300); echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "exit +5"
+      }
+    ]
+  }
+}

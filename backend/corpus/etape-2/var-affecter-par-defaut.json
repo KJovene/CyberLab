@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "name": "var-affecter-par-defaut",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${B:=val}; echo $B"
+      },
+      "output": {
+        "stdout": "val\nval\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "val\nval\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${B:=autre}"
+      },
+      "output": {
+        "stdout": "val\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "val\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "C=\"\"; echo [${C=x}] ${C:=y} $C"
+      },
+      "output": {
+        "stdout": "[] y y\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[] y y\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${1:=x}; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: $1: cannot assign in this way",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: $1: cannot assign in this way"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${D:=a b}; echo $D"
+      },
+      "output": {
+        "stdout": "a b\na b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a b\na b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo ${B:=val}; echo $B"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${B:=autre}"
+      },
+      {
+        "type": "cmd",
+        "line": "C=\"\"; echo [${C=x}] ${C:=y} $C"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${1:=x}; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${D:=a b}; echo $D"
+      }
+    ]
+  }
+}

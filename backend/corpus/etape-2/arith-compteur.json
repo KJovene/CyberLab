@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "name": "arith-compteur",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "n=0; for i in 1 2 3 4; do n=$((n+i)); done; echo $n"
+      },
+      "output": {
+        "stdout": "10\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "10\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "n=0; for i in {1..1000}; do n=$((n + i * 2 % 7)); done; echo $n"
+      },
+      "output": {
+        "stdout": "3003\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "3003\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "n=0; for i in 1 2 3 4; do n=$((n+i)); done; echo $n"
+      },
+      {
+        "type": "cmd",
+        "line": "n=0; for i in {1..1000}; do n=$((n + i * 2 % 7)); done; echo $n"
+      }
+    ]
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "name": "var-prefixe-suffixe",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "F=rapport.final.txt; echo ${F%.txt} ${F%%.*} ${F#*.} ${F##*.}"
+      },
+      "output": {
+        "stdout": "rapport.final rapport final.txt txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "rapport.final rapport final.txt txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${F%.zip} ${F#x} [${F%%*}] [${F##*}] ${F%} ${F#}"
+      },
+      "output": {
+        "stdout": "rapport.final.txt rapport.final.txt [] [] rapport.final.txt rapport.final.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "rapport.final.txt rapport.final.txt [] [] rapport.final.txt rapport.final.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "P=/home/recrue/notes; echo ${P##*/} ${P%/*} ${P#/}"
+      },
+      "output": {
+        "stdout": "notes /home/recrue home/recrue/notes\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "notes /home/recrue home/recrue/notes\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "V=\"a*b\"; echo ${V%\"*\"b} ${V%\\*b} ${V%*b}"
+      },
+      "output": {
+        "stdout": "a a a-b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a a a-b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "M=.txt; echo ${F%$M} ${F%\"$M\"}"
+      },
+      "output": {
+        "stdout": "rapport.final rapport.final\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "rapport.final rapport.final\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${F#rapport} ${F%%t*} ${F#*t}"
+      },
+      "output": {
+        "stdout": ".final.txt rappor .final.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ".final.txt rappor .final.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "F=rapport.final.txt; echo ${F%.txt} ${F%%.*} ${F#*.} ${F##*.}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${F%.zip} ${F#x} [${F%%*}] [${F##*}] ${F%} ${F#}"
+      },
+      {
+        "type": "cmd",
+        "line": "P=/home/recrue/notes; echo ${P##*/} ${P%/*} ${P#/}"
+      },
+      {
+        "type": "cmd",
+        "line": "V=\"a*b\"; echo ${V%\"*\"b} ${V%\\*b} ${V%*b}"
+      },
+      {
+        "type": "cmd",
+        "line": "M=.txt; echo ${F%$M} ${F%\"$M\"}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${F#rapport} ${F%%t*} ${F#*t}"
+      }
+    ]
+  }
+}
