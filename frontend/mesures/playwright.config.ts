@@ -2,6 +2,7 @@
  * Mesures de la refonte, comparées à l'application actuelle : `npm run mesures` (environ trois minutes une fois tout
  * compilé), sans rien d'autre en cours sur la machine. Résultats : docs/superpowers/plans/2026-12-21-plan-10-mesures.md.
  */
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";
 import { APPS } from "./apps.ts";
 
@@ -36,13 +37,14 @@ export default defineConfig({
       env: { API_URL },
     },
     {
-      command: `(cd backend && ${copyDatabase(current.database)}) && npm run build && npm start`,
-      cwd: "../..",
+      command: `(cd ../../backend && ${copyDatabase(current.database)}) && exec node current-app.mjs`,
       url: current.url,
       timeout: BUILD_TIMEOUT_MS,
+      // Le temps de supprimer la copie temporaire.
+      gracefulShutdown: { signal: "SIGTERM", timeout: 120_000 },
       env: {
         PORT: new URL(current.url).port,
-        DATABASE_URL: `file:backend/${current.database}`,
+        DATABASE_URL: `file:${fileURLToPath(new URL(`../../backend/${current.database}`, import.meta.url))}`,
         BETTER_AUTH_URL: current.url,
         BETTER_AUTH_SECRET: "secret-des-mesures-locales-jamais-utilise-ailleurs",
       },

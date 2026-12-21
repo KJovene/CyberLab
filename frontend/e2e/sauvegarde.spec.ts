@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { ALREADY_PLAYED, doneObjectives, goTab, MISSION, missionReady, openMission, restart, saveStatus, signIn, slowSaves, submitSignIn, terminal, type } from "./helpers.ts";
+import { ALREADY_PLAYED, askRestart, doneObjectives, goTab, holdNextSave, MISSION, missionReady, openMission, restartOver, saveStatus, signIn, submitSignIn, terminal, type } from "./helpers.ts";
 
 /**
  * Le joueur revient à l'onglet de sa mission. L'événement est envoyé par le test : un navigateur piloté considère
@@ -49,16 +49,24 @@ test("session expirée : reconnexion dans un autre onglet, puis retour sur la mi
 
 test("« Recommencer » pendant une sauvegarde lente : l'ancienne partie ne revient pas", async ({ page, context, alice, database }) => {
   await openMission(page, alice);
-  await slowSaves(context, 1_000);
-  const lateSave = page.waitForResponse((response) => response.request().method() === "PUT");
+  const release = await holdNextSave(context);
+  const deletions: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") deletions.push(request.url());
+  });
   await type(page, "whoami");
-  await restart(page);
+  await askRestart(page);
+  await expect(page.getByRole("button", { name: "Oui, recommencer" })).toBeDisabled();
+  expect(deletions, "l'effacement attend la sauvegarde partie avant lui").toEqual([]);
+
+  release();
+  await restartOver(page);
+  expect(deletions).toHaveLength(1);
+  expect(database.actions(alice)).toBeNull();
   await goTab(page, "Terminal");
   await expect(terminal(page)).toBeEmpty();
   await goTab(page, "Objectifs");
   await expect(doneObjectives(page)).toHaveCount(0);
-  await lateSave;
-  expect(database.actions(alice)).toBeNull();
 
   await goTab(page, "Terminal");
   await type(page, "cat mission.txt");
@@ -88,7 +96,8 @@ test("un autre compte se connecte dans un second onglet : aucune partie n'est to
   // Dans l'onglet d'Alice, ni une commande ni « Recommencer » n'atteignent une partie.
   await type(page, "whoami");
   await expect(saveStatus(page)).toContainText("Tu es connecté avec un autre compte");
-  await restart(page);
+  await askRestart(page);
+  await restartOver(page);
   await expect(saveStatus(page)).toContainText("Tu es connecté avec un autre compte");
   expect(database.actions(zoe)).toEqual(zoeSaved);
   expect(database.lines(alice)).toEqual(ALREADY_PLAYED);
@@ -107,7 +116,7 @@ test("mission quittée pendant une sauvegarde lente, puis rouverte : aucune acti
   await page.getByRole("link", { name: "Retour aux missions" }).click();
   await missionReady(page);
   await goTab(page, "Terminal");
-  await slowSaves(context, 1_000);
+  const release = await holdNextSave(context);
   await type(page, "whoami");
   await type(page, "cat mission.txt");
   await page.goBack();
@@ -118,6 +127,7 @@ test("mission quittée pendant une sauvegarde lente, puis rouverte : aucune acti
   await missionReady(page);
   await goTab(page, "Terminal");
   await expect(terminal(page)).toContainText("whoami");
+  release();
   const expected = [...ALREADY_PLAYED, "whoami", "cat mission.txt"];
   await expect.poll(() => database.lines(alice)).toEqual(expected);
 
@@ -128,9 +138,10 @@ test("mission quittée pendant une sauvegarde lente, puis rouverte : aucune acti
 test("page fermée pendant une sauvegarde lente : la dernière commande part quand même", async ({ page, context, alice, database, browserName }) => {
   test.skip(browserName === "webkit", "Safari peut abandonner cette requête : l'application fait au mieux, sans garantie à vérifier.");
   await openMission(page, alice);
-  await slowSaves(context, 1_000);
+  const release = await holdNextSave(context);
   await type(page, "whoami");
   await type(page, "cat mission.txt");
   await page.goto("about:blank");
   await expect.poll(() => database.lines(alice)).toEqual([...ALREADY_PLAYED, "whoami", "cat mission.txt"]);
+  release();
 });

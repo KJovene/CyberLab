@@ -19,7 +19,7 @@ export default defineConfig([
   tseslint.configs.strict,
   reactHooks.configs.flat["recommended-latest"],
   {
-    files: ["scripts/**", "public/**"],
+    files: ["scripts/**", "mesures/*.mjs", "public/**"],
     languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly", document: "readonly", localStorage: "readonly" } },
   },
   {

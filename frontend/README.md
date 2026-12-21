@@ -40,7 +40,8 @@ lance l'API avec `PUBLIC_URL=http://localhost:5280` et l'interface avec `npm run
 | `npm run mesures` | durées et poids, comparés à l'application actuelle : [résultats](../docs/superpowers/plans/2026-12-21-plan-10-mesures.md) |
 
 `e2e` et `mesures` compilent et lancent eux-mêmes leurs serveurs, sur d'autres ports et avec leur propre copie de la base
-d'essai. `mesures` demande aussi `npm install` à la racine.
+d'essai. `mesures` demande aussi `npm install` à la racine ; l'application actuelle y est construite dans une copie temporaire
+de la dernière version commitée, supprimée à la fin : un serveur lancé depuis ce dossier n'est pas touché.
 
 ## Couches
 

@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { ALREADY_PLAYED, doneObjectives, goTab, MISSION, missionReady, saveStatus, SOLUTION, submitSignIn, terminal, type } from "./helpers.ts";
 
 test("connexion, reprise d'une partie à moitié faite, réussite et rechargement", async ({ page, alice, database }) => {
+  database.deleteCompletion(alice);
   await page.goto(MISSION);
   await expect(page).toHaveURL(/\/connexion\?retour=/);
   await submitSignIn(page, { ...alice, password: "mauvais-mot-de-passe" });
@@ -16,6 +17,8 @@ test("connexion, reprise d'une partie à moitié faite, réussite et rechargemen
   for (const line of ALREADY_PLAYED) await expect(terminal(page)).toContainText(line);
   for (const line of SOLUTION.slice(3)) await type(page, line);
   await expect(terminal(page)).toContainText("Mission accomplie");
+  // Le serveur a rejoué la partie et retenu la réussite.
+  await expect.poll(() => database.completion(alice)).toEqual({ xp: 100, paths: ["commentaire-html"] });
   await expect(saveStatus(page)).toHaveText("Sauvegardé");
 
   await page.reload();

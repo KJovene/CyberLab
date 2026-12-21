@@ -11,13 +11,11 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const assets = fileURLToPath(new URL("../dist/assets", import.meta.url));
 
 /** Ce que la page appelle, sous la même forme pour les deux moteurs. */
-export interface EngineRun {
-  execute(line: string): { stdout: string };
-  actions(): readonly unknown[];
-}
 export interface EngineModule {
-  create(startedAt: string): EngineRun;
-  restore(startedAt: string, actions: readonly unknown[]): EngineRun;
+  create(startedAt: string): unknown;
+  restore(startedAt: string, actions: readonly unknown[]): unknown;
+  /** Exécute une ligne, puis lit tout ce que l'interface redemande au moteur après chaque commande. */
+  play(run: unknown, line: string): { stdout: string; actions: readonly unknown[] };
 }
 
 const RUST_ADAPTER = (file: string) => `
@@ -25,6 +23,11 @@ import init, { GameSession } from "/assets/${file}";
 await init();
 export const create = (startedAt) => GameSession.create("initiation", startedAt);
 export const restore = (startedAt, actions) => GameSession.restore("initiation", startedAt, actions);
+// Comme Game.ts.
+export const play = (run, line) => {
+  const { stdout } = run.execute(line);
+  return { stdout, actions: run.actions(), prompt: run.prompt(), state: run.state() };
+};
 `;
 
 /** Tout le moteur actuel et ses 9 missions, comme dans l'application, qui les charge d'un bloc. */
@@ -34,6 +37,11 @@ import { getMission } from "@/missions";
 const mission = getMission("initiation");
 export const create = (startedAt) => MissionRun.create(mission, { startedAt: new Date(startedAt) });
 export const restore = (startedAt, actions) => MissionRun.restore(mission, actions, { startedAt: new Date(startedAt) });
+// Comme useTerminal.ts, MissionScreen.tsx et useRunSync.ts.
+export const play = (run, line) => {
+  const { stdout } = run.execute(line);
+  return { stdout, actions: [...run.actions()], prompt: run.session.prompt(), state: [run.phase(), run.objectives()] };
+};
 `;
 
 /** Moteur TypeScript en un fichier minifié. `esbuild` est celui du projet actuel. */

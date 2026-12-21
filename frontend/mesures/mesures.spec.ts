@@ -56,7 +56,7 @@ test("moteurs seuls", async ({}, info) => {
             const created = performance.now();
             const commands = lines.map((line) => {
               const start = performance.now();
-              const { stdout } = run.execute(line);
+              const { stdout } = engine.play(run, line);
               return { duration: performance.now() - start, stdout };
             });
             return { load: loaded - loadStart, create: created - loaded, commands };
@@ -77,13 +77,16 @@ test("moteurs seuls", async ({}, info) => {
             const engine = (await import(file)) as EngineModule;
             const start = performance.now();
             const run = engine.restore(startedAt, actions);
-            return { duration: performance.now() - start, count: run.actions().length };
+            const restored = performance.now();
+            const { actions: played } = engine.play(run, "cat fichier-absent");
+            return { duration: restored - start, command: performance.now() - restored, count: played.length };
           },
           { file, actions: LONG_RUN, startedAt: STARTED_AT },
         ),
       );
-      expect(resume.count).toBe(LONG_RUN.length);
+      expect(resume.count).toBe(LONG_RUN.length + 1);
       add(series, `${name} : reprise de ${LONG_RUN.length} actions`, resume.duration);
+      add(series, `${name} : cat fichier-absent (commande ${LONG_RUN.length + 1})`, resume.command);
     }
   }
   engines.close();

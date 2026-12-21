@@ -56,16 +56,27 @@ export async function type(page: Page, line: string) {
   await expect(input).toHaveValue("");
 }
 
-export async function restart(page: Page) {
+/** Confirme « Recommencer », sans attendre la suite. */
+export async function askRestart(page: Page) {
   await page.getByRole("button", { name: "Recommencer" }).click();
   await page.getByRole("button", { name: "Oui, recommencer" }).click();
+}
+
+/** « Recommencer » a abouti, ou échoué : la confirmation a disparu. */
+export async function restartOver(page: Page) {
   await expect(page.getByRole("button", { name: "Recommencer", exact: true })).toBeVisible();
 }
 
-/** Serveur lent : chaque sauvegarde met `delayMs` de plus à partir. */
-export async function slowSaves(context: BrowserContext, delayMs: number) {
+/** Serveur lent : la prochaine sauvegarde n'arrive au serveur qu'à l'appel de la fonction renvoyée ; les autres passent. */
+export async function holdNextSave(context: BrowserContext): Promise<() => void> {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  let isNext = true;
   await context.route(RUN_API, async (route) => {
-    if (route.request().method() === "PUT") await new Promise((resolve) => setTimeout(resolve, delayMs));
+    if (isNext && route.request().method() === "PUT") {
+      isNext = false;
+      await promise;
+    }
     await route.continue();
   });
+  return () => resolve(undefined);
 }

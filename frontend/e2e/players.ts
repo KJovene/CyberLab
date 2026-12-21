@@ -56,6 +56,17 @@ export class PlayerDatabase {
     return (this.actions(player) ?? []).filter(({ type }) => type === "cmd").map((action) => ("line" in action ? action.line : null));
   }
 
+  /** Réussite enregistrée de « Premier contact », `null` si elle n'a jamais été finie. */
+  completion({ id }: Player): { xp: unknown; paths: unknown } | null {
+    const row = this.#rows("mission_progress", "user_id", id).at(0);
+    return row ? { xp: row.best_base_xp, paths: JSON.parse(String(row.paths_found)) } : null;
+  }
+
+  /** Alice avait déjà réussi la mission avant de la recommencer. */
+  deleteCompletion({ id }: Player): void {
+    this.#db.prepare("delete from mission_progress where user_id = ?").run(id);
+  }
+
   deleteRun({ id }: Player): void {
     this.#db.prepare("delete from mission_runs where user_id = ?").run(id);
   }
