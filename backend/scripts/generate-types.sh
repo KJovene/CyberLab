@@ -8,7 +8,7 @@ types="$backend/../frontend/src/domain/generated"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-(cd "$backend" && cargo run --quiet --locked -p cyberlab-engine-wasm --features typescript --example generate-types -- "$work")
+(cd "$backend" && cargo run --quiet --locked -p cyberlab-api --features typescript --example generate-types -- "$work")
 
 case "${1:-}" in
   --check)

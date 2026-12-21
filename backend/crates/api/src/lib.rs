@@ -8,3 +8,5 @@ mod errors;
 mod routes;
 mod security;
 mod session;
+#[cfg(feature = "typescript")]
+pub mod typescript;

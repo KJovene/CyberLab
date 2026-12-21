@@ -22,7 +22,7 @@ pub struct GameSession {
 
 #[wasm_bindgen]
 impl GameSession {
-    /// Partie neuve ; `startedAt` est une date ISO 8601.
+    /// Partie neuve ; `startedAt` : date écrite par `Date.toISOString()`.
     pub fn create(
         #[wasm_bindgen(js_name = "missionId")] mission_id: &str,
         #[wasm_bindgen(js_name = "startedAt")] started_at: &str,
@@ -94,10 +94,11 @@ fn mission(id: &str) -> Result<&'static dyn Mission, FacadeError> {
     mission.ok_or_else(|| FacadeError::UnknownMission(id.to_owned()))
 }
 
-/// Millisecondes depuis 1970.
+/// Millisecondes depuis 1970. Seule la forme qu'écrit `Date.toISOString()` est lue : `Date.parse` accepte aussi des
+/// dates sans fuseau, dont l'heure changerait d'un navigateur à l'autre.
 fn milliseconds(date: &str) -> Result<i64, FacadeError> {
     let ms = Date::parse(date);
-    if ms.is_nan() {
+    if ms.is_nan() || Date::new(&ms.into()).to_iso_string() != *date {
         return Err(FacadeError::InvalidStart(date.to_owned()));
     }
     Ok(ms as i64)

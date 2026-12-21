@@ -260,6 +260,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tower",
+ "ts-rs",
  "url",
 ]
 
@@ -300,7 +301,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "ts-rs",
  "wasm-bindgen",
 ]
 

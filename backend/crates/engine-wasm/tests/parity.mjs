@@ -65,13 +65,23 @@ class Player {
   }
 }
 
+/** Ce que le terminal montre : chaque ligne tapée qui n'est pas blanche, après l'invite de l'étape précédente. */
+function expectedTranscript(steps, firstPrompt) {
+  return steps
+    .map(({ action, output }, i) => ({ prompt: steps[i - 1]?.prompt ?? firstPrompt, line: action.line, output, action }))
+    .filter(({ action, line }) => action.type === "cmd" && typeof line === "string" && line.trim() !== "")
+    .map(({ prompt, line, output }) => ({ prompt, line, output }));
+}
+
 function replay(GameSession, scenario, showsEvents) {
   const player = new Player(GameSession, scenario);
+  const transcript = expectedTranscript(scenario.steps, player.session.prompt());
   scenario.steps.forEach(({ action, output, prompt, events }, i) => {
     const expected = { output, prompt, events: showsEvents ? events : undefined };
     assert.deepEqual(player.play(action), expected, `étape ${i + 1} : ${JSON.stringify(action)}`);
   });
   assert.deepEqual(player.end(), scenario.final, "état final");
+  assert.deepEqual(player.session.transcript(), transcript, "lignes affichées");
 
   const live = player.everything();
   player.resume(scenario.final.actions);

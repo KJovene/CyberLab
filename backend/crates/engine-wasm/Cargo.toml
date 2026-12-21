@@ -13,8 +13,6 @@ crate-type = ["cdylib", "rlib"]
 [features]
 # Module de test : montre les événements et sait provoquer un arrêt du moteur. Jamais dans le module livré.
 test-hooks = []
-# Types TypeScript de l'interface (`scripts/generate-types.sh`).
-typescript = ["dep:ts-rs", "cyberlab-engine/typescript", "cyberlab-missions/typescript"]
 
 [dependencies]
 console_error_panic_hook = "0.1.7"
@@ -24,14 +22,8 @@ js-sys = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-ts-rs = { workspace = true, optional = true }
 # Version exacte : `scripts/build-wasm.sh` installe l'outil de la même version.
 wasm-bindgen = "=0.2.130"
-
-[[example]]
-name = "generate-types"
-path = "examples/generate_types.rs"
-required-features = ["typescript"]
 
 # Règles du workspace, sauf `unsafe_code` : « deny » laisse passer le code généré par `wasm-bindgen`.
 [lints.rust]

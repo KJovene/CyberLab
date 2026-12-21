@@ -55,6 +55,8 @@ const OPTIONAL_TOOLS: [&str; 1] = ["ts-rs"];
 /// facultatives ou propres à une plateforme.
 struct Workspace {
     dependencies: BTreeMap<String, BTreeSet<Dependency>>,
+    /// Fonctionnalités actives sans être demandées, par crate.
+    default_features: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
@@ -86,7 +88,13 @@ impl Workspace {
                 (text(&package["name"]), declared.collect())
             })
             .collect();
-        Self { dependencies }
+        let default_features = list(&metadata["packages"])
+            .map(|package| (text(&package["name"]), default_features(package)))
+            .collect();
+        Self {
+            dependencies,
+            default_features,
+        }
     }
 
     fn violations(&self) -> Vec<String> {
@@ -114,8 +122,32 @@ impl Workspace {
                 }
             }
         }
+        for (name, features) in &self.default_features {
+            if features.iter().any(|feature| generates_types(feature)) {
+                violations.push(format!("{name} active le générateur de types par défaut"));
+            }
+        }
         violations
     }
+}
+
+/// Ce que `default` active de proche en proche, et ce que le crate demande à ses dépendances.
+fn default_features(package: &Value) -> BTreeSet<String> {
+    let requested = list(&package["dependencies"]).flat_map(|dep| list(&dep["features"]));
+    let mut active: BTreeSet<String> = requested.map(text).collect();
+    let mut pending = vec!["default".to_owned()];
+    while let Some(feature) = pending.pop() {
+        let enabled = list(&package["features"][&feature]).map(text);
+        pending.extend(enabled.filter(|name| !active.contains(name)));
+        active.insert(feature);
+    }
+    active
+}
+
+/// `typescript`, `cyberlab-engine/typescript`, `dep:ts-rs`…
+fn generates_types(feature: &str) -> bool {
+    let name = feature.rsplit(['/', ':']).next();
+    name.is_some_and(|name| name == "typescript" || OPTIONAL_TOOLS.contains(&name))
 }
 
 fn list(value: &Value) -> impl Iterator<Item = &Value> {
@@ -169,11 +201,10 @@ fn une_dependance_entre_couches_interdite_est_signalee() {
 fn le_moteur_et_les_missions_ne_declarent_que_des_bibliotheques_connues() {
     let test_only = json!({ "name": "rand", "kind": "dev" });
     let build = json!({ "name": "cc", "kind": "build" });
-    let optional = json!({ "name": "chrono", "kind": null, "optional": true });
     let on_one_platform = json!({ "name": "js-sys", "kind": null, "target": "cfg(wasm32)" });
     let workspace = project(&[
         ("cyberlab-engine", &[on("serde"), test_only, build]),
-        ("cyberlab-missions", &[optional, on_one_platform]),
+        ("cyberlab-missions", &[on_one_platform]),
         ("cyberlab-api", &[on("tokio")]),
     ]);
     assert_eq!(
@@ -181,7 +212,6 @@ fn le_moteur_et_les_missions_ne_declarent_que_des_bibliotheques_connues() {
         [
             "cyberlab-engine ne doit pas dépendre de cc",
             "cyberlab-engine ne doit pas dépendre de rand",
-            "cyberlab-missions ne doit pas dépendre de chrono",
             "cyberlab-missions ne doit pas dépendre de js-sys",
         ]
     );
@@ -197,5 +227,48 @@ fn le_generateur_de_types_reste_facultatif_dans_le_moteur() {
     assert_eq!(
         workspace.violations(),
         ["cyberlab-engine ne doit pas dépendre de ts-rs"]
+    );
+}
+
+#[test]
+fn une_dependance_facultative_hors_de_la_liste_est_refusee() {
+    let optional = |name: &str| json!({ "name": name, "kind": null, "optional": true });
+    let workspace = project(&[
+        ("cyberlab-engine", &[optional("ts-rs"), optional("rand")]),
+        ("cyberlab-missions", &[optional("chrono")]),
+    ]);
+    assert_eq!(
+        workspace.violations(),
+        [
+            "cyberlab-engine ne doit pas dépendre de rand",
+            "cyberlab-missions ne doit pas dépendre de chrono",
+        ]
+    );
+}
+
+#[test]
+fn le_generateur_de_types_n_est_jamais_actif_par_defaut() {
+    let package = |name: &str, features: Value, dependencies: Value| json!({ "packages": [{ "name": name, "features": features, "dependencies": dependencies }] });
+    let violations = |metadata| Workspace::parse(&metadata).violations();
+    let feature = json!(["dep:ts-rs", "cyberlab-engine/typescript"]);
+    let name = "cyberlab-api";
+    let refused = ["cyberlab-api active le générateur de types par défaut"];
+
+    let on_request = json!({ "default": ["http"], "http": [], "typescript": feature });
+    assert!(violations(package(name, on_request, json!([]))).is_empty());
+    for default in ["typescript", "dep:ts-rs", "cyberlab-engine/typescript"] {
+        let features = json!({ "default": [default], "typescript": feature });
+        assert_eq!(violations(package(name, features, json!([]))), refused);
+    }
+    let through_another =
+        json!({ "default": ["tout"], "tout": ["typescript"], "typescript": feature });
+    assert_eq!(
+        violations(package(name, through_another, json!([]))),
+        refused
+    );
+    let from_dependency = json!([{ "name": "cyberlab-engine", "features": ["typescript"] }]);
+    assert_eq!(
+        violations(package(name, json!({}), from_dependency)),
+        refused
     );
 }

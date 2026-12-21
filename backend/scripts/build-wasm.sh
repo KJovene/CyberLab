@@ -17,6 +17,13 @@ case "${1:-}" in
   *) echo "Usage : build-wasm.sh [--testing]" >&2; exit 2 ;;
 esac
 
+require() {
+  command -v "$1" >/dev/null || { echo "Il manque $1 : installe $2, puis relance ce script." >&2; exit 1; }
+}
+require cargo "Rust (https://rustup.rs)"
+require node "Node.js (https://nodejs.org)"
+require npm "npm, livré avec Node.js"
+
 cd "$backend"
 
 # L'outil doit avoir exactement la version de la bibliothèque, celle de Cargo.lock.
@@ -32,7 +39,14 @@ if [ ! -x "$optimizer/node_modules/.bin/wasm-opt" ]; then
 fi
 
 # Le module cite les fichiers source dans ses messages d'arrêt : le dossier personnel de qui compile n'y a pas sa place.
-CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" \
+# Cette variable remplace RUSTFLAGS : les options déjà demandées y sont reprises, séparées par le caractère 0x1F.
+separator=$'\x1f'
+flags="${CARGO_ENCODED_RUSTFLAGS:-}"
+if [ -z "$flags" ] && [ -n "${RUSTFLAGS:-}" ]; then
+  read -r -a words <<<"$RUSTFLAGS"
+  flags="$(IFS="$separator"; echo "${words[*]}")"
+fi
+CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$separator}--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" \
   cargo build --locked -p cyberlab-engine-wasm --lib --profile wasm --target wasm32-unknown-unknown \
   ${features[@]+"${features[@]}"}
 

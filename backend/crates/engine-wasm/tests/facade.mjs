@@ -21,8 +21,23 @@ test("une mission inconnue donne une erreur lisible", () => {
   assert.throws(() => GameSession.restore("absente", STARTED_AT, []), expected);
 });
 
-test("une date de début illisible donne une erreur lisible", () => {
-  assert.throws(() => GameSession.create("initiation", "hier"), readableError("Date de début invalide : hier"));
+test("une date de début qui n'a pas la forme de toISOString() donne une erreur lisible", () => {
+  for (const date of [
+    "",
+    "hier",
+    "2026-12-08",
+    "2026-12-08T13:32:00.000",
+    "2026-12-08T13:32:00Z",
+    "2026-12-08T13:32:00.000+01:00",
+    " 2026-12-08T13:32:00.000Z",
+    "2027-02-29T13:32:00.000Z",
+    "2026-12-08T24:00:00.000Z",
+    "Tue, 08 Dec 2026 13:32:00 GMT",
+  ]) {
+    const expected = readableError(`Date de début invalide : ${date}`);
+    assert.throws(() => GameSession.create("initiation", date), expected);
+    assert.throws(() => GameSession.restore("initiation", date, []), expected);
+  }
 });
 
 test("un journal illisible donne une erreur lisible", () => {
@@ -91,6 +106,7 @@ test("après un arrêt du moteur, une instance neuve reprend la partie", (t) => 
 
   reset();
   assert.throws(() => session.prompt(), Error, "une partie de l'ancienne instance est refusée");
+  assert.throws(() => session.free(), Error, "elle ne se libère pas non plus");
   const restored = Session.restore("initiation", STARTED_AT, journal);
   assert.deepEqual(restored.actions(), journal);
   assert.equal(restored.state().done, 1);

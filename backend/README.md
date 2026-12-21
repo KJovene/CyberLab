@@ -60,17 +60,25 @@ chaque appel est synchrone.
 
 - **Charger** : `import init, { GameSession } from ".../wasm/engine"`, puis `await init()` une fois.
 - **Données** : elles passent par du texte JSON, le format des sauvegardes. Une action inconnue revient donc identique.
+- **Dates** : `startedAt` a la forme qu'écrit `Date.toISOString()` (`2026-12-08T13:32:00.000Z`), celle que le serveur
+  renvoie. Toute autre est refusée.
+- **Terminal** : `transcript()` renvoie toutes les lignes de la partie. Appelle-la une fois, à l'ouverture ou à la
+  reprise ; ensuite, `execute` donne la sortie de chaque ligne.
+- **Mémoire** : une partie reste dans la mémoire du module jusqu'à `free()`. Appelle-la quand la mission se ferme.
 - **Erreurs** : `create` et `restore` lèvent une `Error` avec un message en français (mission inconnue, date ou journal
   illisible).
 - **Arrêt du moteur** : toute exception d'une autre méthode. Plus aucune partie ne répond : appelle
   `__wbg_reset_state()`, qui repart d'une instance neuve sans rien télécharger, puis `GameSession.restore` avec le
-  dernier journal connu. N'appelle pas `free()` sur l'ancienne partie. `crash()`, dans le module de test, provoque cet
-  arrêt.
+  dernier journal connu. Oublie simplement l'ancienne partie : toutes ses méthodes lèvent une exception, `free()`
+  comprise. `crash()`, dans le module de test, provoque cet arrêt.
 - **Outils** : les scripts demandent Rust et Node, et installent le reste dans `.tools/`. La version de `wasm-bindgen`
   est fixée dans `crates/engine-wasm/Cargo.toml`, celle de `wasm-opt` dans `build-wasm.sh`.
-- **Types** : un type Rust que l'interface reçoit porte `derive(ts_rs::TS)`, derrière la fonctionnalité `typescript`
-  absente des vraies compilations. Un nouveau type qu'aucun autre ne cite s'ajoute dans
-  `crates/engine-wasm/examples/generate_types.rs`.
+
+### Types partagés
+
+Tout ce que l'interface échange avec le serveur ou avec le module est typé dans `../frontend/src/domain/generated/`. Un
+type Rust concerné porte `derive(ts_rs::TS)`, derrière la fonctionnalité `typescript`, absente des vraies compilations.
+Un nouveau type qu'aucun autre ne cite s'ajoute dans `crates/api/src/typescript.rs`.
 
 ## Où trouver quoi dans le serveur
 
@@ -86,6 +94,7 @@ Une requête traverse les couches dans cet ordre : route (`api`), cas d'usage (`
 | `infrastructure/sqlite`, `migrations` | dépôts SQLite et schéma |
 | `infrastructure/replay.rs` | rejeu d'une partie dans un fil à part, 3 secondes au plus |
 | `api/dto.rs` | formes JSON des requêtes et des réponses |
+| `api/typescript.rs` | types TypeScript de l'interface (`scripts/generate-types.sh`) |
 | `api/errors.rs` | statut et message de chaque refus |
 | `api/composition.rs` | choix de l'implémentation de chaque port |
 

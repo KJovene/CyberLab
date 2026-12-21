@@ -7,12 +7,14 @@ use cyberlab_missions::catalogue::{Format, Level, Tag, Topic};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct HealthResponse {
     pub ok: bool,
 }
 
 /// Toute réponse d'erreur.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(optional_fields))]
 pub struct ErrorResponse {
     /// Message à montrer au joueur.
     pub error: &'static str,
@@ -22,6 +24,7 @@ pub struct ErrorResponse {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum ErrorCode {
     /// La partie a été recommencée ailleurs : celle de cet onglet n'est plus à jour.
@@ -29,6 +32,7 @@ pub enum ErrorCode {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct LoginRequest {
     pub email: String,
     pub password: String,
@@ -36,11 +40,13 @@ pub struct LoginRequest {
 
 /// Réponse à une connexion et à la lecture de la session.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct SessionResponse {
     pub user: UserDto,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct UserDto {
     pub id: String,
     pub username: String,
@@ -49,6 +55,11 @@ pub struct UserDto {
 
 /// Partie envoyée par l'interface. Un résultat annoncé avec elle est ignoré.
 #[derive(Debug)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(rename_all = "camelCase", optional_fields)
+)]
 pub struct SaveRunRequest {
     pub actions: Vec<SavedAction>,
     /// Début de la partie (ISO 8601), retenu à la première sauvegarde.
@@ -57,6 +68,7 @@ pub struct SaveRunRequest {
 
 /// Partie telle que le serveur l'a calculée.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SavedRunResponse {
     pub done: u32,
@@ -71,10 +83,12 @@ pub struct SavedRunResponse {
 
 /// Partie enregistrée ; `null` s'il n'y en a pas.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(untagged, rename_all_fields = "camelCase")]
 pub enum StoredRunResponse {
     Readable {
         /// Toujours vrai.
+        #[cfg_attr(feature = "typescript", ts(type = "true"))]
         readable: bool,
         actions: Vec<SavedAction>,
         started_at: String,
@@ -82,6 +96,7 @@ pub enum StoredRunResponse {
     /// Le journal ne peut pas être relu : l'interface le signale et ne l'écrase pas d'elle-même.
     Unreadable {
         /// Toujours faux.
+        #[cfg_attr(feature = "typescript", ts(type = "false"))]
         readable: bool,
         started_at: String,
     },
@@ -89,6 +104,7 @@ pub enum StoredRunResponse {
 
 /// Catalogue avec l'avancement du joueur.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct MissionsResponse {
     pub total_xp: u32,
@@ -98,6 +114,7 @@ pub struct MissionsResponse {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct RankPositionDto {
     pub current: RankDto,
     /// `null` au dernier rang.
@@ -107,6 +124,7 @@ pub struct RankPositionDto {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct RankDto {
     pub id: &'static str,
@@ -115,6 +133,7 @@ pub struct RankDto {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct MissionDto {
     pub id: &'static str,
@@ -144,6 +163,7 @@ pub struct MissionDto {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum MissionStateDto {
     Nouvelle,
@@ -152,12 +172,14 @@ pub enum MissionStateDto {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "kebab-case")]
 pub enum FixStateDto {
     Validee,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct RunSummaryDto {
     pub done: u32,
     pub total: u32,
@@ -165,6 +187,7 @@ pub struct RunSummaryDto {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct PathCountDto {
     pub found: u32,
     pub total: u32,

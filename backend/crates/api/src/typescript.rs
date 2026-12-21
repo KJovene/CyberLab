@@ -1,30 +1,40 @@
-//! Écrit dans un dossier les types TypeScript des données que l'interface reçoit, tirés des types Rust.
-//! Lancé par `scripts/generate-types.sh`.
+//! Types TypeScript de tout ce que l'interface échange avec le serveur et avec le module WebAssembly, tirés des types
+//! Rust. Ce crate voit les deux. Compilé seulement avec la fonctionnalité `typescript`.
 
 use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use cyberlab_engine::game::{RunState, SavedAction, TranscriptEntry};
+use cyberlab_engine::game::{RunState, TranscriptEntry};
 use cyberlab_engine::mission::Hint;
-use cyberlab_missions::catalogue::MissionCard;
 use ts_rs::{Config, TS};
+
+use crate::dto::{
+    ErrorResponse, HealthResponse, LoginRequest, MissionsResponse, SaveRunRequest,
+    SavedRunResponse, SessionResponse, StoredRunResponse,
+};
 
 const HEADER: &str = "// Généré par backend/scripts/generate-types.sh : ne pas modifier.";
 
-fn main() -> Result<(), Box<dyn Error>> {
-    let folder = std::env::args()
-        .nth(1)
-        .ok_or("dossier de sortie manquant")?;
+/// Écrit un fichier par type dans `folder`, un dossier vide, et `index.ts`.
+pub fn generate(folder: &Path) -> Result<(), Box<dyn Error>> {
     // Les données passent par du JSON, dont JavaScript lit tous les nombres comme des `number`.
-    let config = Config::new().with_large_int("number").with_out_dir(&folder);
-    // Avec les types dont ils dépendent (`ExecOutput` vient de `TranscriptEntry`).
+    let config = Config::new().with_large_int("number").with_out_dir(folder);
+    // Chaque type est écrit avec ceux dont il dépend (`ExecOutput` vient de `TranscriptEntry`).
+    // Module WebAssembly.
     Hint::export_all(&config)?;
-    MissionCard::export_all(&config)?;
     RunState::export_all(&config)?;
-    SavedAction::export_all(&config)?;
     TranscriptEntry::export_all(&config)?;
-    finish(Path::new(&folder))
+    // Serveur.
+    ErrorResponse::export_all(&config)?;
+    HealthResponse::export_all(&config)?;
+    LoginRequest::export_all(&config)?;
+    MissionsResponse::export_all(&config)?;
+    SaveRunRequest::export_all(&config)?;
+    SavedRunResponse::export_all(&config)?;
+    SessionResponse::export_all(&config)?;
+    StoredRunResponse::export_all(&config)?;
+    finish(folder)
 }
 
 /// Remplace l'en-tête de `ts-rs` et ajoute `index.ts`.
