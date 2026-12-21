@@ -1,3 +1,5 @@
+use std::ops::ControlFlow;
+
 use super::WorldError;
 use super::accounts::Account;
 use super::processes::{CRONTAB_GID, CRONTABS_DIRECTORY};
@@ -136,13 +138,18 @@ impl DiskSetup {
         }
         self.on(directory, |files, _| {
             files.set_permissions(directory, Permissions::new(uid, gid, 0o700))?;
-            for path in files.tree(directory)? {
-                let name = path.rsplit('/').next().unwrap_or_default();
+            let mut keys = Vec::new();
+            let _ = files.visit_tree(directory, |entry| {
+                let name = entry.name();
                 let is_private_key = name.starts_with("id_") && !name.ends_with(".pub");
-                let is_file = files.lstat(&path, &Credentials::root())?.kind() == NodeKind::File;
-                if is_file && (is_private_key || name == "authorized_keys") {
-                    files.set_permissions(&path, Permissions::new(uid, gid, 0o600))?;
+                let is_secret = is_private_key || name == "authorized_keys";
+                if is_secret && entry.info().kind() == NodeKind::File {
+                    keys.push(entry.real_path());
                 }
+                ControlFlow::<()>::Continue(())
+            })?;
+            for path in keys {
+                files.set_permissions(&path, Permissions::new(uid, gid, 0o600))?;
             }
             Ok(())
         })

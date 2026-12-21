@@ -293,6 +293,10 @@
         "type": "cmd",
         "line": "bash scripts/outils/autre.sh"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "85f0f743",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

@@ -329,6 +329,10 @@
         "type": "cmd",
         "line": "bash scripts/a.sh; bash scripts/b.sh"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "93dc38b1",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

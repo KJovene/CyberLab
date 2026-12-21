@@ -569,6 +569,10 @@
         "type": "cmd",
         "line": "/home/recrue/bin/sans-x.sh; /home/recrue/bin/modele.sh"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "efe54dae",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

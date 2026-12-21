@@ -156,3 +156,16 @@ fn changer_un_dossier_de_place_demande_de_pouvoir_l_ecrire() {
     assert_eq!(vfs.rename("/tmp/d", "/tmp/e/d", &author), denied);
     assert_eq!(vfs.rename("/tmp/d", "/tmp/f", &author), Ok(()));
 }
+
+#[test]
+fn un_dossier_ne_va_pas_dans_lui_meme_meme_par_un_lien() {
+    let mut vfs = vfs_to_move();
+    vfs.link("/a/d", "/b/l").unwrap();
+    vfs.link("a/d/..", "/m").unwrap();
+    for to in ["/b/l/sous", "/m/d/sous", "/b/l/../d/sous"] {
+        let refused = vfs.rename("/a/d", to, &world());
+        assert_eq!(refused, Err(VfsError::InvalidArgument), "{to}");
+    }
+    assert_eq!(vfs.rename("/a/d", "/m/e", &world()), Ok(()));
+    assert_eq!(vfs.read("/a/e/f", &root()), Ok("abc"));
+}

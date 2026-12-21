@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 const READ: u32 = 0o4;
 const WRITE: u32 = 0o2;
 const EXECUTE: u32 = 0o1;
@@ -32,6 +34,12 @@ impl Credentials {
     /// Identité des services simulés et de la préparation du monde.
     pub fn root() -> Self {
         Self::new("root", 0, 0, vec![0])
+    }
+
+    /// La même, partagée : pour les lectures du moteur lui-même, trop fréquentes pour la refaire à chaque fois.
+    pub(crate) fn shared_root() -> &'static Self {
+        static ROOT: LazyLock<Credentials> = LazyLock::new(Credentials::root);
+        &ROOT
     }
 
     pub fn user(&self) -> &str {

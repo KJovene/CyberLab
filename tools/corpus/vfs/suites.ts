@@ -110,13 +110,20 @@ export const FILE_SUITES: FileSuite[] = [
     recrue.rename("/home/recrue/vide", "/home/recrue/p"), recrue.write("/home/recrue/f", ""), recrue.rename("/home/recrue/p", "/home/recrue/f"), recrue.rename("/home/recrue/f", "/home/recrue/p"),
     recrue.rename("/", "/tmp/r"), recrue.rename("/tmp", "/"), recrue.stat("/home/recrue"),
   ]),
+  suite("renommage-ordre-des-erreurs", "plusieurs raisons de refuser à la fois : laquelle est donnée", [
+    ...HOME, root.mkdir("/srv"), root.write("/srv/f", "f"), root.mkdirp("/srv/d/e"), recrue.mkdirp("/home/recrue/d/e"), recrue.write("/home/recrue/f", ""), recrue.rename("/srv/absent", "/absent/x"), recrue.rename("/srv/absent", "/srv/f/x"),
+    recrue.rename("/srv/f", "/absent/x"), recrue.rename("/srv/f", "/home/recrue/d"), recrue.rename("/srv/d", "/home/recrue/f"), recrue.rename("/srv/d", "/srv/d/e/x"), recrue.rename("/srv/d", "/home/recrue/d"),
+    recrue.rename("/home/recrue/d", "/srv/d"), recrue.rename("/home/recrue/f", "/srv/f"), recrue.rename("/srv/f", "/srv/f"), recrue.rename("/home/recrue/f", "/srv/d"), root.mkdir("/tmp/plein"),
+    root.write("/tmp/plein/x", ""), recrue.rename("/home/recrue/d", "/tmp/plein"), recrue.mkdir("/tmp/r", "500"), root.mkdir("/tmp/r/s"), recrue.rename("/tmp/r", "/home/recrue/d"), recrue.rename("/", "/"),
+    recrue.rename("/absent", "/"),
+  ]),
   suite("renommage-refuse", "droits des deux dossiers, dossier qu'on ne peut pas écrire, bit sticky", [
     ...HOME, root.mkdir("/srv"), root.write("/srv/f", "f"), recrue.rename("/srv/f", "/home/recrue/f"), recrue.write("/home/recrue/g", "g"), recrue.rename("/home/recrue/g", "/srv/g"),
     recrue.mkdir("/home/recrue/d", "555"), recrue.rename("/home/recrue/d", "/home/recrue/e"), recrue.rename("/home/recrue/e", "/tmp/e"), root.rename("/home/recrue/e", "/tmp/e"),
     admin.write("/tmp/a", "a"), recrue.rename("/tmp/a", "/home/recrue/a"), recrue.write("/tmp/r", "r"), recrue.rename("/tmp/r", "/tmp/a"), admin.rename("/tmp/a", "/tmp/z"),
   ]),
-  suite("liens", "relatif, absolu, à travers un dossier, taille, chemin réel", [
-    ...HOME, recrue.mkdir("/home/recrue/d"), recrue.write("/home/recrue/d/f", "contenu\n"), recrue.symlink("d/f", "/home/recrue/l"), recrue.symlink("/home/recrue/d", "/home/recrue/ld"),
+  suite("liens", "relatif, absolu, à travers un dossier, taille, chemin réel, dossier interdit", [
+    ...HOME, root.mkdir("/etc"), recrue.mkdir("/home/recrue/d"), recrue.write("/home/recrue/d/f", "contenu\n"), recrue.symlink("d/f", "/home/recrue/l"), recrue.symlink("/home/recrue/d", "/home/recrue/ld"),
     recrue.read("/home/recrue/l"), recrue.read("/home/recrue/ld/f"), recrue.stat("/home/recrue/l"), recrue.lstat("/home/recrue/l"), recrue.realpath("/home/recrue/ld/f"),
     recrue.list("/home/recrue/ld"), recrue.symlink("x", "/home/recrue/l"), recrue.symlink("x", "/home/recrue/absent/l"), recrue.symlink("x", "/etc/l"), recrue.symlink("é", "/home/recrue/é"),
     recrue.lstat("/home/recrue/é"),
@@ -145,6 +152,12 @@ export const FILE_SUITES: FileSuite[] = [
     root.chmod("/srv/d", "744"), recrue.list("/srv/d"), recrue.read("/srv/d/f"), recrue.stat("/srv/d/f"), recrue.stat("/srv/d"), root.chmod("/srv/d", "0"), root.list("/srv/d"), root.read("/srv/d/f"),
     recrue.stat("/srv/d/absent"), recrue.write("/srv/d/f/x", ""), recrue.realpath("/srv/d/f"),
   ]),
+  suite("dossier-sans-traversee", "écrire (w) sans traverser (x), traverser sans écrire, lire un fichier comme un dossier", [
+    root.mkdir("/srv", "777"), recrue.mkdir("/srv/d"), recrue.write("/srv/d/f", "f"), recrue.chmod("/srv/d", "600"), recrue.write("/srv/d/g", "x"), recrue.write("/srv/d/f", "x"), recrue.mkdir("/srv/d/e"),
+    recrue.symlink("x", "/srv/d/l"), recrue.remove("/srv/d/f"), recrue.rename("/srv/d/f", "/tmp/f"), recrue.touch("/srv/d/g"), recrue.list("/srv/d"), recrue.stat("/srv/d/f"), recrue.chmod("/srv/d", "300"),
+    recrue.write("/srv/d/g", "x"), recrue.list("/srv/d"), recrue.read("/srv/d/g"), recrue.chmod("/srv/d", "500"), recrue.write("/srv/d/h", "x"), recrue.write("/srv/d/g", "y"), recrue.list("/srv/d/g"),
+    recrue.list("/srv/d"), recrue.chmod("/srv/d/g", "0"), recrue.list("/srv/d/g"), recrue.read("/srv/d/g"),
+  ]),
   suite("changer-les-droits", "réservé au propriétaire et à root ; bits spéciaux ; setgid retiré hors du groupe", [
     ...HOME, recrue.write("/home/recrue/f", ""), recrue.chmod("/home/recrue/f", "4755"), recrue.stat("/home/recrue/f"), admin.chmod("/home/recrue/f", "777"), root.chmod("/home/recrue/f", "17777"),
     recrue.stat("/home/recrue/f"), root.chown("/home/recrue/f", null, 1004), recrue.chmod("/home/recrue/f", "2755"), recrue.stat("/home/recrue/f"), recrue.mkdir("/home/recrue/d"),
@@ -155,6 +168,7 @@ export const FILE_SUITES: FileSuite[] = [
     ...HOME, recrue.write("/home/recrue/f", ""), recrue.chown("/home/recrue/f", 1001, null), recrue.chown("/home/recrue/f", 1000, null), recrue.chown("/home/recrue/f", null, 27), recrue.chown("/home/recrue/f", null, 1004),
     admin.chown("/home/recrue/f", null, null), recrue.stat("/home/recrue/f"), root.chmod("/home/recrue/f", "6755"), root.chown("/home/recrue/f", null, null), recrue.stat("/home/recrue/f"),
     root.chown("/home/recrue/f", 1001, 1001), recrue.stat("/home/recrue/f"), root.chmod("/home/recrue/f", "2745"), root.chown("/home/recrue/f", 1001, null), recrue.stat("/home/recrue/f"),
+    recrue.mkdir("/home/recrue/d"), root.chmod("/home/recrue/d", "7775"), root.chown("/home/recrue/d", 1001, 1004), root.stat("/home/recrue/d"),
   ]),
   suite("proprietaire-d-un-lien", "le lien lui-même, ou sa cible", [
     ...HOME, recrue.write("/home/recrue/f", ""), recrue.symlink("f", "/home/recrue/l"), root.chown("/home/recrue/l", 1001, 1001, false), root.lstat("/home/recrue/l"), root.stat("/home/recrue/l"),
@@ -172,6 +186,7 @@ export const FILE_SUITES: FileSuite[] = [
     ...HOME, recrue.touch("/home/recrue/f", "600"), recrue.stat("/home/recrue/f"), recrue.stat("/home/recrue"), recrue.touch("/home/recrue/f"), recrue.stat("/home/recrue/f"), recrue.stat("/home/recrue"),
     recrue.utime("/home/recrue/f", 1000), recrue.stat("/home/recrue/f"), admin.utime("/home/recrue/f", 2000), admin.touch("/home/recrue/f"), root.chmod("/home/recrue/f", "666"), admin.touch("/home/recrue/f"),
     recrue.stat("/home/recrue/f"), recrue.touch("/home/recrue"), recrue.touch("/"), recrue.touch("/home/x"), recrue.utime("/home/recrue/absent", 0), recrue.chmod("/home/recrue/f", "600"), recrue.stat("/home/recrue/f"),
+    recrue.chmod("/home/recrue/f", "400"), recrue.touch("/home/recrue/f"), recrue.stat("/home/recrue/f"), recrue.write("/home/recrue/f", "x"),
   ]),
   suite("noms-et-chemins-trop-longs", "255 octets par nom, moins de 4 096 par chemin et par cible de lien", [
     recrue.write(times(255, "n", "/tmp/"), "x"), recrue.write(times(256, "n", "/tmp/"), "x"), recrue.write(times(127, "é", "/tmp/"), "x"), recrue.write(times(128, "é", "/tmp/"), "x"),

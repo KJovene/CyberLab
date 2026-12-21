@@ -164,6 +164,10 @@
         "type": "cmd",
         "line": "cat mission.txt; cat mission.txt; cat hotes.txt"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

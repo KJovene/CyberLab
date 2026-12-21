@@ -441,6 +441,10 @@
         "type": "cmd",
         "line": "source scripts/dehors.sh"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "dc43a8c8",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

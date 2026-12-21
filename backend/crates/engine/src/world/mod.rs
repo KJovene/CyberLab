@@ -24,7 +24,7 @@ pub use processes::{
     Reaction, Respawn, Signal, SignalEffect, SignalOutcome, StoppedUnit,
 };
 pub use service::{Service, ServiceContext};
-pub use sudoers::{SudoEntry, SudoRule, Sudoers};
+pub use sudoers::{SudoEntry, SudoGrant, SudoRule, Sudoers};
 pub use users::{Group, User, UserDatabase};
 
 use crate::clock::SimClock;

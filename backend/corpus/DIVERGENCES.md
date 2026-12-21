@@ -19,6 +19,13 @@ Aucun scénario de l'étape 1 n'en dépend : tous ses fichiers doivent être rep
 |---|---|---|
 | Option courte de `curl` qui est un emoji (`curl -🔑 …`) | le message cite la moitié de l'emoji (substitut UTF-16 isolé) | texte invalide, impossible à représenter dans une chaîne Rust |
 
+### Accidents de JavaScript, à ne pas reproduire
+
+| Ligne | Moteur TypeScript | Moteur Rust |
+|---|---|---|
+| `[[:__proto__:]]`, `[[:constructor:]]`, `[[:valueOf:]]`, tout nom hérité de `Object` | erreur interne du simulateur, ou motif qui correspond à tout | classe inconnue, comme `[[:inconnue:]]` : les caractères écrits entre les crochets |
+| `umask ''` | « `` `undefined' : invalid symbolic mode operator `` » | le message de bash, dont le caractère cité est vide : `` bash: umask: `': invalid symbolic mode operator ``, code 1 |
+
 ## Constatées pendant le portage
 
 Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
@@ -29,13 +36,15 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Écrire, créer, retirer ou renommer un nom de plus de 255 octets dans un dossier absent ou fermé | « File name too long » | l'erreur du dossier : « No such file or directory » ou « Permission denied » | le noyau suit le chemin de gauche à droite : le dossier est vu d'abord |
 | Créer un nœud dont le chemin dépasse 4 095 octets, dans un dossier dont le chemin est plus court | créé, puis illisible | « File name too long » | le noyau mesure le chemin entier |
 | Écrire à travers plus de 40 liens, dont une partie au milieu du chemin | 40 liens en fin de chemin, puis 40 à chaque reprise | 40 liens en tout | la limite du noyau vaut pour tout le chemin ; en lecture, les deux moteurs font de même |
+| Écrire à travers un lien relatif, quand le chemin réel de son dossier suivi de sa cible dépasse 4 095 octets | « File name too long » | écrit | le noyau mesure le chemin donné et la cible du lien, jamais leur assemblage ; en lecture, les deux moteurs font de même |
 | Écrire ou toucher (`touch`) à travers un lien qui désigne `.` ou `..` | crée un fichier nommé `.` ou `..` | « Is a directory » pour une écriture, date du dossier pour `touch` | ces noms désignent toujours des dossiers |
 | Créer un lien symbolique à la place de `/` | « Is a directory » | « File exists » | `ln` et le noyau disent que le nom est pris |
 | En-tête ajouté par Apache dont le nom est un nombre (`Header set 1 x`) | affiché en premier | affiché à sa place, après les autres | JavaScript range d'abord les clés entières d'un objet ; Apache garde l'ordre |
 | Liste d'un dossier web qui contient un lien cassé | erreur interne du simulateur | le lien n'est pas montré | Apache ne le montre pas non plus |
 | Compte ou groupe de numéro supérieur à 4 294 967 295 dans `/etc/passwd` ou `/etc/group` | accepté | ligne ignorée | ces numéros ont 32 bits sous Linux |
-| Fichiers de sudoers qui s'incluent un nombre démesuré de fois (plus de 2 Mio lus) | lus sans limite, jusqu'à bloquer la page | lecture arrêtée, `sudo` refusé avec « trop de fichiers inclus » | une lecture sans borne bloquerait aussi le serveur ; ce qui n'est pas lu pouvait interdire une commande |
-| Retour chariot au milieu d'une ligne de sudoers | termine un commentaire, et laisse une option `Defaults` telle quelle | simple caractère | détail des expressions régulières de JavaScript |
+| Fichiers de sudoers qui s'incluent un nombre démesuré de fois, ou par des chemins démesurés (plus de 2 Mio d'octets lus et de composants de chemin parcourus) | lus sans limite, jusqu'à bloquer la page | lecture arrêtée, `sudo` refusé avec « trop de fichiers inclus » | une lecture sans borne bloquerait aussi le serveur ; ce qui n'est pas lu pouvait interdire une commande |
+| Plus de 100 règles de sudoers non simulées | toutes annoncées | lecture arrêtée, `sudo` refusé avec « trop de règles non simulées » | chaque message cite son fichier : cent mille règles illisibles en rempliraient la mémoire |
+| Retour chariot, U+2028 ou U+2029 au milieu d'une ligne de sudoers | termine un commentaire, et laisse une option `Defaults` telle quelle | simple caractère | détail des expressions régulières de JavaScript |
 
 ## Serveur
 
@@ -68,5 +77,6 @@ Elles disparaissent quand la partie concernée est portée.
 | Syntaxe et commandes pas encore portées (liste dans le [README](README.md)) | exécutées | refusées, code 1, sans événement ; la ligne est journalisée |
 | « ! » non protégé dans une ligne rejouée | simple caractère : le journal contient la ligne déjà développée | refusé comme en jeu, pour qu'un rejeu donne la même partie |
 | Forme non portée suivie d'un guillemet jamais fermé (`cat a \| "b`) | erreur de guillemet, code 2 | la première des deux erreurs, de gauche à droite |
+| Mission dont le `/etc/passwd` ne décrit pas `recrue` | la ligne du joueur y est ajoutée au début de la partie | le fichier reste tel quel ; le joueur garde son identité habituelle |
 | Missions pas encore portées, sur le serveur | jouables | 404 « Mission introuvable. » |
 | Phase de correction, dans `GET /api/missions` | `fix` vaut `"a-faire"` ou `"validee"`, `maxXp` la compte | `fix` vaut `null` ou `"validee"`, `maxXp` ne la compte pas ; l'XP d'une correction déjà validée reste acquise, sans ses renforcements |

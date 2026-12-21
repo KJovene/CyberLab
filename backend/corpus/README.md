@@ -9,6 +9,7 @@ Ces fichiers sont générés : ne les modifie pas à la main.
 | Commande (à la racine du dépôt) | Effet |
 |---|---|
 | `npm run corpus` | rejoue les scénarios et réécrit les dossiers `etape-*` (environ 10 secondes) |
+| `npm run --silent corpus -- --state NOM` | n'écrit rien : affiche les disques à la fin d'un scénario (voir « Empreinte des disques ») |
 | `npm run corpus:check` | échoue si un fichier n'est pas à jour (aussi vérifié par `npm test`) |
 | `npm run corpus:fuzz` | compare les deux moteurs sur des parties tirées au sort (voir plus bas) |
 | `npm run fixture:db` | refait `../fixtures/legacy.db` |
@@ -18,6 +19,7 @@ Ces fichiers sont générés : ne les modifie pas à la main.
 | `etape-1/` | mission « Premier contact », cinq commandes | `scenarios.ts`, `networkScenarios.ts`, `generated.ts` |
 | `etape-2/` | mission « essai » : le shell complet, les comptes, les processus | `stage2/`, un fichier par famille de sujets |
 | `etape-2-fichiers/` | opérations faites directement sur un disque, sans shell | `vfs/suites.ts` |
+| `etape-2-monde/` | les deux machines du monde d'essai prêtes à jouer : disques et processus au début d'une partie | `trial/state.ts` |
 | `monde-essai.json` | la mission « essai » et son monde, lus par les deux moteurs | à la main |
 
 Ce que couvre chaque scénario est écrit à côté de lui, dans son champ `covers`.
@@ -29,7 +31,8 @@ Un fichier par scénario, décrit par le type `CorpusFile` de `tools/corpus/reco
 - `startedAt` : début de la partie, départ de l'horloge simulée ;
 - `steps` : pour chaque action, dans l'ordre, sa sortie (`output`), l'invite qui suit (`prompt`) et les événements
   qu'elle ajoute au journal (`events`) ;
-- `final` : état de la partie, XP de cette partie seule (`xp`, 0 sans capture) et journal à sauvegarder (`actions`).
+- `final` : état de la partie, XP de cette partie seule (`xp`, 0 sans capture) et journal à sauvegarder (`actions`) ;
+  à l'étape 2, aussi l'empreinte du disque de chaque machine (`disks`).
 
 À savoir pour rejouer un fichier :
 
@@ -41,12 +44,21 @@ Un fichier par scénario, décrit par le type `CorpusFile` de `tools/corpus/reco
 - `output` d'une action `interrupt` est aussi une sortie de terminal ; celle d'un `file-write` est
   `{ "ok": true, "changed": … }` ou `{ "ok": false, "message": … }` ;
 - une ligne vide ou blanche, un indice refusé, un Ctrl+C sans programme en cours, un rappel d'historique introuvable et
-  un `file-write` refusé ou sans changement ne vont pas dans `final.actions` et n'avancent pas l'horloge ;
+  un `file-write` sans changement ne vont pas dans `final.actions` et n'avancent pas l'horloge ;
+- un `file-write` refusé non plus, sauf s'il a déjà créé un dossier (disque plein, par exemple) : le monde a changé, donc
+  il est journalisé, avance l'horloge et émet les `file_created` de ses dossiers, malgré `"ok": false`
+  (`fichier-disque-plein`) ;
 - un programme interactif lit tout, même une ligne vide : elle est alors journalisée ;
 - le journal garde la ligne développée (`echo a` et non `!!`), et une seule action pour plusieurs `file-write` du même
   fichier à la suite ;
 - rejouer `final.actions` depuis `startedAt` redonne les mêmes événements et le même état ;
-- `chunks` (dans une sortie) donne l'ordre d'affichage : les erreurs d'une commande avant sa sortie.
+- `chunks` (dans une sortie) donne l'ordre d'affichage : les erreurs d'une commande avant sa sortie. Il est absent quand
+  aucune commande n'a été exécutée par le shell : ligne blanche, erreur de syntaxe, rappel d'historique refusé, ligne
+  refusée car le journal d'événements est plein, Ctrl+C, et ligne lue par un programme (mot de passe), même si elle lance
+  ensuite une commande. Un rappel réussi (`!!`) ou un shell tué par un signal l'ajoutent dans tous les cas ;
+- `masked: true` annonce que la prochaine saisie est un mot de passe. Sinon le champ est absent, jamais `false`. Il manque
+  aussi, à tort, quand le journal plein refuse un mot de passe : l'invite reste pourtant la même
+  (`revue5-journal-plein-en-saisie`).
 
 ### Page rechargée
 
@@ -70,9 +82,37 @@ sans rappel d'historique.
 éléments par `{ "count", "fnv1a32", "first", "last" }` (3 éléments à chaque bout). Pour comparer, appliquer la même
 transformation à son propre résultat.
 
+La même règle vaut dans `etape-2-fichiers/`, pour les textes d'un `result` et pour la liste `tree`.
+
 L'empreinte est FNV-1a sur 32 bits, en 8 chiffres hexadécimaux : départ `0x811c9dc5`, puis pour chaque octet « ou »
 exclusif et multiplication par `0x01000193`. `foobar` donne `bf9cf968`. Celle d'une liste porte sur ses éléments en JSON
-sans espace, clés triées, chacun suivi d'un retour à la ligne. Le code de référence est `tools/corpus/compact.ts`.
+sans espace, clés triées, chacun suivi d'un retour à la ligne. Le texte est en UTF-8 : les accents et les emojis y sont
+tels quels, seuls `"`, `\` et les caractères de contrôle sont échappés, comme le font `JSON.stringify` et `serde_json`
+(`\n`, `\u0001` en minuscules, U+007F tel quel). Par exemple, une liste dont le texte est
+
+```
+{"at":1,"text":"é\u0001🔑"}
+{"at":2,"text":"a\n\"/"}
+```
+
+donne `07e3f304`. Le code de référence est `tools/corpus/{compact,json}.ts`.
+
+### Empreinte des disques
+
+`final.disks` donne, pour chaque machine (par adresse), la même empreinte sur tout son disque : une ligne par nœud, un
+dossier avant son contenu, noms triés, chacune en JSON comme ci-dessus, avec `path`, `kind` (`file`, `dir`, `symlink`),
+`ino`, `owner`, `group`, `mode` (octal, en texte), `mtimeMs`, `size` (celle de `stat`), `content` pour un fichier
+seulement et `target` pour un lien seulement. `/dev/null` a un contenu vide et la taille 0. Une ligne :
+
+```
+{"content":"3\n","group":1000,"ino":27,"kind":"file","mode":"644","mtimeMs":1796736720000,"owner":1000,"path":"/home/recrue/logs/b.log","size":2}
+```
+
+Quand seule l'empreinte diffère, compare les textes :
+
+1. `npm run --silent corpus -- --state NOM` affiche exactement les lignes hachées, après un titre `# adresse` par machine ;
+2. `--steps N` s'arrête après les N premières étapes : en changeant N, on trouve celle qui crée la différence ;
+3. avant tout, vérifie le monde de départ : les lignes de `nodes` dans `etape-2-monde/` sont écrites de la même façon.
 
 ## Monde d'essai
 
@@ -91,9 +131,22 @@ sans espace, clés triées, chacun suivi d'un retour à la ligne. Le code de ré
 | `watches[].script`, `watches[].absent` | nom du test de ce qu'un script a écrit ; la disparition du fichier compte aussi |
 | `services` | comme dans la comparaison aléatoire de l'étape 1 (`tools/corpus/trial/services.ts`) |
 
-Le compte `recrue` n'y est pas : le moteur l'ajoute à la machine du joueur. La préparation habituelle d'une machine vient
-ensuite : dossiers personnels remis à leur propriétaire, `/root` en 700, `/tmp` en 1777. Les mots de passe, comptes et
-adresses sont fictifs. Aucune commande de l'étape 2 ne supprime un fichier : `absent` attend l'étape 3.
+Construction du disque d'une machine, dans cet ordre :
+
+1. `/tmp` (1777), `/dev`, `/dev/null` (666), présents sur chaque machine ;
+2. `directories`, puis `files`, puis `links`, puis `attributes`, chacun dans l'ordre du fichier JSON. Cet ordre décide des
+   numéros de nœuds : une table triée par clé en donnerait d'autres ;
+3. les dossiers parents absents sont créés au passage. Par défaut tout est à root:root, 644 pour un fichier, 755 pour un
+   dossier et 777 pour un lien, à la date du début ;
+4. la préparation habituelle : fichiers de comptes, sudoers et `/root` s'ils manquent, `/root` en 700, dossiers de
+   `/home` remis à leur propriétaire en 750, crontabs de `cron`.
+
+Un compte sans `uid` prend le premier numéro libre à partir de 1000 (ceux déjà imposés, groupes compris, sont pris). Par
+défaut, `gid` vaut `uid`, `home` est `/home/<nom>` (`/root` pour root) et `shell` `/bin/bash`. Le compte `recrue` n'est pas
+dans le fichier : le moteur l'ajoute en dernier à la machine du joueur, avec le numéro 1000 et le groupe `sudo`.
+
+`etape-2-monde/` montre le résultat. Les mots de passe, comptes et adresses sont fictifs. Aucune commande de l'étape 2 ne
+supprime un fichier : `absent` attend l'étape 3.
 
 ## Opérations sur les fichiers
 
@@ -162,6 +215,10 @@ Toute la syntaxe du shell simulé, avec ces commandes : celles de l'étape 1, `t
 `unset`, `env`, `set`, `test`, `[`, `echo`, `printf`, `umask`, `history`, `type`, `which`, `clear`, `id`, `whoami`,
 `bash`, `sh`, `source`, `.`, `exit`, `su`, `sudo`, `ps`, `kill`. La liste est dans `tools/corpus/ported.ts`.
 
+`limite-travail-de-la-ligne` fixe le moment exact où une ligne s'arrête faute de travail. `DIVERGENCES.md` permet de le
+déplacer un peu, mais ce scénario demande le compte exact, atteignable en comptant comme la référence (événements gardés,
+composants de chemin par 64, un script lu : 1 plus sa longueur divisée par 256). Un compte différent est à justifier.
+
 `tools/corpus/stage2/stage2.test.ts` refuse un scénario où le nom d'une autre commande apparaît, même comme simple
 argument, dans une ligne, un script ou une règle de sudo. Deux limites n'ont pas de scénario, faute de place :
 l'expiration de `sudo` (900 actions) et le journal des fichiers plein (1 Mo).
@@ -191,7 +248,7 @@ moteurs. Une différence trouvée puis corrigée mérite un scénario du corpus 
 `--with` ajoute deux sortes de parties, une sur deux, que `examples/fuzz.rs` ne sait pas encore lire (il s'arrête à la
 première). Leur ligne a un champ `kind`, absent des autres :
 
-- `"essai"` : `name`, `startedAtMs`, `steps` et `final`, comme les autres, dans le monde de `monde-essai.json` ;
+- `"essai"` : `name`, `startedAtMs`, `steps` et `final` (avec `disks`), dans le monde de `monde-essai.json` ;
 - `"fichiers"` : une suite au format de `etape-2-fichiers/`.
 
 Leurs textes ne sont jamais en forme courte, sauf ceux des opérations de fichiers. Une fois les deux sortes lues,

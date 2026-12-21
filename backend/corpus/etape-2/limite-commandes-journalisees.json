@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "name": "limite-commandes-journalisees",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do true; :; true; :; true; :; true; :; true; :; true; :; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 10000,
+        "fnv1a32": "04c777e5",
+        "first": [
+          {
+            "type": "command_run",
+            "name": "true"
+          },
+          {
+            "type": "command_run",
+            "name": ":"
+          },
+          {
+            "type": "command_run",
+            "name": "true"
+          }
+        ],
+        "last": [
+          {
+            "type": "command_run",
+            "name": ":"
+          },
+          {
+            "type": "command_run",
+            "name": "true"
+          },
+          {
+            "type": "command_run",
+            "name": ":"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "foo; whoami"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          },
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a > f"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat f; foo"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "recharge"
+      },
+      "output": null,
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo b >> f; history"
+      },
+      "output": {
+        "stdout": "    1  for i in {1..1000}; do true; :; true; :; true; :; true; :; true; :; true; :; done\n    2  foo; whoami\n    3  echo a > f\n    4  cat f; foo\n    5  echo b >> f; history\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    1  for i in {1..1000}; do true; :; true; :; true; :; true; :; true; :; true; :; done\n    2  foo; whoami\n    3  echo a > f\n    4  cat f; foo\n    5  echo b >> f; history\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do true; :; true; :; true; :; true; :; true; :; true; :; done"
+      },
+      {
+        "type": "cmd",
+        "line": "foo; whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a > f"
+      },
+      {
+        "type": "cmd",
+        "line": "cat f; foo"
+      },
+      {
+        "type": "recharge"
+      },
+      {
+        "type": "cmd",
+        "line": "echo b >> f; history"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "f8bdab9f",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

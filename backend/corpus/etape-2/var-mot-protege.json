@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "name": "var-mot-protege",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${Z:-`echo a`} \"${Z:-`echo b  c`}\""
+      },
+      "output": {
+        "stdout": "a b c\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a b c\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${Z:-`echo }`} \"${Z:-`echo }`}\""
+      },
+      "output": {
+        "stdout": "} }\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "} }\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${Z:-$'x\\ty}'} \"${Z:-$'x'}\""
+      },
+      "output": {
+        "stdout": "x\ty} $'x'\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "x\ty} $'x'\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"${Z:-\\$HOME}\" ${Z:-\\$HOME} \"${Z:-\\\\}\""
+      },
+      "output": {
+        "stdout": "$HOME $HOME \\\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "$HOME $HOME \\\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"${Z:-\\\"q\\\"}\" \"${Z:-a\"b  c\"d}\" ${Z:-\"b  c\"}"
+      },
+      "output": {
+        "stdout": "\"q\" ab  cd b  c\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "\"q\" ab  cd b  c\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${Z:-\\}} \"${Z:-\\}}\" ${Z:-\"}\"}"
+      },
+      "output": {
+        "stdout": "} \\} }\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "} \\} }\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"${Z:-'}\" \"${Z:-${Y:-)}}\""
+      },
+      "output": {
+        "stdout": "' )\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "' )\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"${Z:-$(echo '}')}\" ${Z:-$(echo \"}\")}"
+      },
+      "output": {
+        "stdout": "} }\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "} }\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"${Z:-5$ $%}\" ${Z:-a$}"
+      },
+      "output": {
+        "stdout": "5$ $% a$\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "5$ $% a$\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"${Z:-a\\b}\" ${Z:-a\\b} ${Z:-'a\\b'}"
+      },
+      "output": {
+        "stdout": "a\\b ab a\\b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\\b ab a\\b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo ${Z:-`echo a`} \"${Z:-`echo b  c`}\""
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${Z:-`echo }`} \"${Z:-`echo }`}\""
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${Z:-$'x\\ty}'} \"${Z:-$'x'}\""
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"${Z:-\\$HOME}\" ${Z:-\\$HOME} \"${Z:-\\\\}\""
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"${Z:-\\\"q\\\"}\" \"${Z:-a\"b  c\"d}\" ${Z:-\"b  c\"}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${Z:-\\}} \"${Z:-\\}}\" ${Z:-\"}\"}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"${Z:-'}\" \"${Z:-${Y:-)}}\""
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"${Z:-$(echo '}')}\" ${Z:-$(echo \"}\")}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"${Z:-5$ $%}\" ${Z:-a$}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"${Z:-a\\b}\" ${Z:-a\\b} ${Z:-'a\\b'}"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

@@ -379,6 +379,10 @@
         "type": "cmd",
         "line": "cat < mission.txt < hotes.txt"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "b15dead8",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

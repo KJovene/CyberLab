@@ -1,0 +1,361 @@
+{
+  "version": 1,
+  "name": "subst-guillemets-imbriques",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1; echo $(echo \"${X}\")"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo \"${Z:-)}\")"
+      },
+      "output": {
+        "stdout": ")\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ")\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo `echo ')'`)"
+      },
+      "output": {
+        "stdout": ")\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ")\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo \"`echo ')'` b\")"
+      },
+      "output": {
+        "stdout": ") b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ") b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo \"a \\\") b\")"
+      },
+      "output": {
+        "stdout": "a \") b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a \") b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo ${Z:-)})"
+      },
+      "output": {
+        "stdout": ")\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ")\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo \\))"
+      },
+      "output": {
+        "stdout": ")\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ")\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo \"$(echo \"$(echo ')\"')\")\""
+      },
+      "output": {
+        "stdout": ")\"\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ")\"\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo '`' \"'\")"
+      },
+      "output": {
+        "stdout": "` '\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "` '\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo \"$(echo \"${Z:-)}\")\")"
+      },
+      "output": {
+        "stdout": ")\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ")\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo \"a `echo \"b)\"` c\")"
+      },
+      "output": {
+        "stdout": "a b) c\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a b) c\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo \"${Z:-\")\"}\") $(echo \"${Z:-'}\")"
+      },
+      "output": {
+        "stdout": ") '\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ") '\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(echo `echo a # l'autre )`) b"
+      },
+      "output": {
+        "stdout": "a b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=1; echo $(echo \"${X}\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo \"${Z:-)}\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo `echo ')'`)"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo \"`echo ')'` b\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo \"a \\\") b\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo ${Z:-)})"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo \\))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo \"$(echo \"$(echo ')\"')\")\""
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo '`' \"'\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo \"$(echo \"${Z:-)}\")\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo \"a `echo \"b)\"` c\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo \"${Z:-\")\"}\") $(echo \"${Z:-'}\")"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(echo `echo a # l'autre )`) b"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

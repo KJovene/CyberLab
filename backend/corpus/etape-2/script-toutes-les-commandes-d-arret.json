@@ -1,0 +1,700 @@
+{
+  "version": 1,
+  "name": "script-toutes-les-commandes-d-arret",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; set -x; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « set -x » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « set -x » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; shift; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; read x; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « read » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « read » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; return 3; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « return » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « return » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; local x=1; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « local » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « local » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; declare x=1; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « declare » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « declare » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; typeset x; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « typeset » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « typeset » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; readonly x; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « readonly » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « readonly » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; trap x EXIT; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « trap » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « trap » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; eval echo; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « eval » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « eval » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; exec pwd; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « exec » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « exec » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; getopts a x; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « getopts » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « getopts » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; let x=1; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « let » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « let » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; wait; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « wait » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « wait » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; mapfile x; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « mapfile » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « mapfile » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; readarray x; echo jamais'; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "bash: line 1: (CyberLab) « readarray » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « readarray » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; set -x; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; shift; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; read x; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; return 3; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; local x=1; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; declare x=1; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; typeset x; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; readonly x; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; trap x EXIT; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; eval echo; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; exec pwd; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; getopts a x; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; let x=1; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; wait; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; mapfile x; echo jamais'; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; readarray x; echo jamais'; echo $?"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

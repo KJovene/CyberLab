@@ -24,7 +24,11 @@
     {"name":"touch","arguments":{"path":"/home/x"},"who":"recrue","atMs":1796736738000,"error":"EACCES"},
     {"name":"utime","arguments":{"path":"/home/recrue/absent","mtimeMs":0},"who":"recrue","atMs":1796736739000,"error":"ENOENT"},
     {"name":"chmod","arguments":{"path":"/home/recrue/f","mode":"600"},"who":"recrue","atMs":1796736740000,"result":null},
-    {"name":"stat","arguments":{"path":"/home/recrue/f"},"who":"recrue","atMs":1796736741000,"result":{"kind":"file","ino":8,"owner":1000,"group":1000,"mode":"600","mtimeMs":1796736734000,"size":0,"links":1}}
+    {"name":"stat","arguments":{"path":"/home/recrue/f"},"who":"recrue","atMs":1796736741000,"result":{"kind":"file","ino":8,"owner":1000,"group":1000,"mode":"600","mtimeMs":1796736734000,"size":0,"links":1}},
+    {"name":"chmod","arguments":{"path":"/home/recrue/f","mode":"400"},"who":"recrue","atMs":1796736742000,"result":null},
+    {"name":"touch","arguments":{"path":"/home/recrue/f"},"who":"recrue","atMs":1796736743000,"result":false},
+    {"name":"stat","arguments":{"path":"/home/recrue/f"},"who":"recrue","atMs":1796736744000,"result":{"kind":"file","ino":8,"owner":1000,"group":1000,"mode":"400","mtimeMs":1796736743000,"size":0,"links":1}},
+    {"name":"write","arguments":{"path":"/home/recrue/f","content":"x"},"who":"recrue","atMs":1796736745000,"error":"EACCES"}
   ],
   "tree": [
     {"path":"/","kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736721000,"size":4096},
@@ -32,7 +36,7 @@
     {"path":"/dev/null","kind":"file","ino":5,"owner":0,"group":0,"mode":"666","mtimeMs":1796736720000,"size":0},
     {"path":"/home","kind":"dir","ino":6,"owner":0,"group":0,"mode":"755","mtimeMs":1796736721000,"size":4096},
     {"path":"/home/recrue","kind":"dir","ino":7,"owner":1000,"group":1000,"mode":"755","mtimeMs":1796736736000,"size":4096},
-    {"path":"/home/recrue/f","kind":"file","ino":8,"owner":1000,"group":1000,"mode":"600","mtimeMs":1796736734000,"size":0},
+    {"path":"/home/recrue/f","kind":"file","ino":8,"owner":1000,"group":1000,"mode":"400","mtimeMs":1796736743000,"size":0},
     {"path":"/tmp","kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736720000,"size":4096}
   ]
 }

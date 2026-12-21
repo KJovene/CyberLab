@@ -6,6 +6,7 @@ use super::disk_setup::DiskSetup;
 use super::processes::{
     LoginLog, NewProcess, PLAYER_UPTIME_S, Pid, Process, ProcessTable, server_uptime_s, unit_of,
 };
+use super::users::UserCache;
 use super::{Account, Service, UserDatabase, WorldError};
 use crate::events::GameEvent;
 use crate::vfs::{Credentials, Vfs};
@@ -25,6 +26,7 @@ pub struct Host {
     accounts: Vec<Account>,
     processes: ProcessTable,
     logins: LoginLog,
+    user_cache: UserCache,
 }
 
 impl Host {
@@ -106,10 +108,10 @@ impl Host {
         self.files.read(path, &Credentials::root()).ok()
     }
 
-    /// Utilisateurs et groupes décrits par `/etc/passwd` et `/etc/group`. Ces fichiers sont relus à chaque appel,
-    /// car le joueur peut les changer : garde le résultat le temps d'une commande.
-    pub fn users(&self) -> UserDatabase {
-        UserDatabase::read_from(&self.files)
+    /// Utilisateurs et groupes décrits en ce moment par `/etc/passwd` et `/etc/group`. Ces fichiers ne sont relus que
+    /// s'ils ont changé.
+    pub fn users(&self) -> Rc<UserDatabase> {
+        self.user_cache.read(&self.files)
     }
 
     /// Mot de passe d'un compte ; `None` s'il n'existe pas ou s'il est verrouillé. Changer `/etc/shadow` n'y change
@@ -251,6 +253,7 @@ impl HostBuilder {
             is_up: self.is_up,
             services: self.services,
             accounts: self.accounts,
+            user_cache: UserCache::default(),
         })
     }
 

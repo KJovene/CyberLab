@@ -4,13 +4,12 @@
  */
 import type { SavedAction } from "@/engine/game/runActions";
 import { interrupt, reload, saveFile } from "../scenario";
-import { TRIAL } from "../trial/world";
+import { ACCOUNTS } from "../trial/passwords";
 import { commandList, shellLine } from "./lines/shell";
 import type { Random } from "./random";
 
 const cmd = (line: string): SavedAction => ({ type: "cmd", line });
 
-const ACCOUNTS = [...TRIAL.hosts[0].accounts, { user: "recrue", password: "recrue" }];
 const USERS = [...ACCOUNTS.map((a) => a.user), "www-data", "personne"];
 /** Processus déclarés, services et shells ouverts : numéros proches de ceux du début de la partie. */
 const PROCESSES = [1, 2, 512, 600, 608, 609, 618, 812, 813, 1310, 1315, 1322, 1340, 1355, 1356, 1361, 1362, 1363, 1364, 1365, 1366, 1367, 1368, 1370, 99999];

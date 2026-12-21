@@ -670,6 +670,10 @@
         "type": "cmd",
         "line": "echo 'echo tour; bash c.sh | cat' > c.sh; bash c.sh"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "f5adbc2b",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

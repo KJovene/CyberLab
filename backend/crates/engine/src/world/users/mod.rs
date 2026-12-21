@@ -1,8 +1,12 @@
 //! Utilisateurs et groupes d'une machine.
 
+mod cache;
 mod generation;
 
+pub(super) use cache::UserCache;
 pub(super) use generation::{SHADOW_GID, is_system_user};
+
+use std::collections::BTreeSet;
 
 use super::accounts::ROOT;
 use crate::text::parse_digits;
@@ -38,15 +42,20 @@ pub struct Group {
 }
 
 impl UserDatabase {
-    /// Lit les fichiers de comptes d'une machine ; un fichier absent est vide, une ligne mal formée ignorée.
+    /// Lit les fichiers de comptes d'un disque ; un fichier absent est vide.
     pub(super) fn read_from(files: &Vfs) -> Self {
-        let root = Credentials::root();
-        let read = |path| files.read(path, &root).unwrap_or_default();
-        let passwd = read(PASSWD_PATH).split('\n');
-        let group = read(GROUP_PATH).split('\n');
+        let read = |path| files.read(path, Credentials::shared_root());
+        Self::parse(
+            read(PASSWD_PATH).unwrap_or_default(),
+            read(GROUP_PATH).unwrap_or_default(),
+        )
+    }
+
+    /// Comptes décrits par le contenu de `/etc/passwd` et de `/etc/group` ; une ligne mal formée est ignorée.
+    fn parse(passwd: &str, group: &str) -> Self {
         Self {
-            users: passwd.filter_map(User::parse).collect(),
-            groups: group.filter_map(Group::parse).collect(),
+            users: passwd.split('\n').filter_map(User::parse).collect(),
+            groups: group.split('\n').filter_map(Group::parse).collect(),
         }
     }
 
@@ -77,8 +86,9 @@ impl UserDatabase {
             return (name == ROOT).then(Credentials::root);
         };
         let mut groups = vec![user.gid];
+        let mut known = BTreeSet::from([user.gid]);
         for group in &self.groups {
-            if group.has_member(name) && !groups.contains(&group.gid) {
+            if group.has_member(name) && known.insert(group.gid) {
                 groups.push(group.gid);
             }
         }
@@ -87,6 +97,23 @@ impl UserDatabase {
 
     pub(super) fn user_names(&self) -> impl Iterator<Item = &str> {
         self.users.iter().map(User::name)
+    }
+
+    /// Noms sous lesquels un utilisateur peut être désigné comme membre d'un groupe. De deux groupes du même nom, seul
+    /// le premier compte.
+    pub(super) fn group_names_of(&self, who: &Credentials) -> BTreeSet<&str> {
+        let own: BTreeSet<u32> = who.groups().iter().copied().chain([who.gid()]).collect();
+        let mut seen = BTreeSet::new();
+        let first_of_name = self.groups.iter().filter(|group| seen.insert(&group.name));
+        first_of_name
+            .filter(|group| own.contains(&group.gid))
+            .map(|group| group.name.as_str())
+            .collect()
+    }
+
+    /// Nombre de groupes, pour mesurer le travail de [`UserDatabase::group_names_of`].
+    pub(super) fn group_count(&self) -> u64 {
+        self.groups.len() as u64
     }
 
     pub(super) fn passwd_file(&self) -> String {

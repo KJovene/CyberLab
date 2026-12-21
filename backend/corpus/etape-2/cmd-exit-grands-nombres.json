@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "name": "cmd-exit-grands-nombres",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit 999999999999999999"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit -999999999999999999"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit 1234567890123456789"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "bash: exit: 1234567890123456789: numeric argument required",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: exit: 1234567890123456789: numeric argument required"
+          },
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit 0000000000000000000000001"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "bash: exit: 0000000000000000000000001: numeric argument required",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: exit: 0000000000000000000000001: numeric argument required"
+          },
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit ''"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "bash: exit: : numeric argument required",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: exit: : numeric argument required"
+          },
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit ' 3'"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "bash: exit:  3: numeric argument required",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: exit:  3: numeric argument required"
+          },
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit 3.5"
+      },
+      "output": {
+        "stdout": "(CyberLab) Tu es déjà sur ta machine.\n",
+        "stderr": "bash: exit: 3.5: numeric argument required",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: exit: 3.5: numeric argument required"
+          },
+          {
+            "stream": "stdout",
+            "text": "(CyberLab) Tu es déjà sur ta machine.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "exit 999999999999999999"
+      },
+      {
+        "type": "cmd",
+        "line": "exit -999999999999999999"
+      },
+      {
+        "type": "cmd",
+        "line": "exit 1234567890123456789"
+      },
+      {
+        "type": "cmd",
+        "line": "exit 0000000000000000000000001"
+      },
+      {
+        "type": "cmd",
+        "line": "exit ''"
+      },
+      {
+        "type": "cmd",
+        "line": "exit ' 3'"
+      },
+      {
+        "type": "cmd",
+        "line": "exit 3.5"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}
