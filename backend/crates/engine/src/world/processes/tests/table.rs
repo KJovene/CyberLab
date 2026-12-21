@@ -12,7 +12,7 @@ fn un_numero_n_est_jamais_reutilise() {
     let first = table.spawn(sleeper()).unwrap();
     assert_eq!(first, Pid::new(4301));
     table.end(&[first]);
-    assert_eq!(table.reserve(3), Pid::new(4302));
+    assert_eq!(table.reserve(3), Some(Pid::new(4302)));
     assert_eq!(table.spawn(sleeper()), Some(Pid::new(4305)));
 }
 
@@ -121,6 +121,7 @@ fn le_temps_de_processeur_a_les_arrondis_du_moteur_typescript() {
 fn un_pourcentage_s_affiche_au_dixieme() {
     assert_eq!(Percent::tenths(973).to_string(), "97.3");
     assert_eq!(Percent::tenths(1_500).whole(), 150);
+    assert_eq!(Percent::tenths(973).in_tenths(), 973);
     // 0,199 % : tronqué, pas arrondi.
     assert_eq!(Percent::of_memory(4_007).to_string(), "0.1");
     assert_eq!(Percent::of_memory(365_448).to_string(), "18.1");
@@ -151,4 +152,37 @@ fn les_connexions_sont_notees_dans_l_ordre() {
         login.opened_at_ms(),
     );
     assert_eq!(origin, ("deploy", "pts/1", "10.10.0.3", START_MS + 1_000));
+}
+
+#[test]
+fn les_numeros_epuises_ne_donnent_plus_de_processus() {
+    let last = NewProcess::new("root", "dernier", START_MS);
+    let mut machine = Machine::new(web_server().process(Pid::new(u32::MAX - 1), last));
+    let table = machine.table_mut();
+    assert_eq!(table.spawn(sleeper()), Some(Pid::new(u32::MAX)));
+    assert_eq!(table.spawn(sleeper()), None);
+    assert_eq!(table.reserve(1), None);
+    assert_eq!(table.reserve(0), None);
+}
+
+#[test]
+fn un_numero_declare_au_bout_de_l_intervalle_ne_bloque_pas_la_preparation() {
+    let declared = |name| NewProcess::new("root", name, START_MS);
+    let host = HostBuilder::new("10.10.0.20", "srv", "Linux")
+        .process(Pid::new(u32::MAX), declared("dernier"))
+        .process(Pid::new(1), declared("premier"));
+    let mut machine = Machine::new(host);
+    assert_eq!(machine.get(2).command(), "/sbin/init");
+    assert_eq!(machine.table_mut().spawn(sleeper()), None);
+}
+
+#[test]
+fn la_table_connait_le_demarrage_de_sa_machine() {
+    let machine = Machine::web_server();
+    let kali = machine.world.host(machine.world.attacker()).processes();
+    assert_eq!(kali.booted_at_ms(), START_MS - 863_000);
+    assert_eq!(
+        machine.table().booted_at_ms(),
+        machine.get(1).started_at_ms()
+    );
 }

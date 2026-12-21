@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::process::{NewProcess, Pid, Process};
 use super::respawn::RespawnQueue;
-use super::units::Units;
+use super::units::{Unit, Units};
 use crate::events::ServiceState;
 
 /// Processus d'une machine, au plus : au-delà, plus aucun n'est créé, comme un `fork` refusé.
@@ -14,22 +14,30 @@ pub(super) const MAX_PROCESSES: usize = 1_000;
 #[derive(Debug)]
 pub struct ProcessTable {
     /// Par numéro croissant.
-    pub(super) processes: Vec<Process>,
-    next_pid: Pid,
-    pub(super) units: Units,
-    pub(super) respawns: RespawnQueue,
+    processes: Vec<Process>,
+    /// `None` : tous les numéros ont été donnés.
+    next_pid: Option<Pid>,
+    booted_at_ms: i64,
+    units: Units,
+    respawns: RespawnQueue,
 }
 
 impl ProcessTable {
     /// `processes` : ceux qui tournent au début de la partie, par numéro croissant.
-    pub(super) fn new(processes: Vec<Process>, units: Units) -> Self {
+    pub(super) fn new(booted_at_ms: i64, processes: Vec<Process>, units: Units) -> Self {
         let last = processes.last().map_or(Pid::new(0), Process::pid);
         Self {
             processes,
-            next_pid: last.after(1),
+            next_pid: last.checked_after(1),
+            booted_at_ms,
             units,
             respawns: RespawnQueue::default(),
         }
+    }
+
+    /// Démarrage de la machine, en millisecondes depuis 1970.
+    pub fn booted_at_ms(&self) -> i64 {
+        self.booted_at_ms
     }
 
     /// Tous les processus, par numéro croissant.
@@ -41,22 +49,25 @@ impl ProcessTable {
         self.processes.iter().find(|process| process.pid() == pid)
     }
 
-    /// Lance un processus ; `None` quand la table est pleine.
+    /// Lance un processus ; `None` quand la table est pleine ou que les numéros sont épuisés.
     pub fn spawn(&mut self, process: NewProcess) -> Option<Pid> {
         if self.processes.len() >= MAX_PROCESSES {
             return None;
         }
-        let pid = self.reserve(1);
+        let pid = self.reserve(1)?;
         self.processes.push(process.with_pid(pid));
         Some(pid)
     }
 
     /// Prend `count` numéros pour des processus trop brefs pour entrer dans la table (`ps` et ceux de son tube) ;
-    /// renvoie le premier.
-    pub fn reserve(&mut self, count: u32) -> Pid {
-        let first = self.next_pid;
-        self.next_pid = first.after(count);
-        first
+    /// renvoie le premier, ou `None` s'il n'en reste pas assez. `reserve(0)` donne le prochain numéro.
+    pub fn reserve(&mut self, count: u32) -> Option<Pid> {
+        let first = self.next_pid?;
+        let last = first.checked_after(count.saturating_sub(1))?;
+        if count > 0 {
+            self.next_pid = last.checked_after(1);
+        }
+        Some(first)
     }
 
     /// Des processus se terminent d'eux-mêmes : session fermée, programme fini. Init adopte leurs enfants ; un numéro
@@ -94,14 +105,32 @@ impl ProcessTable {
 
     /// État d'une unité ; `None` si elle n'existe pas.
     pub fn unit_state(&self, unit: &str) -> Option<ServiceState> {
-        self.units.find(unit).map(|unit| unit.state())
+        self.units.find(unit).map(Unit::state)
     }
 
-    /// Vrai si les services de cette unité répondent : elle est active et son processus principal n'est pas arrêté par
-    /// un signal.
+    /// Vrai si les services de cette unité répondent : elle est active et son processus principal n'est pas arrêté
+    /// par un signal.
     pub(in crate::world) fn answers(&self, unit: &str) -> bool {
         let main = self.main_pid(unit).and_then(|pid| self.get(pid));
         self.unit_state(unit) == Some(ServiceState::Active)
             && !main.is_some_and(Process::is_stopped)
+    }
+
+    pub(super) fn process_mut(&mut self, pid: Pid) -> Option<&mut Process> {
+        self.processes
+            .iter_mut()
+            .find(|process| process.pid() == pid)
+    }
+
+    pub(super) fn unit(&self, name: &str) -> Option<&Unit> {
+        self.units.find(name)
+    }
+
+    pub(super) fn unit_mut(&mut self, name: &str) -> Option<&mut Unit> {
+        self.units.find_mut(name)
+    }
+
+    pub(super) fn respawns_mut(&mut self) -> &mut RespawnQueue {
+        &mut self.respawns
     }
 }

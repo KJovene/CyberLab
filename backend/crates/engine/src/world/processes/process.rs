@@ -70,9 +70,9 @@ impl Pid {
         self.0
     }
 
-    /// Numéro qui suit de `count` celui-ci.
-    pub(super) const fn after(self, count: u32) -> Self {
-        Self(self.0.saturating_add(count))
+    /// Numéro qui suit de `count` celui-ci ; `None` au-delà du dernier.
+    pub(super) fn checked_after(self, count: u32) -> Option<Self> {
+        self.0.checked_add(count).map(Self)
     }
 }
 

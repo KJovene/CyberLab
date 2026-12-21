@@ -138,3 +138,23 @@ fn une_relance_attend_une_place_dans_la_table() {
     machine.table_mut().end(&[last]);
     assert_eq!(machine.tick(), [respawned(last.get() + 1)]);
 }
+
+#[test]
+fn un_ouvrier_dont_le_maitre_n_est_pas_dans_la_table_est_oublie() {
+    let apache = |command| NewProcess::new("www-data", command, START_MS).of_service("apache2");
+    let filler = |pid| NewProcess::new("root", format!("rempli {pid}"), START_MS);
+    let host = HostBuilder::new("10.10.0.10", "web01", "Linux")
+        .service(service(80, "http", "Apache httpd 2.4.58"))
+        .process(Pid::new(7001), apache("ouvrier").child_of(Pid::new(7000)));
+    let host = (5_000..5_985).fold(host, |host, pid| host.process(Pid::new(pid), filler(pid)));
+    // Coupé par la borne de la table, mais toujours le principal de l'unité.
+    let mut machine = Machine::new(host.process(Pid::new(7000), apache("maître")));
+    assert!(!machine.has(7000));
+    assert_eq!(
+        machine.table().unit_state("apache2"),
+        Some(ServiceState::Active)
+    );
+    machine.kill(7001, "KILL");
+    assert_eq!(machine.tick(), []);
+    assert_eq!(machine.running("ouvrier"), Vec::<u32>::new());
+}

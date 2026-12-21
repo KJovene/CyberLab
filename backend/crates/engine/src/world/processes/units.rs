@@ -37,7 +37,7 @@ impl Units {
         self.0.iter().find(|unit| unit.name == name)
     }
 
-    fn find_mut(&mut self, name: &str) -> Option<&mut Unit> {
+    pub(super) fn find_mut(&mut self, name: &str) -> Option<&mut Unit> {
         self.0.iter_mut().find(|unit| unit.name == name)
     }
 }
@@ -74,6 +74,11 @@ impl Unit {
     pub(super) fn mark_started(&mut self, main_pid: Pid) {
         self.state = ServiceState::Active;
         self.main_pid = Some(main_pid);
+    }
+
+    /// Arrêtée, proprement (`Inactive`) ou en échec (`Failed`) ; le dernier processus principal reste noté.
+    pub(super) fn mark_stopped(&mut self, state: ServiceState) {
+        self.state = state;
     }
 
     /// Processus principal parmi ceux que la mission déclare : le premier dont le parent n'est pas de l'unité.
@@ -116,7 +121,7 @@ impl Unit {
 impl ProcessTable {
     /// Démarre une unité arrêtée, avec de nouveaux processus. Elle échoue si la table est pleine.
     pub(super) fn start_unit(&mut self, name: &str, now_ms: i64) {
-        let Some(unit) = self.units.find(name) else {
+        let Some(unit) = self.unit(name) else {
             return;
         };
         let runs_check = unit.runs_check();
@@ -133,10 +138,10 @@ impl ProcessTable {
             };
             main_pid.get_or_insert(pid);
         }
-        if let Some(unit) = self.units.find_mut(name) {
+        if let Some(unit) = self.unit_mut(name) {
             match main_pid {
                 Some(pid) => unit.mark_started(pid),
-                None => unit.state = ServiceState::Failed,
+                None => unit.mark_stopped(ServiceState::Failed),
             }
         }
     }
@@ -144,11 +149,11 @@ impl ProcessTable {
     /// Arrête une unité et tous ses processus ; `state` dit comment elle finit.
     pub(super) fn stop_unit(&mut self, name: &str, state: ServiceState) {
         let of_unit = |process: &&Process| process.service() == Some(name);
-        let processes = self.processes.iter().filter(of_unit);
+        let processes = self.list().iter().filter(of_unit);
         let pids: Vec<Pid> = processes.map(Process::pid).collect();
         self.end(&pids);
-        if let Some(unit) = self.units.find_mut(name) {
-            unit.state = state;
+        if let Some(unit) = self.unit_mut(name) {
+            unit.mark_stopped(state);
         }
     }
 }

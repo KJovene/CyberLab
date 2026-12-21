@@ -11,12 +11,12 @@ use super::units::{Unit, Units};
 pub(in crate::world) const PLAYER_UPTIME_S: i64 = 14 * 60 + 23;
 const DAY_S: i64 = 86_400;
 /// Numéro du premier service en écoute.
-const FIRST_SERVICE_PID: u32 = 600;
+const FIRST_SERVICE_PID: u64 = 600;
 /// Numéros laissés libres après chaque service.
-const GAP_BETWEEN_SERVICES: u32 = 7;
-const KERNEL_THREAD_PARENT: u32 = 2;
+const GAP_BETWEEN_SERVICES: u64 = 7;
+const KERNEL_THREAD_PARENT: u64 = 2;
 /// Numéro habituel, nom et état des threads du noyau.
-const KERNEL_THREADS: [(u32, &str, &str); 13] = [
+const KERNEL_THREADS: [(u64, &str, &str); 13] = [
     (3, "rcu_gp", "I<"),
     (4, "rcu_par_gp", "I<"),
     (5, "slub_flushwq", "I<"),
@@ -60,8 +60,9 @@ impl ProcessTable {
             let of_unit = |process: &&Process| process.service() == Some(name);
             let own = declared.iter().filter(of_unit).cloned().collect();
             let mut unit = Unit::new(name, own);
-            let main_pid = boot.start_unit(&unit, pid);
-            unit.mark_started(main_pid);
+            if let Some(main_pid) = boot.start_unit(&unit, pid) {
+                unit.mark_started(main_pid);
+            }
             units.push(unit);
         }
         // La table se remplit du système d'abord.
@@ -69,7 +70,7 @@ impl ProcessTable {
         declared.truncate(MAX_PROCESSES.saturating_sub(processes.len()));
         processes.append(&mut declared);
         processes.sort_by_key(Process::pid);
-        Self::new(processes, units)
+        Self::new(booted_at_ms, processes, units)
     }
 }
 
@@ -78,8 +79,8 @@ impl ProcessTable {
 fn unit_order<'a>(
     service_units: &'a [String],
     declared: &'a [Process],
-) -> Vec<(&'a str, Option<u32>)> {
-    let system = SYSTEM_UNITS.map(|(name, pid)| (name, Some(pid)));
+) -> Vec<(&'a str, Option<u64>)> {
+    let system = SYSTEM_UNITS.map(|(name, pid)| (name, Some(u64::from(pid))));
     let of_services = service_units.iter().map(String::as_str);
     let of_processes = declared.iter().filter_map(Process::service);
     let others = of_services.chain(of_processes).map(|name| (name, None));
@@ -95,7 +96,7 @@ struct Boot {
     used: BTreeSet<Pid>,
     /// Unités déjà démarrées : une par seconde, à partir de la deuxième.
     started_units: i64,
-    next_service: u32,
+    next_service: u64,
 }
 
 impl Boot {
@@ -109,19 +110,22 @@ impl Boot {
         }
     }
 
-    /// Premier numéro libre à partir de `preferred`.
-    fn take_pid(&mut self, preferred: u32) -> Pid {
-        let mut pid = Pid::new(preferred);
-        while !self.used.insert(pid) {
-            pid = pid.after(1);
+    /// Premier numéro libre à partir de `preferred` ; `None` s'il n'y en a plus.
+    fn take_pid(&mut self, preferred: u64) -> Option<Pid> {
+        let mut candidate = preferred;
+        loop {
+            let pid = Pid::new(u32::try_from(candidate).ok()?);
+            if self.used.insert(pid) {
+                return Some(pid);
+            }
+            candidate += 1;
         }
-        pid
     }
 
-    fn add(&mut self, preferred: u32, process: NewProcess) -> Pid {
-        let pid = self.take_pid(preferred);
+    fn add(&mut self, preferred: u64, process: NewProcess) -> Option<Pid> {
+        let pid = self.take_pid(preferred)?;
         self.processes.push(process.with_pid(pid));
-        pid
+        Some(pid)
     }
 
     fn start_kernel(&mut self) {
@@ -134,30 +138,34 @@ impl Boot {
             process.in_state(state).as_kernel_thread()
         };
         let parent = thread("kthreadd", "S").child_of(nobody);
-        let parent = self.add(KERNEL_THREAD_PARENT, parent);
+        let Some(parent) = self.add(KERNEL_THREAD_PARENT, parent) else {
+            return;
+        };
         for (pid, name, state) in KERNEL_THREADS {
             self.add(pid, thread(name, state).child_of(parent));
         }
     }
 
-    /// Lance les processus d'une unité et renvoie le numéro du principal. Ceux que la mission déclare tournent déjà.
-    fn start_unit(&mut self, unit: &Unit, usual_pid: Option<u32>) -> Pid {
+    /// Lance les processus d'une unité et renvoie le numéro du principal ; `None` si les numéros manquent. Ceux que la
+    /// mission déclare tournent déjà.
+    fn start_unit(&mut self, unit: &Unit, usual_pid: Option<u64>) -> Option<Pid> {
         self.started_units += 1;
         if let Some(main) = unit.declared_main() {
-            return main.pid();
+            return Some(main.pid());
         }
         let started_at_ms = self.booted_at_ms + (self.started_units + 1) * 1_000;
         let first = usual_pid.unwrap_or(self.next_service);
         if unit.runs_check() {
-            self.take_pid(first - 1);
+            self.take_pid(first.saturating_sub(1));
         }
-        let mut main = Pid::INIT;
+        let mut main = None;
         let mut next = first;
         for launch in unit.launches(started_at_ms) {
-            let pid = self.add(next, launch.process.child_of(main));
+            let process = launch.process.child_of(main.unwrap_or(Pid::INIT));
+            let pid = self.add(next, process)?;
             if !launch.is_child_of_main {
-                main = pid;
-                next = pid.get();
+                main = Some(pid);
+                next = u64::from(pid.get());
             }
             next += 1;
         }

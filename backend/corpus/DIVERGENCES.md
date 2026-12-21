@@ -45,6 +45,9 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Fichiers de sudoers qui s'incluent un nombre démesuré de fois, ou par des chemins démesurés (plus de 2 Mio d'octets lus et de composants de chemin parcourus) | lus sans limite, jusqu'à bloquer la page | lecture arrêtée, `sudo` refusé avec « trop de fichiers inclus » | une lecture sans borne bloquerait aussi le serveur ; ce qui n'est pas lu pouvait interdire une commande |
 | Plus de 100 règles de sudoers non simulées | toutes annoncées | lecture arrêtée, `sudo` refusé avec « trop de règles non simulées » | chaque message cite son fichier : cent mille règles illisibles en rempliraient la mémoire |
 | Retour chariot, U+2028 ou U+2029 au milieu d'une ligne de sudoers | termine un commentaire, et laisse une option `Defaults` telle quelle | simple caractère | détail des expressions régulières de JavaScript |
+| Texte d'un signal qui ne tue jamais (`CHLD`, `CONT`, `STOP`, `TSTP`, `TTIN`, `TTOU`, `URG`, `WINCH`) | « Real-time signal -17 » | « Child exited », « Continued »… (textes de glibc) | ces signaux ne tuent pas : leur texte n'est jamais affiché |
+| Nom court (`comm`) d'une commande dont le premier mot contient un retour à la ligne, un retour chariot, U+2028 ou U+2029 avant un `/` | tout le mot, `/` compris | ce qui suit le dernier `/` | le `.` d'une expression régulière JavaScript s'arrête à ces caractères ; seul un maillon de tube vu par `ps` peut porter un tel nom |
+| Relances de cron examinées avec beaucoup de crontabs (`/etc/cron.d` listé, fichiers relus) | `/etc/cron.d` listé de nouveau pour chaque processus qui attend | listé une fois par pas d'horloge | même résultat et mêmes caractères comptés ; seuls les composants de chemin parcourus diffèrent |
 
 ## Serveur
 

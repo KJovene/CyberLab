@@ -59,6 +59,20 @@ impl Vfs {
         }
     }
 
+    /// Numéro et contenu d'un fichier lu par le système, liens suivis ; `None` s'il est absent ou n'est pas un fichier.
+    /// Le numéro dit si deux chemins désignent le même fichier.
+    pub fn read_as_root(&self, path: &str) -> Option<(u64, &str)> {
+        let node = self.nodes.get(
+            self.find(path, &Credentials::root(), FinalLink::Follow)
+                .ok()?,
+        );
+        match node.content() {
+            NodeContent::File(file) => Some((node.ino(), file.text())),
+            NodeContent::NullDevice => Some((node.ino(), "")),
+            NodeContent::Directory(_) | NodeContent::Symlink(_) => None,
+        }
+    }
+
     /// Noms contenus dans un dossier, triés.
     pub fn list(&self, path: &str, who: &Credentials) -> Result<Vec<&str>, VfsError> {
         let node = self.nodes.get(self.find(path, who, FinalLink::Follow)?);

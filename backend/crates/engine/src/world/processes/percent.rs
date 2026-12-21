@@ -24,6 +24,10 @@ impl Percent {
         (self.as_f64() / 100.0 * TOTAL_MEMORY_KB as f64).round() as u64
     }
 
+    pub const fn in_tenths(self) -> u32 {
+        self.0
+    }
+
     /// Partie entière.
     pub const fn whole(self) -> u32 {
         self.0 / 10

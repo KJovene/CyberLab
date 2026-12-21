@@ -9,7 +9,7 @@ use super::processes::{
 use super::users::UserCache;
 use super::{Account, Service, UserDatabase, WorldError};
 use crate::events::GameEvent;
-use crate::vfs::{Credentials, Vfs};
+use crate::vfs::Vfs;
 
 /// Désigne une machine de son monde.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +105,7 @@ impl Host {
 
     /// Contenu d'un fichier lu par le système (droits de root) ; `None` s'il est absent ou illisible.
     pub fn read_text(&self, path: &str) -> Option<&str> {
-        self.files.read(path, &Credentials::root()).ok()
+        self.files.read_as_root(path).map(|(_, text)| text)
     }
 
     /// Utilisateurs et groupes décrits en ce moment par `/etc/passwd` et `/etc/group`. Ces fichiers ne sont relus que

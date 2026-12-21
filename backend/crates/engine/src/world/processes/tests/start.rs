@@ -75,7 +75,7 @@ fn les_processus_declares_gardent_leur_numero_et_le_suivant_en_part() {
     let mut machine = Machine::web_server();
     let pids = machine.pids();
     assert_eq!(pids[pids.len() - 5..], [608, 609, 4100, 4242, SYNC]);
-    assert_eq!(machine.table_mut().reserve(1), Pid::new(4301));
+    assert_eq!(machine.table_mut().reserve(1), Some(Pid::new(4301)));
 
     // Un numéro déclaré n'est plus disponible pour le système : le suivant est pris.
     let taken = |pid| NewProcess::new("root", format!("p{pid}"), START_MS);

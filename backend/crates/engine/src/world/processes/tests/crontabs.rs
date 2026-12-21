@@ -1,4 +1,5 @@
-use crate::world::processes::cron::runs;
+use crate::vfs::{Author, DIRECTORY_MODE, FILE_MODE, Vfs, WriteMode};
+use crate::world::processes::cron::{CrontabReader, runs};
 
 const TEXT: &str = "sync.sh";
 
@@ -52,4 +53,47 @@ fn le_texte_cherche_est_celui_du_fichier() {
     assert!(!runs("* * * * * a  b", "a b", None));
     assert!(!runs("* * * * * a  b", "a  b", None));
     assert!(!runs("* * * * * a", "", None));
+}
+
+#[test]
+fn chaque_crontab_est_comptee_par_chemin_mais_parcourue_une_fois_par_examen() {
+    let world = Author::world(0);
+    let mut files = Vfs::new(0);
+    files
+        .create_directories("/etc/cron.d", DIRECTORY_MODE, DIRECTORY_MODE, &world)
+        .unwrap();
+    let crontab = "* * * * * root /bin/true\n".repeat(100);
+    let characters = crontab.chars().count() as u64;
+    files
+        .write(
+            "/etc/cron.d/vraie",
+            &crontab,
+            WriteMode::Replace,
+            FILE_MODE,
+            &world,
+        )
+        .unwrap();
+    files
+        .symlink("/etc/cron.d/vraie", "/etc/crontab", &world)
+        .unwrap();
+    for index in 0..300 {
+        let link = format!("/etc/cron.d/lien{index}");
+        files.symlink("vraie", &link, &world).unwrap();
+    }
+    let mut charged = Vec::new();
+    let mut charge = |characters| charged.push(characters);
+    let mut reader = CrontabReader::new(&files, &mut charge);
+    for (text, user) in [
+        ("sync.sh", "admin"),
+        ("sync.sh", "admin"),
+        ("x", "admin"),
+        (TEXT, "deploy"),
+    ] {
+        assert!(!reader.launches(text, user));
+    }
+    // Un seul contenu, compté une fois, puis examiné pour chaque texte et chaque utilisateur.
+    assert_eq!(reader.scanned_characters(), characters * 4);
+    drop(reader);
+    // Comme la référence : chaque chemin lu est compté, une fois par examen.
+    assert_eq!(charged, vec![characters; 302]);
 }

@@ -1,7 +1,7 @@
 //! Envoi d'un signal à un processus, et ce qui s'ensuit pour son unité.
 
 use super::process::{Pid, Process};
-use super::respawn::{Relaunch, Relauncher};
+use super::respawn::{PendingRespawn, Respawner};
 use super::signal::{Reaction, Signal};
 use super::table::ProcessTable;
 use crate::events::{GameEvent, ServiceAction, ServiceState};
@@ -97,8 +97,8 @@ impl ProcessTable {
         who: &Credentials,
         now_ms: i64,
     ) -> SignalOutcome {
-        let mut processes = self.processes.iter_mut();
-        let Some(process) = processes.find(|process| process.pid() == pid) else {
+        let is_main = self.is_main(pid);
+        let Some(process) = self.process_mut(pid) else {
             return SignalOutcome::NoSuchProcess;
         };
         if !process.can_be_signaled_by(who) {
@@ -107,8 +107,6 @@ impl ProcessTable {
         if signal == Signal::PROBE {
             return SignalOutcome::Sent(SignalEffect::Probed);
         }
-        let unit = process.service().and_then(|name| self.units.find(name));
-        let is_main = unit.is_some_and(|unit| unit.main_pid() == Some(pid));
         let mortal = match process.reaction_to(signal) {
             Reaction::Ignore => return SignalOutcome::Sent(SignalEffect::Ignored),
             Reaction::Stop => {
@@ -138,13 +136,13 @@ impl ProcessTable {
         self.end(&[pid]);
         let details = process.details();
         if details.respawn().is_some() {
-            let relaunch = Relaunch::new(details.clone(), Relauncher::Cron, now_ms);
-            self.respawns.push(relaunch);
+            let respawn = PendingRespawn::new(details.clone(), Respawner::Cron, now_ms);
+            self.respawns_mut().push(respawn);
         }
         if self.is_worker(&process) {
             let worker = details.clone().without_respawn();
-            self.respawns
-                .push(Relaunch::new(worker, Relauncher::MainProcess, now_ms));
+            self.respawns_mut()
+                .push(PendingRespawn::new(worker, Respawner::MainProcess, now_ms));
         }
         Death {
             pid,
@@ -154,9 +152,18 @@ impl ProcessTable {
         }
     }
 
+    /// Vrai si `pid` est le dernier processus principal de son unité.
+    fn is_main(&self, pid: Pid) -> bool {
+        let unit = self
+            .get(pid)
+            .and_then(Process::service)
+            .and_then(|name| self.unit(name));
+        unit.is_some_and(|unit| unit.main_pid() == Some(pid))
+    }
+
     /// Ouvrier d'une unité active, que son processus principal remplace.
     fn is_worker(&self, process: &Process) -> bool {
-        let unit = process.service().and_then(|name| self.units.find(name));
+        let unit = process.service().and_then(|name| self.unit(name));
         unit.is_some_and(|unit| {
             unit.is_active()
                 && unit.main_pid() != Some(process.pid())
@@ -173,7 +180,7 @@ impl ProcessTable {
         now_ms: i64,
     ) -> Option<StoppedUnit> {
         let name = process.service()?;
-        let unit = self.units.find(name)?;
+        let unit = self.unit(name)?;
         if !unit.is_active() || unit.main_pid() != Some(process.pid()) {
             return None;
         }
