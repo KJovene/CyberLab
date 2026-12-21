@@ -1,0 +1,699 @@
+{
+  "version": 1,
+  "name": "test-quatre-arguments",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ \\( ! a \\) ]; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ \\( -e hotes.txt \\) ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ \\( -f = \\) ]; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ \\( a b \\) ]; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: [: a: unary operator expected",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: [: a: unary operator expected"
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ ! \\( = \\( ]; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ \\( -z '' ]; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: [: -z: binary operator expected",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: [: -z: binary operator expected"
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ a = b -a c = ]; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: [: =: argument expected",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: [: =: argument expected"
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ a -o -f ]; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: [: -f: unary operator expected",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: [: -f: unary operator expected"
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ -f -a -f ]; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: [: -f: binary operator expected",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: [: -f: binary operator expected"
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ ! a = b ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ ! -e absent ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ ! ! ]; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ \\( = \\( ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ \\( \\) ]; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: [: (: unary operator expected",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: [: (: unary operator expected"
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ ! \\( a \\) ]; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ -n a -a ! -z a ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ a = a -o ! ]; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: [: argument expected",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: [: argument expected"
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ '' -a '' -o a ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[ a -o '' -a '' ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "[ \\( ! a \\) ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ \\( -e hotes.txt \\) ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ \\( -f = \\) ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ \\( a b \\) ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ ! \\( = \\( ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ \\( -z '' ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ a = b -a c = ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ a -o -f ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ -f -a -f ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ ! a = b ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ ! -e absent ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ ! ! ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ \\( = \\( ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ \\( \\) ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ ! \\( a \\) ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ -n a -a ! -z a ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ a = a -o ! ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ '' -a '' -o a ]; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "[ a -o '' -a '' ]; echo $?"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

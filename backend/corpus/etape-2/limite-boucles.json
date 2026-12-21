@@ -187,6 +187,10 @@
         "type": "cmd",
         "line": "echo $(for i in {1..999}; do :; done; echo a); for i in 1 2; do echo $i; done"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

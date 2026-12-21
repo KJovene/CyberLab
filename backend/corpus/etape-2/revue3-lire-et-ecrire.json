@@ -485,6 +485,10 @@
         "type": "cmd",
         "line": "echo a > f; echo b $(cat f) >> f; cat f"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "9ecf370e",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

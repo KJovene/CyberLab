@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "name": "limite-noms-cherches",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "N=$(printf 'cat %.0s' {1..64}); which $N | cat -n; echo $?"
+      },
+      "output": {
+        "stdout": "     1\t/usr/bin/cat\n     2\t/usr/bin/cat\n     3\t/usr/bin/cat\n     4\t/usr/bin/cat\n     5\t/usr/bin/cat\n     6\t/usr/bin/cat\n     7\t/usr/bin/cat\n     8\t/usr/bin/cat\n     9\t/usr/bin/cat\n    10\t/usr/bin/cat\n    11\t/usr/bin/cat\n    12\t/usr/bin/cat\n    13\t/usr/bin/cat\n    14\t/usr/bin/cat\n    15\t/usr/bin/cat\n    16\t/usr/bin/cat\n    17\t/usr/bin/cat\n    18\t/usr/bin/cat\n    19\t/usr/bin/cat\n    20\t/usr/bin/cat\n    21\t/usr/bin/cat\n    22\t/usr/bin/cat\n    23\t/usr/bin/cat\n    24\t/usr/bin/cat\n    25\t/usr/bin/cat\n    26\t/usr/bin/cat\n    27\t/usr/bin/cat\n    28\t/usr/bin/cat\n    29\t/usr/bin/cat\n    30\t/usr/bin/cat\n    31\t/usr/bin/cat\n    32\t/usr/bin/cat\n    33\t/usr/bin/cat\n    34\t/usr/bin/cat\n    35\t/usr/bin/cat\n    36\t/usr/bin/cat\n    37\t/usr/bin/cat\n    38\t/usr/bin/cat\n    39\t/usr/bin/cat\n    40\t/usr/bin/cat\n    41\t/usr/bin/cat\n    42\t/usr/bin/cat\n    43\t/usr/bin/cat\n    44\t/usr/bin/cat\n    45\t/usr/bin/cat\n    46\t/usr/bin/cat\n    47\t/usr/bin/cat\n    48\t/usr/bin/cat\n    49\t/usr/bin/cat\n    50\t/usr/bin/cat\n    51\t/usr/bin/cat\n    52\t/usr/bin/cat\n    53\t/usr/bin/cat\n    54\t/usr/bin/cat\n    55\t/usr/bin/cat\n    56\t/usr/bin/cat\n    57\t/usr/bin/cat\n    58\t/usr/bin/cat\n    59\t/usr/bin/cat\n    60\t/usr/bin/cat\n    61\t/usr/bin/cat\n    62\t/usr/bin/cat\n    63\t/usr/bin/cat\n    64\t/usr/bin/cat\n0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\t/usr/bin/cat\n     2\t/usr/bin/cat\n     3\t/usr/bin/cat\n     4\t/usr/bin/cat\n     5\t/usr/bin/cat\n     6\t/usr/bin/cat\n     7\t/usr/bin/cat\n     8\t/usr/bin/cat\n     9\t/usr/bin/cat\n    10\t/usr/bin/cat\n    11\t/usr/bin/cat\n    12\t/usr/bin/cat\n    13\t/usr/bin/cat\n    14\t/usr/bin/cat\n    15\t/usr/bin/cat\n    16\t/usr/bin/cat\n    17\t/usr/bin/cat\n    18\t/usr/bin/cat\n    19\t/usr/bin/cat\n    20\t/usr/bin/cat\n    21\t/usr/bin/cat\n    22\t/usr/bin/cat\n    23\t/usr/bin/cat\n    24\t/usr/bin/cat\n    25\t/usr/bin/cat\n    26\t/usr/bin/cat\n    27\t/usr/bin/cat\n    28\t/usr/bin/cat\n    29\t/usr/bin/cat\n    30\t/usr/bin/cat\n    31\t/usr/bin/cat\n    32\t/usr/bin/cat\n    33\t/usr/bin/cat\n    34\t/usr/bin/cat\n    35\t/usr/bin/cat\n    36\t/usr/bin/cat\n    37\t/usr/bin/cat\n    38\t/usr/bin/cat\n    39\t/usr/bin/cat\n    40\t/usr/bin/cat\n    41\t/usr/bin/cat\n    42\t/usr/bin/cat\n    43\t/usr/bin/cat\n    44\t/usr/bin/cat\n    45\t/usr/bin/cat\n    46\t/usr/bin/cat\n    47\t/usr/bin/cat\n    48\t/usr/bin/cat\n    49\t/usr/bin/cat\n    50\t/usr/bin/cat\n    51\t/usr/bin/cat\n    52\t/usr/bin/cat\n    53\t/usr/bin/cat\n    54\t/usr/bin/cat\n    55\t/usr/bin/cat\n    56\t/usr/bin/cat\n    57\t/usr/bin/cat\n    58\t/usr/bin/cat\n    59\t/usr/bin/cat\n    60\t/usr/bin/cat\n    61\t/usr/bin/cat\n    62\t/usr/bin/cat\n    63\t/usr/bin/cat\n    64\t/usr/bin/cat\n0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "which"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which $N id"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /usr/bin/which: Argument list too long",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /usr/bin/which: Argument list too long"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -t $N | cat -n"
+      },
+      "output": {
+        "stdout": "     1\tfile\n     2\tfile\n     3\tfile\n     4\tfile\n     5\tfile\n     6\tfile\n     7\tfile\n     8\tfile\n     9\tfile\n    10\tfile\n    11\tfile\n    12\tfile\n    13\tfile\n    14\tfile\n    15\tfile\n    16\tfile\n    17\tfile\n    18\tfile\n    19\tfile\n    20\tfile\n    21\tfile\n    22\tfile\n    23\tfile\n    24\tfile\n    25\tfile\n    26\tfile\n    27\tfile\n    28\tfile\n    29\tfile\n    30\tfile\n    31\tfile\n    32\tfile\n    33\tfile\n    34\tfile\n    35\tfile\n    36\tfile\n    37\tfile\n    38\tfile\n    39\tfile\n    40\tfile\n    41\tfile\n    42\tfile\n    43\tfile\n    44\tfile\n    45\tfile\n    46\tfile\n    47\tfile\n    48\tfile\n    49\tfile\n    50\tfile\n    51\tfile\n    52\tfile\n    53\tfile\n    54\tfile\n    55\tfile\n    56\tfile\n    57\tfile\n    58\tfile\n    59\tfile\n    60\tfile\n    61\tfile\n    62\tfile\n    63\tfile\n    64\tfile\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\tfile\n     2\tfile\n     3\tfile\n     4\tfile\n     5\tfile\n     6\tfile\n     7\tfile\n     8\tfile\n     9\tfile\n    10\tfile\n    11\tfile\n    12\tfile\n    13\tfile\n    14\tfile\n    15\tfile\n    16\tfile\n    17\tfile\n    18\tfile\n    19\tfile\n    20\tfile\n    21\tfile\n    22\tfile\n    23\tfile\n    24\tfile\n    25\tfile\n    26\tfile\n    27\tfile\n    28\tfile\n    29\tfile\n    30\tfile\n    31\tfile\n    32\tfile\n    33\tfile\n    34\tfile\n    35\tfile\n    36\tfile\n    37\tfile\n    38\tfile\n    39\tfile\n    40\tfile\n    41\tfile\n    42\tfile\n    43\tfile\n    44\tfile\n    45\tfile\n    46\tfile\n    47\tfile\n    48\tfile\n    49\tfile\n    50\tfile\n    51\tfile\n    52\tfile\n    53\tfile\n    54\tfile\n    55\tfile\n    56\tfile\n    57\tfile\n    58\tfile\n    59\tfile\n    60\tfile\n    61\tfile\n    62\tfile\n    63\tfile\n    64\tfile\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "type"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type $N id; echo $?"
+      },
+      "output": {
+        "stdout": "126\n",
+        "stderr": "bash: /usr/bin/type: Argument list too long",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /usr/bin/type: Argument list too long"
+          },
+          {
+            "stream": "stdout",
+            "text": "126\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "type"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "N=$(printf 'cat %.0s' {1..64}); which $N | cat -n; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "which $N id"
+      },
+      {
+        "type": "cmd",
+        "line": "type -t $N | cat -n"
+      },
+      {
+        "type": "cmd",
+        "line": "type $N id; echo $?"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

@@ -20,14 +20,19 @@
     {"name":"stat","arguments":{"path":"/home/recrue/f"},"who":"recrue","atMs":1796736734000,"result":{"kind":"file","ino":8,"owner":1001,"group":1001,"mode":"755","mtimeMs":1796736723000,"size":0,"links":1}},
     {"name":"chmod","arguments":{"path":"/home/recrue/f","mode":"2745"},"who":"root","atMs":1796736735000,"result":null},
     {"name":"chown","arguments":{"path":"/home/recrue/f","owner":1001,"group":null},"who":"root","atMs":1796736736000,"result":null},
-    {"name":"stat","arguments":{"path":"/home/recrue/f"},"who":"recrue","atMs":1796736737000,"result":{"kind":"file","ino":8,"owner":1001,"group":1001,"mode":"2745","mtimeMs":1796736723000,"size":0,"links":1}}
+    {"name":"stat","arguments":{"path":"/home/recrue/f"},"who":"recrue","atMs":1796736737000,"result":{"kind":"file","ino":8,"owner":1001,"group":1001,"mode":"2745","mtimeMs":1796736723000,"size":0,"links":1}},
+    {"name":"mkdir","arguments":{"path":"/home/recrue/d"},"who":"recrue","atMs":1796736738000,"result":null},
+    {"name":"chmod","arguments":{"path":"/home/recrue/d","mode":"7775"},"who":"root","atMs":1796736739000,"result":null},
+    {"name":"chown","arguments":{"path":"/home/recrue/d","owner":1001,"group":1004},"who":"root","atMs":1796736740000,"result":null},
+    {"name":"stat","arguments":{"path":"/home/recrue/d"},"who":"root","atMs":1796736741000,"result":{"kind":"dir","ino":9,"owner":1001,"group":1004,"mode":"7775","mtimeMs":1796736738000,"size":4096,"links":2}}
   ],
   "tree": [
     {"path":"/","kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736721000,"size":4096},
     {"path":"/dev","kind":"dir","ino":4,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096},
     {"path":"/dev/null","kind":"file","ino":5,"owner":0,"group":0,"mode":"666","mtimeMs":1796736720000,"size":0},
     {"path":"/home","kind":"dir","ino":6,"owner":0,"group":0,"mode":"755","mtimeMs":1796736721000,"size":4096},
-    {"path":"/home/recrue","kind":"dir","ino":7,"owner":1000,"group":1000,"mode":"755","mtimeMs":1796736723000,"size":4096},
+    {"path":"/home/recrue","kind":"dir","ino":7,"owner":1000,"group":1000,"mode":"755","mtimeMs":1796736738000,"size":4096},
+    {"path":"/home/recrue/d","kind":"dir","ino":9,"owner":1001,"group":1004,"mode":"7775","mtimeMs":1796736738000,"size":4096},
     {"path":"/home/recrue/f","kind":"file","ino":8,"owner":1001,"group":1001,"mode":"2745","mtimeMs":1796736723000,"size":0},
     {"path":"/tmp","kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736720000,"size":4096}
   ]

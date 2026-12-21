@@ -479,6 +479,10 @@
         "type": "cmd",
         "line": "echo '#!/usr/bin/env perl -w' > bin/modele.sh; ./bin/modele.sh"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "8400e420",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

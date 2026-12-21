@@ -507,6 +507,10 @@
         "type": "cmd",
         "line": "A=1 bash scripts/o.sh 2> /dev/null"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "e91af648",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

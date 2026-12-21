@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "name": "mots-lignes-vides",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "T=$'\\n\\na\\n\\n\\nb\\t\\tc \\t\\n'; printf '<%s>' $T; echo"
+      },
+      "output": {
+        "stdout": "<a><b><c>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a><b><c>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(printf 'a\\n\\n\\nb\\t\\tc')"
+      },
+      "output": {
+        "stdout": "a b c\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a b c\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "IFS=$'\\n'; printf '<%s>' $T; echo"
+      },
+      "output": {
+        "stdout": "<a><b\t\tc \t>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a><b\t\tc \t>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "IFS=$'\\t'; printf '<%s>' $T; echo"
+      },
+      "output": {
+        "stdout": "<\n\na\n\n\nb><c ><\n>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<\n\na\n\n\nb><c ><\n>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "IFS=$' :'; U='a : b::c :'; printf '<%s>' $U; echo"
+      },
+      "output": {
+        "stdout": "<a><b><><c>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<a><b><><c>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in $U; do echo \"($i)\"; done"
+      },
+      "output": {
+        "stdout": "(a)\n(b)\n()\n(c)\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "(a)\n(b)\n()\n(c)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "T=$'\\n\\na\\n\\n\\nb\\t\\tc \\t\\n'; printf '<%s>' $T; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(printf 'a\\n\\n\\nb\\t\\tc')"
+      },
+      {
+        "type": "cmd",
+        "line": "IFS=$'\\n'; printf '<%s>' $T; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "IFS=$'\\t'; printf '<%s>' $T; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "IFS=$' :'; U='a : b::c :'; printf '<%s>' $U; echo"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in $U; do echo \"($i)\"; done"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

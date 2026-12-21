@@ -136,6 +136,10 @@
         "type": "cmd",
         "line": "for i in {1..1000}; do : $((B+B+B+B+B+B+B+B)); done; echo jamais"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

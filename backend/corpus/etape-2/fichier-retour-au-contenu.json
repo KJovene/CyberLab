@@ -236,6 +236,10 @@
         "type": "cmd",
         "line": "bash scripts/a.sh; [ temoin -nt scripts/a.sh ]; echo $?"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "ffa103bf",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

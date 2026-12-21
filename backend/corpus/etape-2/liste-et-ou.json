@@ -274,6 +274,10 @@
         "type": "cmd",
         "line": "cat absent && echo non || echo secours"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

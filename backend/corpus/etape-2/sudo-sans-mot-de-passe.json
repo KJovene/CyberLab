@@ -383,6 +383,10 @@
         "type": "cmd",
         "line": "sudo cat /etc/shadow; echo fin"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "e44ee92d",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

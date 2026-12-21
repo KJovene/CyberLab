@@ -1,0 +1,559 @@
+{
+  "version": 1,
+  "name": "motif-classes",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X='aZ5 _.é'"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:alpha:]]}] [${X%%[[:alpha:]]*}]; cd ~/logs; echo *[[:alpha:]]*"
+      },
+      "output": {
+        "stdout": "[5 _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[5 _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:digit:]]}] [${X%%[[:digit:]]*}]; cd ~/logs; echo *[[:digit:]]*"
+      },
+      "output": {
+        "stdout": "[ _.é] [aZ]\nB2.log x[1].log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[ _.é] [aZ]\nB2.log x[1].log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:alnum:]]}] [${X%%[[:alnum:]]*}]; cd ~/logs; echo *[[:alnum:]]*"
+      },
+      "output": {
+        "stdout": "[ _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[ _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:upper:]]}] [${X%%[[:upper:]]*}]; cd ~/logs; echo *[[:upper:]]*"
+      },
+      "output": {
+        "stdout": "[5 _.é] [a]\nB2.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[5 _.é] [a]\nB2.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:lower:]]}] [${X%%[[:lower:]]*}]; cd ~/logs; echo *[[:lower:]]*"
+      },
+      "output": {
+        "stdout": "[Z5 _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[Z5 _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:space:]]}] [${X%%[[:space:]]*}]; cd ~/logs; echo *[[:space:]]*"
+      },
+      "output": {
+        "stdout": "[_.é] [aZ5]\ndeux mots.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[_.é] [aZ5]\ndeux mots.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:blank:]]}] [${X%%[[:blank:]]*}]; cd ~/logs; echo *[[:blank:]]*"
+      },
+      "output": {
+        "stdout": "[_.é] [aZ5]\ndeux mots.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[_.é] [aZ5]\ndeux mots.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:punct:]]}] [${X%%[[:punct:]]*}]; cd ~/logs; echo *[[:punct:]]*"
+      },
+      "output": {
+        "stdout": "[é] [aZ5 ]\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[é] [aZ5 ]\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:xdigit:]]}] [${X%%[[:xdigit:]]*}]; cd ~/logs; echo *[[:xdigit:]]*"
+      },
+      "output": {
+        "stdout": "[ _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[ _.é] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:print:]]}] [${X%%[[:print:]]*}]; cd ~/logs; echo *[[:print:]]*"
+      },
+      "output": {
+        "stdout": "[] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:graph:]]}] [${X%%[[:graph:]]*}]; cd ~/logs; echo *[[:graph:]]*"
+      },
+      "output": {
+        "stdout": "[] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[] []\nB2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo [${X##*[[:cntrl:]]}] [${X%%[[:cntrl:]]*}]; cd ~/logs; echo *[[:cntrl:]]*"
+      },
+      "output": {
+        "stdout": "[aZ5 _.é] [aZ5 _.é]\n*[[:cntrl:]]*\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[aZ5 _.é] [aZ5 _.é]\n*[[:cntrl:]]*\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "T=$'a\\tb\\x01c\\x7fd'; echo [${T##*[[:cntrl:]]}] [${T##*[[:blank:]]}] [${T%%[![:print:]]*}] [${T##*[![:graph:]]}]"
+      },
+      "output": {
+        "stdout": "[d] [b\u0001cd] [a] [d]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[d] [b\u0001cd] [a] [d]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "V='fgA'; echo ${V##[[:xdigit:]]} ${V##*[![:xdigit:]]}"
+      },
+      "output": {
+        "stdout": "gA A\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "gA A\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "W=$'a\nb'; echo [${W##*[[:space:]]}] \"[${W##*[[:blank:]]}]\""
+      },
+      "output": {
+        "stdout": "[b] [a\nb]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[b] [a\nb]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "W='a b'; echo [${W##*[![:graph:]]}] [${W##*[![:print:]]}]"
+      },
+      "output": {
+        "stdout": "[b] [a b]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[b] [a b]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X='aZ5 _.é'"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:alpha:]]}] [${X%%[[:alpha:]]*}]; cd ~/logs; echo *[[:alpha:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:digit:]]}] [${X%%[[:digit:]]*}]; cd ~/logs; echo *[[:digit:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:alnum:]]}] [${X%%[[:alnum:]]*}]; cd ~/logs; echo *[[:alnum:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:upper:]]}] [${X%%[[:upper:]]*}]; cd ~/logs; echo *[[:upper:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:lower:]]}] [${X%%[[:lower:]]*}]; cd ~/logs; echo *[[:lower:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:space:]]}] [${X%%[[:space:]]*}]; cd ~/logs; echo *[[:space:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:blank:]]}] [${X%%[[:blank:]]*}]; cd ~/logs; echo *[[:blank:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:punct:]]}] [${X%%[[:punct:]]*}]; cd ~/logs; echo *[[:punct:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:xdigit:]]}] [${X%%[[:xdigit:]]*}]; cd ~/logs; echo *[[:xdigit:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:print:]]}] [${X%%[[:print:]]*}]; cd ~/logs; echo *[[:print:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:graph:]]}] [${X%%[[:graph:]]*}]; cd ~/logs; echo *[[:graph:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo [${X##*[[:cntrl:]]}] [${X%%[[:cntrl:]]*}]; cd ~/logs; echo *[[:cntrl:]]*"
+      },
+      {
+        "type": "cmd",
+        "line": "T=$'a\\tb\\x01c\\x7fd'; echo [${T##*[[:cntrl:]]}] [${T##*[[:blank:]]}] [${T%%[![:print:]]*}] [${T##*[![:graph:]]}]"
+      },
+      {
+        "type": "cmd",
+        "line": "V='fgA'; echo ${V##[[:xdigit:]]} ${V##*[![:xdigit:]]}"
+      },
+      {
+        "type": "cmd",
+        "line": "W=$'a\nb'; echo [${W##*[[:space:]]}] \"[${W##*[[:blank:]]}]\""
+      },
+      {
+        "type": "cmd",
+        "line": "W='a b'; echo [${W##*[![:graph:]]}] [${W##*[![:print:]]}]"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

@@ -432,6 +432,10 @@
         "type": "cmd",
         "line": "echo a >> mission.txt; [ mission.txt -nt neuf ]; echo $?"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "b3eef34a",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

@@ -3,6 +3,7 @@
  * leur début et leur fin. Un moteur comparé au corpus applique la même transformation à son propre résultat.
  * Format et exemple : `backend/corpus/README.md`.
  */
+import { canonical } from "./json";
 
 /** Au-delà de cette taille (octets UTF-8), un texte est remplacé par sa forme courte. */
 export const MAX_TEXT_BYTES = 8192;
@@ -29,9 +30,6 @@ export function shortText(text: string): string | ShortText {
   const chars = [...text];
   return { bytes: bytes.length, fnv1a32: fnv1a32(bytes), start: chars.slice(0, TEXT_EDGE).join(""), end: chars.slice(-TEXT_EDGE).join("") };
 }
-
-/** Objet plat en JSON, clés triées, sans espace. */
-const canonical = (item: object) => JSON.stringify(Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))));
 
 export function shortList<T extends object>(items: T[]): T[] | ShortList<T> {
   if (items.length <= MAX_EVENTS_LISTED) return items;

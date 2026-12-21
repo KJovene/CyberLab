@@ -353,6 +353,10 @@
         "type": "cmd",
         "line": "echo recrue >> /tmp/t; cat /tmp/t"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "4d7ddef5",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

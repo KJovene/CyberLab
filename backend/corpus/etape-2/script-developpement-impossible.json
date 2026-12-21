@@ -324,6 +324,10 @@
         "type": "cmd",
         "line": "bash scripts/u.sh | cat"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "bffed56e",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

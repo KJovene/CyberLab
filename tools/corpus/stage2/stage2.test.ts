@@ -6,8 +6,10 @@ import type { ExecOutput } from "@/engine/shell/session";
 import { asRunAction, type SavedAction } from "@/engine/game/runActions";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { STAGE2_COMMANDS } from "../ported";
+import { fnv1a32 } from "../compact";
 import { corpusFolder, playScenario, serializeCorpusFile, type CorpusFile, type CorpusStep } from "../record";
-import { worldState } from "../trial/state";
+import { passwordOf } from "../trial/passwords";
+import { diskHashes, diskText, worldState } from "../trial/state";
 import { textOf, TRIAL } from "../trial/world";
 import { STAGE2_SCENARIOS } from "./index";
 
@@ -133,9 +135,31 @@ describe("parties rejouées", () => {
 
   it("un mot de passe est dans le journal, jamais dans l'affichage ni dans l'historique", () => {
     const { recorder, file } = played.find((p) => p.file.name === "comptes-rechargement")!;
-    const password = "Adm1n-pw";
+    const password = passwordOf("admin");
     expect(file.final.actions.filter((a) => a.type === "cmd" && a.line === password)).toHaveLength(2);
     expect(JSON.stringify([recorder.run.transcript(), recorder.run.session.history])).not.toContain(password);
+  });
+
+  it("l'empreinte des disques voit le contenu, les droits, le propriétaire, la date et le numéro d'un nœud", () => {
+    const { recorder, file } = playScenario(STAGE2_SCENARIOS.find((s) => s.name === "redir-ecrire")!);
+    const { hosts } = recorder.run.session.world;
+    const kali = hosts[0];
+    expect(file.final.disks).toEqual(Object.fromEntries(hosts.map((h) => [h.ip, fnv1a32(Buffer.from(diskText(h.vfs)))])));
+    const target = "/home/recrue/f";
+    const seen = new Set([file.final.disks![kali.ip]]);
+    const changes = [
+      () => kali.vfs.setAttrs(target, { mode: 0o600 }),
+      () => kali.vfs.setAttrs(target, { owner: 1001 }),
+      () => kali.vfs.setAttrs(target, { group: 1001 }),
+      () => kali.vfs.setAttrs(target, { mtime: new Date(0) }),
+      () => kali.vfs.write(target, "autre"),
+      () => kali.vfs.rename(target, `${target}2`),
+    ];
+    for (const change of changes) {
+      change();
+      seen.add(diskHashes(recorder.run)[kali.ip]);
+    }
+    expect(seen.size).toBe(changes.length + 1);
   });
 
   it("une page rechargée ne change ni sortie ni événement", () => {
@@ -153,11 +177,18 @@ describe("parties rejouées", () => {
 
 describe("fichiers de backend/corpus/etape-2", () => {
   // Leur contenu est vérifié par `record.test.ts` (`checkCorpus`).
-  it("un fichier par scénario, au format de l'étape 1", () => {
+  it("un fichier par scénario, au format de l'étape 1, avec l'empreinte des disques en plus", () => {
     expect(readdirSync(CORPUS_DIR).sort()).toEqual(STAGE2_SCENARIOS.map((s) => `${s.name}.json`).sort());
     const json = JSON.parse(readFileSync(path.join(CORPUS_DIR, "su-reussi.json"), "utf8"));
     expect(Object.keys(json)).toEqual(["version", "name", "mission", "startedAt", "steps", "final"]);
     expect(json).toMatchObject({ version: 1, mission: "essai" });
+    expect(Object.keys(json.final.disks)).toEqual(["10.10.0.2", "10.10.0.10"]);
+  });
+
+  it("monde préparé : ses lignes sont celles de l'empreinte d'une partie qui n'a rien changé", () => {
+    const { nodes } = JSON.parse(readFileSync(path.join(corpusFolder("etape-2-monde"), "web01.json"), "utf8"));
+    const lines = nodes.map((node: object) => `${JSON.stringify(node)}\n`).join("");
+    expect(fileOf("var-affectation").final.disks!["10.10.0.10"]).toBe(fnv1a32(Buffer.from(lines)));
   });
 
   it("4 Mo au plus en tout", () => {

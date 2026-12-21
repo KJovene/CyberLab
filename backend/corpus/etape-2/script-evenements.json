@@ -429,6 +429,10 @@
         "type": "cmd",
         "line": "bash bin/modele.sh > /dev/null | cat"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "e5ee370a",
+      "10.10.0.10": "93e07891"
+    }
   }
 }

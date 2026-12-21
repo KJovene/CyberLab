@@ -1,0 +1,313 @@
+{
+  "version": 1,
+  "name": "cmd-umask-lettres",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask u=rwX,g=X,o=; umask"
+      },
+      "output": {
+        "stdout": "0067\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0067\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "umask"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 022; umask +s; umask; umask g+s,o+t; umask"
+      },
+      "output": {
+        "stdout": "0022\n0022\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0022\n0022\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 027; umask g=u; umask; umask o=g; umask"
+      },
+      "output": {
+        "stdout": "0007\n0000\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0007\n0000\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 022; umask -w; umask"
+      },
+      "output": {
+        "stdout": "0222\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0222\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 022; umask -rwx; umask"
+      },
+      "output": {
+        "stdout": "0777\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0777\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 077; umask ug+rx,o=u; umask -S"
+      },
+      "output": {
+        "stdout": "u=rwx,g=rx,o=rwx\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "u=rwx,g=rx,o=rwx\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 022; umask u-x+rw,a=r; umask"
+      },
+      "output": {
+        "stdout": "0333\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0333\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask 022; umask =; umask"
+      },
+      "output": {
+        "stdout": "0777\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0777\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask u+; umask"
+      },
+      "output": {
+        "stdout": "0777\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0777\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask u=rwz"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: umask: `=': invalid symbolic mode operator",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: umask: `=': invalid symbolic mode operator"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask ,"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: umask: `,': invalid symbolic mode operator",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: umask: `,': invalid symbolic mode operator"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "umask u=rwX,g=X,o=; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 022; umask +s; umask; umask g+s,o+t; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 027; umask g=u; umask; umask o=g; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 022; umask -w; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 022; umask -rwx; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 077; umask ug+rx,o=u; umask -S"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 022; umask u-x+rw,a=r; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask 022; umask =; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask u+; umask"
+      },
+      {
+        "type": "cmd",
+        "line": "umask u=rwz"
+      },
+      {
+        "type": "cmd",
+        "line": "umask ,"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "ae221fa3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

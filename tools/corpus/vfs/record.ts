@@ -5,6 +5,7 @@
 import type { Cred } from "@/engine/world/perm";
 import { Vfs, VfsError, type NodeInfo, type VfsErrorCode } from "@/engine/world/vfs";
 import { shortList, shortOutput, type ShortList } from "../compact";
+import { byLines } from "../json";
 
 /** Texte, ou texte démesuré écrit en court : `prefix`, puis `times` fois `repeat`. */
 export type TextSpec = string | { prefix: string; repeat: string; times: number };
@@ -85,7 +86,8 @@ export const textOf = (spec: TextSpec): string => (typeof spec === "string" ? sp
 const octal = (mode: number): Mode => mode.toString(8);
 const modeOf = (mode: Mode | undefined) => (mode === undefined ? undefined : parseInt(mode, 8));
 
-const nodeOf = ({ kind, ino, owner, group, mode, mtime, size, target }: NodeInfo) => ({
+/** Description d'un nœud, commune aux arbres et aux empreintes de disque. */
+export const nodeOf = ({ kind, ino, owner, group, mode, mtime, size, target }: NodeInfo) => ({
   kind,
   ino,
   owner,
@@ -187,11 +189,4 @@ export function recordFileSuite(suite: Pick<FileSuite, "name" | "operations">, s
 }
 
 /** JSON avec une opération et un nœud par ligne. */
-export function serializeFileSuite(file: FileSuiteFile): string {
-  const lines = (items: readonly unknown[]) => `[\n${items.map((item) => `    ${JSON.stringify(item)}`).join(",\n")}\n  ]`;
-  const fields = Object.entries(file).map(([name, value]) => {
-    const isList = Array.isArray(value) && value.length > 0;
-    return `  ${JSON.stringify(name)}: ${isList ? lines(value) : JSON.stringify(value)}`;
-  });
-  return `{\n${fields.join(",\n")}\n}\n`;
-}
+export const serializeFileSuite = (file: FileSuiteFile): string => byLines(file);

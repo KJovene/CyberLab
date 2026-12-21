@@ -306,6 +306,10 @@
         "type": "cmd",
         "line": "echo root > /home/recrue/preuve.txt"
       }
-    ]
+    ],
+    "disks": {
+      "10.10.0.2": "a98b96d9",
+      "10.10.0.10": "93e07891"
+    }
   }
 }
