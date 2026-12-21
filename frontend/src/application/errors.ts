@@ -6,6 +6,14 @@ export class SignedOutError extends Error {
   }
 }
 
+/** La session est celle d'un autre joueur que celui de la partie. */
+export class OtherPlayerError extends Error {
+  constructor() {
+    super("Tu es connecté avec un autre compte.");
+    this.name = "OtherPlayerError";
+  }
+}
+
 export class UnknownMissionError extends Error {
   constructor(missionId: string) {
     super(`Mission inconnue : ${missionId}`);

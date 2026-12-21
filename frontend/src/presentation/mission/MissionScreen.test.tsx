@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ServiceUnavailableError } from "@/application/errors";
+import { OtherPlayerError, ServiceUnavailableError } from "@/application/errors";
 import { CRASHING_LINE } from "@/application/testing/FakeEngine";
 import type { SavedRun } from "@/domain/run";
 import { MISSION, TestServices, withServices } from "../testing";
@@ -17,7 +17,6 @@ const savedRun = (...lines: string[]): SavedRun => ({ readable: true, startedAt:
 let services: TestServices;
 beforeEach(() => {
   services = new TestServices();
-  services.saves.signedIn("1");
 });
 afterEach(() => {
   cleanup();
@@ -29,7 +28,7 @@ async function show(run: SavedRun | null = null) {
   const user = userEvent.setup();
   const view = render(
     <StrictMode>
-      <MemoryRouter>{withServices(services, <MissionScreen mission={MISSION} run={run} />)}</MemoryRouter>
+      <MemoryRouter>{withServices(services, <MissionScreen playerId="1" mission={MISSION} run={run} />)}</MemoryRouter>
     </StrictMode>,
   );
   await waitFor(() => expect(view.container.querySelector("[data-hydrated=true]")).not.toBeNull());
@@ -113,7 +112,7 @@ describe("sauvegarde", () => {
   });
 
   it("réseau coupé : la partie reste jouable et repart au retour du réseau", async () => {
-    services.runs.answer({ kind: "unreachable" });
+    services.runs.answer({ kind: "unavailable", retryAfterMs: 0 });
     const { type } = await show();
     await type("un");
     await waitFor(() => expect(saveStatus()).toHaveTextContent("Sauvegarde impossible"));
@@ -180,6 +179,28 @@ describe("partie sauvegardée illisible", () => {
   });
 });
 
+describe("autre joueur connecté", () => {
+  const LINK = "Connecte-toi avec ton compte";
+
+  it("Recommencer depuis cet onglet : refusé, expliqué, avec un lien pour changer de compte", async () => {
+    services.runs.resetError = new OtherPlayerError();
+    const { user } = await show(savedRun("un"));
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    await waitFor(() => expect(saveStatus()).toHaveTextContent("Tu es connecté avec un autre compte"));
+    expect(screen.getByRole("link", { name: LINK })).toHaveAttribute("href", "/connexion?retour=%2Fmissions%2Finitiation&autre-compte");
+    expect(log()).toHaveTextContent("un à");
+  });
+
+  it("partie illisible : même explication", async () => {
+    services.runs.resetError = new OtherPlayerError();
+    const { user } = await show({ readable: false, startedAt: STARTED_AT });
+    await user.click(screen.getByRole("button", { name: "Recommencer" }));
+    await user.click(screen.getByRole("button", { name: "Oui, recommencer" }));
+    expect(await screen.findByRole("link", { name: LINK })).toBeInTheDocument();
+  });
+});
+
 describe("arrêt du moteur", () => {
   beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
 
@@ -195,7 +216,7 @@ describe("arrêt du moteur", () => {
 
   it("moteur impossible à charger : la connexion est en cause", async () => {
     services.engine.loadError = new Error("404");
-    render(<MemoryRouter>{withServices(services, <MissionScreen mission={MISSION} run={null} />)}</MemoryRouter>);
+    render(<MemoryRouter>{withServices(services, <MissionScreen playerId="1" mission={MISSION} run={null} />)}</MemoryRouter>);
     expect(await screen.findByRole("heading", { name: "Le moteur de jeu n'a pas pu se charger" })).toBeInTheDocument();
     expect(screen.getByText("Vérifie ta connexion, puis recharge la page.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Recharger la page" })).toBeInTheDocument();

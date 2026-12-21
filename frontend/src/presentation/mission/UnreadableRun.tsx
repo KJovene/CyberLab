@@ -3,13 +3,14 @@ import type { Mission } from "@/domain/mission";
 import { Button } from "../ui/Button";
 import { MissionHeader } from "./MissionHeader";
 import { RestartButton } from "./RestartButton";
-import { RESTART_FAILED } from "./SaveStatus";
+import { SaveMessage } from "./SaveStatus";
 
 type Props = { mission: Mission; sync: SyncState; onRestart: () => Promise<void> };
 
 /** Partie enregistrée illisible : ni terminal ni sauvegarde automatique, elle n'est jamais écrasée d'office. */
 export function UnreadableRun({ mission, sync, onRestart }: Props) {
-  const hasFailed = sync.status === "error" || sync.status === "expired";
+  // Il n'y a rien à sauvegarder ici : une session expirée n'est qu'un échec de « Recommencer ».
+  const failure: SyncState = sync.status === "expired" ? { status: "error", reason: "resetFailed" } : sync;
   return (
     <div data-hydrated className="flex h-[100dvh] flex-col bg-encre pt-[env(safe-area-inset-top)]">
       <MissionHeader title={mission.title} scope={mission.scope} />
@@ -26,9 +27,9 @@ export function UnreadableRun({ mission, sync, onRestart }: Props) {
               Retour aux missions
             </Button>
           </div>
-          {hasFailed && (
-            <p role="alert" className="text-sm text-alerte">
-              {RESTART_FAILED}
+          {failure.status === "error" && (
+            <p role="alert" className="text-sm">
+              <SaveMessage state={failure} missionPath={`/missions/${mission.id}`} />
             </p>
           )}
         </div>

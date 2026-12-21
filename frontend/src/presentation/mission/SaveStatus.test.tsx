@@ -7,7 +7,7 @@ import { SaveStatus } from "./SaveStatus";
 afterEach(cleanup);
 
 const show = (state: SyncState) => {
-  render(<SaveStatus state={state} />);
+  render(<SaveStatus state={state} missionPath="/missions/initiation" />);
   return screen.getByRole("status");
 };
 
@@ -22,7 +22,7 @@ describe("SaveStatus", () => {
 
   it.each<[SyncFailure, string]>([
     ["unavailable", "Sauvegarde impossible pour l'instant. Nouvel essai automatique."],
-    ["otherAccount", "Tu es connecté avec un autre compte : cette partie ne peut plus être sauvegardée ici."],
+    ["otherPlayer", "Tu es connecté avec un autre compte : cette partie n'est plus sauvegardée. Connecte-toi avec ton compte pour la reprendre."],
     ["tooLong", "Cette partie est trop longue pour être sauvegardée."],
     ["tooHeavy", "Cette partie est devenue trop longue à vérifier pour être sauvegardée"],
     ["invalid", "Une commande de cette partie est invalide"],

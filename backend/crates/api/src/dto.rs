@@ -25,10 +25,12 @@ pub struct ErrorResponse {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum ErrorCode {
     /// La partie a été recommencée ailleurs : celle de cet onglet n'est plus à jour.
     Restarted,
+    /// La partie envoyée est celle d'un autre joueur que celui de la session.
+    OtherPlayer,
 }
 
 #[derive(Deserialize)]

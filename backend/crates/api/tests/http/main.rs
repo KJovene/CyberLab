@@ -6,6 +6,7 @@
 mod app;
 mod auth;
 mod missions;
+mod other_player;
 mod protections;
 mod runs;
 mod saves;

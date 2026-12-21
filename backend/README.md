@@ -100,6 +100,10 @@ Une requête traverse les couches dans cet ordre : route (`api`), cas d'usage (`
 | `api/errors.rs` | statut et message de chaque refus |
 | `api/composition.rs` | choix de l'implémentation de chaque port |
 
+Une sauvegarde ou un effacement peut porter l'en-tête `X-CyberLab-Player: <identifiant du joueur>`. S'il ne désigne pas
+le joueur de la session, la réponse est 409 `other-player` et rien n'est modifié : un onglet resté ouvert ne touche pas à
+la partie du joueur connecté après lui.
+
 Un dépôt a deux versions, SQLite et mémoire, qui passent les mêmes tests (`application/testing/contracts.rs`).
 
 ## Lancer le serveur

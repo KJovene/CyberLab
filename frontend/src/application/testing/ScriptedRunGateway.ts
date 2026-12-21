@@ -1,9 +1,7 @@
-import type { SavedAction } from "@/domain/generated";
-import type { SavedRun } from "@/domain/run";
+import type { RunKey, RunRecord, SavedRun } from "@/domain/run";
 import type { RunGateway, SaveResult } from "../ports/RunGateway";
 
-export interface RecordedSave {
-  missionId: string;
+export interface RecordedSave extends RunKey {
   startedAt: string;
   lines: unknown[];
 }
@@ -36,13 +34,13 @@ export class ScriptedRunGateway implements RunGateway {
     return this.stored;
   }
 
-  async save(missionId: string, startedAt: string, actions: readonly SavedAction[]): Promise<SaveResult> {
+  async save(key: RunKey, { startedAt, actions }: RunRecord): Promise<SaveResult> {
     const lines = actions.map((action) => ("line" in action ? action.line : action.type));
-    this.saves.push({ missionId, startedAt, lines });
+    this.saves.push({ ...key, startedAt, lines });
     return this.#answers.shift() ?? { kind: "saved", startedAt };
   }
 
-  async reset(missionId: string): Promise<void> {
+  async reset({ missionId }: RunKey): Promise<void> {
     await this.resetting;
     if (this.resetError) throw this.resetError;
     this.resets.push(missionId);

@@ -24,7 +24,7 @@ const http = new HttpClient((input, init) => fetch(input, init));
 const sessions = new HttpSessionGateway(http);
 const runs = new HttpRunGateway(http);
 const engine = new WasmGameEngine(loadShippedModule);
-const saves = new RunSynchronizers(runs, sessions, new BrowserTimer());
+const saves = new RunSynchronizers(runs, new BrowserTimer());
 const clock = new SystemClock();
 const preferences = new LocalPreferenceStore();
 
@@ -33,7 +33,7 @@ const services: AppServices = {
   signIn: new SignIn(sessions),
   loadMission: new LoadMission(sessions, new HttpMissionGateway(http), runs, saves),
   preferences,
-  createMissionPlayer: (missionId) => new MissionPlayer(engine, saves.of(missionId), clock),
+  createMissionPlayer: (key) => new MissionPlayer(engine, saves.of(key), clock),
 };
 
 connectPageEvents(saves);

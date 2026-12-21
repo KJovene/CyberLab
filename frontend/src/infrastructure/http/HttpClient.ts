@@ -5,6 +5,7 @@ type Method = "GET" | "POST" | "PUT" | "DELETE";
 interface RequestOptions {
   /** Corps JSON déjà écrit. */
   json?: string;
+  headers?: Record<string, string>;
   keepalive?: boolean;
   timeoutMs?: number;
 }
@@ -22,10 +23,10 @@ export class HttpClient {
     this.#fetch = fetchFunction;
   }
 
-  async request(method: Method, path: string, { json, keepalive = false, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {}): Promise<Response> {
-    const body = json === undefined ? {} : { body: json, headers: { "Content-Type": "application/json" } };
+  async request(method: Method, path: string, { json, headers = {}, keepalive = false, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions = {}): Promise<Response> {
+    const content = json === undefined ? { headers } : { body: json, headers: { "Content-Type": "application/json", ...headers } };
     try {
-      return await this.#fetch(path, { method, keepalive, signal: AbortSignal.timeout(timeoutMs), ...body });
+      return await this.#fetch(path, { method, keepalive, signal: AbortSignal.timeout(timeoutMs), ...content });
     } catch (error) {
       throw new ServiceUnavailableError(error);
     }
@@ -35,6 +36,11 @@ export class HttpClient {
 /** Contenu JSON d'une réponse réussie ; sinon, l'erreur qui correspond à son statut. */
 export async function readJson<T>(response: Response): Promise<T> {
   requireSuccess(response);
+  return readBody<T>(response);
+}
+
+/** Contenu JSON d'une réponse, réussie ou non. */
+export async function readBody<T>(response: Response): Promise<T> {
   try {
     return (await response.json()) as T;
   } catch (error) {

@@ -40,7 +40,7 @@ function MissionLoader({ id, onRetry }: { id: string; onRetry: () => void }) {
   const { access } = loading;
   switch (access.kind) {
     case "open":
-      return <MissionScreen mission={access.mission} run={access.run} />;
+      return <MissionScreen playerId={access.playerId} mission={access.mission} run={access.run} />;
     case "signedOut":
       return <Navigate to={loginPath(pathname)} replace />;
     case "unknown":

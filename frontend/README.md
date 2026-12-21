@@ -59,7 +59,8 @@ requête, ni accès au moteur ou au stockage : elle reçoit ses services par `us
 | `application/MissionPlayer.ts` | déroulé d'une mission : ouvrir, jouer, recommencer, repartir après un arrêt du moteur |
 | `application/Game.ts` | partie ouverte dans le moteur : journal et affichage |
 | `application/RunSynchronizer.ts` | sauvegarde automatique d'une mission : une requête à la fois, nouveaux essais, refus du serveur |
-| `application/RunSynchronizers.ts` | toutes les sauvegardes du joueur ; elles continuent quand il quitte une mission |
+| `application/TrackedRun.ts` | la partie suivie : ce que le joueur a, ce que le serveur a |
+| `application/RunSynchronizers.ts` | un synchroniseur par joueur et par mission ; il continue quand on quitte la mission |
 | `application/LoadMission.ts`, `SignIn.ts` | ouverture d'une mission, connexion |
 | `infrastructure/engine/WasmGameEngine.ts` | chargement et redémarrage du module Rust |
 | `presentation/App.tsx` | adresses des pages |

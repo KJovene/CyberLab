@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MissionPlayer } from "@/application/MissionPlayer";
 import { RunSynchronizer } from "@/application/RunSynchronizer";
-import { ALICE, FakeSessions } from "@/application/testing/FakeSessions";
 import { FakeTimer, settle } from "@/application/testing/FakeTimer";
 import { ScriptedRunGateway } from "@/application/testing/ScriptedRunGateway";
 import type { SavedAction } from "@/domain/generated";
@@ -66,7 +65,7 @@ describe("WasmGameEngine", () => {
   });
 });
 
-const synchronizer = (runs: ScriptedRunGateway) => new RunSynchronizer("initiation", ALICE.id, runs, new FakeSessions(), new FakeTimer());
+const synchronizer = (runs: ScriptedRunGateway) => new RunSynchronizer({ playerId: "1", missionId: "initiation" }, runs, new FakeTimer());
 
 describe("MissionPlayer avec le vrai moteur", () => {
   it("survit à un arrêt : partie restaurée sans la ligne fautive, puis terminée et sauvegardée", async () => {

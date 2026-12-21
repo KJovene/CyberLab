@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ServiceUnavailableError, SignedOutError, UnknownMissionError } from "@/application/errors";
+import { OtherPlayerError, ServiceUnavailableError, SignedOutError, UnknownMissionError } from "@/application/errors";
 import type { SavedAction } from "@/domain/generated";
 import { HttpClient } from "./HttpClient";
 import { HttpMissionGateway } from "./HttpMissionGateway";
@@ -7,6 +7,7 @@ import { HttpRunGateway } from "./HttpRunGateway";
 import { HttpSessionGateway } from "./HttpSessionGateway";
 
 const STARTED_AT = "2026-12-08T13:32:00.000Z";
+const KEY = { playerId: "joueur-1", missionId: "initiation" };
 const RUN_URL = "/api/missions/initiation/run";
 const ACTIONS: SavedAction[] = [{ type: "cmd", line: "curl -d \"user=é&pass=🔑\"" }, { type: "note-future", details: { a: [null] } }];
 
@@ -20,25 +21,22 @@ const lastInit = () => fetchMock.mock.lastCall?.[1];
 beforeEach(() => fetchMock.mockReset());
 
 describe("HttpRunGateway", () => {
-  const save = () => new HttpRunGateway(http).save("initiation", STARTED_AT, ACTIONS);
+  const save = () => new HttpRunGateway(http).save(KEY, { startedAt: STARTED_AT, actions: ACTIONS });
 
   it("envoie toute la partie, actions inconnues comprises", async () => {
     reply(200, { startedAt: "2026-12-01T00:00:00.000Z", done: 1 });
     expect(await save()).toEqual({ kind: "saved", startedAt: "2026-12-01T00:00:00.000Z" });
     expect(fetchMock.mock.lastCall?.[0]).toBe(RUN_URL);
-    expect(lastInit()).toMatchObject({ method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" } });
+    expect(lastInit()).toMatchObject({ method: "PUT", keepalive: true, headers: { "Content-Type": "application/json", "X-CyberLab-Player": "joueur-1" } });
     expect(JSON.parse(String(lastInit()?.body))).toEqual({ actions: ACTIONS, startedAt: STARTED_AT });
   });
 
   it.each([
     [400, "invalid"],
     [401, "signedOut"],
-    [409, "restarted"],
     [413, "tooLong"],
     [422, "tooHeavy"],
     [429, "concurrent"],
-    [500, "unreachable"],
-    [502, "unreachable"],
   ])("%i → %s", async (status, kind) => {
     reply(status, { error: "x" });
     expect(await save()).toEqual({ kind });
@@ -46,18 +44,30 @@ describe("HttpRunGateway", () => {
 
   it.each([
     [{ "Retry-After": "7" }, 7_000],
-    [{ "Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT" }, null],
-    [{}, null],
+    [{ "Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT" }, 0],
+    [{}, 0],
   ])("503 avec %j", async (headers, retryAfterMs) => {
     reply(503, { error: "x" }, headers);
-    expect(await save()).toEqual({ kind: "busy", retryAfterMs });
+    expect(await save()).toEqual({ kind: "unavailable", retryAfterMs });
+  });
+
+  it("409 : partie recommencée ou autre joueur, selon le code", async () => {
+    reply(409, { error: "x", code: "other-player" });
+    expect(await save()).toEqual({ kind: "otherPlayer" });
+    reply(409, { error: "x", code: "restarted" });
+    expect(await save()).toEqual({ kind: "restarted" });
+  });
+
+  it.each([500, 502])("%i : panne passagère", async (status) => {
+    reply(status, { error: "x" });
+    expect(await save()).toEqual({ kind: "unavailable", retryAfterMs: 0 });
   });
 
   it("réseau coupé, ou réponse qui n'est pas celle de l'API", async () => {
     offline();
-    expect(await save()).toEqual({ kind: "unreachable" });
+    expect(await save()).toEqual({ kind: "unavailable", retryAfterMs: 0 });
     fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 200 }));
-    expect(await save()).toEqual({ kind: "unreachable" });
+    expect(await save()).toEqual({ kind: "unavailable", retryAfterMs: 0 });
   });
 
   it("requête keepalive tant que celles en cours tiennent, à elles toutes, dans ce que le navigateur accepte", async () => {
@@ -67,21 +77,21 @@ describe("HttpRunGateway", () => {
     const { promise, resolve } = Promise.withResolvers<Response>();
     const sent = () => lastInit()?.keepalive;
     fetchMock.mockReturnValueOnce(promise);
-    const first = gateway.save("initiation", STARTED_AT, heavy);
+    const first = gateway.save(KEY, { startedAt: STARTED_AT, actions: heavy });
     expect(sent()).toBe(true);
     reply(200, { startedAt: STARTED_AT });
-    await gateway.save("initiation", STARTED_AT, heavy);
+    await gateway.save(KEY, { startedAt: STARTED_AT, actions: heavy });
     expect(sent()).toBe(false);
     resolve(new Response(JSON.stringify({ startedAt: STARTED_AT })));
     await first;
     offline();
-    await gateway.save("initiation", STARTED_AT, heavy);
+    await gateway.save(KEY, { startedAt: STARTED_AT, actions: heavy });
     expect(sent()).toBe(true);
     offline();
-    await gateway.save("initiation", STARTED_AT, heavy);
+    await gateway.save(KEY, { startedAt: STARTED_AT, actions: heavy });
     expect(sent()).toBe(true);
     offline();
-    await gateway.save("initiation", STARTED_AT, [...heavy, ...heavy]);
+    await gateway.save(KEY, { startedAt: STARTED_AT, actions: [...heavy, ...heavy] });
     expect(sent()).toBe(false);
   });
 
@@ -95,7 +105,7 @@ describe("HttpRunGateway", () => {
       init?.signal?.throwIfAborted();
       return new Response("null");
     });
-    expect(await save()).toEqual({ kind: "unreachable" });
+    expect(await save()).toEqual({ kind: "unavailable", retryAfterMs: 0 });
     await expect(new HttpRunGateway(http).load("initiation")).rejects.toBeInstanceOf(ServiceUnavailableError);
     expect(timeouts).toEqual([30_000, 15_000]);
     expiring.mockRestore();
@@ -119,13 +129,15 @@ describe("HttpRunGateway", () => {
   it("efface la partie", async () => {
     const gateway = new HttpRunGateway(http);
     reply(204);
-    await gateway.reset("initiation");
+    await gateway.reset(KEY);
     expect(fetchMock.mock.lastCall?.[0]).toBe(RUN_URL);
-    expect(lastInit()?.method).toBe("DELETE");
+    expect(lastInit()).toMatchObject({ method: "DELETE", headers: { "X-CyberLab-Player": "joueur-1" } });
+    reply(409, { error: "x", code: "other-player" });
+    await expect(gateway.reset(KEY)).rejects.toBeInstanceOf(OtherPlayerError);
     reply(401);
-    await expect(gateway.reset("initiation")).rejects.toBeInstanceOf(SignedOutError);
+    await expect(gateway.reset(KEY)).rejects.toBeInstanceOf(SignedOutError);
     reply(500);
-    await expect(gateway.reset("initiation")).rejects.toBeInstanceOf(ServiceUnavailableError);
+    await expect(gateway.reset(KEY)).rejects.toBeInstanceOf(ServiceUnavailableError);
   });
 });
 

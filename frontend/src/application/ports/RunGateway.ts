@@ -1,5 +1,4 @@
-import type { SavedAction } from "@/domain/generated";
-import type { SavedRun } from "@/domain/run";
+import type { RunKey, RunRecord, SavedRun } from "@/domain/run";
 
 /** Réponse du serveur à une sauvegarde. */
 export type SaveResult =
@@ -8,24 +7,28 @@ export type SaveResult =
   | { kind: "signedOut" }
   /** Une autre sauvegarde du joueur est en cours. */
   | { kind: "concurrent" }
-  | { kind: "busy"; retryAfterMs: number | null }
-  /** Réseau coupé ou serveur en panne. */
-  | { kind: "unreachable" }
+  /** Réseau coupé, serveur en panne ou occupé ; `retryAfterMs` : délai demandé par le serveur, 0 sans demande. */
+  | { kind: "unavailable"; retryAfterMs: number }
   /** Partie recommencée ailleurs. */
   | { kind: "restarted" }
+  /** Un autre joueur est maintenant connecté. */
+  | { kind: "otherPlayer" }
   | { kind: "invalid" }
   | { kind: "tooLong" }
   /** Trop longue à vérifier. */
   | { kind: "tooHeavy" };
 
-/** Parties enregistrées. `load` et `reset` lèvent les erreurs de `application/errors.ts`. */
+/**
+ * Parties enregistrées. Le serveur refuse de modifier la partie d'un autre joueur que celui de la clé. `load` et `reset`
+ * lèvent les erreurs de `application/errors.ts`.
+ */
 export interface RunGateway {
-  /** `null` : aucune partie enregistrée. */
+  /** Partie du joueur connecté ; `null` : aucune partie enregistrée. */
   load(missionId: string): Promise<SavedRun | null>;
   /**
    * Ne lève jamais d'exception : un échec est un résultat. La requête survit à la fermeture de la page, sauf pour une
    * très longue partie.
    */
-  save(missionId: string, startedAt: string, actions: readonly SavedAction[]): Promise<SaveResult>;
-  reset(missionId: string): Promise<void>;
+  save(key: RunKey, record: RunRecord): Promise<SaveResult>;
+  reset(key: RunKey): Promise<void>;
 }

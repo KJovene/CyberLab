@@ -9,6 +9,7 @@ import { FakeSessions } from "@/application/testing/FakeSessions";
 import { FakeTimer } from "@/application/testing/FakeTimer";
 import { ScriptedRunGateway } from "@/application/testing/ScriptedRunGateway";
 import type { MissionDto } from "@/domain/generated";
+import type { RunKey } from "@/domain/run";
 import { ServicesContext, type AppServices } from "./services";
 
 export const MISSION = {
@@ -41,7 +42,7 @@ export class TestServices implements AppServices {
   readonly timer = new FakeTimer();
   readonly preferences = new MemoryPreferences();
   readonly sessions = new FakeSessions();
-  readonly saves = new RunSynchronizers(this.runs, this.sessions, this.timer);
+  readonly saves = new RunSynchronizers(this.runs, this.timer);
   catalogueError: Error | null = null;
 
   readonly signIn = new SignIn(this.sessions);
@@ -58,8 +59,8 @@ export class TestServices implements AppServices {
     this.saves,
   );
 
-  createMissionPlayer(missionId: string): MissionPlayer {
-    return new MissionPlayer(this.engine, this.saves.of(missionId), { now: () => new Date() });
+  createMissionPlayer(key: RunKey): MissionPlayer {
+    return new MissionPlayer(this.engine, this.saves.of(key), { now: () => new Date() });
   }
 }
 

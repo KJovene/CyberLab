@@ -109,7 +109,7 @@ export class MissionPlayer extends Observable {
 
   #startNew(): void {
     const startedAt = this.#clock.now().toISOString();
-    this.#begin(new Game(this.#engine.create(this.#sync.missionId, startedAt), startedAt));
+    this.#begin(new Game(this.#engine.create(this.#sync.key.missionId, startedAt), startedAt));
   }
 
   async #resume(saved: RunRecord): Promise<void> {
@@ -128,7 +128,7 @@ export class MissionPlayer extends Observable {
   }
 
   #restore({ startedAt, actions }: RunRecord): Game {
-    return new Game(this.#engine.restore(this.#sync.missionId, startedAt, actions), startedAt);
+    return new Game(this.#engine.restore(this.#sync.key.missionId, startedAt, actions), startedAt);
   }
 
   #begin(game: Game): void {

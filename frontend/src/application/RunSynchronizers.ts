@@ -1,45 +1,31 @@
+import type { RunKey } from "@/domain/run";
 import type { RunGateway } from "./ports/RunGateway";
-import type { SessionGateway } from "./ports/SessionGateway";
 import type { Timer } from "./ports/Timer";
 import { RunSynchronizer } from "./RunSynchronizer";
 
-/** Sauvegardes du joueur connecté, une par mission. Elles durent autant que l'application, pas que l'écran. */
+/** Sauvegardes des parties ouvertes depuis le chargement de l'application : elles durent autant qu'elle, pas que l'écran. */
 export class RunSynchronizers {
   readonly #gateway: RunGateway;
-  readonly #sessions: Pick<SessionGateway, "current">;
   readonly #timer: Timer;
-  readonly #byMission = new Map<string, RunSynchronizer>();
-  #ownerId: string | null = null;
+  readonly #byKey = new Map<string, RunSynchronizer>();
 
-  constructor(gateway: RunGateway, sessions: Pick<SessionGateway, "current">, timer: Timer) {
+  constructor(gateway: RunGateway, timer: Timer) {
     this.#gateway = gateway;
-    this.#sessions = sessions;
     this.#timer = timer;
   }
 
-  /** Joueur connecté ; les parties d'un autre joueur sont abandonnées. */
-  signedIn(userId: string): void {
-    if (userId === this.#ownerId) return;
-    for (const sync of this.#byMission.values()) sync.abandon();
-    this.#byMission.clear();
-    this.#ownerId = userId;
-  }
-
-  of(missionId: string): RunSynchronizer {
-    if (this.#ownerId === null) throw new Error("Aucun joueur connecté.");
-    let sync = this.#byMission.get(missionId);
-    if (!sync) {
-      sync = new RunSynchronizer(missionId, this.#ownerId, this.#gateway, this.#sessions, this.#timer);
-      this.#byMission.set(missionId, sync);
-    }
+  of(key: RunKey): RunSynchronizer {
+    const name = JSON.stringify([key.playerId, key.missionId]);
+    const sync = this.#byKey.get(name) ?? new RunSynchronizer(key, this.#gateway, this.#timer);
+    this.#byKey.set(name, sync);
     return sync;
   }
 
   retry(): void {
-    for (const sync of this.#byMission.values()) sync.retry();
+    for (const sync of this.#byKey.values()) sync.retry();
   }
 
   flush(): void {
-    for (const sync of this.#byMission.values()) sync.flush();
+    for (const sync of this.#byKey.values()) sync.flush();
   }
 }

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use axum::Extension;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::middleware::Next;
@@ -17,6 +18,8 @@ use crate::errors::ApiError;
 const COOKIE_NAME: &str = "cyberlab.session_token";
 /// Jetons essayés par requête : chacun coûte une lecture de la base.
 const MAX_TOKENS: usize = 4;
+/// Joueur à qui appartient la partie envoyée.
+const PLAYER_HEADER: &str = "X-CyberLab-Player";
 
 /// Cookie qui porte le jeton de session, sous le même nom que dans l'application précédente.
 #[derive(Debug, Clone)]
@@ -106,6 +109,20 @@ async fn authorize(
         response.headers_mut().append(header::SET_COOKIE, cookie);
     }
     Ok(response)
+}
+
+/// Refuse de modifier la partie du joueur connecté depuis un onglet ouvert par un autre joueur. Sans l'en-tête, la
+/// requête est acceptée. À placer derrière une route qui exige une session.
+pub async fn check_player(
+    Extension(user): Extension<User>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let mut players = request.headers().get_all(PLAYER_HEADER).iter();
+    if players.any(|player| player.as_bytes() != user.id.as_str().as_bytes()) {
+        return Err(ApiError::OtherPlayer);
+    }
+    Ok(next.run(request).await)
 }
 
 /// Première session valable parmi les jetons envoyés.

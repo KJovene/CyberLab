@@ -4,6 +4,7 @@ import type { MissionPlayer } from "@/application/MissionPlayer";
 import type { PreferenceStore } from "@/application/ports/PreferenceStore";
 import type { SessionGateway } from "@/application/ports/SessionGateway";
 import type { SignIn } from "@/application/SignIn";
+import type { RunKey } from "@/domain/run";
 
 /** Ce que l'interface reçoit de l'assemblage (`main.tsx`). */
 export interface AppServices {
@@ -12,7 +13,7 @@ export interface AppServices {
   readonly loadMission: LoadMission;
   readonly preferences: PreferenceStore;
   /** Un lecteur par écran de mission ouvert. */
-  createMissionPlayer(missionId: string): MissionPlayer;
+  createMissionPlayer(key: RunKey): MissionPlayer;
 }
 
 export const ServicesContext = createContext<AppServices | null>(null);

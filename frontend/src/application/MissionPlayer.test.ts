@@ -4,7 +4,6 @@ import { ServiceUnavailableError } from "./errors";
 import { MissionPlayer } from "./MissionPlayer";
 import { RunSynchronizer } from "./RunSynchronizer";
 import { CRASHING_LINE, FakeEngine } from "./testing/FakeEngine";
-import { ALICE, FakeSessions } from "./testing/FakeSessions";
 import { FakeTimer, settle } from "./testing/FakeTimer";
 import { ScriptedRunGateway } from "./testing/ScriptedRunGateway";
 
@@ -19,7 +18,7 @@ let player: MissionPlayer;
 beforeEach(() => {
   engine = new FakeEngine();
   gateway = new ScriptedRunGateway();
-  sync = new RunSynchronizer("initiation", ALICE.id, gateway, new FakeSessions(), new FakeTimer());
+  sync = new RunSynchronizer({ playerId: "1", missionId: "initiation" }, gateway, new FakeTimer());
   player = new MissionPlayer(engine, sync, { now: () => new Date(NOW) });
 });
 
@@ -195,7 +194,7 @@ describe("jeu", () => {
   });
 
   it("fermée avec une sauvegarde en échec : la partie est gardée, puis reprise telle quelle", async () => {
-    gateway.answer({ kind: "unreachable" });
+    gateway.answer({ kind: "unavailable", retryAfterMs: 0 });
     player.execute("un");
     await settle();
     player.close();

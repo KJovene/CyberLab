@@ -30,6 +30,7 @@ pub enum ApiError {
     InvalidActions,
     AlreadySaving,
     Restarted,
+    OtherPlayer,
     TooCostly,
     Busy,
     Internal,
@@ -48,7 +49,7 @@ impl ApiError {
             Self::ForeignOrigin => StatusCode::FORBIDDEN,
             Self::UnknownAddress | Self::UnknownMission => StatusCode::NOT_FOUND,
             Self::WrongMethod => StatusCode::METHOD_NOT_ALLOWED,
-            Self::Restarted => StatusCode::CONFLICT,
+            Self::Restarted | Self::OtherPlayer => StatusCode::CONFLICT,
             Self::BodyTooLarge | Self::TooManyActions => StatusCode::PAYLOAD_TOO_LARGE,
             Self::NotJson => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::TooCostly => StatusCode::UNPROCESSABLE_ENTITY,
@@ -77,9 +78,18 @@ impl ApiError {
             Self::InvalidActions => "Actions invalides (commande de 500 caractères au maximum).",
             Self::AlreadySaving => "Une sauvegarde est déjà en cours.",
             Self::Restarted => "Cette partie a été recommencée entre-temps.",
+            Self::OtherPlayer => "Tu es connecté avec un autre compte.",
             Self::TooCostly => "Cette partie est trop lourde à vérifier.",
             Self::Busy => "Le serveur est occupé, réessaie dans un instant.",
             Self::Internal => "Erreur interne, réessaie dans un instant.",
+        }
+    }
+
+    fn code(self) -> Option<ErrorCode> {
+        match self {
+            Self::Restarted => Some(ErrorCode::Restarted),
+            Self::OtherPlayer => Some(ErrorCode::OtherPlayer),
+            _ => None,
         }
     }
 }
@@ -88,7 +98,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = ErrorResponse {
             error: self.message(),
-            code: (self == Self::Restarted).then_some(ErrorCode::Restarted),
+            code: self.code(),
         };
         let mut response = (self.status(), Json(body)).into_response();
         if self == Self::Busy {

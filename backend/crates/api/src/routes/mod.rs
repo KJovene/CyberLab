@@ -8,8 +8,8 @@ mod run;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::middleware::from_fn_with_state;
-use axum::routing::{get, post};
+use axum::middleware::{from_fn, from_fn_with_state};
+use axum::routing::{get, post, put};
 
 use crate::composition::AppState;
 use crate::config::PublicUrl;
@@ -25,7 +25,10 @@ pub fn router(app: Arc<AppState>, public_url: Arc<PublicUrl>) -> Router {
     let renewing = Router::new()
         .route(
             "/api/missions/{id}/run",
-            get(run::load).put(run::save).delete(run::reset),
+            put(run::save)
+                .delete(run::reset)
+                .route_layer(from_fn(session::check_player))
+                .get(run::load),
         )
         .route_layer(from_fn_with_state(app.clone(), session::require_and_renew));
     Router::new()

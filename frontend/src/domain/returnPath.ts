@@ -28,7 +28,10 @@ export function safeReturnPath(value: string | string[] | null | undefined): str
 /** Page de connexion ouverte à côté d'une mission en cours : elle renvoie ensuite le joueur à son onglet. */
 export const RECONNECT_PATH = "/connexion?reconnexion";
 
-/** Page de connexion qui ramène ensuite à `path`. */
+/** Page de connexion qui ramène ensuite à `path`. Un joueur déjà connecté y va directement. */
 export function loginPath(path: string): string {
   return `/connexion?retour=${encodeURIComponent(path)}`;
 }
+
+/** Comme `loginPath`, mais le formulaire reste affiché : le joueur connecté n'est pas celui qu'il faut. */
+export const switchAccountPath = (path: string): string => `${loginPath(path)}&autre-compte`;

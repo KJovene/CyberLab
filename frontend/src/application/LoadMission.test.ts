@@ -19,7 +19,7 @@ let loadMission: LoadMission;
 beforeEach(() => {
   runs = new ScriptedRunGateway();
   sessions = new FakeSessions();
-  saves = new RunSynchronizers(runs, sessions, new FakeTimer());
+  saves = new RunSynchronizers(runs, new FakeTimer());
   listError = null;
   const missions = {
     list: async () => {
@@ -33,7 +33,7 @@ beforeEach(() => {
 describe("LoadMission", () => {
   it("donne la mission et la partie enregistrée", async () => {
     runs.stored = run;
-    expect(await loadMission.execute("initiation")).toEqual({ kind: "open", mission: MISSION, run });
+    expect(await loadMission.execute("initiation")).toEqual({ kind: "open", playerId: ALICE.id, mission: MISSION, run });
   });
 
   it("mission absente du catalogue ou refusée par le serveur : inconnue", async () => {
@@ -65,9 +65,9 @@ describe("LoadMission", () => {
     beforeEach(async () => {
       runs.stored = run;
       await loadMission.execute("initiation");
-      runs.answer({ kind: "unreachable" });
-      saves.of("initiation").start(run, () => {});
-      saves.of("initiation").schedule(record);
+      runs.answer({ kind: "unavailable", retryAfterMs: 0 });
+      saves.of({ playerId: ALICE.id, missionId: "initiation" }).start(run, () => {});
+      saves.of({ playerId: ALICE.id, missionId: "initiation" }).schedule(record);
       await settle();
     });
 
@@ -77,7 +77,7 @@ describe("LoadMission", () => {
 
     it("n'est pas montrée à un autre joueur", async () => {
       sessions.user = ZOE;
-      expect(await loadMission.execute("initiation")).toMatchObject({ kind: "open", run });
+      expect(await loadMission.execute("initiation")).toMatchObject({ kind: "open", playerId: ZOE.id, run });
     });
 
     it("attend le joueur le temps de sa reconnexion", async () => {

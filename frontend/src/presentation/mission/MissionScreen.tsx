@@ -7,9 +7,15 @@ import { MissionView } from "./MissionView";
 import { UnreadableRun } from "./UnreadableRun";
 import { useMissionPlayer } from "./useMissionPlayer";
 
-/** Écran d'une mission ; `run` : partie enregistrée, `null` pour une partie neuve. */
-export function MissionScreen({ mission, run }: { mission: Mission; run: SavedRun | null }) {
-  const { player, snapshot } = useMissionPlayer(mission.id, run);
+type Props = {
+  playerId: string;
+  mission: Mission;
+  /** Partie enregistrée, `null` pour une partie neuve. */
+  run: SavedRun | null;
+};
+
+export function MissionScreen({ playerId, mission, run }: Props) {
+  const { player, snapshot } = useMissionPlayer({ playerId, missionId: mission.id }, run);
   switch (snapshot.phase) {
     case "loading":
       return <LoadingScreen />;

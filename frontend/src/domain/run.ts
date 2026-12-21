@@ -9,6 +9,12 @@ export interface RunRecord {
   readonly actions: readonly SavedAction[];
 }
 
+/** À qui est une partie, et de quelle mission. */
+export interface RunKey {
+  readonly playerId: string;
+  readonly missionId: string;
+}
+
 type Command = Extract<RunAction, { type: "cmd" }>;
 
 const isCommand = (action: SavedAction): action is Command =>

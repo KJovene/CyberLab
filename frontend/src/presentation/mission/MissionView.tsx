@@ -43,7 +43,7 @@ export function MissionView({ mission, player, snapshot: { game, sync, engineSto
         scope={mission.scope}
         actions={
           <>
-            <SaveStatus state={sync} />
+            <SaveStatus state={sync} missionPath={`/missions/${mission.id}`} />
             <RestartButton onConfirm={() => player.restart()} />
           </>
         }

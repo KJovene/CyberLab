@@ -7,12 +7,10 @@ export const ZOE: UserDto = { id: "2", username: "Zoe", email: "zoe@example.test
 /** Session réglée par le test. */
 export class FakeSessions implements SessionGateway {
   user: UserDto | null = ALICE;
-  currentError: Error | null = null;
   loginResult: LoginResult | Promise<LoginResult> = { kind: "refused" };
   readonly logins: { email: string; password: string }[] = [];
 
   async current(): Promise<UserDto | null> {
-    if (this.currentError) throw this.currentError;
     return this.user;
   }
 

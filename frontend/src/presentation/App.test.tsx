@@ -78,9 +78,30 @@ describe("adresses", () => {
     await user.type(screen.getByLabelText("Mot de passe"), "secret{Enter}");
     expect(await screen.findByRole("status")).toHaveTextContent(MESSAGE);
     expect(screen.queryByLabelText("E-mail")).toBeNull();
-    expect(screen.getByRole("link", { name: "Aller à l'accueil" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("link")).toBeNull();
     expect(address()).toBe("/connexion?reconnexion");
     expect(services.engine.loads).toBe(0);
+  });
+
+  it("page de connexion quittée pendant la vérification de la session : aucune redirection ensuite", async () => {
+    const { promise, resolve } = Promise.withResolvers<typeof USER>();
+    services.sessions.current = () => promise;
+    const { router, address } = open("/connexion");
+    await act(() => router.navigate("/n-importe-quoi"));
+    await act(async () => resolve(USER));
+    expect(address()).toBe("/n-importe-quoi");
+  });
+
+  it("changement de compte : le formulaire reste, même avec une session, puis ramène à la mission", async () => {
+    services.sessions.user = USER;
+    const { address } = open("/connexion?retour=%2Fmissions%2Finitiation&autre-compte");
+    await act(async () => {});
+    services.sessions.loginResult = { kind: "signedIn", user: { ...USER, id: "2" } };
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("E-mail"), USER.email);
+    await user.type(screen.getByLabelText("Mot de passe"), "secret{Enter}");
+    await screen.findByLabelText("Commande");
+    expect(address()).toBe("/missions/initiation");
   });
 
   it("reconnexion déjà faite ailleurs : le message s'affiche tout de suite", async () => {
@@ -89,7 +110,7 @@ describe("adresses", () => {
   });
 
   it("mission quittée pendant une panne puis rouverte : rien n'est perdu", async () => {
-    services.runs.answer({ kind: "busy", retryAfterMs: 2_000 });
+    services.runs.answer({ kind: "unavailable", retryAfterMs: 2_000 });
     services.sessions.user = USER;
     const { router } = open("/missions/initiation");
     const user = userEvent.setup();
