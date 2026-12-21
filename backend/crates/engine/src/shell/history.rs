@@ -11,7 +11,7 @@ mod tests;
 const MAX_LINE_LENGTH: usize = 500;
 const LENGTH_LIMIT: LimitExceeded = LimitExceeded::new(
     "nombre de caractères d'une ligne développée par l'historique",
-    MAX_LINE_LENGTH,
+    MAX_LINE_LENGTH as u64,
 );
 const HINT: &str = "\n(CyberLab) hors apostrophes, « ! » rappelle une commande de l'historique : écris ce texte entre apostrophes ('…').";
 

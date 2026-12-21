@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::ast::{
     Command, Connector, Descriptor, Expansion, QuotedPart, RedirectKind, Script, Segment,
     SimpleCommand, Word, is_name,
@@ -514,6 +516,8 @@ mod loops {
         assert_eq!(refusal("for i in 1 2"), end);
         assert_eq!(refusal("for i in 1 2; echo $i; done"), near("echo"));
         assert_eq!(refusal("for i in 1; do done"), near("done"));
+        assert_eq!(refusal("for i in 1; do do\\\nne"), near("done"));
+        assert_eq!(refusal("for i in 1; do"), end);
         assert_eq!(refusal("for i in 1; do :; done x"), near("x"));
         assert_eq!(refusal("for i in 1; do :; done (x)"), near("("));
         assert_eq!(refusal("done"), near("done"));
@@ -787,8 +791,57 @@ mod limits {
         });
     }
 
-    /// Un script de la taille maximale est lu en une passe. S'il fallait relire le texte à chaque mot, chaque forme
-    /// demanderait des milliards de pas : la limite, très large, serait dépassée de loin.
+    /// Formes qui obligent à chercher une fin, à compter les lignes ou à reprendre une lecture.
+    const REPEATED: [&str; 29] = [
+        "a\n",
+        "a ",
+        "a",
+        "'",
+        "''",
+        "\"",
+        "\"\"",
+        "`",
+        "``",
+        "$",
+        "$'",
+        "$(",
+        "$(a)",
+        "${",
+        "${a}",
+        "\\",
+        "\\\n",
+        "#",
+        "#\n",
+        "a;\n",
+        "1>",
+        "$((",
+        "$'\\'",
+        "é",
+        "a|\n",
+        "A=1 ",
+        "\"$(\"\")\"",
+        "for a in b; do :; done\n",
+        "a &&\n",
+    ];
+
+    /// Lit `text` de toutes les manières.
+    fn read(text: &str) {
+        let _ = parse(text);
+        let _ = parse_operand(text, true);
+        let _ = parse_operand(text, false);
+        let _ = ScriptReader::new(text.to_owned()).count();
+    }
+
+    /// Un script de la taille maximale est accepté ou refusé, jamais fatal.
+    #[test]
+    fn script_de_la_taille_maximale() {
+        for unit in REPEATED {
+            read(&unit.repeat(100_000 / unit.len()));
+        }
+    }
+
+    /// Quatre fois plus de texte demande quatre fois plus de temps ; seize fois si chaque mot obligeait à relire tout
+    /// le texte. Le meilleur temps de plusieurs essais écarte les ralentissements de la machine.
     #[test]
     #[allow(
         clippy::disallowed_types,
@@ -796,45 +849,21 @@ mod limits {
         reason = "mesure du temps réel"
     )]
     fn temps_proportionnel_au_texte() {
-        const LENGTH: usize = 100_000;
-        let start = std::time::Instant::now();
-        for unit in [
-            "a\n",
-            "a ",
-            "a",
-            "'",
-            "''",
-            "\"",
-            "\"\"",
-            "`",
-            "``",
-            "$",
-            "$'",
-            "$(",
-            "$(a)",
-            "${",
-            "${a}",
-            "\\",
-            "\\\n",
-            "#",
-            "#\n",
-            "a;\n",
-            "1>",
-            "$((",
-            "$'\\'",
-            "é",
-            "a|\n",
-            "A=1 ",
-            "\"$(\"\")\"",
-            "for a in b; do :; done\n",
-            "a &&\n",
-        ] {
-            let text = unit.repeat(LENGTH / unit.len());
-            let _ = parse(&text);
-            let _ = parse_operand(&text, true);
-            let _ = parse_operand(&text, false);
-            let _ = ScriptReader::new(text).count();
-            assert!(start.elapsed().as_secs() < 30, "{unit:?}");
+        let time = |text: &str| {
+            let start = std::time::Instant::now();
+            read(text);
+            start.elapsed()
+        };
+        for unit in REPEATED {
+            let short = unit.repeat(2_000 / unit.len());
+            let long = short.repeat(4);
+            let (mut shortest, mut longest) = (Duration::MAX, Duration::MAX);
+            let is_linear = (0..10).any(|attempt| {
+                shortest = shortest.min(time(&short));
+                longest = longest.min(time(&long));
+                attempt >= 2 && longest < shortest * 8
+            });
+            assert!(is_linear, "{unit:?} : {shortest:?} puis {longest:?}");
         }
     }
 }

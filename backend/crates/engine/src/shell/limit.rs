@@ -5,11 +5,11 @@ use thiserror::Error;
 #[error("bash: (CyberLab) {what} limité à {maximum}")]
 pub(crate) struct LimitExceeded {
     what: &'static str,
-    maximum: usize,
+    maximum: u64,
 }
 
 impl LimitExceeded {
-    pub(crate) const fn new(what: &'static str, maximum: usize) -> Self {
+    pub(crate) const fn new(what: &'static str, maximum: u64) -> Self {
         Self { what, maximum }
     }
 }

@@ -6,8 +6,10 @@ use crate::text::trim_end;
 
 /// Parenthèses, signes, `**` et `?:` ouverts les uns dans les autres.
 const MAX_NESTING: usize = 64;
-const NESTING_LIMIT: LimitExceeded =
-    LimitExceeded::new("niveau d'imbrication d'une expression $((…))", MAX_NESTING);
+const NESTING_LIMIT: LimitExceeded = LimitExceeded::new(
+    "niveau d'imbrication d'une expression $((…))",
+    MAX_NESTING as u64,
+);
 
 /// Analyse `expression` : son arbre et la racine de cet arbre. Une expression vide vaut zéro.
 pub(super) fn parse(expression: &str) -> Result<(Tree<'_>, NodeId), ArithmeticError> {

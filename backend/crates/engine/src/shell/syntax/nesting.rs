@@ -6,7 +6,7 @@ use crate::shell::limit::LimitExceeded;
 pub(super) const MAX_NESTING: usize = 64;
 pub(super) const NESTING_LIMIT: LimitExceeded = LimitExceeded::new(
     "niveau d'imbrication des guillemets et substitutions",
-    MAX_NESTING,
+    MAX_NESTING as u64,
 );
 
 /// Construction dont il faut trouver la fin, sans analyser ce qu'elle contient.

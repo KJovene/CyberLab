@@ -204,7 +204,7 @@ impl Parser {
     /// `for NOM [in MOTS]; do LISTE; done [redirections]`, à partir de `for`.
     fn for_loop(&mut self) -> Result<ForLoop, SyntaxError> {
         if self.open_loops >= MAX_LOOP_NESTING {
-            return Err(SyntaxError::TooManyLoops);
+            return Err(SyntaxError::TooManyLoops(MAX_LOOP_NESTING));
         }
         let line = self.line();
         self.tokens.next();
@@ -216,8 +216,8 @@ impl Parser {
         self.open_loops += 1;
         let body = self.list(Some("done"))?;
         self.open_loops -= 1;
-        if body.items.is_empty() {
-            return Err(self.unexpected());
+        if body.items.is_empty() && self.is_at_keyword("done") {
+            return Err(SyntaxError::UnexpectedToken("done".to_owned()));
         }
         self.expect_keyword("done")?;
         let mut redirects = Vec::new();

@@ -7,19 +7,21 @@ use crate::shell::limit::LimitExceeded;
 use crate::text::trim;
 
 /// Variables qui se citent les unes les autres, comme bash.
-const MAX_REFERENCES: usize = 16;
+const MAX_REFERENCES: u64 = 16;
 /// Caractères d'une expression, ou de la valeur d'une variable qu'elle cite.
 const MAX_LENGTH: usize = 4096;
 /// Calculs ouverts les uns dans les autres, variables comprises.
-const MAX_DEPTH: usize = 256;
+const MAX_DEPTH: u64 = 256;
 /// Travail d'une expression : un caractère analysé compte pour un, à chaque fois qu'il l'est. Des variables qui
 /// s'additionnent les unes les autres (`C=B+B`, `B=A+A`…) ne peuvent donc pas le multiplier.
-const MAX_WORK: usize = 65_536;
+const MAX_WORK: u64 = 65_536;
 /// Travail de toutes les expressions d'une ligne tapée.
-const MAX_LINE_WORK: usize = 1024 * 1024;
+const MAX_LINE_WORK: u64 = 1024 * 1024;
 
-const LENGTH_LIMIT: LimitExceeded =
-    LimitExceeded::new("nombre de caractères d'une expression $((…))", MAX_LENGTH);
+const LENGTH_LIMIT: LimitExceeded = LimitExceeded::new(
+    "nombre de caractères d'une expression $((…))",
+    MAX_LENGTH as u64,
+);
 const DEPTH_LIMIT: LimitExceeded = LimitExceeded::new(
     "niveau d'imbrication de l'évaluation d'une expression $((…)) (variables comprises)",
     MAX_DEPTH,
@@ -36,7 +38,7 @@ const LINE_WORK_LIMIT: LimitExceeded = LimitExceeded::new(
 /// Travail déjà fait par les expressions de la ligne tapée en cours, toutes commandes comprises.
 #[derive(Debug, Default)]
 pub(crate) struct ArithmeticWork {
-    line: usize,
+    line: u64,
 }
 
 /// Donne la valeur d'une variable, ou `None` si elle n'existe pas. L'erreur est celle d'une variable que le shell
@@ -60,16 +62,16 @@ pub(crate) fn evaluate<'v, E: From<ArithmeticError>>(
 struct Evaluator<'w, 'v, E> {
     variables: &'w Variables<'v, E>,
     line_work: &'w mut ArithmeticWork,
-    work: usize,
+    work: u64,
 }
 
 /// Place d'une expression dans l'évaluation.
 #[derive(Debug, Clone, Copy, Default)]
 struct Level {
     /// Variables en cours d'évaluation.
-    references: usize,
+    references: u64,
     /// Calculs qui attendent son résultat.
-    depth: usize,
+    depth: u64,
 }
 
 /// Ce qui reste à faire, la dernière tâche en premier. Toutes sauf `Evaluate` reçoivent la valeur qui vient d'être
@@ -77,13 +79,13 @@ struct Level {
 enum Task {
     Evaluate {
         node: NodeId,
-        depth: usize,
+        depth: u64,
     },
     ApplySign(UnaryOperator),
     /// L'opérande gauche est connu.
     EvaluateRight {
         operation: Binary,
-        depth: usize,
+        depth: u64,
     },
     ApplyOperation {
         operation: Binary,
@@ -93,7 +95,7 @@ enum Task {
     Choose {
         accepted: NodeId,
         refused: NodeId,
-        depth: usize,
+        depth: u64,
     },
 }
 
@@ -154,7 +156,7 @@ impl<E: From<ArithmeticError>> Evaluator<'_, '_, E> {
         let value = (self.variables)(name)?.unwrap_or_default();
         let written = trim(&value);
         // Les espaces retirés ont aussi été parcourus.
-        self.spend(length(&value)? - written.chars().count())?;
+        self.spend(length(&value)? - length(written)?)?;
         if written.is_empty() {
             self.spend(1)?;
             return Ok(0);
@@ -172,7 +174,7 @@ impl<E: From<ArithmeticError>> Evaluator<'_, '_, E> {
         )
     }
 
-    fn spend(&mut self, work: usize) -> Result<(), E> {
+    fn spend(&mut self, work: u64) -> Result<(), E> {
         self.work += work;
         if self.work > MAX_WORK {
             return Err(ArithmeticError::from(WORK_LIMIT).into());
@@ -186,17 +188,17 @@ impl<E: From<ArithmeticError>> Evaluator<'_, '_, E> {
 }
 
 /// Nombre de caractères de `text`, compté seulement jusqu'à la limite.
-fn length(text: &str) -> Result<usize, ArithmeticError> {
+fn length(text: &str) -> Result<u64, ArithmeticError> {
     let count = text.chars().take(MAX_LENGTH + 1).count();
     if count > MAX_LENGTH {
         return Err(LENGTH_LIMIT.into());
     }
-    Ok(count)
+    Ok(count as u64)
 }
 
 impl Node<'_> {
     /// Ajoute les tâches d'un calcul : son premier opérande, puis la suite.
-    fn plan(self, tree: &Tree<'_>, depth: usize, tasks: &mut Vec<Task>) {
+    fn plan(self, tree: &Tree<'_>, depth: u64, tasks: &mut Vec<Task>) {
         let inner = depth + 1;
         let (then, first, first_depth) = match self {
             Self::Number(_) | Self::Variable(_) => return,

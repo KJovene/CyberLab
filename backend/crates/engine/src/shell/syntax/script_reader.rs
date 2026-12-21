@@ -4,7 +4,7 @@ use super::lexer::Lexed;
 use super::parser::Parser;
 
 /// Caractères d'une ligne de script : ni l'analyse ni le développement ne reçoivent de texte démesuré.
-pub(super) const MAX_LINE_LENGTH: usize = 4096;
+const MAX_LINE_LENGTH: usize = 4096;
 
 /// Lit un script comme bash : une ligne, ou une boucle écrite sur plusieurs, est analysée puis exécutée avant la
 /// suivante. Une erreur n'arrête donc le script qu'à sa ligne ; plus rien n'est lu ensuite.
@@ -43,7 +43,7 @@ impl ScriptReader {
         // Le texte qui précède une ligne trop longue peut sembler inachevé : c'est la longueur qui est signalée.
         let kept = long_line.map_or(text.len(), |(_, start)| start);
         let lexed = Lexed::read(&text[..kept]);
-        let too_long = long_line.map(|(line, _)| (SyntaxError::LineTooLong, line));
+        let too_long = long_line.map(|(line, _)| (SyntaxError::LineTooLong(MAX_LINE_LENGTH), line));
         let failure = too_long.or(lexed.failure);
         let last_line = text.matches('\n').fold(1, |line, _| line + 1);
         Self {

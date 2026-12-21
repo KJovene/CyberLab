@@ -1,7 +1,5 @@
 use thiserror::Error;
 
-use super::parser::MAX_LOOP_NESTING;
-use super::script_reader::MAX_LINE_LENGTH;
 use crate::shell::limit::LimitExceeded;
 
 /// Texte que le shell ne peut pas lire : message de bash, ou refus de ce qui n'est pas simulé.
@@ -17,10 +15,10 @@ pub(crate) enum SyntaxError {
     InvalidIdentifier(String),
     #[error(transparent)]
     TooNested(LimitExceeded),
-    #[error("(CyberLab) boucles for imbriquées limitées à {}.", MAX_LOOP_NESTING)]
-    TooManyLoops,
-    #[error("(CyberLab) ligne limitée à {} caractères", MAX_LINE_LENGTH)]
-    LineTooLong,
+    #[error("(CyberLab) boucles for imbriquées limitées à {0}.")]
+    TooManyLoops(usize),
+    #[error("(CyberLab) ligne limitée à {0} caractères")]
+    LineTooLong(usize),
     #[error("(CyberLab) l'opérateur « {0} » n'est pas simulé.")]
     UnsupportedOperator(String),
     #[error("(CyberLab) le mot-clé « {0} » n'est pas simulé.")]

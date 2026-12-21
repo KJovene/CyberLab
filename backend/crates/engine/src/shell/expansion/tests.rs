@@ -1,9 +1,11 @@
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use super::{
     ArithmeticError, ArithmeticWork, Pattern, PatternText, PatternWork, Removal, evaluate,
 };
+use crate::shell::limit::LimitExceeded;
 use crate::testing::on_small_stack;
 
 mod arithmetic {
@@ -306,6 +308,7 @@ mod patterns {
         assert!(matches("[a-]", "-") && matches("[-a]", "-") && !matches("[c-a]", "b"));
         // Jamais fermé : un caractère comme un autre.
         assert!(matches("[ab", "[ab") && matches("[]", "[]") && matches("[!", "[!"));
+        assert!(matches("[[:alpha:][[:digit:]", "[a[d") && matches("[[!a][b", "a[b"));
         // Protégé, un caractère ne ferme ni ne nie rien.
         assert!(matches("['!'a]", "!") && matches("[a']'b]", "]"));
     }
@@ -355,9 +358,22 @@ mod removals {
         ]
         .map(|removal| {
             let mut work = PatternWork::default();
-            let rest = removal.apply(value, &pattern(text), &mut work);
+            let rest = removal.apply(value, &pattern(text), &mut work, &proceed);
             rest.map_or_else(|error| error.to_string(), str::to_owned)
         })
+    }
+
+    /// Point de passage d'un calcul que rien n'interrompt.
+    fn proceed() -> Result<(), LimitExceeded> {
+        Ok(())
+    }
+
+    /// Travail compté pour retirer de `value` le plus long préfixe qui correspond à `text`.
+    fn cost(value: &str, text: &str) -> u64 {
+        let mut work = PatternWork::default();
+        let rest = Removal::LongestPrefix.apply(value, &pattern(text), &mut work, &proceed);
+        assert!(rest.is_ok(), "{rest:?}");
+        work.steps()
     }
 
     #[test]
@@ -401,7 +417,7 @@ mod removals {
         let mut work = PatternWork::default();
         let mut filter = || {
             Removal::LongestPrefix
-                .apply(&zeros(2000), &pattern("*[z]"), &mut work)
+                .apply(&zeros(2000), &pattern("*[z]"), &mut work, &proceed)
                 .map(str::len)
         };
         let error = (0..1000).find_map(|_| filter().err()).unwrap();
@@ -409,5 +425,141 @@ mod removals {
             error.to_string(),
             "bash: (CyberLab) nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne limité à 16777216"
         );
+    }
+
+    /// Chaque caractère du motif n'est examiné qu'un petit nombre de fois, même si aucun ensemble n'est fermé.
+    #[test]
+    fn preparer_un_motif_coute_sa_longueur() {
+        for text in [
+            "[".repeat(4096),
+            "[!".repeat(2048),
+            "[[:alpha:]".repeat(409),
+            "[a-".repeat(1365),
+            "[]".repeat(2048),
+            "[[:".repeat(1365),
+            "[a]".repeat(1365),
+            format!("[{}]", "z".repeat(4094)),
+        ] {
+            let length = text.len() as u64;
+            assert!(
+                cost("", &text) <= 3 * length,
+                "{} : {}",
+                &text[..6],
+                cost("", &text)
+            );
+        }
+    }
+
+    /// Un grand ensemble compte comme un petit : le travail réel d'une recherche est vérifié plus bas (`ranges`).
+    #[test]
+    fn la_taille_d_un_ensemble_ne_multiplie_pas_les_comparaisons() {
+        let value = "a".repeat(1000);
+        let small = cost(&value, "*[z]");
+        for large in [
+            "z".repeat(4000),
+            ('\u{100}'..).step_by(2).take(4000).collect(),
+        ] {
+            assert!(cost(&value, &format!("*[{large}]")) <= small + 3 * 4000);
+        }
+    }
+
+    #[test]
+    fn une_interruption_arrete_un_retrait_en_cours() {
+        #[derive(Debug, PartialEq)]
+        enum Stop {
+            Interrupted,
+            Limit(LimitExceeded),
+        }
+        impl From<LimitExceeded> for Stop {
+            fn from(limit: LimitExceeded) -> Self {
+                Self::Limit(limit)
+            }
+        }
+        let value = "a".repeat(4096);
+        for text in ["*[z]", "[z]*"] {
+            let passages = Cell::new(0);
+            let interrupt = || {
+                passages.set(passages.get() + 1);
+                if passages.get() == 3 {
+                    Err(Stop::Interrupted)
+                } else {
+                    Ok(())
+                }
+            };
+            let mut work = PatternWork::default();
+            let mut remove = |value: &str| {
+                let removal = Removal::LongestPrefix;
+                removal
+                    .apply(value, &pattern(text), &mut work, &interrupt)
+                    .map(str::len)
+            };
+            let stopped = (0..10).find_map(|_| remove(&value).err());
+            assert_eq!(stopped, Some(Stop::Interrupted), "{text}");
+            // Arrêt bien avant la limite de la ligne.
+            assert!(work.steps() < 20_000, "{}", work.steps());
+        }
+    }
+}
+
+mod ranges {
+    use std::cmp::Ordering;
+
+    use super::*;
+    use crate::shell::expansion::range_set::RangeSet;
+
+    /// Valeur qui compte les comparaisons où elle sert.
+    #[derive(Debug, Clone, Copy)]
+    struct Counted<'c>(u32, &'c Cell<u64>);
+
+    impl Ord for Counted<'_> {
+        fn cmp(&self, other: &Self) -> Ordering {
+            self.1.set(self.1.get() + 1);
+            self.0.cmp(&other.0)
+        }
+    }
+    impl PartialOrd for Counted<'_> {
+        fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl PartialEq for Counted<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.cmp(other) == Ordering::Equal
+        }
+    }
+    impl Eq for Counted<'_> {}
+
+    #[test]
+    fn intervalles_melanges_inverses_ou_qui_se_recouvrent() {
+        let ranges = [
+            (20, 30),
+            (1, 1),
+            (25, 40),
+            (9, 5),
+            (50, 60),
+            (52, 53),
+            (1, 1),
+        ];
+        let set = RangeSet::new(ranges.to_vec());
+        for value in 0..70 {
+            let expected = ranges
+                .iter()
+                .any(|(first, last)| (first..=last).contains(&&value));
+            assert_eq!(set.contains(value), expected, "{value}");
+        }
+        assert!(!RangeSet::new(vec![]).contains(0));
+    }
+
+    /// 4 000 intervalles séparés : une douzaine de comparaisons, pas 4 000.
+    #[test]
+    fn une_recherche_n_examine_que_quelques_intervalles() {
+        let comparisons = Cell::new(0);
+        let at = |value| Counted(value, &comparisons);
+        let set = RangeSet::new((0..4000).map(|n| (at(4 * n), at(4 * n + 1))).collect());
+        for value in 0..16_000 {
+            comparisons.set(0);
+            assert_eq!(set.contains(at(value)), value % 4 < 2);
+            assert!(comparisons.get() <= 14, "{}", comparisons.get());
+        }
     }
 }
