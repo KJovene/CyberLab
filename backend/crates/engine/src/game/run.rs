@@ -2,12 +2,13 @@ use serde::Serialize;
 use thiserror::Error;
 
 use super::journal::Journal;
-use super::{
-    Budget, CapturedRun, RunAction, SavedAction, ScoringRules, Transcript, TranscriptEntry,
-};
+use super::{CapturedRun, RunAction, SavedAction, ScoringRules, Transcript, TranscriptEntry};
 use crate::clock::SimClock;
+use crate::commands::CommandRegistry;
 use crate::events::{EventLog, GameEvent};
+use crate::limits::{Budget, Interruption, Unlimited};
 use crate::mission::{Game, Hint, Mission, ObjectiveState, ObjectiveTracker, has_captured_flag};
+use crate::session::Session;
 use crate::shell::{ExecOutput, Shell};
 use crate::text::is_blank;
 use crate::world::{World, WorldError};
@@ -20,15 +21,16 @@ pub struct MissionRun {
     world: World,
     events: EventLog,
     shell: Shell,
+    session: Session,
     journal: Journal,
     transcript: Transcript,
 }
 
-/// Rejeu interrompu.
+/// Partie impossible à rejouer jusqu'au bout.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ReplayError {
-    #[error("Budget de rejeu dépassé.")]
-    Budget,
+    #[error(transparent)]
+    Interrupted(#[from] Interruption),
     #[error("Monde impossible à construire : {0}")]
     World(#[from] WorldError),
 }
@@ -62,7 +64,8 @@ pub enum Phase {
 impl MissionRun {
     /// Partie neuve, commencée à `started_at_ms` (millisecondes depuis 1970).
     pub fn new(mission: &'static dyn Mission, started_at_ms: i64) -> Result<Self, WorldError> {
-        Self::with_transcript(mission, started_at_ms, Transcript::recording())
+        let registry = CommandRegistry::with_defaults();
+        Self::open(mission, started_at_ms, Transcript::recording(), registry)
     }
 
     /// Rejoue un journal. Les actions inconnues, mal formées ou pas encore portées restent à leur place, sans
@@ -74,27 +77,26 @@ impl MissionRun {
         transcript: Transcript,
         budget: &dyn Budget,
     ) -> Result<Self, ReplayError> {
-        let mut run = Self::with_transcript(mission, started_at_ms, transcript)?;
-        for action in actions {
-            if budget.exhausted() {
-                return Err(ReplayError::Budget);
-            }
-            run.replay(action);
-        }
+        let registry = CommandRegistry::with_defaults();
+        let mut run = Self::open(mission, started_at_ms, transcript, registry)?;
+        run.replay(actions, budget)?;
         Ok(run)
     }
 
-    fn with_transcript(
+    /// Partie neuve où le joueur dispose des commandes de `registry`.
+    pub(super) fn open(
         mission: &'static dyn Mission,
         started_at_ms: i64,
         transcript: Transcript,
+        registry: CommandRegistry,
     ) -> Result<Self, WorldError> {
         let world = mission.create_world(SimClock::new(started_at_ms))?;
         Ok(Self {
             game: Game::new(mission),
             objectives: ObjectiveTracker::new(mission),
             scoring: ScoringRules::of(mission),
-            shell: Shell::for_player(&world),
+            shell: Shell::new(registry),
+            session: Session::of_player(&world),
             world,
             events: EventLog::default(),
             journal: Journal::default(),
@@ -103,20 +105,36 @@ impl MissionRun {
     }
 
     /// Exécute une ligne tapée. Une ligne blanche ne compte pas comme une action.
-    pub fn execute(&mut self, line: &str) -> ExecOutput {
+    ///
+    /// Le jeu n'a pas de budget : aucune interruption n'y est attendue. S'il en venait une, la ligne n'est pas au
+    /// journal et le monde a pu changer : la partie est à restaurer depuis son dernier journal.
+    pub fn execute(&mut self, line: &str) -> Result<ExecOutput, Interruption> {
+        self.execute_within(line, &Unlimited)
+    }
+
+    fn execute_within(
+        &mut self,
+        line: &str,
+        budget: &dyn Budget,
+    ) -> Result<ExecOutput, Interruption> {
         if is_blank(line) {
-            return ExecOutput::empty();
+            return Ok(ExecOutput::empty());
         }
         self.start_action();
         let prompt = self.prompt();
-        let output = self
-            .shell
-            .execute(line, &mut self.world, &mut self.events, &self.game);
+        let output = self.shell.execute(
+            line,
+            &mut self.session,
+            &mut self.world,
+            &mut self.events,
+            &self.game,
+            budget,
+        )?;
         self.transcript.record(prompt, line, &output);
         let line = line.to_owned();
         self.journal
             .append(SavedAction::Known(RunAction::Cmd { line }));
-        output
+        Ok(output)
     }
 
     /// Bouton « Indice ». `None`, sans rien noter, si tous les objectifs sont remplis.
@@ -129,7 +147,7 @@ impl MissionRun {
 
     /// Invite du terminal.
     pub fn prompt(&self) -> String {
-        self.shell.prompt(&self.world)
+        self.session.prompt(&self.world)
     }
 
     pub fn state(&self) -> RunState {
@@ -179,16 +197,25 @@ impl MissionRun {
         self.transcript.entries()
     }
 
-    fn replay(&mut self, action: SavedAction) {
-        match action {
-            SavedAction::Known(RunAction::Cmd { line }) => {
-                self.execute(&line);
+    /// Rejoue des actions à la suite. Une interruption laisse la partie au milieu d'une action.
+    pub(super) fn replay(
+        &mut self,
+        actions: impl IntoIterator<Item = SavedAction>,
+        budget: &dyn Budget,
+    ) -> Result<(), Interruption> {
+        for action in actions {
+            budget.check()?;
+            match action {
+                SavedAction::Known(RunAction::Cmd { line }) => {
+                    self.execute_within(&line, budget)?;
+                }
+                SavedAction::Known(RunAction::Hint) => {
+                    self.request_hint();
+                }
+                other => self.journal.append(other),
             }
-            SavedAction::Known(RunAction::Hint) => {
-                self.request_hint();
-            }
-            other => self.journal.append(other),
         }
+        Ok(())
     }
 
     /// Place l'horloge à l'heure de l'action qui commence.

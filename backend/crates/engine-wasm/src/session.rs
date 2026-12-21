@@ -1,4 +1,5 @@
-use cyberlab_engine::game::{MissionRun, ReplayError, SavedAction, Transcript, Unlimited};
+use cyberlab_engine::game::{MissionRun, ReplayError, SavedAction, Transcript};
+use cyberlab_engine::limits::Unlimited;
 use cyberlab_engine::mission::Mission;
 use js_sys::Date;
 use wasm_bindgen::prelude::{JsError, JsValue, wasm_bindgen};
@@ -46,10 +47,11 @@ impl GameSession {
         Ok(Self { run })
     }
 
-    /// Exécute une ligne tapée au terminal.
+    /// Exécute une ligne tapée au terminal. Le jeu n'a pas de budget : une interruption serait un défaut du moteur, et
+    /// lève une exception comme un arrêt.
     #[wasm_bindgen(unchecked_return_type = "ExecOutput")]
     pub fn execute(&mut self, line: &str) -> Result<JsValue, JsError> {
-        Ok(to_js(&self.run.execute(line))?)
+        Ok(to_js(&self.run.execute(line)?)?)
     }
 
     /// Indice suivant ; `null` si tous les objectifs sont remplis.

@@ -10,12 +10,15 @@ use format::{Formatter, LineStyle};
 
 use super::options::{Argument, OptionSpec, gnu_missing_value};
 use super::{Command, CommandContext, CommandResult, Manual};
+use crate::limits::Interruption;
 
 const NAME: &str = "cat";
 const MAX_FILES: usize = 64;
 /// Sortie au-delà de laquelle les fichiers suivants ne sont plus lus, en caractères.
 const MAX_LENGTH: usize = 1024 * 1024;
 const LENGTH_NOTICE: &str = "(CyberLab) entrée limitée à 1 Mio par commande";
+const WORK_NOTICE: &str =
+    "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).";
 
 /// Changement qu'une option apporte à la présentation.
 type StyleChange = fn(&mut LineStyle);
@@ -108,10 +111,10 @@ impl Command for Cat {
         &MANUAL
     }
 
-    fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {
+    fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         match parse(context.arguments()) {
             Ok((style, files)) => concatenate(style, &files, context),
-            Err(refusal) => refusal,
+            Err(refusal) => Ok(refusal),
         }
     }
 }
@@ -138,12 +141,15 @@ fn concatenate(
     style: LineStyle,
     files: &[&str],
     context: &mut CommandContext<'_>,
-) -> CommandResult {
+) -> Result<CommandResult, Interruption> {
+    let limits = context.limits();
     let mut formatter = Formatter::new(style);
+    let mut length = 0;
     let mut errors = Vec::new();
     let mut exit_code = 0;
     for file in files {
-        if formatter.output().chars().count() >= MAX_LENGTH {
+        limits.check_budget()?;
+        if length >= MAX_LENGTH {
             errors.push(LENGTH_NOTICE.to_owned());
             break;
         }
@@ -151,13 +157,24 @@ fn concatenate(
         if *file == "-" {
             continue;
         }
-        match context.read_file(file) {
-            Ok(text) => formatter.append(&text),
+        let text = match context.read_file(file) {
+            Ok(text) => text,
             Err(error) => {
                 errors.push(format!("{NAME}: {file}: {error}"));
                 exit_code = 1;
+                continue;
             }
+        };
+        formatter.append(&text, limits)?;
+        let previous_length = length;
+        length = formatter.output().chars().count();
+        let processed = text.chars().count() + length - previous_length;
+        if !limits.spend_text_work(processed as u64) {
+            errors.push(WORK_NOTICE.to_owned());
+            exit_code = 1;
+            break;
         }
     }
-    CommandResult::new(formatter.into_output(), errors.join("\n"), exit_code)
+    let output = formatter.into_output();
+    Ok(CommandResult::new(output, errors.join("\n"), exit_code))
 }

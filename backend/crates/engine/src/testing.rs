@@ -1,12 +1,16 @@
 //! Monde et mission d'essai, communs aux tests du moteur.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::clock::SimClock;
+use crate::commands::{Command, CommandContext, CommandRegistry, CommandResult, Manual};
 use crate::events::{EventLog, GameEvent};
+use crate::limits::{Budget, Interruption, Unlimited};
 use crate::mission::{FlagPath, Game, Mission, Objective, has_captured_flag};
 use crate::services::TcpService;
 use crate::services::http::HttpService;
+use crate::session::Session;
 use crate::shell::{ExecOutput, Shell};
 use crate::world::{HostBuilder, HttpResponse, World, WorldError};
 
@@ -90,9 +94,58 @@ impl Mission for TestMission {
     }
 }
 
+/// Commande d'essai, sans page de manuel.
+pub(crate) struct FakeCommand {
+    pub(crate) name: &'static str,
+    pub(crate) run: fn(&mut CommandContext<'_>) -> Result<CommandResult, Interruption>,
+}
+
+impl Command for FakeCommand {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn summary(&self) -> &'static str {
+        ""
+    }
+
+    fn manual(&self) -> &Manual {
+        &Manual {
+            synopsis: &[],
+            description: &[],
+            options: &[],
+            examples: &[],
+            not_simulated: None,
+            see_also: &[],
+        }
+    }
+
+    fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        (self.run)(context)
+    }
+}
+
+/// Budget épuisé après un nombre de vérifications.
+pub(crate) struct Countdown(Cell<u32>);
+
+impl Countdown {
+    pub(crate) fn new(checks: u32) -> Self {
+        Self(Cell::new(checks))
+    }
+}
+
+impl Budget for Countdown {
+    fn exhausted(&self) -> bool {
+        let left = self.0.get();
+        self.0.set(left.saturating_sub(1));
+        left == 0
+    }
+}
+
 /// Terminal ouvert sur un monde d'essai.
 pub(crate) struct Terminal {
     shell: Shell,
+    session: Session,
     world: World,
     events: EventLog,
     game: Game,
@@ -110,16 +163,47 @@ impl Terminal {
 
     pub(crate) fn in_world(world: World) -> Self {
         Self {
-            shell: Shell::for_player(&world),
+            shell: Shell::new(CommandRegistry::with_defaults()),
+            session: Session::of_player(&world),
             world,
             events: EventLog::default(),
             game: Game::new(&TEST_MISSION),
         }
     }
 
+    /// Même terminal, avec des commandes d'essai en plus.
+    pub(crate) fn with_commands(self, commands: impl IntoIterator<Item = FakeCommand>) -> Self {
+        let mut registry = CommandRegistry::with_defaults();
+        for command in commands {
+            registry.register(Box::new(command));
+        }
+        Self {
+            shell: Shell::new(registry),
+            ..self
+        }
+    }
+
     pub(crate) fn run(&mut self, line: &str) -> ExecOutput {
-        self.shell
-            .execute(line, &mut self.world, &mut self.events, &self.game)
+        self.run_within(line, &Unlimited).unwrap()
+    }
+
+    pub(crate) fn run_within(
+        &mut self,
+        line: &str,
+        budget: &dyn Budget,
+    ) -> Result<ExecOutput, Interruption> {
+        self.shell.execute(
+            line,
+            &mut self.session,
+            &mut self.world,
+            &mut self.events,
+            &self.game,
+            budget,
+        )
+    }
+
+    pub(crate) fn prompt(&self) -> String {
+        self.session.prompt(&self.world)
     }
 
     /// Sortie standard d'une ligne.

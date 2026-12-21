@@ -43,6 +43,10 @@ impl Session {
         &self.directory
     }
 
+    pub(crate) fn change_directory(&mut self, directory: String) {
+        self.directory = directory;
+    }
+
     /// Invite : `recrue@kali:~$ `. Le dossier personnel s'abrège en `~`.
     pub(crate) fn prompt(&self, world: &World) -> String {
         let hostname = world.host(self.host).hostname();

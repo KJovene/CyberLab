@@ -4,6 +4,7 @@ use super::target::{Target, live_hosts};
 use crate::calendar::UtcDate;
 use crate::commands::CommandResult;
 use crate::events::GameEvent;
+use crate::limits::{Interruption, LineLimits};
 use crate::world::{Host, Service, World, latency_ms};
 
 /// Ports testés sans `-p`.
@@ -29,8 +30,8 @@ pub(super) struct ScannedHost<'w> {
 }
 
 impl<'w> Scan<'w> {
-    pub(super) fn prepare(options: &'w Options, world: &'w World) -> Result<Self, CommandResult> {
-        let mut scan = Self {
+    pub(super) fn new(options: &'w Options) -> Self {
+        Self {
             options,
             hosts: Vec::new(),
             unknown_names: Vec::new(),
@@ -38,14 +39,20 @@ impl<'w> Scan<'w> {
             address_count: 0,
             has_silent_addresses: false,
             has_network: false,
-        };
-        for text in &options.targets {
-            match Target::resolve(text, world)? {
-                Some(target) => scan.add(target, world),
-                None => scan.unknown_names.push(text),
-            }
         }
-        Ok(scan)
+    }
+
+    /// Ajoute une cible telle qu'elle est écrite ; refus si sa forme n'est pas simulée.
+    pub(super) fn add_target(
+        &mut self,
+        text: &'w str,
+        world: &'w World,
+    ) -> Result<(), CommandResult> {
+        match Target::resolve(text, world)? {
+            Some(target) => self.add(target, world),
+            None => self.unknown_names.push(text),
+        }
+        Ok(())
     }
 
     fn add(&mut self, target: Target<'w>, world: &'w World) {
@@ -90,7 +97,11 @@ impl<'w> Scan<'w> {
     }
 
     /// Ce que `nmap` affiche, à l'heure simulée `now_ms`.
-    pub(super) fn report(&self, now_ms: i64) -> CommandResult {
+    pub(super) fn report(
+        &self,
+        now_ms: i64,
+        limits: &LineLimits<'_>,
+    ) -> Result<CommandResult, Interruption> {
         let mut output = format!(
             "Starting Nmap 7.94SVN ( https://nmap.org ) at {} UTC\n",
             UtcDate::from_ms(now_ms)
@@ -102,9 +113,10 @@ impl<'w> Scan<'w> {
         if self.target_count == 0 {
             errors.push("WARNING: No targets were specified, so 0 hosts scanned.".to_owned());
             output.push_str("Nmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds\n");
-            return CommandResult::new(output, errors.join("\n"), 0);
+            return Ok(CommandResult::new(output, errors.join("\n"), 0));
         }
         for scanned in &self.hosts {
+            limits.check_budget()?;
             output.push_str(&report::host_report(scanned, self.options));
         }
         if self.has_silent_addresses && self.target_count == 1 {
@@ -119,7 +131,7 @@ impl<'w> Scan<'w> {
             report::plural(self.hosts.len() as u32, "host", "hosts"),
             report::seconds(self.duration_ms())
         ));
-        CommandResult::new(output, errors.join("\n"), 0)
+        Ok(CommandResult::new(output, errors.join("\n"), 0))
     }
 
     /// Durée simulée, d'après la latence de chaque machine.

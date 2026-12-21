@@ -1,6 +1,7 @@
 //! Commandes du jeu : proposer un flag, demander un indice.
 
 use super::{Command, CommandContext, CommandResult, Manual};
+use crate::limits::Interruption;
 use crate::text::is_blank;
 
 static SUBMIT_MANUAL: Manual = Manual {
@@ -46,15 +47,15 @@ impl Command for Submit {
         true
     }
 
-    fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {
+    fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         let flag = context.arguments().join(" ");
-        if is_blank(&flag) {
+        Ok(if is_blank(&flag) {
             CommandResult::failure("usage: submit <flag>", 1)
         } else if context.submit_flag(&flag) {
             CommandResult::success("[+] Flag valide ! Mission accomplie.")
         } else {
             CommandResult::failure("[-] Flag incorrect. Vérifie ce que tu as copié.", 1)
-        }
+        })
     }
 }
 
@@ -79,8 +80,8 @@ impl Command for HintCommand {
         true
     }
 
-    fn run(&self, context: &mut CommandContext<'_>) -> CommandResult {
-        CommandResult::success(match context.request_hint() {
+    fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        Ok(CommandResult::success(match context.request_hint() {
             Some(hint) => format!(
                 "[Indice {}/3 – {}] {}",
                 hint.level(),
@@ -88,6 +89,6 @@ impl Command for HintCommand {
                 hint.text()
             ),
             None => "Tous les objectifs sont remplis, plus d'indice nécessaire.".to_owned(),
-        })
+        }))
     }
 }

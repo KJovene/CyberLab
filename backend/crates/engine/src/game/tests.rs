@@ -1,10 +1,10 @@
-use std::cell::Cell;
-
 use serde_json::{Value, json};
 
 use super::*;
+use crate::commands::{CommandRegistry, CommandResult};
 use crate::events::GameEvent;
-use crate::testing::{START_MS, TEST_MISSION};
+use crate::limits::{Interruption, Unlimited};
+use crate::testing::{Countdown, FakeCommand, START_MS, TEST_MISSION};
 
 const FLAG_LINE: &str = "submit CYBERLAB{test}";
 
@@ -23,7 +23,7 @@ fn saved(actions: Value) -> Vec<SavedAction> {
 
 /// Heure affichée par le serveur web : la seconde de l'action en cours.
 fn second_shown(run: &mut MissionRun) -> String {
-    let output = run.execute("curl -I 10.10.0.10");
+    let output = run.execute("curl -I 10.10.0.10").unwrap();
     let (_, date) = output.stdout().split_once("13:32:").unwrap();
     date[..2].to_owned()
 }
@@ -39,9 +39,9 @@ mod objectives {
             objectives.map(|o| (o.done, o.current)).collect()
         };
         assert_eq!(summary(&run), [(false, true), (false, false)]);
-        run.execute("nmap 10.10.0.10");
+        run.execute("nmap 10.10.0.10").unwrap();
         assert_eq!(summary(&run), [(true, false), (false, true)]);
-        run.execute(FLAG_LINE);
+        run.execute(FLAG_LINE).unwrap();
         assert_eq!(summary(&run), [(true, false), (true, false)]);
     }
 
@@ -62,7 +62,7 @@ mod objectives {
             "xp": 0,
         });
         assert_eq!(json!(run.state()), expected);
-        run.execute(FLAG_LINE);
+        run.execute(FLAG_LINE).unwrap();
         let state = run.state();
         assert_eq!(
             (state.phase, state.paths, state.xp),
@@ -84,9 +84,9 @@ mod objectives {
     #[test]
     fn un_flag_est_juge_sans_les_blancs_qui_l_entourent() {
         let mut run = new_run();
-        assert_eq!(run.execute("submit CYBERLAB{faux}").exit_code(), 1);
+        assert_eq!(run.execute("submit CYBERLAB{faux}").unwrap().exit_code(), 1);
         assert_eq!(run.state().phase, Phase::Attack);
-        let output = run.execute("submit \"\u{feff} CYBERLAB{test}  \"");
+        let output = run.execute("submit \"\u{feff} CYBERLAB{test}  \"").unwrap();
         assert_eq!(output.stdout(), "[+] Flag valide ! Mission accomplie.");
         assert_eq!(run.state().phase, Phase::Captured);
     }
@@ -98,12 +98,12 @@ mod journal {
     #[test]
     fn garde_les_lignes_et_les_indices_mais_pas_ce_qui_n_a_rien_fait() {
         let mut run = new_run();
-        run.execute("");
-        run.execute("\u{a0}");
-        run.execute("cat mission.txt | cat");
+        run.execute("").unwrap();
+        run.execute("\u{a0}").unwrap();
+        run.execute("cat mission.txt | cat").unwrap();
         run.request_hint();
-        run.execute("nmap 10.10.0.10");
-        run.execute(FLAG_LINE);
+        run.execute("nmap 10.10.0.10").unwrap();
+        run.execute(FLAG_LINE).unwrap();
         assert_eq!(run.request_hint(), None);
         let expected = json!([
             { "type": "cmd", "line": "cat mission.txt | cat" },
@@ -150,10 +150,10 @@ mod journal {
     fn restaurer_le_journal_redonne_la_meme_partie() {
         let mut run = new_run();
         for line in ["cat mission.txt", "nmpa", "ls", "nmap 10.10.0.10"] {
-            run.execute(line);
+            run.execute(line).unwrap();
         }
         run.request_hint();
-        run.execute(FLAG_LINE);
+        run.execute(FLAG_LINE).unwrap();
         let restored = restore(run.actions().to_vec());
         assert_eq!(restored.state(), run.state());
         assert_eq!(restored.events(), run.events());
@@ -169,13 +169,13 @@ mod clock {
     fn chaque_action_avance_l_heure_d_une_seconde_sauf_celles_sans_effet() {
         let mut run = new_run();
         assert_eq!(second_shown(&mut run), "01");
-        run.execute("  ");
+        run.execute("  ").unwrap();
         assert_eq!(second_shown(&mut run), "02");
         run.request_hint();
-        run.execute("ls");
+        run.execute("ls").unwrap();
         assert_eq!(second_shown(&mut run), "05");
-        run.execute("nmap 10.10.0.10");
-        run.execute(FLAG_LINE);
+        run.execute("nmap 10.10.0.10").unwrap();
+        run.execute(FLAG_LINE).unwrap();
         run.request_hint();
         assert_eq!(second_shown(&mut run), "08");
     }
@@ -206,28 +206,75 @@ mod clock {
 mod replay {
     use super::*;
 
-    /// Budget épuisé après un nombre de consultations.
-    struct Countdown(Cell<u32>);
+    const INTERRUPTED: ReplayError = ReplayError::Interrupted(Interruption::Budget);
 
-    impl Budget for Countdown {
-        fn exhausted(&self) -> bool {
-            let left = self.0.get();
-            self.0.set(left.saturating_sub(1));
-            left == 0
-        }
-    }
-
-    fn replay_with(checks: u32) -> Result<MissionRun, ReplayError> {
-        let actions = saved(json!([{ "type": "hint" }, { "type": "hint" }]));
-        let budget = Countdown(Cell::new(checks));
+    fn replay_with(checks: u32, actions: Value) -> Result<MissionRun, ReplayError> {
+        let budget = Countdown::new(checks);
         let transcript = Transcript::disabled();
-        MissionRun::restore(&TEST_MISSION, START_MS, actions, transcript, &budget)
+        MissionRun::restore(&TEST_MISSION, START_MS, saved(actions), transcript, &budget)
     }
 
     #[test]
-    fn un_budget_epuise_arrete_le_rejeu() {
-        assert_eq!(replay_with(1).err(), Some(ReplayError::Budget));
-        assert_eq!(replay_with(2).unwrap().state().hints_used, 2);
+    fn un_budget_epuise_arrete_le_rejeu_entre_deux_actions() {
+        let hints = json!([{ "type": "hint" }, { "type": "hint" }]);
+        let stopped = replay_with(1, hints.clone()).err();
+        assert_eq!(stopped, Some(INTERRUPTED));
+        assert_eq!(INTERRUPTED.to_string(), "Budget de rejeu dépassé.");
+        assert_eq!(replay_with(2, hints).unwrap().state().hints_used, 2);
+    }
+
+    #[test]
+    fn un_budget_epuise_pendant_la_seule_ligne_arrete_le_rejeu() {
+        let line = json!([{ "type": "cmd", "line": "cat mission.txt w.txt" }]);
+        // Avant l'action, à chaque fichier, puis à la fin de la ligne.
+        for checks in 0..4 {
+            let stopped = replay_with(checks, line.clone()).err();
+            assert_eq!(stopped, Some(INTERRUPTED), "{checks}");
+        }
+        assert!(replay_with(4, line).is_ok());
+    }
+
+    /// Sans le budget, cette ligne ne finirait jamais.
+    #[test]
+    fn une_commande_sans_fin_est_interrompue_et_le_rejeu_le_signale() {
+        let mut registry = CommandRegistry::with_defaults();
+        registry.register(Box::new(FakeCommand {
+            name: "boucle",
+            run: |context| {
+                loop {
+                    context.limits().check_budget()?;
+                }
+            },
+        }));
+        let transcript = Transcript::recording();
+        let mut run = MissionRun::open(&TEST_MISSION, START_MS, transcript, registry).unwrap();
+        let actions = saved(json!([
+            { "type": "cmd", "line": "cat mission.txt" },
+            { "type": "cmd", "line": "boucle" },
+            { "type": "hint" },
+        ]));
+        let budget = Countdown::new(1_000);
+        assert_eq!(run.replay(actions, &budget), Err(Interruption::Budget));
+        assert_eq!((run.actions().len(), run.transcript().len()), (1, 1));
+        assert_eq!(run.state().hints_used, 0);
+    }
+
+    #[test]
+    fn en_jeu_aucune_verification_n_interrompt_une_ligne() {
+        let mut registry = CommandRegistry::with_defaults();
+        registry.register(Box::new(FakeCommand {
+            name: "longue",
+            run: |context| {
+                for _ in 0..100_000 {
+                    context.limits().check_budget()?;
+                }
+                Ok(CommandResult::success("fini"))
+            },
+        }));
+        let transcript = Transcript::recording();
+        let mut run = MissionRun::open(&TEST_MISSION, START_MS, transcript, registry).unwrap();
+        assert_eq!(run.execute("longue").unwrap().stdout(), "fini");
+        assert_eq!(run.actions().len(), 1);
     }
 
     #[test]
@@ -244,7 +291,7 @@ mod replay {
     fn seules_les_dernieres_lignes_sont_gardees() {
         let mut run = new_run();
         for i in 0..2001 {
-            run.execute(&format!("submit {i}"));
+            run.execute(&format!("submit {i}")).unwrap();
         }
         assert_eq!(run.transcript().len(), 2000);
         assert_eq!(run.transcript()[0].line(), "submit 1");

@@ -1,4 +1,7 @@
-use super::{Command, CommandContext, CommandRegistry, CommandResult, Manual};
+use super::{CommandContext, CommandRegistry, CommandResult};
+use crate::events::GameEvent;
+use crate::limits::Interruption;
+use crate::testing::{Countdown, FakeCommand, Terminal, player_machine, web_server};
 
 /// Pages de `man` et de `--help` du moteur TypeScript.
 const MANUAL_PAGES: &str = include_str!("testdata/manual_pages.txt");
@@ -17,38 +20,186 @@ fn les_pages_de_manuel_sont_celles_du_moteur_typescript() {
     assert_eq!(pages, MANUAL_PAGES);
 }
 
-struct Pwd;
-
-impl Command for Pwd {
-    fn name(&self) -> &'static str {
-        "pwd"
-    }
-
-    fn summary(&self) -> &'static str {
-        ""
-    }
-
-    fn manual(&self) -> &Manual {
-        &Manual {
-            synopsis: &[],
-            description: &[],
-            options: &[],
-            examples: &[],
-            not_simulated: None,
-            see_also: &[],
-        }
-    }
-
-    fn run(&self, _: &mut CommandContext<'_>) -> CommandResult {
-        CommandResult::success("")
-    }
-}
-
 #[test]
 fn une_commande_existante_mais_pas_portee_se_distingue_d_une_inconnue() {
     let mut registry = CommandRegistry::with_defaults();
     assert!(registry.is_unported("ls") && registry.is_unported("pwd"));
     assert!(!registry.is_unported("cat") && !registry.is_unported("nmpa"));
-    registry.register(Box::new(Pwd));
+    registry.register(Box::new(FakeCommand {
+        name: "pwd",
+        run: |_| Ok(CommandResult::success("")),
+    }));
     assert!(!registry.is_unported("pwd") && registry.get("pwd").is_some());
+}
+
+/// `cd dossier` : le dossier est donné par son chemin absolu.
+const CD: FakeCommand = FakeCommand {
+    name: "cd",
+    run: |context| {
+        context.change_directory(context.arguments()[0].clone());
+        Ok(CommandResult::success(""))
+    },
+};
+
+/// `lance commande argument…` : affiche entre crochets la sortie de la commande, et rend son code.
+const LAUNCH: FakeCommand = FakeCommand {
+    name: "lance",
+    run: |context| {
+        let (name, arguments) = context.arguments().split_first().unwrap();
+        let Some(result) = context.run_command(name, arguments)? else {
+            return Ok(CommandResult::failure(format!("{name} : introuvable"), 127));
+        };
+        let output = format!("[{}]", result.stdout());
+        let code = result.exit_code();
+        Ok(CommandResult::new(output, result.stderr(), code))
+    },
+};
+
+fn started(name: &str) -> GameEvent {
+    GameEvent::CommandRun { name: name.into() }
+}
+
+mod session {
+    use super::*;
+
+    #[test]
+    fn une_commande_change_le_dossier_courant_des_suivantes() {
+        let machine = player_machine().file("/srv/notes/a.txt", "note");
+        let mut terminal = Terminal::on(machine, web_server()).with_commands([CD, LAUNCH]);
+        assert_eq!(terminal.run("cat a.txt").exit_code(), 1);
+        terminal.run("cd /srv/notes");
+        assert_eq!(terminal.prompt(), "recrue@kali:/srv/notes$ ");
+        assert_eq!(terminal.print("cat a.txt"), "note");
+        // Une commande lancée par une autre agit sur la même session.
+        terminal.run("lance cd /home/recrue");
+        assert_eq!(terminal.prompt(), "recrue@kali:~$ ");
+        assert_eq!(terminal.print("cat mission.txt"), "Bienvenue");
+    }
+}
+
+mod launching {
+    use super::*;
+
+    fn terminal() -> Terminal {
+        Terminal::new().with_commands([LAUNCH])
+    }
+
+    #[test]
+    fn la_sortie_et_le_code_reviennent_a_la_commande_qui_lance() {
+        let mut terminal = terminal();
+        let output = terminal.run("lance cat mission.txt absent");
+        let shown = (output.stdout(), output.stderr(), output.exit_code());
+        let error = "cat: absent: No such file or directory";
+        assert_eq!(shown, ("[Bienvenue]", error, 1));
+        let read = GameEvent::FileRead {
+            host: "10.10.0.2".into(),
+            path: "/home/recrue/mission.txt".into(),
+        };
+        assert_eq!(terminal.events(), [started("lance"), started("cat"), read]);
+    }
+
+    #[test]
+    fn une_commande_lancee_peut_en_lancer_une_autre() {
+        assert_eq!(
+            terminal().print("lance lance cat mission.txt"),
+            "[[Bienvenue]]"
+        );
+    }
+
+    #[test]
+    fn l_aide_d_une_commande_lancee_est_la_meme_qu_au_terminal() {
+        let help = terminal().print("cat --help");
+        assert_eq!(terminal().print("lance cat --help"), format!("[{help}]"));
+    }
+
+    #[test]
+    fn une_commande_inconnue_est_signalee_a_celle_qui_la_lance() {
+        let mut terminal = terminal();
+        let refusal = ("nmpa : introuvable".to_owned(), 127);
+        assert_eq!(terminal.fail("lance nmpa x"), refusal);
+        assert_eq!(terminal.events(), [started("lance")]);
+    }
+
+    #[test]
+    fn une_interruption_arrete_aussi_la_commande_qui_a_lance() {
+        const INTERRUPTED: FakeCommand = FakeCommand {
+            name: "interrompue",
+            run: |_| Err(Interruption::Budget),
+        };
+        let mut terminal = Terminal::new().with_commands([LAUNCH, INTERRUPTED]);
+        let budget = Countdown::new(u32::MAX);
+        assert_eq!(
+            terminal.run_within("lance interrompue", &budget),
+            Err(Interruption::Budget)
+        );
+    }
+}
+
+mod limits {
+    use super::*;
+
+    /// Plus petit nombre de vérifications du budget qui laisse finir la ligne.
+    fn checks_needed(line: &str) -> u32 {
+        let finishes = |checks: &u32| {
+            let budget = Countdown::new(*checks);
+            Terminal::new().run_within(line, &budget).is_ok()
+        };
+        (0..100).find(finishes).unwrap()
+    }
+
+    #[test]
+    fn le_budget_est_verifie_a_la_fin_d_une_ligne_et_dans_les_longues_boucles() {
+        assert_eq!(checks_needed("submit x"), 1);
+        // Une fois par fichier, et une de plus au début d'un texte à mettre en forme.
+        assert_eq!(checks_needed("cat w.txt"), 2);
+        assert_eq!(checks_needed("cat w.txt w.txt w.txt"), 4);
+        assert_eq!(checks_needed("cat -n w.txt"), 3);
+        // Une fois par cible, par machine rapportée et par découverte.
+        assert_eq!(checks_needed("nmap x"), 2);
+        assert_eq!(checks_needed("nmap x y z"), 4);
+        assert_eq!(checks_needed("nmap -sn 10.10.0.10"), 4);
+        assert_eq!(checks_needed("nmap 10.10.0.10"), 6);
+    }
+
+    #[test]
+    fn un_long_texte_est_mis_en_forme_par_tranches() {
+        let machine = player_machine().file(
+            "/home/recrue/long",
+            "
+"
+            .repeat(3 * 1024),
+        );
+        let mut terminal = Terminal::on(machine, web_server());
+        let mut run = |checks| terminal.run_within("cat -n long", &Countdown::new(checks));
+        assert_eq!(run(4), Err(Interruption::Budget));
+        assert!(run(5).is_ok());
+    }
+
+    /// `repete fichier` : lit le fichier jusqu'à la première erreur, et affiche le nombre de lectures.
+    fn repeat(context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        for count in 1.. {
+            let result = context.run_command("cat", context.arguments())?.unwrap();
+            if result.exit_code() != 0 {
+                return Ok(CommandResult::new(count.to_string(), result.stderr(), 1));
+            }
+        }
+        Ok(CommandResult::success(""))
+    }
+
+    #[test]
+    fn le_travail_d_une_ligne_est_partage_et_se_renouvelle_a_la_suivante() {
+        const REPEAT: FakeCommand = FakeCommand {
+            name: "repete",
+            run: repeat,
+        };
+        let machine = player_machine().file("/home/recrue/gros", "x".repeat(256 * 1024));
+        let mut terminal = Terminal::on(machine, web_server()).with_commands([REPEAT]);
+        // Lire et afficher 256 Kio coûte 2 049 unités, sur les 100 000 d'une ligne.
+        let notice = "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).";
+        for _ in 0..2 {
+            let output = terminal.run("repete gros");
+            assert_eq!((output.stdout(), output.stderr()), ("49", notice));
+        }
+        assert_eq!(terminal.run("cat gros").exit_code(), 0);
+    }
 }
