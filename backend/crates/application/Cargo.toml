@@ -7,5 +7,23 @@ rust-version.workspace = true
 license-file.workspace = true
 publish.workspace = true
 
+[features]
+# Versions en mémoire des ports et tests de contrat, pour les tests des autres crates.
+testing = []
+
+[dependencies]
+async-trait.workspace = true
+cyberlab-engine = { path = "../engine" }
+cyberlab-missions = { path = "../missions" }
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = { version = "0.11", default-features = false }
+thiserror.workspace = true
+time = { version = "0.3", default-features = false, features = ["parsing"] }
+
+[dev-dependencies]
+tokio.workspace = true
+
 [lints]
 workspace = true

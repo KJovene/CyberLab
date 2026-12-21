@@ -46,6 +46,41 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 Une mission est un module de `missions` et une entrée dans `registry.rs`. Ce que le moteur ne sait pas encore faire
 répond « (CyberLab) pas encore porté : … ».
 
+## Où trouver quoi dans le serveur
+
+Une requête traverse les couches dans cet ordre : route (`api`), cas d'usage (`application`), port (trait de
+`application`), implémentation (`infrastructure`).
+
+| Module | Rôle |
+|---|---|
+| `application/domain` | entités et règles : session, partie, rang, validation d'un journal reçu (`journal`) |
+| `application/ports` | ce dont les cas d'usage ont besoin : dépôts, mots de passe, horloge, rejeu |
+| `application/use_cases` | une structure par action du joueur, avec une méthode `execute` |
+| `application/testing` | ports en mémoire et tests de contrat, compilés pour les tests seulement |
+| `infrastructure/sqlite`, `migrations` | dépôts SQLite et schéma |
+| `infrastructure/replay.rs` | rejeu d'une partie dans un fil à part, 3 secondes au plus |
+| `api/dto.rs` | formes JSON des requêtes et des réponses |
+| `api/errors.rs` | statut et message de chaque refus |
+| `api/composition.rs` | choix de l'implémentation de chaque port |
+
+Un dépôt a deux versions, SQLite et mémoire, qui passent les mêmes tests (`application/testing/contracts.rs`).
+
+## Lancer le serveur
+
+| Variable | Rôle | Production | Développement |
+|---|---|---|---|
+| `CYBERLAB_MODE` | `production` ou `developpement` | valeur par défaut | à demander |
+| `PUBLIC_URL` | origine du site, en `https://` (ou `http://localhost`) | obligatoire | `http://localhost:5173` (Vite) |
+| `DATABASE_URL` | fichier SQLite, avec ou sans `file:` | obligatoire | `file:./data/refonte.db` |
+| `PORT` | port d'écoute | obligatoire | `4000`, joignable de cette machine seulement |
+
+```bash
+CYBERLAB_MODE=developpement cargo run -p cyberlab-api
+```
+
+Au démarrage, la base est créée ou mise à jour. Une base de l'application actuelle garde tout, sauf les sessions :
+chacun se reconnecte une fois. N'utilise donc qu'une copie de la base tant que l'ancienne application tourne.
+
 ## Vérifier
 
 Depuis ce dossier ; `rust-toolchain.toml` choisit la version de Rust.

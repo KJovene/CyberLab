@@ -1,0 +1,138 @@
+use axum::Json;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use cyberlab_application::ports::TechnicalError;
+use cyberlab_application::use_cases::{LoginError, RunError, SaveRunError};
+
+use crate::dto::{ErrorCode, ErrorResponse};
+
+/// Délai suggéré avant un nouvel essai, en secondes.
+const BUSY_RETRY_AFTER: HeaderValue = HeaderValue::from_static("2");
+
+/// Refus d'une requête : un statut HTTP et un message pour le joueur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiError {
+    LoginRequired,
+    WrongCredentials,
+    ForeignOrigin,
+    UnknownAddress,
+    WrongMethod,
+    UnknownMission,
+    NotJson,
+    BodyTooLarge,
+    UnreadableBody,
+    InvalidJson,
+    InvalidLogin,
+    ActionsNotAList,
+    InvalidStartDate,
+    TooManyActions,
+    InvalidActions,
+    AlreadySaving,
+    Restarted,
+    TooCostly,
+    Busy,
+    Internal,
+}
+
+impl ApiError {
+    fn status(self) -> StatusCode {
+        match self {
+            Self::UnreadableBody
+            | Self::InvalidJson
+            | Self::InvalidLogin
+            | Self::ActionsNotAList
+            | Self::InvalidStartDate
+            | Self::InvalidActions => StatusCode::BAD_REQUEST,
+            Self::LoginRequired | Self::WrongCredentials => StatusCode::UNAUTHORIZED,
+            Self::ForeignOrigin => StatusCode::FORBIDDEN,
+            Self::UnknownAddress | Self::UnknownMission => StatusCode::NOT_FOUND,
+            Self::WrongMethod => StatusCode::METHOD_NOT_ALLOWED,
+            Self::Restarted => StatusCode::CONFLICT,
+            Self::BodyTooLarge | Self::TooManyActions => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::NotJson => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::TooCostly => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::AlreadySaving => StatusCode::TOO_MANY_REQUESTS,
+            Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+        }
+    }
+
+    fn message(self) -> &'static str {
+        match self {
+            Self::LoginRequired => "Connexion requise.",
+            Self::WrongCredentials => "E-mail ou mot de passe incorrect.",
+            Self::ForeignOrigin => "Requête refusée : elle vient d'un autre site.",
+            Self::UnknownAddress => "Adresse introuvable.",
+            Self::WrongMethod => "Méthode non autorisée.",
+            Self::UnknownMission => "Mission introuvable.",
+            Self::NotJson => "Type de contenu non pris en charge (application/json attendu).",
+            Self::BodyTooLarge => "Requête trop volumineuse.",
+            Self::UnreadableBody => "Requête interrompue ou illisible.",
+            Self::InvalidJson => "Corps de requête invalide (JSON attendu).",
+            Self::InvalidLogin => "Saisis ton e-mail et ton mot de passe.",
+            Self::ActionsNotAList => "Le champ « actions » doit être une liste.",
+            Self::InvalidStartDate => "Le champ « startedAt » doit être une date ISO 8601.",
+            Self::TooManyActions => "Trop d'actions (2000 au maximum).",
+            Self::InvalidActions => "Actions invalides (commande de 500 caractères au maximum).",
+            Self::AlreadySaving => "Une sauvegarde est déjà en cours.",
+            Self::Restarted => "Cette partie a été recommencée entre-temps.",
+            Self::TooCostly => "Cette partie est trop lourde à vérifier.",
+            Self::Busy => "Le serveur est occupé, réessaie dans un instant.",
+            Self::Internal => "Erreur interne, réessaie dans un instant.",
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = ErrorResponse {
+            error: self.message(),
+            code: (self == Self::Restarted).then_some(ErrorCode::Restarted),
+        };
+        let mut response = (self.status(), Json(body)).into_response();
+        if self == Self::Busy {
+            let headers = response.headers_mut();
+            headers.insert(header::RETRY_AFTER, BUSY_RETRY_AFTER);
+        }
+        response
+    }
+}
+
+/// Le détail d'une panne va dans le journal du serveur, jamais dans la réponse.
+impl From<TechnicalError> for ApiError {
+    fn from(error: TechnicalError) -> Self {
+        eprintln!("[cyberlab] Erreur interne : {error}");
+        Self::Internal
+    }
+}
+
+impl From<LoginError> for ApiError {
+    fn from(error: LoginError) -> Self {
+        match error {
+            LoginError::WrongCredentials => Self::WrongCredentials,
+            LoginError::Technical(error) => error.into(),
+        }
+    }
+}
+
+impl From<RunError> for ApiError {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::UnknownMission => Self::UnknownMission,
+            RunError::Technical(error) => error.into(),
+        }
+    }
+}
+
+impl From<SaveRunError> for ApiError {
+    fn from(error: SaveRunError) -> Self {
+        match error {
+            SaveRunError::UnknownMission => Self::UnknownMission,
+            SaveRunError::AlreadySaving => Self::AlreadySaving,
+            SaveRunError::Restarted => Self::Restarted,
+            SaveRunError::TooCostly => Self::TooCostly,
+            SaveRunError::Busy => Self::Busy,
+            SaveRunError::Technical(error) => error.into(),
+        }
+    }
+}

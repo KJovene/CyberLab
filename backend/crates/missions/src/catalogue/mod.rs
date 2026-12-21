@@ -26,6 +26,18 @@ impl MissionCard {
         self.title
     }
 
+    pub fn topic(&self) -> Topic {
+        self.topic
+    }
+
+    pub fn level(&self) -> Level {
+        self.level
+    }
+
+    pub fn format(&self) -> Format {
+        self.format
+    }
+
     pub fn tags(&self) -> &'static [Tag] {
         self.tags
     }

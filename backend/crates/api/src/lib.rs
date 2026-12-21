@@ -1,0 +1,10 @@
+//! Serveur HTTP de CyberLab : routes, en-têtes et assemblage des couches.
+
+mod body;
+pub mod composition;
+pub mod config;
+mod dto;
+mod errors;
+mod routes;
+mod security;
+mod session;

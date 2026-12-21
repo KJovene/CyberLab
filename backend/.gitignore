@@ -1,1 +1,3 @@
 /target/
+# base SQLite de développement
+/data/
