@@ -225,3 +225,15 @@ impl Terminal {
         &mut self.events
     }
 }
+
+/// Lance `check` avec 256 Kio de pile, bien moins que dans un navigateur : une récursion dont le joueur choisit la
+/// profondeur y déborde vite.
+#[allow(
+    clippy::disallowed_types,
+    reason = "seul moyen de choisir la taille de la pile"
+)]
+pub(crate) fn on_small_stack(check: impl FnOnce() + Send + 'static) {
+    let thread = std::thread::Builder::new().stack_size(256 * 1024);
+    let finished = thread.spawn(check).unwrap().join();
+    finished.unwrap_or_else(|failure| std::panic::resume_unwind(failure));
+}
