@@ -57,7 +57,7 @@ export const CORPUS_DIR = fileURLToPath(new URL("../../backend/corpus/etape-1", 
 const DEFAULT_STARTED_AT = "2026-12-08T13:32:00.000Z";
 
 /** Partie en cours d'enregistrement : joue les actions une à une par l'interface publique de `MissionRun`. */
-class Recorder {
+export class Recorder {
   private readonly startedAt: Date;
   private run: MissionRun;
 

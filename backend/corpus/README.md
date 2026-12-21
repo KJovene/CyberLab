@@ -10,6 +10,7 @@ Ces fichiers sont générés : ne les modifie pas à la main.
 |---|---|
 | `npm run corpus` | rejoue les scénarios et réécrit `etape-1/` |
 | `npm run corpus:check` | échoue si un fichier n'est pas à jour (aussi vérifié par `npm test`) |
+| `npm run corpus:fuzz` | compare les deux moteurs sur des parties tirées au sort (voir plus bas) |
 | `npm run fixture:db` | refait `../fixtures/legacy.db` |
 
 Les scénarios et ce que chacun couvre sont dans `tools/corpus/` (`scenarios.ts`, `networkScenarios.ts`, `generated.ts`).
@@ -82,6 +83,26 @@ Le moteur Rust refuse tout le reste avec « (CyberLab) pas encore porté : … �
 Un `!` reste un simple caractère entre guillemets simples, après une barre oblique inverse, en fin de ligne, devant un
 blanc ou `=`, et devant le `"` qui ferme des guillemets doubles. `tools/corpus/record.test.ts`
 vérifie qu'aucun scénario n'utilise une forme de ce tableau.
+
+## Comparaison aléatoire
+
+Le corpus ne couvre que ce qu'on a pensé à écrire. `npm run corpus:fuzz` fait jouer au moteur TypeScript des parties
+tirées au sort, les rejoue avec le moteur Rust et montre les premières différences (code de sortie 1). À lancer après un
+portage ; les suites de tests ne le lancent pas. Il faut environ 30 secondes, plus la compilation.
+
+```bash
+npm run corpus:fuzz                              # graine 1, 5 000 parties
+npm run corpus:fuzz -- --seed 42 --runs 20000
+npm run corpus:fuzz -- --keep parties.jsonl      # garde les parties jouées
+```
+
+La même graine redonne les mêmes parties. Une ligne que le moteur Rust refuse (« pas encore porté ») arrête la
+comparaison de sa partie, sans être une différence ; le bilan compte ces refus par sorte, avec un exemple : vérifie
+qu'aucun ne porte sur une syntaxe déjà portée.
+
+Pour comparer une nouvelle commande : un fichier dans `tools/corpus/fuzz/lines/` et une ligne dans `lines/index.ts`. Les
+fichiers et les services du monde d'essai sont décrits dans `tools/corpus/fuzz/world.ts`, pour les deux moteurs. Une
+différence trouvée puis corrigée mérite un scénario du corpus ou un test.
 
 ## Base d'essai `../fixtures/legacy.db`
 

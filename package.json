@@ -16,6 +16,7 @@
     "e2e": "playwright test",
     "corpus": "tsx tools/corpus/record.ts",
     "corpus:check": "tsx tools/corpus/record.ts --check",
+    "corpus:fuzz": "tsx tools/corpus/fuzz/main.ts",
     "fixture:db": "tsx --conditions=react-server tools/corpus/fixtureDb.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "db:generate": "drizzle-kit generate",

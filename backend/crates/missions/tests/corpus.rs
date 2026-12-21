@@ -4,12 +4,14 @@
 // Lit les fichiers du corpus, et s'arrête à la première erreur de lecture.
 #![allow(clippy::disallowed_methods, clippy::expect_used, clippy::panic)]
 
+mod replay;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cyberlab_engine::game::{MissionRun, RunAction, SavedAction, Transcript, Unlimited};
+use replay::{Recording, Verdict, compare, difference};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 
 const CORPUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../corpus/etape-1");
 /// Le corpus n'est jamais vide par erreur.
@@ -18,136 +20,23 @@ const FEWEST_SCENARIOS: usize = 60;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Scenario {
-    name: String,
     mission: String,
     started_at: String,
-    steps: Vec<Step>,
-    #[serde(rename = "final")]
-    end: Value,
+    #[serde(flatten)]
+    recording: Recording,
 }
 
-#[derive(Deserialize)]
-struct Step {
-    action: Value,
-    output: Value,
-    prompt: String,
-    events: Value,
-}
-
-/// Partie en cours de rejeu, action par action.
-struct Player {
-    mission: String,
-    started_at_ms: i64,
-    run: MissionRun,
-}
-
-impl Player {
-    fn start(scenario: &Scenario) -> Self {
-        let started_at_ms = milliseconds(&scenario.started_at);
-        Self {
-            mission: scenario.mission.clone(),
-            started_at_ms,
-            run: restore(&scenario.mission, started_at_ms, Vec::new()),
-        }
-    }
-
-    /// Joue une action et renvoie ce que le corpus en a enregistré.
-    fn play(&mut self, action: &Value) -> Value {
-        let before = self.run.events().len();
-        let output = match SavedAction::from(action.clone()) {
-            SavedAction::Known(RunAction::Cmd { line }) => json!(self.run.execute(&line)),
-            SavedAction::Known(RunAction::Hint) => json!(self.run.request_hint()),
-            // Seule une sauvegarde relue peut contenir une autre action.
-            other => {
-                let mut actions = self.run.actions().to_vec();
-                actions.push(other);
-                self.run = restore(&self.mission, self.started_at_ms, actions);
-                Value::Null
-            }
-        };
-        json!({
-            "output": output,
-            "prompt": self.run.prompt(),
-            "events": self.run.events().get(before..),
-        })
-    }
-}
-
-fn restore(mission: &str, started_at_ms: i64, actions: Vec<SavedAction>) -> MissionRun {
+/// Première différence entre une partie du corpus et la même jouée ici.
+fn mismatch(scenario: &Scenario) -> Option<String> {
     let mission = cyberlab_missions::registry()
-        .get(mission)
+        .get(&scenario.mission)
         .expect("mission connue");
-    let transcript = Transcript::recording();
-    MissionRun::restore(mission, started_at_ms, actions, transcript, &Unlimited)
-        .expect("partie rejouable")
-}
-
-/// État final au format du corpus.
-fn end_of(run: &MissionRun) -> Value {
-    let state = json!(run.state());
-    let objectives: Vec<Value> = state["objectives"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|o| json!({ "id": o["id"], "done": o["done"], "current": o["current"] }))
-        .collect();
-    json!({
-        "done": state["done"],
-        "total": state["total"],
-        "captured": state["phase"] != "attack",
-        "hintsUsed": state["hintsUsed"],
-        "paths": state["paths"],
-        "objectives": objectives,
-        "xp": state["xp"],
-        "actions": run.actions(),
-    })
-}
-
-/// Première différence entre deux valeurs JSON ; les nombres se comparent comme des `f64`.
-fn difference(place: &str, expected: &Value, actual: &Value) -> Option<String> {
-    match (expected, actual) {
-        (Value::Number(a), Value::Number(b)) if a.as_f64() == b.as_f64() => None,
-        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
-            let mut pairs = a.iter().zip(b).enumerate();
-            pairs.find_map(|(i, (a, b))| difference(&format!("{place}[{i}]"), a, b))
-        }
-        (Value::Object(a), Value::Object(b)) if a.keys().eq(b.keys()) => a
-            .iter()
-            .find_map(|(key, value)| difference(&format!("{place}.{key}"), value, &b[key])),
-        _ if expected == actual => None,
-        _ => Some(format!(
-            "{place}\n    attendu : {expected}\n    obtenu  : {actual}"
-        )),
+    let started_at_ms = milliseconds(&scenario.started_at);
+    match compare(mission, started_at_ms, &scenario.recording) {
+        Verdict::Same => None,
+        Verdict::Different(difference) => Some(difference),
+        Verdict::Refused { line, message } => Some(format!("{line} : {message}")),
     }
-}
-
-/// Différences entre une partie du corpus et la même jouée ici, au plus une par étape.
-fn differences(scenario: &Scenario) -> Vec<String> {
-    let mut player = Player::start(scenario);
-    let mut found = Vec::new();
-    for (i, step) in scenario.steps.iter().enumerate() {
-        let actual = player.play(&step.action);
-        let expected =
-            json!({ "output": step.output, "prompt": step.prompt, "events": step.events });
-        let place = format!("{}, étape {} ({})", scenario.name, i + 1, step.action);
-        found.extend(difference(&place, &expected, &actual));
-    }
-    let place = format!("{}, état final", scenario.name);
-    found.extend(difference(&place, &scenario.end, &end_of(&player.run)));
-
-    let replayed = restore(
-        &scenario.mission,
-        player.started_at_ms,
-        player.run.actions().to_vec(),
-    );
-    let summary = |run: &MissionRun| json!([run.prompt(), run.events(), end_of(run)]);
-    let place = format!("{}, journal rejoué", scenario.name);
-    found.extend(difference(
-        &place,
-        &summary(&player.run),
-        &summary(&replayed),
-    ));
-    found
 }
 
 fn scenarios() -> Vec<Scenario> {
@@ -188,7 +77,7 @@ fn milliseconds(iso: &str) -> i64 {
 fn chaque_partie_du_corpus_est_reproduite() {
     let scenarios = scenarios();
     assert!(scenarios.len() >= FEWEST_SCENARIOS, "corpus incomplet");
-    let found: Vec<String> = scenarios.iter().flat_map(differences).collect();
+    let found: Vec<String> = scenarios.iter().filter_map(mismatch).collect();
     assert!(
         found.is_empty(),
         "{} différence(s)\n{}",

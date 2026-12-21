@@ -97,6 +97,16 @@ impl HttpRequest {
         &self.body
     }
 
+    /// Paramètres de l'adresse, décodés.
+    pub fn query(&self) -> &BTreeMap<String, String> {
+        &self.query
+    }
+
+    /// Champs du formulaire, décodés.
+    pub fn form(&self) -> &BTreeMap<String, String> {
+        &self.form
+    }
+
     pub fn query_parameter(&self, name: &str) -> Option<&str> {
         self.query.get(name).map(String::as_str)
     }
