@@ -1,0 +1,18 @@
+[package]
+name = "cyberlab-engine-wasm"
+description = "Façade du moteur pour le navigateur"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+# Règles du workspace, sauf `unsafe_code` : « deny » laisse passer le code généré par `wasm-bindgen`.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+disallowed_types = "deny"
+expect_used = "deny"
+panic = "deny"
+unwrap_used = "deny"

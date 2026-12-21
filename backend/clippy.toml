@@ -1,0 +1,10 @@
+# Leur ordre de parcours change d'une exécution à l'autre : le navigateur et le serveur ne donneraient plus
+# la même partie.
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "ordre de parcours non défini : utilise BTreeMap" },
+  { path = "std::collections::HashSet", reason = "ordre de parcours non défini : utilise BTreeSet" },
+]
+
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
