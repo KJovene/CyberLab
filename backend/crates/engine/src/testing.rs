@@ -51,20 +51,20 @@ pub(crate) struct TestMission;
 pub(crate) static TEST_MISSION: TestMission = TestMission;
 
 static OBJECTIVES: [Objective; 2] = [
-    Objective::new("scan", "scanner", ["h1", "h2", "h3"], |events| {
+    Objective::new("scan", "scanner", ["h1", "h2", "h3"], &|events| {
         let is_web =
             |event: &GameEvent| matches!(event, GameEvent::PortDiscovered { port: 80, .. });
         events.iter().any(is_web)
     })
     .with_guide("Utilise nmap."),
-    Objective::new("flag", "flag", ["f1", "f2", "f3"], has_captured_flag),
+    Objective::new("flag", "flag", ["f1", "f2", "f3"], &has_captured_flag),
 ];
 
 static PATHS: [FlagPath; 1] = [FlagPath::new(
     "p1",
     "chemin",
     "catégorie",
-    has_captured_flag,
+    &has_captured_flag,
 )];
 
 impl Mission for TestMission {

@@ -43,35 +43,35 @@ static OBJECTIVES: [Objective; 5] = [
         "lire-ordre",
         content::READ_ORDER_LABEL,
         content::READ_ORDER_HINTS,
-        has_read_order,
+        &has_read_order,
     )
     .with_guide(content::READ_ORDER_GUIDE),
     Objective::new(
         "scanner",
         content::SCAN_LABEL,
         content::SCAN_HINTS,
-        has_found_web_server,
+        &has_found_web_server,
     )
     .with_guide(content::SCAN_GUIDE),
     Objective::new(
         "visiter",
         content::VISIT_LABEL,
         content::VISIT_HINTS,
-        has_visited_home_page,
+        &has_visited_home_page,
     )
     .with_guide(content::VISIT_GUIDE),
     Objective::new(
         "connexion",
         content::LOG_IN_LABEL,
         content::LOG_IN_HINTS,
-        has_logged_in,
+        &has_logged_in,
     )
     .with_guide(content::LOG_IN_GUIDE),
     Objective::new(
         "flag",
         content::FLAG_LABEL,
         content::FLAG_HINTS,
-        has_captured_flag,
+        &has_captured_flag,
     )
     .with_guide(content::FLAG_GUIDE),
 ];
@@ -80,7 +80,7 @@ static PATHS: [FlagPath; 1] = [FlagPath::new(
     "commentaire-html",
     content::PATH_LABEL,
     content::PATH_CATEGORY,
-    has_used_leaked_account,
+    &has_used_leaked_account,
 )];
 
 pub(crate) struct Initiation;

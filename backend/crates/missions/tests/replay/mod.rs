@@ -7,9 +7,16 @@ use cyberlab_engine::mission::Mission;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::disks::disk_hashes;
 use crate::json_difference::difference;
+use crate::short_form::{short_list, short_text};
 
 const UNPORTED: &str = "(CyberLab) pas encore porté";
+/// Événements de ce que ce moteur ne simule pas encore.
+const UNPORTED_EVENTS: [(&str, &str); 2] = [
+    ("file_matched", "les fichiers surveillés"),
+    ("process_respawned", "les relances de processus"),
+];
 
 /// Partie enregistrée.
 #[derive(Deserialize)]
@@ -31,7 +38,7 @@ pub struct Step {
 /// Résultat d'une comparaison.
 pub enum Verdict {
     Same,
-    /// Ligne que le moteur Rust ne sait pas encore exécuter : la suite de la partie n'est pas comparée.
+    /// Action que le moteur Rust ne sait pas encore jouer : la suite de la partie n'est pas comparée.
     Refused {
         line: String,
         message: String,
@@ -49,9 +56,15 @@ pub fn compare(
     let mut player = Player::start(mission, started_at_ms);
     for (i, step) in recording.steps.iter().enumerate() {
         let place = format!("{}, étape {} ({})", recording.name, i + 1, step.action);
+        if let Some(message) = unported_step(step) {
+            return Verdict::Refused {
+                line: step.action.to_string(),
+                message: message.to_owned(),
+            };
+        }
         let actual = player.play(&step.action);
         if let Some(message) = refusal(&actual) {
-            return match player.refusal_defect(&step.action, &actual) {
+            return match refusal_defect(step, &actual) {
                 Some(defect) => Verdict::Different(format!("{place} : {defect}")),
                 None => Verdict::Refused {
                     line: step.action["line"].to_string(),
@@ -65,15 +78,39 @@ pub fn compare(
             return Verdict::Different(difference);
         }
     }
-    let end = end_of(&player.run);
+    let has_disks = recording.end.get("disks").is_some();
+    let end = end_of(&player.run, has_disks);
     let replayed = player.replay_saved_journal();
-    let summary = |run: &MissionRun| json!([run.prompt(), run.events(), end_of(run)]);
+    let summary = |run: &MissionRun| json!([run.prompt(), run.events(), end_of(run, has_disks)]);
     let place = |what: &str| format!("{}, {what}", recording.name);
     let found = difference(&place("état final"), &recording.end, &end).or_else(|| {
         let live = summary(&player.run);
         difference(&place("journal rejoué"), &live, &summary(&replayed))
     });
     found.map_or(Verdict::Same, Verdict::Different)
+}
+
+/// Étape qui demande ce que ce moteur ne simule pas encore : une action pas encore portée, ou un événement d'un
+/// système absent.
+fn unported_step(step: &Step) -> Option<&'static str> {
+    match step.action["type"].as_str() {
+        Some("interrupt") => return Some("l'action interrupt"),
+        Some("file-write") => return Some("l'action file-write"),
+        _ => {}
+    }
+    let listed = match &step.events {
+        Value::Array(events) => events.iter().collect::<Vec<_>>(),
+        short => [&short["first"], &short["last"]]
+            .into_iter()
+            .flat_map(|part| part.as_array().into_iter().flatten())
+            .collect(),
+    };
+    UNPORTED_EVENTS.iter().find_map(|(kind, what)| {
+        listed
+            .iter()
+            .any(|event| event["type"] == *kind)
+            .then_some(*what)
+    })
 }
 
 /// Partie en cours de rejeu, action par action.
@@ -92,7 +129,7 @@ impl Player {
         }
     }
 
-    /// Joue une action et renvoie ce que l'enregistrement en garde.
+    /// Joue une action et renvoie ce que l'enregistrement en garde, en forme courte.
     fn play(&mut self, action: &Value) -> Value {
         let before = self.run.events().len();
         let output = match SavedAction::from(action.clone()) {
@@ -108,24 +145,13 @@ impl Player {
                 Value::Null
             }
         };
+        let events = self.run.events().get(before..).unwrap_or_default();
+        let events = events.iter().map(|event| json!(event)).collect();
         json!({
-            "output": output,
+            "output": shortened(output),
             "prompt": self.run.prompt(),
-            "events": self.run.events().get(before..),
+            "events": short_list(events),
         })
-    }
-
-    /// Une ligne refusée est journalisée, donne le code 1 et aucun événement.
-    fn refusal_defect(&self, action: &Value, actual: &Value) -> Option<&'static str> {
-        if json!(self.run.actions().last()) != *action {
-            Some("refus non journalisé")
-        } else if actual["output"]["exitCode"] != 1 {
-            Some("refus sans le code 1")
-        } else if actual["events"] != json!([]) {
-            Some("refus avec un événement")
-        } else {
-            None
-        }
     }
 
     /// Partie restaurée depuis son journal, passé par du texte JSON comme dans une vraie sauvegarde.
@@ -134,6 +160,34 @@ impl Player {
         let actions = serde_json::from_str(&saved).expect("journal relisible");
         restore(self.mission, self.started_at_ms, actions)
     }
+}
+
+/// Chaque texte trop long remplacé par sa forme courte.
+fn shortened(value: Value) -> Value {
+    match value {
+        Value::String(text) => short_text(&text),
+        Value::Array(items) => Value::Array(items.into_iter().map(shortened).collect()),
+        Value::Object(fields) => {
+            let fields = fields
+                .into_iter()
+                .map(|(key, value)| (key, shortened(value)));
+            Value::Object(fields.collect())
+        }
+        other => other,
+    }
+}
+
+/// Un refus ne vient qu'après ce que la référence a fait aussi : code 1, et rien de plus que ses événements.
+fn refusal_defect(step: &Step, actual: &Value) -> Option<&'static str> {
+    if actual["output"]["exitCode"] != 1 {
+        return Some("refus sans le code 1");
+    }
+    let (Value::Array(expected), Value::Array(produced)) = (&step.events, &actual["events"]) else {
+        return None;
+    };
+    let is_prefix =
+        produced.len() <= expected.len() && expected.iter().zip(produced).all(|(a, b)| a == b);
+    (!is_prefix).then_some("refus après des événements que la référence n'a pas")
 }
 
 fn restore(
@@ -146,13 +200,14 @@ fn restore(
         .expect("partie rejouable")
 }
 
+/// Message du refus d'une forme pas encore portée : la dernière erreur de la ligne.
 fn refusal(actual: &Value) -> Option<String> {
-    let message = actual["output"]["stderr"].as_str()?;
+    let message = actual["output"]["stderr"].as_str()?.lines().last()?;
     message.starts_with(UNPORTED).then(|| message.to_owned())
 }
 
 /// État final au format du corpus.
-fn end_of(run: &MissionRun) -> Value {
+fn end_of(run: &MissionRun, has_disks: bool) -> Value {
     let state = json!(run.state());
     let objectives: Vec<Value> = state["objectives"]
         .as_array()
@@ -160,7 +215,7 @@ fn end_of(run: &MissionRun) -> Value {
         .flatten()
         .map(|o| json!({ "id": o["id"], "done": o["done"], "current": o["current"] }))
         .collect();
-    json!({
+    let mut end = json!({
         "done": state["done"],
         "total": state["total"],
         "captured": state["phase"] != "attack",
@@ -169,5 +224,9 @@ fn end_of(run: &MissionRun) -> Value {
         "objectives": objectives,
         "xp": state["xp"],
         "actions": run.actions(),
-    })
+    });
+    if has_disks {
+        end["disks"] = disk_hashes(run.world());
+    }
+    end
 }

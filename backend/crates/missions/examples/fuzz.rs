@@ -1,15 +1,20 @@
 //! Comparaison aléatoire des deux moteurs, lancée par `npm run corpus:fuzz` (voir `backend/corpus/README.md`).
 //!
-//! Lit un fichier écrit par `tools/corpus/fuzz/main.ts` : la description du monde d'essai sur la première ligne,
-//! puis une partie par ligne. Le champ `kind` d'une ligne dit sa sorte ; il est absent d'une partie de l'étape 1.
+//! Lit un fichier écrit par `tools/corpus/fuzz/main.ts` : la description du monde d'essai de l'étape 1 sur la première
+//! ligne, puis une partie par ligne. Le champ `kind` d'une ligne dit sa sorte : `essai` (monde de `monde-essai.json`),
+//! `fichiers` (opérations sur un disque), ou rien pour une partie de l'étape 1.
 
 // Outil de vérification : lit un fichier et s'arrête à la première erreur de lecture.
 #![allow(clippy::disallowed_methods, clippy::expect_used)]
 
+#[path = "../tests/disks/mod.rs"]
+mod disks;
 #[path = "../tests/file_suites/mod.rs"]
 mod file_suites;
 #[path = "../tests/json_difference/mod.rs"]
 mod json_difference;
+#[path = "../tests/nodes/mod.rs"]
+mod nodes;
 #[path = "../tests/replay/mod.rs"]
 mod replay;
 #[path = "../tests/short_form/mod.rs"]
@@ -17,21 +22,16 @@ mod short_form;
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
-use std::rc::Rc;
 use std::{env, fs};
 
 use cyberlab_engine::clock::SimClock;
 use cyberlab_engine::mission::{FlagPath, Mission, Objective};
-use cyberlab_engine::services::TcpService;
-use cyberlab_engine::services::http::HttpService;
-use cyberlab_engine::world::{
-    HostBuilder, HttpRequest, HttpResponse, ServiceContext, World, WorldError,
-};
+use cyberlab_engine::world::{HostBuilder, World, WorldError};
+use cyberlab_missions::testing::{ServiceSpec, trial_mission};
 use file_suites::FileSuite;
 use replay::{Recording, Verdict};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::json;
 
 const APACHE_CONFIG_PATH: &str = "/etc/apache2/a.conf";
 /// Différences montrées en entier.
@@ -41,6 +41,15 @@ const SHOWN_DIFFERENCES: usize = 10;
 #[derive(Deserialize)]
 struct Kind {
     kind: Option<String>,
+}
+
+/// Partie de l'étape 2 dans le monde de `monde-essai.json`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrialRun {
+    started_at_ms: i64,
+    #[serde(flatten)]
+    recording: Recording,
 }
 
 /// Partie à comparer.
@@ -69,46 +78,6 @@ struct HostSpec {
     directories: Vec<String>,
     files: BTreeMap<String, String>,
     services: Vec<ServiceSpec>,
-}
-
-#[derive(Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "lowercase",
-    rename_all_fields = "camelCase"
-)]
-enum ServiceSpec {
-    Tcp {
-        port: u16,
-        name: String,
-        version: String,
-    },
-    Http {
-        port: u16,
-        version: String,
-        apache_config: Vec<String>,
-        routes: Vec<RouteSpec>,
-    },
-}
-
-#[derive(Deserialize)]
-struct RouteSpec {
-    method: String,
-    path: String,
-    #[serde(flatten)]
-    answer: Answer,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-enum Answer {
-    Fixed {
-        status: u16,
-        headers: Vec<(String, String)>,
-        body: String,
-    },
-    /// Renvoie ce que le service a compris de la requête.
-    Echo,
 }
 
 /// « Premier contact » dans le monde d'essai.
@@ -157,62 +126,10 @@ impl HostSpec {
             host = host.file(path, replaced.unwrap_or(text));
         }
         for service in &self.services {
-            host = match service {
-                ServiceSpec::Tcp {
-                    port,
-                    name,
-                    version,
-                } => host.service(Rc::new(TcpService::new(*port, name, version))),
-                ServiceSpec::Http {
-                    port,
-                    version,
-                    apache_config,
-                    routes,
-                } => host.service(Rc::new(website(*port, version, apache_config, routes))),
-            };
+            host = host.service(service.build());
         }
         if self.up { host } else { host.powered_off() }
     }
-}
-
-fn website(
-    port: u16,
-    version: &str,
-    apache_config: &[String],
-    routes: &'static [RouteSpec],
-) -> HttpService {
-    let mut site = HttpService::new(version).on_port(port);
-    for path in apache_config {
-        site = site.apache_config(path);
-    }
-    for route in routes {
-        site = match &route.answer {
-            Answer::Echo => site.route(&route.method, &route.path, echo),
-            Answer::Fixed {
-                status,
-                headers,
-                body,
-            } => site.route(&route.method, &route.path, move |_, _| {
-                let response = HttpResponse::new(*status, body);
-                headers.iter().fold(response, |response, (name, value)| {
-                    response.with_header(name, value)
-                })
-            }),
-        };
-    }
-    site
-}
-
-fn echo(request: &HttpRequest, _: &mut ServiceContext<'_>) -> HttpResponse {
-    let seen = json!([
-        request.method(),
-        request.path(),
-        request.query().iter().collect::<Vec<_>>(),
-        request.form().iter().collect::<Vec<_>>(),
-        request.body(),
-        request.headers().get("Host"),
-    ]);
-    HttpResponse::new(200, format!("{seen}\n"))
 }
 
 /// Bilan de la comparaison.
@@ -304,6 +221,11 @@ fn main() -> ExitCode {
     for line in lines {
         match parse::<Kind>(line).kind.as_deref() {
             None => report.add(compare_run(parse(line), world)),
+            Some("essai") => {
+                let run: TrialRun = parse(line);
+                let mission = trial_mission().expect("mission d'essai lisible");
+                report.add(replay::compare(mission, run.started_at_ms, &run.recording));
+            }
             Some("fichiers") => {
                 let suite: FileSuite = parse(line);
                 report.add_files(file_suites::compare(&suite));

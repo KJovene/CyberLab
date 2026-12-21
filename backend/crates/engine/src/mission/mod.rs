@@ -6,7 +6,7 @@ mod definition;
 mod game;
 mod objectives;
 
-pub use definition::{FlagPath, Mission, Objective, has_captured_flag};
+pub use definition::{Condition, FlagPath, Mission, Objective, has_captured_flag};
 pub use game::{Game, Hint};
 pub use objectives::ObjectiveState;
 pub(crate) use objectives::ObjectiveTracker;

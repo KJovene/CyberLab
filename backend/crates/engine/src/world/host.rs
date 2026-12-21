@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use super::disk_setup::DiskSetup;
 use super::users::UserCache;
-use super::{Account, Service, UserDatabase, WorldError};
+use super::{Account, NodeAttributes, Service, UserDatabase, WorldError};
 use crate::vfs::{Credentials, Vfs};
 
 /// Désigne une machine de son monde.
@@ -91,6 +91,10 @@ pub struct HostBuilder {
     is_up: bool,
     directories: Vec<String>,
     files: Vec<(String, String)>,
+    links: Vec<(String, String)>,
+    attributes: Vec<(String, NodeAttributes)>,
+    /// Crontabs des utilisateurs ; `None` : la machine n'a pas de dossier de crontabs.
+    crontabs: Option<Vec<(String, String)>>,
     services: Vec<Rc<dyn Service>>,
     accounts: Vec<Account>,
 }
@@ -104,6 +108,9 @@ impl HostBuilder {
             is_up: true,
             directories: Vec::new(),
             files: Vec::new(),
+            links: Vec::new(),
+            attributes: Vec::new(),
+            crontabs: None,
             services: Vec::new(),
             accounts: Vec::new(),
         }
@@ -124,6 +131,31 @@ impl HostBuilder {
     /// Fichier créé avec les dossiers qui y mènent.
     pub fn file(mut self, path: impl Into<String>, content: impl Into<String>) -> Self {
         self.files.push((path.into(), content.into()));
+        self
+    }
+
+    /// Lien symbolique, créé après les fichiers.
+    pub fn link(mut self, path: impl Into<String>, target: impl Into<String>) -> Self {
+        self.links.push((path.into(), target.into()));
+        self
+    }
+
+    /// Imposés après les fichiers et les liens, sans suivre un lien.
+    pub fn attributes(mut self, path: impl Into<String>, attributes: NodeAttributes) -> Self {
+        self.attributes.push((path.into(), attributes));
+        self
+    }
+
+    /// Dossier des crontabs (`/var/spool/cron/crontabs`), créé une fois la machine préparée, même vide.
+    pub fn crontabs_directory(mut self) -> Self {
+        self.crontabs.get_or_insert_default();
+        self
+    }
+
+    /// Crontab d'un utilisateur, écrite dans le dossier des crontabs.
+    pub fn crontab(mut self, user: impl Into<String>, text: impl Into<String>) -> Self {
+        let crontabs = self.crontabs.get_or_insert_default();
+        crontabs.push((user.into(), text.into()));
         self
     }
 
@@ -159,8 +191,14 @@ impl HostBuilder {
         for (path, content) in &self.files {
             disk.add_file(path, content)?;
         }
+        for (path, target) in &self.links {
+            disk.add_link(path, target)?;
+        }
+        for (path, attributes) in &self.attributes {
+            disk.apply(path, *attributes)?;
+        }
         Ok(Host {
-            files: disk.finish(&self.accounts)?,
+            files: disk.finish(&self.accounts, self.crontabs.as_deref())?,
             ip: self.ip,
             hostname: self.hostname,
             os: self.os,

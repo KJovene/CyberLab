@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::WorldError;
 use super::accounts::Account;
+use super::node_attributes::NodeAttributes;
 use super::shadow::shadow_file;
 use super::sudoers::SUDOERS_PATH;
 use super::users::{GROUP_PATH, PASSWD_PATH, SHADOW_GID, UserDatabase};
@@ -10,6 +11,9 @@ use crate::vfs::{
 };
 
 const DEBIAN_SUDOERS: &str = include_str!("debian_sudoers");
+const CRONTABS_DIRECTORY: &str = "/var/spool/cron/crontabs";
+/// Groupe `crontab` de Debian.
+const CRONTAB_GID: u32 = 101;
 
 /// Disque d'une machine en construction. Un refus dit quel chemin de quelle machine pose problème.
 pub(super) struct DiskSetup {
@@ -17,6 +21,7 @@ pub(super) struct DiskSetup {
     files: Vfs,
     /// Le monde lui-même, à la date de début de la partie.
     author: Author<'static>,
+    created_at_ms: i64,
 }
 
 impl DiskSetup {
@@ -25,6 +30,7 @@ impl DiskSetup {
             hostname: hostname.to_owned(),
             files: Vfs::new(created_at_ms),
             author: Author::world(created_at_ms),
+            created_at_ms,
         }
     }
 
@@ -45,9 +51,39 @@ impl DiskSetup {
         })
     }
 
-    /// Ajoute ce que tout système Linux possède et que la mission n'a pas fourni, puis donne à chaque compte
-    /// son dossier personnel.
-    pub(super) fn finish(mut self, accounts: &[Account]) -> Result<Vfs, WorldError> {
+    pub(super) fn add_link(&mut self, path: &str, target: &str) -> Result<(), WorldError> {
+        self.on(path, |files, world| files.symlink(target, path, world))
+    }
+
+    /// Impose propriétaire, groupe, droits et date, sans suivre un lien.
+    pub(super) fn apply(
+        &mut self,
+        path: &str,
+        attributes: NodeAttributes,
+    ) -> Result<(), WorldError> {
+        let created_at_ms = self.created_at_ms;
+        self.on(path, |files, _| {
+            let current = files.lstat(path, &Credentials::root())?.permissions();
+            let permissions = Permissions::new(
+                attributes.owner.unwrap_or(current.owner()),
+                attributes.group.unwrap_or(current.group()),
+                attributes.mode.unwrap_or(current.mode()),
+            );
+            files.set_permissions(path, permissions)?;
+            match attributes.age_ms {
+                Some(age) => files.impose_mtime(path, created_at_ms - age),
+                None => Ok(()),
+            }
+        })
+    }
+
+    /// Ajoute ce que tout système Linux possède et que la mission n'a pas fourni, donne à chaque compte son dossier
+    /// personnel, puis écrit les crontabs.
+    pub(super) fn finish(
+        mut self,
+        accounts: &[Account],
+        crontabs: Option<&[(String, String)]>,
+    ) -> Result<Vfs, WorldError> {
         let users = UserDatabase::with_accounts(accounts);
         let shadow = shadow_file(&users, accounts);
         self.ensure_file(PASSWD_PATH, &users.passwd_file(), (0, 0o644))?;
@@ -58,10 +94,46 @@ impl DiskSetup {
             self.add_private_directory("/etc/sudoers.d", 0o750)?;
         }
         self.add_private_directory("/root", 0o700)?;
+        if self.is_directory("/tmp") {
+            self.on("/tmp", |files, _| {
+                files.set_permissions("/tmp", Permissions::new(0, 0, 0o1777))
+            })?;
+        }
         for account in accounts {
             self.assign_home(account)?;
         }
+        if let Some(crontabs) = crontabs {
+            self.add_crontabs_directory()?;
+            for (user, text) in crontabs {
+                self.add_crontab(user, text)?;
+            }
+        }
         Ok(self.files)
+    }
+
+    fn add_crontabs_directory(&mut self) -> Result<(), WorldError> {
+        if !self.is_missing(CRONTABS_DIRECTORY) {
+            return Ok(());
+        }
+        self.add_directory(CRONTABS_DIRECTORY)?;
+        self.on(CRONTABS_DIRECTORY, |files, _| {
+            let permissions = Permissions::new(0, CRONTAB_GID, 0o1730);
+            files.set_permissions(CRONTABS_DIRECTORY, permissions)
+        })
+    }
+
+    /// Crontab d'un utilisateur, à son nom, lisible par lui seul, dans le dossier de cron comme sur Debian.
+    fn add_crontab(&mut self, user: &str, text: &str) -> Result<(), WorldError> {
+        let path = format!("{CRONTABS_DIRECTORY}/{user}");
+        if !self.is_missing(&path) {
+            return Ok(());
+        }
+        let users = UserDatabase::read_from(&self.files);
+        let owner = users.find_user(user).map_or(0, |found| found.uid());
+        self.add_file(&path, text)?;
+        self.on(&path, |files, _| {
+            files.set_permissions(&path, Permissions::new(owner, CRONTAB_GID, 0o600))
+        })
     }
 
     /// Écrit un fichier du système s'il manque, à root, avec un groupe et un mode.

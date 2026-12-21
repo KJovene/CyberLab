@@ -31,7 +31,10 @@ pub(super) fn integer(argument: &str, is_unsigned: bool) -> ReadInteger {
         .or_else(|| unsigned.strip_prefix("0X"));
     let parsed = match hexadecimal {
         Some(hex) => digits(hex, 16),
-        None if unsigned.len() > 1 && unsigned.starts_with('0') => digits(&unsigned[1..], 8),
+        // `08` n'est pas octal : il est lu en décimal.
+        None if unsigned.len() > 1 && unsigned.starts_with('0') => {
+            digits(&unsigned[1..], 8).or_else(|| digits(unsigned, 10))
+        }
         None => digits(unsigned, 10),
     };
     let sign = if is_negative { -1 } else { 1 };

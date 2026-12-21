@@ -81,11 +81,15 @@ impl Workspace {
     fn parse(metadata: &Value) -> Self {
         let dependencies = list(&metadata["packages"])
             .map(|package| {
-                let declared = list(&package["dependencies"]).map(|dep| Dependency {
+                let name = text(&package["name"]);
+                // Un crate peut dépendre de lui-même pour ses tests, afin d'y activer ce qui leur sert.
+                let is_itself = |dep: &&Value| dep["name"] == name.as_str() && dep["kind"] == "dev";
+                let declared = list(&package["dependencies"]).filter(|dep| !is_itself(dep));
+                let declared = declared.map(|dep| Dependency {
                     name: text(&dep["name"]),
                     is_optional: dep["optional"] == true,
                 });
-                (text(&package["name"]), declared.collect())
+                (name.clone(), declared.collect())
             })
             .collect();
         let default_features = list(&metadata["packages"])
@@ -179,6 +183,21 @@ fn les_crates_respectent_les_couches() {
     expected.sort_unstable();
     assert_eq!(declared, expected);
     assert_eq!(workspace.violations(), Vec::<String>::new());
+}
+
+#[test]
+fn un_crate_peut_dependre_de_lui_meme_pour_ses_tests_seulement() {
+    let itself = json!({ "name": "cyberlab-missions", "kind": "dev" });
+    let workspace = project(&[
+        ("cyberlab-engine", &[]),
+        ("cyberlab-missions", &[on("cyberlab-engine"), itself]),
+    ]);
+    assert_eq!(workspace.violations(), Vec::<String>::new());
+    let normal = project(&[("cyberlab-missions", &[on("cyberlab-missions")])]);
+    assert_eq!(
+        normal.violations(),
+        ["cyberlab-missions ne doit pas dépendre de cyberlab-missions"]
+    );
 }
 
 #[test]
