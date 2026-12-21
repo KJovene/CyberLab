@@ -1,0 +1,343 @@
+{
+  "version": 1,
+  "name": "tube-simple",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat notes/todo.txt | cat"
+      },
+      "output": {
+        "stdout": "scanner\nvisiter\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "scanner\nvisiter\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/notes/todo.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a | cat -n | cat -E"
+      },
+      "output": {
+        "stdout": "     1\ta$\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\ta$\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent | cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "false | true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "false"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "true | false"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "false"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "foo | cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a | foo"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "foo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a | true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat | cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf 'a\\nb' | cat -b - vide.txt"
+      },
+      "output": {
+        "stdout": "     1\ta\n     2\tb",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\ta\n     2\tb"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/vide.txt"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat notes/todo.txt | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a | cat -n | cat -E"
+      },
+      {
+        "type": "cmd",
+        "line": "cat absent | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "false | true"
+      },
+      {
+        "type": "cmd",
+        "line": "true | false"
+      },
+      {
+        "type": "cmd",
+        "line": "foo | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a | foo"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a | true"
+      },
+      {
+        "type": "cmd",
+        "line": "cat | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "printf 'a\\nb' | cat -b - vide.txt"
+      }
+    ]
+  }
+}

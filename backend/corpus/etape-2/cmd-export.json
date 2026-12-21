@@ -1,0 +1,322 @@
+{
+  "version": 1,
+  "name": "cmd-export",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export A=b; env"
+      },
+      "output": {
+        "stdout": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nA=b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\nA=b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "env"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1; export X; export X+=2; echo $X"
+      },
+      "output": {
+        "stdout": "12\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "12\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export NEUF; export"
+      },
+      "output": {
+        "stdout": "declare -x A=\"b\"\ndeclare -x HOME=\"/home/recrue\"\ndeclare -x HOSTNAME=\"kali\"\ndeclare -x LANG=\"C.UTF-8\"\ndeclare -x LOGNAME=\"recrue\"\ndeclare -x NEUF\ndeclare -x OLDPWD\ndeclare -x PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\ndeclare -x PWD=\"/home/recrue\"\ndeclare -x SHELL=\"/bin/bash\"\ndeclare -x TERM=\"xterm-256color\"\ndeclare -x USER=\"recrue\"\ndeclare -x X=\"12\"\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "declare -x A=\"b\"\ndeclare -x HOME=\"/home/recrue\"\ndeclare -x HOSTNAME=\"kali\"\ndeclare -x LANG=\"C.UTF-8\"\ndeclare -x LOGNAME=\"recrue\"\ndeclare -x NEUF\ndeclare -x OLDPWD\ndeclare -x PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\ndeclare -x PWD=\"/home/recrue\"\ndeclare -x SHELL=\"/bin/bash\"\ndeclare -x TERM=\"xterm-256color\"\ndeclare -x USER=\"recrue\"\ndeclare -x X=\"12\"\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export 1a=b"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: export: `1a=b': not a valid identifier",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: export: `1a=b': not a valid identifier"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export B=1 'a b=2' C=3; echo $B$C"
+      },
+      "output": {
+        "stdout": "13\n",
+        "stderr": "bash: export: `a b=2': not a valid identifier",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: export: `a b=2': not a valid identifier"
+          },
+          {
+            "stream": "stdout",
+            "text": "13\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export -p"
+      },
+      "output": {
+        "stdout": "declare -x A=\"b\"\ndeclare -x B=\"1\"\ndeclare -x C=\"3\"\ndeclare -x HOME=\"/home/recrue\"\ndeclare -x HOSTNAME=\"kali\"\ndeclare -x LANG=\"C.UTF-8\"\ndeclare -x LOGNAME=\"recrue\"\ndeclare -x NEUF\ndeclare -x OLDPWD\ndeclare -x PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\ndeclare -x PWD=\"/home/recrue\"\ndeclare -x SHELL=\"/bin/bash\"\ndeclare -x TERM=\"xterm-256color\"\ndeclare -x USER=\"recrue\"\ndeclare -x X=\"12\"\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "declare -x A=\"b\"\ndeclare -x B=\"1\"\ndeclare -x C=\"3\"\ndeclare -x HOME=\"/home/recrue\"\ndeclare -x HOSTNAME=\"kali\"\ndeclare -x LANG=\"C.UTF-8\"\ndeclare -x LOGNAME=\"recrue\"\ndeclare -x NEUF\ndeclare -x OLDPWD\ndeclare -x PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\ndeclare -x PWD=\"/home/recrue\"\ndeclare -x SHELL=\"/bin/bash\"\ndeclare -x TERM=\"xterm-256color\"\ndeclare -x USER=\"recrue\"\ndeclare -x X=\"12\"\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export -n A"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "export: option '-n' non simulée dans CyberLab. Tape « man export » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "export: option '-n' non simulée dans CyberLab. Tape « man export » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export -- D='x \"y\" $z `v` \\'; export"
+      },
+      "output": {
+        "stdout": "declare -x A=\"b\"\ndeclare -x B=\"1\"\ndeclare -x C=\"3\"\ndeclare -x D=\"x \\\"y\\\" \\$z \\`v\\` \\\\\"\ndeclare -x HOME=\"/home/recrue\"\ndeclare -x HOSTNAME=\"kali\"\ndeclare -x LANG=\"C.UTF-8\"\ndeclare -x LOGNAME=\"recrue\"\ndeclare -x NEUF\ndeclare -x OLDPWD\ndeclare -x PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\ndeclare -x PWD=\"/home/recrue\"\ndeclare -x SHELL=\"/bin/bash\"\ndeclare -x TERM=\"xterm-256color\"\ndeclare -x USER=\"recrue\"\ndeclare -x X=\"12\"\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "declare -x A=\"b\"\ndeclare -x B=\"1\"\ndeclare -x C=\"3\"\ndeclare -x D=\"x \\\"y\\\" \\$z \\`v\\` \\\\\"\ndeclare -x HOME=\"/home/recrue\"\ndeclare -x HOSTNAME=\"kali\"\ndeclare -x LANG=\"C.UTF-8\"\ndeclare -x LOGNAME=\"recrue\"\ndeclare -x NEUF\ndeclare -x OLDPWD\ndeclare -x PATH=\"/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"\ndeclare -x PWD=\"/home/recrue\"\ndeclare -x SHELL=\"/bin/bash\"\ndeclare -x TERM=\"xterm-256color\"\ndeclare -x USER=\"recrue\"\ndeclare -x X=\"12\"\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export =x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: export: `=x': not a valid identifier",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: export: `=x': not a valid identifier"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export A=1=2; echo $A"
+      },
+      "output": {
+        "stdout": "1=2\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1=2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "export A=b; env"
+      },
+      {
+        "type": "cmd",
+        "line": "X=1; export X; export X+=2; echo $X"
+      },
+      {
+        "type": "cmd",
+        "line": "export NEUF; export"
+      },
+      {
+        "type": "cmd",
+        "line": "export 1a=b"
+      },
+      {
+        "type": "cmd",
+        "line": "export B=1 'a b=2' C=3; echo $B$C"
+      },
+      {
+        "type": "cmd",
+        "line": "export -p"
+      },
+      {
+        "type": "cmd",
+        "line": "export -n A"
+      },
+      {
+        "type": "cmd",
+        "line": "export -- D='x \"y\" $z `v` \\'; export"
+      },
+      {
+        "type": "cmd",
+        "line": "export =x"
+      },
+      {
+        "type": "cmd",
+        "line": "export A=1=2; echo $A"
+      }
+    ]
+  }
+}

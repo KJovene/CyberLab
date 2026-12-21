@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "name": "syntaxe-non-simulee",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /tmp &"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) les tâches de fond (&) ne sont pas simulées",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /tmp & echo a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) les tâches de fond (&) ne sont pas simulées",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /tmp; (pwd)"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) les sous-shells « ( … ) » ne sont pas simulés.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /tmp; if true; then echo a; fi"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « if » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd /tmp; while true; do echo a; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « while » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "until x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « until » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "case a in a) echo;; esac"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « case » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "function f { echo; }"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « function » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "f() { echo a; }"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) les fonctions ne sont pas simulées.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "{ echo a; }"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « { » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "! true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « ! » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "[[ a = a ]]"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « [[ » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "time pwd"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « time » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "coproc a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « coproc » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "select x in a; do echo; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) le mot-clé « select » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd"
+      },
+      "output": {
+        "stdout": "/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "pwd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo if while { } ! [[ function"
+      },
+      "output": {
+        "stdout": "if while { } ! [[ function\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "if while { } ! [[ function\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cd /tmp &"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /tmp & echo a"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /tmp; (pwd)"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /tmp; if true; then echo a; fi"
+      },
+      {
+        "type": "cmd",
+        "line": "cd /tmp; while true; do echo a; done"
+      },
+      {
+        "type": "cmd",
+        "line": "until x"
+      },
+      {
+        "type": "cmd",
+        "line": "case a in a) echo;; esac"
+      },
+      {
+        "type": "cmd",
+        "line": "function f { echo; }"
+      },
+      {
+        "type": "cmd",
+        "line": "f() { echo a; }"
+      },
+      {
+        "type": "cmd",
+        "line": "{ echo a; }"
+      },
+      {
+        "type": "cmd",
+        "line": "! true"
+      },
+      {
+        "type": "cmd",
+        "line": "[[ a = a ]]"
+      },
+      {
+        "type": "cmd",
+        "line": "time pwd"
+      },
+      {
+        "type": "cmd",
+        "line": "coproc a"
+      },
+      {
+        "type": "cmd",
+        "line": "select x in a; do echo; done"
+      },
+      {
+        "type": "cmd",
+        "line": "pwd"
+      },
+      {
+        "type": "cmd",
+        "line": "echo if while { } ! [[ function"
+      }
+    ]
+  }
+}

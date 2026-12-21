@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "name": "sudo-liste",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      "output": {
+        "stdout": "Matching Defaults entries for recrue on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser recrue may run the following commands on kali:\n    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*, !/usr/bin/cat /var/log/prive.log\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "Matching Defaults entries for recrue on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser recrue may run the following commands on kali:\n    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*, !/usr/bin/cat /var/log/prive.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "admin",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      "output": {
+        "stdout": "Matching Defaults entries for admin on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /bin/cat, /usr/bin/ps, !/usr/bin/cat /etc/shadow\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "Matching Defaults entries for admin on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /bin/cat, /usr/bin/ps, !/usr/bin/cat /etc/shadow\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su stagiaire"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Stage-2026"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "stagiaire@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "stagiaire",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée (/etc/sudoers, ligne 12 : commande « !SHELLS » (alias ou chemin relatif)) : sudo refusé par prudence",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée (/etc/sudoers, ligne 12 : commande « !SHELLS » (alias ou chemin relatif)) : sudo refusé par prudence"
+          }
+        ]
+      },
+      "prompt": "stagiaire@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su fantome"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "fantome@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "fantome",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          }
+        ],
+        "masked": true
+      },
+      "prompt": "[sudo] password for fantome: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Sorry, user fantome may not run sudo on kali.",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "fantome@kali:/home/recrue$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          }
+        ],
+        "masked": true
+      },
+      "prompt": "[sudo] password for fantome: ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "fantome is not in the sudoers file.",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "fantome@kali:/home/recrue$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      "output": {
+        "stdout": "Matching Defaults entries for root on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser root may run the following commands on kali:\n    (ALL : ALL) ALL\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "Matching Defaults entries for root on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser root may run the following commands on kali:\n    (ALL : ALL) ALL\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "su stagiaire"
+      },
+      {
+        "type": "cmd",
+        "line": "Stage-2026"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "su fantome"
+      },
+      {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -l"
+      },
+      {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      {
+        "type": "cmd",
+        "line": "Bouh!42"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -l"
+      }
+    ]
+  }
+}

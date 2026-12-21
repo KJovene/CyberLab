@@ -1,0 +1,534 @@
+{
+  "version": 1,
+  "name": "script-commandes-qui-l-arretent",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "se.sh",
+        "content": "echo a\nset -e\necho b\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/se.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "sh2.sh",
+        "content": "echo $1\nshift\necho $1\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sh2.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "r.sh",
+        "content": "read x\necho $x\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/r.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/se.sh; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "scripts/se.sh: line 2: (CyberLab) « set -e » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/se.sh: line 2: (CyberLab) « set -e » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/se.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/se.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/se.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/sh2.sh a b"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "scripts/sh2.sh: line 2: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/sh2.sh: line 2: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sh2.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sh2.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/sh2.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo hi | bash scripts/r.sh; echo suite"
+      },
+      "output": {
+        "stdout": "suite\n",
+        "stderr": "scripts/r.sh: line 1: (CyberLab) « read » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "scripts/r.sh: line 1: (CyberLab) « read » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/r.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/r.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/r.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/se.sh; echo suite"
+      },
+      "output": {
+        "stdout": "a\nsuite\n",
+        "stderr": "(CyberLab) « set -e » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) « set -e » n'est pas simulé dans un script : le script s'arrête."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/se.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/se.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/se.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "set; shift; read x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM ».\nbash: shift: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.\nbash: read: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM ».\nbash: shift: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.\nbash: read: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "set"
+        },
+        {
+          "type": "command_run",
+          "name": "shift"
+        },
+        {
+          "type": "command_run",
+          "name": "read"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'set; echo suite'"
+      },
+      "output": {
+        "stdout": "suite\n",
+        "stderr": "bash: line 1: (CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM ».",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) la commande « set » n'est pas simulée : tape « env » pour voir les variables exportées, ou « echo $NOM »."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "set"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo a; eval echo b; echo c'"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "bash: line 1: (CyberLab) « eval » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « eval » n'est pas simulé dans un script : le script s'arrête."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'for i in 1 2; do echo $i; exec x; done'"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "bash: line 1: (CyberLab) « exec » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « exec » n'est pas simulé dans un script : le script s'arrête."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash -c 'echo $(shift; echo x) y'"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: line 1: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: line 1: (CyberLab) « shift » n'est pas simulé dans un script : le script s'arrête."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "se.sh",
+        "content": "echo a\nset -e\necho b\n"
+      },
+      {
+        "type": "file-write",
+        "path": "sh2.sh",
+        "content": "echo $1\nshift\necho $1\n"
+      },
+      {
+        "type": "file-write",
+        "path": "r.sh",
+        "content": "read x\necho $x\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/se.sh; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/sh2.sh a b"
+      },
+      {
+        "type": "cmd",
+        "line": "echo hi | bash scripts/r.sh; echo suite"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/se.sh; echo suite"
+      },
+      {
+        "type": "cmd",
+        "line": "set; shift; read x"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'set; echo suite'"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo a; eval echo b; echo c'"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'for i in 1 2; do echo $i; exec x; done'"
+      },
+      {
+        "type": "cmd",
+        "line": "bash -c 'echo $(shift; echo x) y'"
+      }
+    ]
+  }
+}

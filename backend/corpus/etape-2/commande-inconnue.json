@@ -1,0 +1,441 @@
+{
+  "version": 1,
+  "name": "commande-inconnue",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "foo"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "foo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "foo --aide"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./absent"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./absent: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./absent: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./absent"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bin/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: bin/: Is a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: bin/: Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bin/"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./bin: Is a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./bin: Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "notes/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: notes/: Is a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: notes/: Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "notes/"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: mission.txt: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: mission.txt: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./mission.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./mission.txt: Permission denied",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./mission.txt: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./mission.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/srv/prive/f"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /srv/prive/f: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /srv/prive/f: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/srv/prive/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "''"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: : command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: : command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": ""
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/bin/foo"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /bin/foo: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /bin/foo: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/bin/foo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "absent/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: absent/: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: absent/: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "absent/"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "mission.txt/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: mission.txt/: Not a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: mission.txt/: Not a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "mission.txt/"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bin/args.sh/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: bin/args.sh/: Not a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: bin/args.sh/: Not a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bin/args.sh/"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "foo"
+      },
+      {
+        "type": "cmd",
+        "line": "foo --aide"
+      },
+      {
+        "type": "cmd",
+        "line": "./absent"
+      },
+      {
+        "type": "cmd",
+        "line": "bin/"
+      },
+      {
+        "type": "cmd",
+        "line": "./bin"
+      },
+      {
+        "type": "cmd",
+        "line": "notes/"
+      },
+      {
+        "type": "cmd",
+        "line": "mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "./mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "/srv/prive/f"
+      },
+      {
+        "type": "cmd",
+        "line": "''"
+      },
+      {
+        "type": "cmd",
+        "line": "/bin/foo"
+      },
+      {
+        "type": "cmd",
+        "line": "absent/"
+      },
+      {
+        "type": "cmd",
+        "line": "mission.txt/"
+      },
+      {
+        "type": "cmd",
+        "line": "bin/args.sh/"
+      }
+    ]
+  }
+}

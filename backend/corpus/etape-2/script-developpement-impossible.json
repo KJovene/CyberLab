@@ -1,0 +1,329 @@
+{
+  "version": 1,
+  "name": "script-developpement-impossible",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "u.sh",
+        "content": "echo a\necho ${X?vide}\necho b\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "z.sh",
+        "content": "echo $((1/0))\necho b\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/z.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/u.sh; echo apres $?"
+      },
+      "output": {
+        "stdout": "a\napres 1\n",
+        "stderr": "scripts/u.sh: line 2: X: vide",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/u.sh: line 2: X: vide"
+          },
+          {
+            "stream": "stdout",
+            "text": "apres 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/z.sh; echo apres $?"
+      },
+      "output": {
+        "stdout": "apres 1\n",
+        "stderr": "scripts/z.sh: line 1: 1/0: division by 0 (error token is \"0\")",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "scripts/z.sh: line 1: 1/0: division by 0 (error token is \"0\")"
+          },
+          {
+            "stream": "stdout",
+            "text": "apres 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/z.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/z.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/z.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/u.sh; echo apres $?"
+      },
+      "output": {
+        "stdout": "a\napres 1\n",
+        "stderr": "bash: X: vide",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: X: vide"
+          },
+          {
+            "stream": "stdout",
+            "text": "apres 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/u.sh | cat"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "scripts/u.sh: line 2: X: vide",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "scripts/u.sh: line 2: X: vide"
+          },
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/u.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "u.sh",
+        "content": "echo a\necho ${X?vide}\necho b\n"
+      },
+      {
+        "type": "file-write",
+        "path": "z.sh",
+        "content": "echo $((1/0))\necho b\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/u.sh; echo apres $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/z.sh; echo apres $?"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/u.sh; echo apres $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/u.sh | cat"
+      }
+    ]
+  }
+}

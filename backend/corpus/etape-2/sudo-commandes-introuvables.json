@@ -1,0 +1,533 @@
+{
+  "version": 1,
+  "name": "sudo-commandes-introuvables",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo cd /root"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          }
+        ],
+        "masked": true
+      },
+      "prompt": "[sudo] password for recrue: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "recrue"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: cd: command not found",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo foo"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: foo: command not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: foo: command not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo ./bin/modele.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « ./bin/modele.sh » directement.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « ./bin/modele.sh » directement."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo bash bin/modele.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « bash fichier » directement.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « bash fichier » directement."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo bash -c id"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « bash -c … » directement.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « bash -c … » directement."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo bash"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un bash interactif imbriqué n'est pas simulé : pour lancer un script, tape « bash fichier.sh ».",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un bash interactif imbriqué n'est pas simulé : pour lancer un script, tape « bash fichier.sh »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo export A=1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: export: command not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: export: command not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo exit"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: exit: command not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: exit: command not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo source x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: source: command not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: source: command not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo ./absent"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « ./absent » directement.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « ./absent » directement."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo /usr/bin/foo"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « /usr/bin/foo » directement.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\n(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « /usr/bin/foo » directement."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo echo a"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo true; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo false; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "false"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo umask"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: umask: command not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: umask: command not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo history"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: history: command not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: history: command not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "sudo cd /root"
+      },
+      {
+        "type": "cmd",
+        "line": "recrue"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo foo"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo ./bin/modele.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo bash bin/modele.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo bash -c id"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo bash"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo export A=1"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo exit"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo source x"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo ./absent"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo /usr/bin/foo"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo echo a"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo true; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo false; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo umask"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo history"
+      }
+    ]
+  }
+}

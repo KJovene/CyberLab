@@ -1,0 +1,360 @@
+{
+  "version": 1,
+  "name": "commande-par-chemin",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/usr/bin/cat notes/todo.txt"
+      },
+      "output": {
+        "stdout": "scanner\nvisiter\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "scanner\nvisiter\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/usr/bin/cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/notes/todo.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/bin/cat notes/todo.txt"
+      },
+      "output": {
+        "stdout": "scanner\nvisiter\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "scanner\nvisiter\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/bin/cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/bin/echo a b"
+      },
+      "output": {
+        "stdout": "a b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/bin/echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "../../usr/bin/id"
+      },
+      "output": {
+        "stdout": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "uid=1000(recrue) gid=1000(recrue) groups=1000(recrue),27(sudo)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "../../usr/bin/id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/usr/bin/whoami"
+      },
+      "output": {
+        "stdout": "faux programme\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "faux programme\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/usr/bin/whoami"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/usr/bin/whoami"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/usr/bin/whoami",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/usr/bin/whoami",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/usr/sbin/cat vide.txt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /usr/sbin/cat: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /usr/sbin/cat: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/usr/sbin/cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/usr/bin/cd /tmp"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /usr/bin/cd: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /usr/bin/cd: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/usr/bin/cd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/usr/local/bin/hint --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  hint\nDonne un indice sur l'objectif en cours.\nTape « man hint » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  hint\nDonne un indice sur l'objectif en cours.\nTape « man hint » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/usr/local/bin/hint"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/usr/bin/[ 1 -eq 1 ]; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/usr/bin/["
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "/usr/bin/cat notes/todo.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "/bin/cat notes/todo.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "/bin/echo a b"
+      },
+      {
+        "type": "cmd",
+        "line": "../../usr/bin/id"
+      },
+      {
+        "type": "cmd",
+        "line": "/usr/bin/whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "/usr/sbin/cat vide.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "/usr/bin/cd /tmp"
+      },
+      {
+        "type": "cmd",
+        "line": "/usr/local/bin/hint --help"
+      },
+      {
+        "type": "cmd",
+        "line": "/usr/bin/[ 1 -eq 1 ]; echo $?"
+      }
+    ]
+  }
+}

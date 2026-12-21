@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "name": "liste-code-de-sortie",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "true; false"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "command_run",
+          "name": "false"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "false; true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "true"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "false && true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "false"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "true || false"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "true"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent || true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: absent: No such file or directory",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: absent: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "foo; true"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "false;"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "false"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "true; false"
+      },
+      {
+        "type": "cmd",
+        "line": "false; true"
+      },
+      {
+        "type": "cmd",
+        "line": "false && true"
+      },
+      {
+        "type": "cmd",
+        "line": "true || false"
+      },
+      {
+        "type": "cmd",
+        "line": "cat absent || true"
+      },
+      {
+        "type": "cmd",
+        "line": "foo; true"
+      },
+      {
+        "type": "cmd",
+        "line": "false;"
+      }
+    ]
+  }
+}

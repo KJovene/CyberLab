@@ -1,0 +1,379 @@
+{
+  "version": 1,
+  "name": "surveille-pendant-un-script-arrete",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "a.sh",
+        "content": "echo 10.10.0.10 > ~/rapport.txt\nset -e\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/a.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "scripts/a.sh: line 2: (CyberLab) « set -e » n'est pas simulé dans un script : le script s'arrête.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "scripts/a.sh: line 2: (CyberLab) « set -e » n'est pas simulé dans un script : le script s'arrête."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport-script"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "b.sh",
+        "content": "echo 10.10.0.10 > ~/rapport.txt\nfor i in {1..2000}; do :; done\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/b.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de mots produits par les accolades limité à 1000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de mots produits par les accolades limité à 1000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "c.sh",
+        "content": "echo 10.10.0.10 > ~/rapport.txt\nfor i in {1..999} a b; do :; done\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/c.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": ":"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_matched",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/rapport.txt",
+          "check": "rapport"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "d.sh",
+        "content": "exit 1\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/d.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "exit"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh",
+          "user": "recrue"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "a.sh",
+        "content": "echo 10.10.0.10 > ~/rapport.txt\nset -e\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/a.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "b.sh",
+        "content": "echo 10.10.0.10 > ~/rapport.txt\nfor i in {1..2000}; do :; done\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/b.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "c.sh",
+        "content": "echo 10.10.0.10 > ~/rapport.txt\nfor i in {1..999} a b; do :; done\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/c.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "d.sh",
+        "content": "exit 1\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/d.sh"
+      }
+    ]
+  }
+}

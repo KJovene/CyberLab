@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "name": "su-reussi",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "admin",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami; pwd; id"
+      },
+      "output": {
+        "stdout": "admin\n/home/recrue\nuid=1001(admin) gid=1001(admin) groups=1001(admin),4(adm),1004(projet)\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "admin\n/home/recrue\nuid=1001(admin) gid=1001(admin) groups=1001(admin),4(adm),1004(projet)\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        },
+        {
+          "type": "command_run",
+          "name": "pwd"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /srv/partage/secret.txt"
+      },
+      "output": {
+        "stdout": "texte confidentiel\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "texte confidentiel\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/partage/secret.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $HOME $USER $LOGNAME $SHELL $PWD"
+      },
+      "output": {
+        "stdout": "/home/admin admin admin /bin/bash /home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/admin admin admin /bin/bash /home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd; pwd"
+      },
+      "output": {
+        "stdout": "/home/admin\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/home/admin\n"
+          }
+        ]
+      },
+      "prompt": "admin@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "pwd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami; pwd"
+      },
+      "output": {
+        "stdout": "recrue\n/home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "recrue\n/home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        },
+        {
+          "type": "command_run",
+          "name": "pwd"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "Adm1n-pw"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami; pwd; id"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /srv/partage/secret.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $HOME $USER $LOGNAME $SHELL $PWD"
+      },
+      {
+        "type": "cmd",
+        "line": "cd; pwd"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami; pwd"
+      }
+    ]
+  }
+}

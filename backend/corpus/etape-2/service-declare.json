@@ -1,0 +1,326 @@
+{
+  "version": 1,
+  "name": "service-declare",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 9000 10.10.0.2"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE SERVICE\n9000/tcp open  rendu\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE SERVICE\n9000/tcp open  rendu\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.2"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.2",
+          "port": 9000
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -STOP 812; nmap -p 9000 10.10.0.2"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE  SERVICE\n9000/tcp closed unknown\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE  SERVICE\n9000/tcp closed unknown\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.2"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -CONT 812; nmap -p 9000 10.10.0.2"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE SERVICE\n9000/tcp open  rendu\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE SERVICE\n9000/tcp open  rendu\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "port_discovered",
+          "host": "10.10.0.2",
+          "port": 9000
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill 813; ps -u appli"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n    812 ?        00:00:03 rendu\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n    812 ?        00:00:03 rendu\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 813,
+          "command": "/opt/appli/rendu --aide",
+          "signal": "TERM"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -9 812; ps -u appli"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 812,
+          "command": "/opt/appli/rendu --port 9000",
+          "signal": "KILL"
+        },
+        {
+          "type": "service_changed",
+          "host": "10.10.0.2",
+          "service": "rendu",
+          "action": "killed",
+          "state": "failed"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "nmap -p 9000 10.10.0.2"
+      },
+      "output": {
+        "stdout": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE  SERVICE\n9000/tcp closed unknown\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 13:32 UTC\nNmap scan report for kali (10.10.0.2)\nHost is up (0.0014s latency).\nPORT     STATE  SERVICE\n9000/tcp closed unknown\n\nNmap done: 1 IP address (1 host up) scanned in 0.37 seconds\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "nmap"
+        },
+        {
+          "type": "host_discovered",
+          "host": "10.10.0.2"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 9000 10.10.0.2"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -STOP 812; nmap -p 9000 10.10.0.2"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -CONT 812; nmap -p 9000 10.10.0.2"
+      },
+      {
+        "type": "cmd",
+        "line": "kill 813; ps -u appli"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -9 812; ps -u appli"
+      },
+      {
+        "type": "cmd",
+        "line": "nmap -p 9000 10.10.0.2"
+      }
+    ]
+  }
+}

@@ -1,0 +1,257 @@
+{
+  "version": 1,
+  "name": "motif-etoile",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat logs/*.log"
+      },
+      "output": {
+        "stdout": "majuscule\n1\n2\n3\ndeux\nmots\ncrochets\nchaud\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "majuscule\n1\n2\n3\ndeux\nmots\ncrochets\nchaud\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/B2.log"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/a.log"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/b.log"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/deux mots.log"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/x[1].log"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/été.log"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo *"
+      },
+      "output": {
+        "stdout": "a-b bin boucle-a boucle-b casse hotes.txt lien logs mission.txt notes nul preuve.txt raccourci sans-fin.txt t vers-prive vide.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a-b bin boucle-a boucle-b casse hotes.txt lien logs mission.txt notes nul preuve.txt raccourci sans-fin.txt t vers-prive vide.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd logs; echo *"
+      },
+      "output": {
+        "stdout": "B2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "B2.log a.log b.log c.txt deux mots.log x[1].log zèbre.txt été.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo *.log ?.txt ?.*"
+      },
+      "output": {
+        "stdout": "B2.log a.log b.log deux mots.log x[1].log été.log c.txt a.log b.log c.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "B2.log a.log b.log deux mots.log x[1].log été.log c.txt a.log b.log c.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo *.inexistant x*y"
+      },
+      "output": {
+        "stdout": "*.inexistant x*y\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "*.inexistant x*y\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo .*"
+      },
+      "output": {
+        "stdout": ".cache.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ".cache.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo .c* .c?che.log"
+      },
+      "output": {
+        "stdout": ".cache.log .cache.log\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ".cache.log .cache.log\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~/logs$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat logs/*.log"
+      },
+      {
+        "type": "cmd",
+        "line": "echo *"
+      },
+      {
+        "type": "cmd",
+        "line": "cd logs; echo *"
+      },
+      {
+        "type": "cmd",
+        "line": "echo *.log ?.txt ?.*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo *.inexistant x*y"
+      },
+      {
+        "type": "cmd",
+        "line": "echo .*"
+      },
+      {
+        "type": "cmd",
+        "line": "echo .c* .c?che.log"
+      }
+    ]
+  }
+}

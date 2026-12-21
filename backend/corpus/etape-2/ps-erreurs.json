@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "name": "ps-erreurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -u personne"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "error: user name does not exist\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "error: user name does not exist\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1)."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p abc"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "error: process ID list syntax error\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "error: process ID list syntax error\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1)."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "error: list of process IDs must follow -p\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "error: list of process IDs must follow -p\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1)."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -C"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "error: list of command names must follow -C\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "error: list of command names must follow -C\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1)."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -o pid"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "ps: option '-o' non simulée dans CyberLab. Tape « man ps » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: option '-o' non simulée dans CyberLab. Tape « man ps » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps --sort=pid"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "ps: option '--sort=pid' non simulée dans CyberLab. Tape « man ps » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: option '--sort=pid' non simulée dans CyberLab. Tape « man ps » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps z"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "ps: option 'z' non simulée dans CyberLab. Tape « man ps » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: option 'z' non simulée dans CyberLab. Tape « man ps » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -ef -x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "ps: option '-x' non simulée dans CyberLab. Tape « man ps » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: option '-x' non simulée dans CyberLab. Tape « man ps » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps aux1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "ps: option '1' non simulée dans CyberLab. Tape « man ps » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: option '1' non simulée dans CyberLab. Tape « man ps » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps -p ,"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1364 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1364 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "ps -u personne"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p abc"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -C"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -o pid"
+      },
+      {
+        "type": "cmd",
+        "line": "ps --sort=pid"
+      },
+      {
+        "type": "cmd",
+        "line": "ps z"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -ef -x"
+      },
+      {
+        "type": "cmd",
+        "line": "ps aux1"
+      },
+      {
+        "type": "cmd",
+        "line": "ps -p ,"
+      }
+    ]
+  }
+}

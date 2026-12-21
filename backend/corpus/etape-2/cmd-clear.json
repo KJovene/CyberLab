@@ -1,0 +1,304 @@
+{
+  "version": 1,
+  "name": "cmd-clear",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo avant; cat absent; clear; echo apres"
+      },
+      "output": {
+        "stdout": "apres\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": true,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "apres\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "clear"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "clear"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": true,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "clear"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "clear > f; cat -v f"
+      },
+      "output": {
+        "stdout": "^[[H^[[2J^[[3J",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "^[[H^[[2J^[[3J"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "clear"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "clear | cat -v"
+      },
+      "output": {
+        "stdout": "^[[H^[[2J^[[3J",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "^[[H^[[2J^[[3J"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "clear"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "clear -x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "clear: option '-x' non simulée dans CyberLab. Tape « man clear » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "clear: option '-x' non simulée dans CyberLab. Tape « man clear » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "clear"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "clear; clear; foo"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": true,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "foo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a; clear; false"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": true,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "clear"
+        },
+        {
+          "type": "command_run",
+          "name": "false"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "clear 2>/dev/null; echo b"
+      },
+      "output": {
+        "stdout": "b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": true,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "clear"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo avant; cat absent; clear; echo apres"
+      },
+      {
+        "type": "cmd",
+        "line": "clear"
+      },
+      {
+        "type": "cmd",
+        "line": "clear > f; cat -v f"
+      },
+      {
+        "type": "cmd",
+        "line": "clear | cat -v"
+      },
+      {
+        "type": "cmd",
+        "line": "clear -x"
+      },
+      {
+        "type": "cmd",
+        "line": "clear; clear; foo"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a; clear; false"
+      },
+      {
+        "type": "cmd",
+        "line": "clear 2>/dev/null; echo b"
+      }
+    ]
+  }
+}

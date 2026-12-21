@@ -1,0 +1,358 @@
+{
+  "version": 1,
+  "name": "rappel-formes",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo b"
+      },
+      "output": {
+        "stdout": "b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!!"
+      },
+      "output": {
+        "stdout": "b\n",
+        "stderr": "echo b",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo b"
+          },
+          {
+            "stream": "stdout",
+            "text": "b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!1"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "echo a",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo a"
+          },
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!-2 x"
+      },
+      "output": {
+        "stdout": "b x\n",
+        "stderr": "echo b x",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo b x"
+          },
+          {
+            "stream": "stdout",
+            "text": "b x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!ech"
+      },
+      "output": {
+        "stdout": "b x\n",
+        "stderr": "echo b x",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo b x"
+          },
+          {
+            "stream": "stdout",
+            "text": "b x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!99"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: !99: event not found",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!0"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: !0: event not found",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "history"
+      },
+      "output": {
+        "stdout": "    1  echo a\n    2  echo b\n    3  echo b\n    4  echo a\n    5  echo b x\n    6  echo b x\n    7  history\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    1  echo a\n    2  echo b\n    3  echo b\n    4  echo a\n    5  echo b x\n    6  echo b x\n    7  history\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "history"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat !$"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat history\ncat: history: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat history\ncat: history: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo mission.txt"
+      },
+      "output": {
+        "stdout": "mission.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "mission.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat !$"
+      },
+      "output": {
+        "stdout": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\n",
+        "stderr": "cat mission.txt",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat mission.txt"
+          },
+          {
+            "stream": "stdout",
+            "text": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo a"
+      },
+      {
+        "type": "cmd",
+        "line": "echo b"
+      },
+      {
+        "type": "cmd",
+        "line": "echo b"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a"
+      },
+      {
+        "type": "cmd",
+        "line": "echo b x"
+      },
+      {
+        "type": "cmd",
+        "line": "echo b x"
+      },
+      {
+        "type": "cmd",
+        "line": "history"
+      },
+      {
+        "type": "cmd",
+        "line": "cat history"
+      },
+      {
+        "type": "cmd",
+        "line": "echo mission.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt"
+      }
+    ]
+  }
+}

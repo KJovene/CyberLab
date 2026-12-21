@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "name": "var-affectation",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1; echo $X ${X}b \"$X\" '$X' \\$X"
+      },
+      "output": {
+        "stdout": "1 1b 1 $X $X\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1 1b 1 $X $X\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $X$X"
+      },
+      "output": {
+        "stdout": "11\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "11\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Y=$X; X=2; echo $Y$X"
+      },
+      "output": {
+        "stdout": "12\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "12\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "_a1=ok; echo $_a1"
+      },
+      "output": {
+        "stdout": "ok\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ok\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "1a=b"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 1a=b: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 1a=b: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "1a=b"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X =1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: X: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: X: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "X"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X= ; echo [$X]"
+      },
+      "output": {
+        "stdout": "[]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "X=1; echo $X ${X}b \"$X\" '$X' \\$X"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $X$X"
+      },
+      {
+        "type": "cmd",
+        "line": "Y=$X; X=2; echo $Y$X"
+      },
+      {
+        "type": "cmd",
+        "line": "_a1=ok; echo $_a1"
+      },
+      {
+        "type": "cmd",
+        "line": "1a=b"
+      },
+      {
+        "type": "cmd",
+        "line": "X =1"
+      },
+      {
+        "type": "cmd",
+        "line": "X= ; echo [$X]"
+      }
+    ]
+  }
+}

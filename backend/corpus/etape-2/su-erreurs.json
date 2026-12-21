@@ -1,0 +1,397 @@
+{
+  "version": 1,
+  "name": "su-erreurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su personne"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: user personne does not exist or the user entry does not contain all the required fields",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "su: user personne does not exist or the user entry does not contain all the required fields"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) les arguments passés au shell (« su admin x ») ne sont pas simulés : tape « su admin », puis la commande.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) les arguments passés au shell (« su admin x ») ne sont pas simulés : tape « su admin », puis la commande."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su -c id admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: option '-c' non simulée dans CyberLab. Tape « man su » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "su: option '-c' non simulée dans CyberLab. Tape « man su » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su -x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "su: option '-x' non simulée dans CyberLab. Tape « man su » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "su: option '-x' non simulée dans CyberLab. Tape « man su » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a; su admin"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin ».",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin > f"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin ».",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su admin | cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin ».",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=1 su admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin ».",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; do su admin; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin ».",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin »."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(su admin)"
+      },
+      "output": {
+        "stdout": "\n",
+        "stderr": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin ».",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin »."
+          },
+          {
+            "stream": "stdout",
+            "text": "\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami"
+      },
+      "output": {
+        "stdout": "recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su - - admin"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "interrupt"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 130,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su personne"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin x"
+      },
+      {
+        "type": "cmd",
+        "line": "su -c id admin"
+      },
+      {
+        "type": "cmd",
+        "line": "su -x"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a; su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin > f"
+      },
+      {
+        "type": "cmd",
+        "line": "su admin | cat"
+      },
+      {
+        "type": "cmd",
+        "line": "X=1 su admin"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; do su admin; done"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(su admin)"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami"
+      },
+      {
+        "type": "cmd",
+        "line": "su - - admin"
+      },
+      {
+        "type": "interrupt"
+      }
+    ]
+  }
+}

@@ -1,0 +1,427 @@
+{
+  "version": 1,
+  "name": "script-structures-refusees",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "i.sh",
+        "content": "echo a\nif true; then echo b; fi\necho c\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/i.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "w.sh",
+        "content": "while true; do echo x; done\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/w.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "echo a\nsalut() {\n  echo x\n}\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "g.sh",
+        "content": "echo a &\necho b\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/g.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "h.sh",
+        "content": "cat <<FIN\nx\nFIN\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/h.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/i.sh; echo $?"
+      },
+      "output": {
+        "stdout": "a\n2\n",
+        "stderr": "scripts/i.sh: line 2: (CyberLab) le mot-clé « if » n'est pas simulé.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/i.sh: line 2: (CyberLab) le mot-clé « if » n'est pas simulé."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/i.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/i.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/i.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/w.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "scripts/w.sh: line 1: (CyberLab) le mot-clé « while » n'est pas simulé.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "scripts/w.sh: line 1: (CyberLab) le mot-clé « while » n'est pas simulé."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/w.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/w.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/w.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/f.sh"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "scripts/f.sh: line 2: (CyberLab) les fonctions ne sont pas simulées.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/f.sh: line 2: (CyberLab) les fonctions ne sont pas simulées."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/g.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "scripts/g.sh: line 1: (CyberLab) les tâches de fond (&) ne sont pas simulées",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "scripts/g.sh: line 1: (CyberLab) les tâches de fond (&) ne sont pas simulées"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/g.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/g.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/g.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/h.sh; echo $?"
+      },
+      "output": {
+        "stdout": "2\n",
+        "stderr": "bash: scripts/h.sh: line 1: (CyberLab) l'opérateur « << » n'est pas simulé.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: scripts/h.sh: line 1: (CyberLab) l'opérateur « << » n'est pas simulé."
+          },
+          {
+            "stream": "stdout",
+            "text": "2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/h.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/h.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/h.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "i.sh",
+        "content": "echo a\nif true; then echo b; fi\necho c\n"
+      },
+      {
+        "type": "file-write",
+        "path": "w.sh",
+        "content": "while true; do echo x; done\n"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "echo a\nsalut() {\n  echo x\n}\n"
+      },
+      {
+        "type": "file-write",
+        "path": "g.sh",
+        "content": "echo a &\necho b\n"
+      },
+      {
+        "type": "file-write",
+        "path": "h.sh",
+        "content": "cat <<FIN\nx\nFIN\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/i.sh; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/w.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/f.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/g.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/h.sh; echo $?"
+      }
+    ]
+  }
+}

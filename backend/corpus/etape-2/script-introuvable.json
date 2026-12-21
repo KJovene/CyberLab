@@ -1,0 +1,489 @@
+{
+  "version": 1,
+  "name": "script-introuvable",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./absent.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./absent.sh: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./absent.sh: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./absent.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash absent.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: absent.sh: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: absent.sh: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source absent.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: absent.sh: No such file or directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: absent.sh: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash notes"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: notes: Is a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: notes: Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source notes"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: source: notes: is a directory",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: source: notes: is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash bin/modele.sh/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: bin/modele.sh/: Not a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: bin/modele.sh/: Not a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash absent/"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: absent/: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: absent/: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash /srv/secret.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /srv/secret.sh: Permission denied",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /srv/secret.sh: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/srv/secret.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /srv/secret.sh: Permission denied",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /srv/secret.sh: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/srv/secret.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source /srv/secret.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /srv/secret.sh: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /srv/secret.sh: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/binaire"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./bin/binaire: cannot execute binary file: Exec format error",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./bin/binaire: cannot execute binary file: Exec format error"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/binaire"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/binaire"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash bin/binaire"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: bin/binaire: cannot execute binary file",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: bin/binaire: cannot execute binary file"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": ". bin/binaire"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: bin/binaire: cannot execute binary file",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: bin/binaire: cannot execute binary file"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "."
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash ''"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: : Is a directory",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: : Is a directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash vers-prive"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: vers-prive: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: vers-prive: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash boucle-a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: boucle-a: No such file or directory",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: boucle-a: No such file or directory"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "./absent.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash absent.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "source absent.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash notes"
+      },
+      {
+        "type": "cmd",
+        "line": "source notes"
+      },
+      {
+        "type": "cmd",
+        "line": "bash bin/modele.sh/"
+      },
+      {
+        "type": "cmd",
+        "line": "bash absent/"
+      },
+      {
+        "type": "cmd",
+        "line": "bash /srv/secret.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "/srv/secret.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "source /srv/secret.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "./bin/binaire"
+      },
+      {
+        "type": "cmd",
+        "line": "bash bin/binaire"
+      },
+      {
+        "type": "cmd",
+        "line": ". bin/binaire"
+      },
+      {
+        "type": "cmd",
+        "line": "bash ''"
+      },
+      {
+        "type": "cmd",
+        "line": "bash vers-prive"
+      },
+      {
+        "type": "cmd",
+        "line": "bash boucle-a"
+      }
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "ecriture-par-un-lien-protege",
+  "startedAtMs": 1796736720000,
+  "users": {"root":{"uid":0,"gid":0,"groups":[0]},"recrue":{"uid":1000,"gid":1000,"groups":[1000,27]},"admin":{"uid":1001,"gid":1001,"groups":[1001,4,1004]},"stagiaire":{"uid":1002,"gid":1002,"groups":[1002,1004]}},
+  "operations": [
+    {"name":"mkdir","arguments":{"path":"/srv"},"who":"root","atMs":1796736721000,"result":null},
+    {"name":"write","arguments":{"path":"/srv/f","content":"f"},"who":"root","atMs":1796736722000,"result":null},
+    {"name":"symlink","arguments":{"target":"/srv/f","path":"/tmp/l"},"who":"recrue","atMs":1796736723000,"result":null},
+    {"name":"write","arguments":{"path":"/tmp/l","content":"x"},"who":"recrue","atMs":1796736724000,"error":"EACCES"},
+    {"name":"read","arguments":{"path":"/tmp/l"},"who":"recrue","atMs":1796736725000,"result":"f"},
+    {"name":"remove","arguments":{"path":"/tmp/l"},"who":"admin","atMs":1796736726000,"error":"EPERM"},
+    {"name":"symlink","arguments":{"target":"/srv/nouveau","path":"/tmp/m"},"who":"recrue","atMs":1796736727000,"result":null},
+    {"name":"write","arguments":{"path":"/tmp/m","content":"x"},"who":"recrue","atMs":1796736728000,"error":"EACCES"},
+    {"name":"write","arguments":{"path":"/tmp/m","content":"x"},"who":"root","atMs":1796736729000,"result":null},
+    {"name":"lstat","arguments":{"path":"/srv/nouveau"},"who":"root","atMs":1796736730000,"result":{"kind":"file","ino":10,"owner":0,"group":0,"mode":"644","mtimeMs":1796736729000,"size":1,"links":1}},
+    {"name":"touch","arguments":{"path":"/tmp/m"},"who":"recrue","atMs":1796736731000,"error":"EACCES"},
+    {"name":"symlink","arguments":{"target":"/tmp/absent/x","path":"/tmp/n"},"who":"recrue","atMs":1796736732000,"result":null},
+    {"name":"write","arguments":{"path":"/tmp/n","content":""},"who":"recrue","atMs":1796736733000,"error":"ENOENT"}
+  ],
+  "tree": [
+    {"path":"/","kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736721000,"size":4096},
+    {"path":"/dev","kind":"dir","ino":4,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096},
+    {"path":"/dev/null","kind":"file","ino":5,"owner":0,"group":0,"mode":"666","mtimeMs":1796736720000,"size":0},
+    {"path":"/srv","kind":"dir","ino":6,"owner":0,"group":0,"mode":"755","mtimeMs":1796736729000,"size":4096},
+    {"path":"/srv/f","kind":"file","ino":7,"owner":0,"group":0,"mode":"644","mtimeMs":1796736722000,"size":1},
+    {"path":"/srv/nouveau","kind":"file","ino":10,"owner":0,"group":0,"mode":"644","mtimeMs":1796736729000,"size":1},
+    {"path":"/tmp","kind":"dir","ino":3,"owner":0,"group":0,"mode":"1777","mtimeMs":1796736732000,"size":4096},
+    {"path":"/tmp/l","kind":"symlink","ino":8,"owner":1000,"group":1000,"mode":"777","mtimeMs":1796736723000,"size":6,"target":"/srv/f"},
+    {"path":"/tmp/m","kind":"symlink","ino":9,"owner":1000,"group":1000,"mode":"777","mtimeMs":1796736727000,"size":12,"target":"/srv/nouveau"},
+    {"path":"/tmp/n","kind":"symlink","ino":11,"owner":1000,"group":1000,"mode":"777","mtimeMs":1796736732000,"size":13,"target":"/tmp/absent/x"}
+  ]
+}

@@ -1,0 +1,272 @@
+{
+  "version": 1,
+  "name": "boucle-simple",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2 3; do echo n$i; done"
+      },
+      "output": {
+        "stdout": "n1\nn2\nn3\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "n1\nn2\nn3\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for f in logs/*.log; do cat -n \"$f\"; done"
+      },
+      "output": {
+        "stdout": "     1\tmajuscule\n     1\t1\n     2\t2\n     1\t3\n     1\tdeux\n     2\tmots\n     1\tcrochets\n     1\tchaud\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "     1\tmajuscule\n     1\t1\n     2\t2\n     1\t3\n     1\tdeux\n     2\tmots\n     1\tcrochets\n     1\tchaud\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/B2.log"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/a.log"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/b.log"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/deux mots.log"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/x[1].log"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/logs/été.log"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for h in $(cat hotes.txt); do echo \"hôte $h\"; done"
+      },
+      "output": {
+        "stdout": "hôte 10.10.0.10\nhôte 10.10.0.99\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "hôte 10.10.0.10\nhôte 10.10.0.99\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for a in $VIDE; do echo jamais; done; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in; do echo jamais; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..3} x 'y z'; do echo \"<$i>\"; done"
+      },
+      "output": {
+        "stdout": "<1>\n<2>\n<3>\n<x>\n<y z>\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "<1>\n<2>\n<3>\n<x>\n<y z>\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for a do echo $a; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "for i in 1 2 3; do echo n$i; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for f in logs/*.log; do cat -n \"$f\"; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for h in $(cat hotes.txt); do echo \"hôte $h\"; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for a in $VIDE; do echo jamais; done; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in; do echo jamais; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..3} x 'y z'; do echo \"<$i>\"; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for a do echo $a; done"
+      }
+    ]
+  }
+}

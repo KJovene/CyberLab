@@ -16,10 +16,18 @@ pub enum VfsError {
     NoSpaceLeft,
     /// `EACCES`
     PermissionDenied,
+    /// `EPERM`
+    NotPermitted,
     /// `ELOOP`
     TooManyLinks,
     /// `ENAMETOOLONG`
     NameTooLong,
+    /// `ENOTEMPTY`
+    DirectoryNotEmpty,
+    /// `EINVAL`
+    InvalidArgument,
+    /// `EBUSY`
+    Busy,
 }
 
 impl VfsError {
@@ -32,8 +40,12 @@ impl VfsError {
             Self::AlreadyExists => "File exists",
             Self::NoSpaceLeft => "No space left on device",
             Self::PermissionDenied => "Permission denied",
+            Self::NotPermitted => "Operation not permitted",
             Self::TooManyLinks => "Too many levels of symbolic links",
             Self::NameTooLong => "File name too long",
+            Self::DirectoryNotEmpty => "Directory not empty",
+            Self::InvalidArgument => "Invalid argument",
+            Self::Busy => "Device or resource busy",
         }
     }
 }

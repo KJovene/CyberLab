@@ -1,0 +1,298 @@
+{
+  "version": 1,
+  "name": "fichier-enregistre",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "outils/verif.sh",
+        "content": "#!/bin/bash\nfor h in $(cat ~/hotes.txt); do\n  echo \"$h vérifié\"\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/verif.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat scripts/outils/verif.sh"
+      },
+      "output": {
+        "stdout": "#!/bin/bash\nfor h in $(cat ~/hotes.txt); do\n  echo \"$h vérifié\"\ndone\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "#!/bin/bash\nfor h in $(cat ~/hotes.txt); do\n  echo \"$h vérifié\"\ndone\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/verif.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/outils/verif.sh"
+      },
+      "output": {
+        "stdout": "10.10.0.10 vérifié\n10.10.0.99 vérifié\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "10.10.0.10 vérifié\n10.10.0.99 vérifié\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/verif.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/hotes.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/verif.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./scripts/outils/verif.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./scripts/outils/verif.sh: Permission denied",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./scripts/outils/verif.sh: Permission denied"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./scripts/outils/verif.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "test -O scripts/outils/verif.sh; echo $?; echo scripts/*"
+      },
+      "output": {
+        "stdout": "0\nscripts/outils\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\nscripts/outils\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "test"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "outils/autre.sh",
+        "content": "echo é🔑\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/autre.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/outils/autre.sh"
+      },
+      "output": {
+        "stdout": "é🔑\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "é🔑\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/autre.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/autre.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/outils/autre.sh",
+          "user": "recrue"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "outils/verif.sh",
+        "content": "#!/bin/bash\nfor h in $(cat ~/hotes.txt); do\n  echo \"$h vérifié\"\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "cat scripts/outils/verif.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/outils/verif.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "./scripts/outils/verif.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "test -O scripts/outils/verif.sh; echo $?; echo scripts/*"
+      },
+      {
+        "type": "file-write",
+        "path": "outils/autre.sh",
+        "content": "echo é🔑\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/outils/autre.sh"
+      }
+    ]
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "name": "limite-arith-travail",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A=1; B=A; for i in {1..10}; do B=$B+$B; done; C=B; for i in {1..5}; do C=$C+$C; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((B))"
+      },
+      "output": {
+        "stdout": "1024\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1024\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((C)); echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) travail d'évaluation d'une expression $((…)) (caractères analysés, variables comprises) limité à 65536",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) travail d'évaluation d'une expression $((…)) (caractères analysés, variables comprises) limité à 65536"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do : $((B+B+B+B+B+B+B+B)); done; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) travail d'évaluation des expressions $((…)) d'une ligne limité à 1048576",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) travail d'évaluation des expressions $((…)) d'une ligne limité à 1048576"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": ":"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "A=1; B=A; for i in {1..10}; do B=$B+$B; done; C=B; for i in {1..5}; do C=$C+$C; done"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((B))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((C)); echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do : $((B+B+B+B+B+B+B+B)); done; echo jamais"
+      }
+    ]
+  }
+}

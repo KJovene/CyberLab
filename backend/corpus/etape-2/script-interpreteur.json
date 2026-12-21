@@ -1,0 +1,484 @@
+{
+  "version": 1,
+  "name": "script-interpreteur",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/par-sh.sh"
+      },
+      "output": {
+        "stdout": "sh\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "sh\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/par-sh.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/par-sh.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/par-sh.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/par-sh.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/par-env.sh"
+      },
+      "output": {
+        "stdout": "env\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "env\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/par-env.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/par-env.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/par-env.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/par-env.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/sans-entete.sh"
+      },
+      "output": {
+        "stdout": "sans\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "sans\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/sans-entete.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/sans-entete.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/sans-entete.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/sans-entete.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/perl.pl"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./bin/perl.pl: (CyberLab) l'interpréteur « /usr/bin/perl » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./bin/perl.pl: (CyberLab) l'interpréteur « /usr/bin/perl » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/perl.pl"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/perl.pl"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash bin/perl.pl"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bin/perl.pl: line 2: print: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 127,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bin/perl.pl: line 2: print: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/perl.pl",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "print"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/perl.pl",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/options.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./bin/options.sh: (CyberLab) les options de l'interpréteur (« #!/bin/bash -e ») ne sont pas simulées : écris #!/bin/bash seul.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./bin/options.sh: (CyberLab) les options de l'interpréteur (« #!/bin/bash -e ») ne sont pas simulées : écris #!/bin/bash seul."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/options.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/options.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash bin/options.sh"
+      },
+      "output": {
+        "stdout": "options\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "options\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/options.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/options.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo '#!' > bin/modele.sh; ./bin/modele.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./bin/modele.sh: (CyberLab) l'interpréteur «  » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./bin/modele.sh: (CyberLab) l'interpréteur «  » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "./bin/modele.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo '#! /bin/bash' > bin/modele.sh; ./bin/modele.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "./bin/modele.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo '#!/usr/bin/env perl -w' > bin/modele.sh; ./bin/modele.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: ./bin/modele.sh: (CyberLab) l'interpréteur « /usr/bin/env perl -w » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont.",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: ./bin/modele.sh: (CyberLab) l'interpréteur « /usr/bin/env perl -w » n'est pas simulé : seuls #!/bin/bash et #!/bin/sh le sont."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "./bin/modele.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "./bin/par-sh.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "./bin/par-env.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "./bin/sans-entete.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "./bin/perl.pl"
+      },
+      {
+        "type": "cmd",
+        "line": "bash bin/perl.pl"
+      },
+      {
+        "type": "cmd",
+        "line": "./bin/options.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "bash bin/options.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo '#!' > bin/modele.sh; ./bin/modele.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo '#! /bin/bash' > bin/modele.sh; ./bin/modele.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo '#!/usr/bin/env perl -w' > bin/modele.sh; ./bin/modele.sh"
+      }
+    ]
+  }
+}

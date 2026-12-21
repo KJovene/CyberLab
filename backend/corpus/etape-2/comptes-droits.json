@@ -1,0 +1,574 @@
+{
+  "version": 1,
+  "name": "comptes-droits",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /srv/partage/groupe.txt /srv/partage/public.txt"
+      },
+      "output": {
+        "stdout": "texte public\n",
+        "stderr": "cat: /srv/partage/groupe.txt: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /srv/partage/groupe.txt: Permission denied"
+          },
+          {
+            "stream": "stdout",
+            "text": "texte public\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/partage/public.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a > /srv/depot/a; test -G /srv/depot/a; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/srv/depot/a"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "test"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su stagiaire"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "Stage-2026"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "stagiaire@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "stagiaire",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /srv/partage/groupe.txt; cat /srv/partage/secret.txt"
+      },
+      "output": {
+        "stdout": "réservé au projet\n",
+        "stderr": "cat: /srv/partage/secret.txt: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "réservé au projet\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "cat: /srv/partage/secret.txt: Permission denied"
+          }
+        ]
+      },
+      "prompt": "stagiaire@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/partage/groupe.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /home/recrue/mission.txt; cd /home/recrue"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "cat: /home/recrue/mission.txt: Permission denied\nbash: cd: /home/recrue: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "cat: /home/recrue/mission.txt: Permission denied\nbash: cd: /home/recrue: Permission denied"
+          }
+        ]
+      },
+      "prompt": "stagiaire@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo b >> /srv/depot/a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /srv/depot/a: Permission denied",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /srv/depot/a: Permission denied"
+          }
+        ]
+      },
+      "prompt": "stagiaire@kali:/home/recrue$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo c > /srv/depot/c; test -G /srv/depot/c; echo $?"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "stagiaire@kali:/home/recrue$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/srv/depot/c"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "test"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /srv/depot/*"
+      },
+      "output": {
+        "stdout": "a\nc\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\nc\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/depot/a"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/depot/c"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /srv/prive/f /srv/partage/secret.txt /home/admin/notes.txt"
+      },
+      "output": {
+        "stdout": "privé\ntexte confidentiel\nnotes d'admin\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "privé\ntexte confidentiel\nnotes d'admin\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/prive/f"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/partage/secret.txt"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/admin/notes.txt"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo root > /srv/ferme/r; cat /srv/ferme/r"
+      },
+      "output": {
+        "stdout": "root\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "root\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/srv/ferme/r"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/srv/ferme/r"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "/home/recrue/bin/sans-x.sh; /home/recrue/bin/modele.sh"
+      },
+      "output": {
+        "stdout": "modèle\n",
+        "stderr": "bash: /home/recrue/bin/sans-x.sh: Permission denied",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /home/recrue/bin/sans-x.sh: Permission denied"
+          },
+          {
+            "stream": "stdout",
+            "text": "modèle\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "/home/recrue/bin/sans-x.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "root"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "root"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat /srv/partage/groupe.txt /srv/partage/public.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a > /srv/depot/a; test -G /srv/depot/a; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "su stagiaire"
+      },
+      {
+        "type": "cmd",
+        "line": "Stage-2026"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /srv/partage/groupe.txt; cat /srv/partage/secret.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /home/recrue/mission.txt; cd /home/recrue"
+      },
+      {
+        "type": "cmd",
+        "line": "echo b >> /srv/depot/a"
+      },
+      {
+        "type": "cmd",
+        "line": "echo c > /srv/depot/c; test -G /srv/depot/c; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /srv/depot/*"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /srv/prive/f /srv/partage/secret.txt /home/admin/notes.txt"
+      },
+      {
+        "type": "cmd",
+        "line": "echo root > /srv/ferme/r; cat /srv/ferme/r"
+      },
+      {
+        "type": "cmd",
+        "line": "/home/recrue/bin/sans-x.sh; /home/recrue/bin/modele.sh"
+      }
+    ]
+  }
+}

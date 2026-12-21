@@ -1,0 +1,186 @@
+use super::*;
+use crate::vfs::{Author, FILE_MODE, Permissions, WriteMode};
+
+fn host_with(accounts: impl IntoIterator<Item = Account>, files: &[(&str, &str)]) -> World {
+    let mut machine = HostBuilder::new("10.10.0.10", "web01", "Linux");
+    for (path, content) in files {
+        machine = machine.file(*path, *content);
+    }
+    for account in accounts {
+        machine = machine.account(account);
+    }
+    World::new(SimClock::new(START_MS), player_machine(), vec![machine]).unwrap()
+}
+
+fn web01(world: &World) -> &Host {
+    world.host(world.resolve_host("web01", None).unwrap())
+}
+
+/// Dernières lignes d'un fichier, après celles des comptes du système.
+fn added_lines(host: &Host, path: &str, system: usize) -> Vec<String> {
+    let text = host.read_text(path).unwrap();
+    text.lines().skip(system).map(str::to_owned).collect()
+}
+
+fn permissions_of(host: &Host, path: &str) -> Permissions {
+    let info = host.files().lstat(path, &Credentials::root()).unwrap();
+    info.permissions()
+}
+
+/// Remplace un fichier, comme le ferait root pendant la partie.
+fn rewrite(world: &mut World, path: &str, content: &str) {
+    let id = world.resolve_host("web01", None).unwrap();
+    let author = Author::world(START_MS + 1_000);
+    let files = world.host_mut(id).files_mut();
+    files
+        .write(path, content, WriteMode::Replace, FILE_MODE, &author)
+        .unwrap();
+}
+
+#[test]
+fn les_numeros_imposes_sont_reserves_et_les_groupes_crees_au_besoin() {
+    let world = host_with(
+        [
+            Account::new("lea", "a").with_groups(["projet", "sudo", "projet"]),
+            Account::new("max", "b").with_uid(1000),
+            Account::new("zoe", "c").with_gid(1000),
+            Account::new("appli", "")
+                .with_uid(990)
+                .with_gid(990)
+                .with_home("/opt/appli")
+                .with_shell("/usr/sbin/nologin"),
+            Account::new("root", "R00t").with_groups(["projet"]),
+            Account::new("lea", "double"),
+            Account::new("daemon", "x"),
+        ],
+        &[],
+    );
+    let host = web01(&world);
+    assert_eq!(
+        added_lines(host, "/etc/passwd", 6),
+        [
+            "lea:x:1001:1001:lea,,,:/home/lea:/bin/bash",
+            "max:x:1000:1000:max,,,:/home/max:/bin/bash",
+            "zoe:x:1002:1000:zoe,,,:/home/zoe:/bin/bash",
+            "appli:x:990:990:appli,,,:/opt/appli:/usr/sbin/nologin",
+        ]
+    );
+    assert_eq!(
+        added_lines(host, "/etc/group", 13),
+        [
+            "lea:x:1001:",
+            "max:x:1000:",
+            "appli:x:990:",
+            "projet:x:1003:lea,root",
+        ]
+    );
+    let shadow = host.read_text("/etc/shadow").unwrap();
+    let hash = |user: &str| {
+        let line = shadow.lines().find(|line| line.starts_with(user)).unwrap();
+        line.split(':').nth(1).unwrap().to_owned()
+    };
+    assert!(hash("root").starts_with("$y$j9T$"));
+    assert_eq!(
+        (hash("appli").as_str(), hash("daemon").as_str()),
+        ("!", "*")
+    );
+    let lea = Credentials::new("lea", 1001, 1001, vec![1001, 27, 1003]);
+    assert_eq!(host.users().credentials_of("lea"), Some(lea));
+}
+
+#[test]
+fn un_compte_verrouille_ou_inconnu_n_a_pas_de_mot_de_passe() {
+    let world = host_with([Account::new("lea", "a"), Account::new("appli", "")], &[]);
+    let host = web01(&world);
+    assert_eq!(host.password_of("lea"), Some("a"));
+    assert_eq!(host.password_of("appli"), None);
+    assert_eq!(host.password_of("root"), None);
+    let kali = world.host(world.attacker());
+    assert_eq!(kali.password_of("recrue"), Some("recrue"));
+}
+
+#[test]
+fn le_compte_du_joueur_decrit_par_la_mission_est_garde() {
+    let machine = player_machine().account(Account::new("recrue", "autre"));
+    let world = World::new(SimClock::new(START_MS), machine, vec![]).unwrap();
+    let kali = world.host(world.attacker());
+    assert_eq!(kali.password_of("recrue"), Some("autre"));
+    assert_eq!(world.player().groups(), [1000]);
+}
+
+#[test]
+fn un_dossier_personnel_est_a_son_compte_et_ses_cles_sont_fermees() {
+    let ssh = "/home/deploy/.ssh";
+    let world = host_with(
+        [
+            Account::new("deploy", "x"),
+            Account::new("appli", "").with_home("/opt/appli"),
+            Account::new("root", "y"),
+            Account::new("absent", "z"),
+        ],
+        &[
+            ("/home/deploy/notes.txt", ""),
+            ("/home/deploy/.ssh/authorized_keys", ""),
+            ("/home/deploy/.ssh/id_ed25519", ""),
+            ("/home/deploy/.ssh/id_ed25519.pub", ""),
+            ("/home/deploy/.ssh/config", ""),
+            ("/opt/appli/app.conf", ""),
+            ("/root/flag.txt", ""),
+        ],
+    );
+    let host = web01(&world);
+    let owned = |mode| Permissions::new(1000, 1000, mode);
+    let modes = [
+        ("/home/deploy".to_owned(), 0o750),
+        ("/home/deploy/notes.txt".to_owned(), 0o644),
+        (ssh.to_owned(), 0o700),
+        (format!("{ssh}/authorized_keys"), 0o600),
+        (format!("{ssh}/id_ed25519"), 0o600),
+        (format!("{ssh}/id_ed25519.pub"), 0o644),
+        (format!("{ssh}/config"), 0o644),
+    ];
+    for (path, mode) in modes {
+        assert_eq!(permissions_of(host, &path), owned(mode), "{path}");
+    }
+    let of_root = |mode| Permissions::new(0, 0, mode);
+    assert_eq!(permissions_of(host, "/opt/appli/app.conf"), of_root(0o644));
+    assert_eq!(permissions_of(host, "/root/flag.txt"), of_root(0o644));
+    assert_eq!(permissions_of(host, "/root"), of_root(0o700));
+    let absent = host.files().lstat("/home/absent", &Credentials::root());
+    assert_eq!(absent, Err(VfsError::NotFound));
+}
+
+#[test]
+fn les_noms_viennent_des_fichiers_de_comptes_sinon_les_numeros() {
+    let world = host_with([Account::new("lea", "a")], &[]);
+    let users = web01(&world).users();
+    assert_eq!(users.user_name(1000), "lea");
+    assert_eq!(users.user_name(4242), "4242");
+    assert_eq!(users.group_name(42), "shadow");
+    assert_eq!(users.group_name(4242), "4242");
+    let lea = users.find_user("lea").unwrap();
+    let described = (lea.name(), lea.uid(), lea.home(), lea.shell());
+    assert_eq!(described, ("lea", 1000, "/home/lea", "/bin/bash"));
+    assert_eq!(users.find_group("sudo").map(Group::gid), Some(27));
+    assert!(users.find_user("max").is_none() && users.find_group("max").is_none());
+}
+
+#[test]
+fn les_fichiers_de_comptes_sont_relus_quand_ils_changent() {
+    let mut world = host_with([Account::new("lea", "a")], &[]);
+    let passwd = "lea:x:0:0::/tmp:/bin/sh\nmax:x:7:8:::\nmal formée\ntrop:x:4294967296:0:::\n";
+    rewrite(&mut world, "/etc/passwd", passwd);
+    rewrite(&mut world, "/etc/group", "lea:x:0:\nx:x:9:max,,lea\n");
+    let users = web01(&world).users();
+    let lea = Credentials::new("lea", 0, 0, vec![0, 9]);
+    assert_eq!(users.credentials_of("lea"), Some(lea));
+    let max = Credentials::new("max", 7, 8, vec![8, 9]);
+    assert_eq!(users.credentials_of("max"), Some(max));
+    assert_eq!(users.credentials_of("trop"), None);
+    assert_eq!(users.credentials_of("root"), Some(Credentials::root()));
+
+    let id = world.resolve_host("web01", None).unwrap();
+    let files = world.host_mut(id).files_mut();
+    files.remove("/etc/passwd", &Author::world(0)).unwrap();
+    assert_eq!(web01(&world).users().credentials_of("lea"), None);
+}

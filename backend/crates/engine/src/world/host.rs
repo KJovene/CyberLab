@@ -2,9 +2,8 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::rc::Rc;
 
-use super::accounts::{Account, UserDatabase};
 use super::disk_setup::DiskSetup;
-use super::{Service, WorldError};
+use super::{Account, Service, UserDatabase, WorldError};
 use crate::vfs::{Credentials, Vfs};
 
 /// Désigne une machine de son monde.
@@ -19,6 +18,7 @@ pub struct Host {
     is_up: bool,
     files: Vfs,
     services: Vec<Rc<dyn Service>>,
+    accounts: Vec<Account>,
 }
 
 impl Host {
@@ -42,6 +42,10 @@ impl Host {
         &self.files
     }
 
+    pub fn files_mut(&mut self) -> &mut Vfs {
+        &mut self.files
+    }
+
     pub fn services(&self) -> &[Rc<dyn Service>] {
         &self.services
     }
@@ -56,9 +60,17 @@ impl Host {
         self.files.read(path, &Credentials::root()).ok()
     }
 
-    /// Identité d'un utilisateur, telle que la décrivent `/etc/passwd` et `/etc/group`.
-    pub fn credentials_of(&self, user: &str) -> Option<Credentials> {
-        UserDatabase::read_from(&self.files).credentials_of(user)
+    /// Utilisateurs et groupes décrits par `/etc/passwd` et `/etc/group`. Ces fichiers sont relus à chaque appel,
+    /// car le joueur peut les changer : garde le résultat le temps d'une commande.
+    pub fn users(&self) -> UserDatabase {
+        UserDatabase::read_from(&self.files)
+    }
+
+    /// Mot de passe d'un compte ; `None` s'il n'existe pas ou s'il est verrouillé. Changer `/etc/shadow` n'y change
+    /// rien : il ne contient que des empreintes factices.
+    pub fn password_of(&self, user: &str) -> Option<&str> {
+        let account = self.accounts.iter().find(|account| account.user() == user);
+        account?.password()
     }
 }
 
@@ -118,9 +130,22 @@ impl HostBuilder {
         self
     }
 
-    pub(super) fn account(mut self, account: Account) -> Self {
+    /// Compte de la machine. Son dossier personnel lui appartient s'il existe : un dossier vide se déclare avec
+    /// [`HostBuilder::directory`].
+    pub fn account(mut self, account: Account) -> Self {
         self.accounts.push(account);
         self
+    }
+
+    /// Ajoute le compte du joueur, sauf si la mission l'a déjà décrit.
+    pub(super) fn with_player(self) -> Self {
+        let player = Account::player();
+        let is_known = |account: &Account| account.user() == player.user();
+        if self.accounts.iter().any(is_known) {
+            self
+        } else {
+            self.account(player)
+        }
     }
 
     pub(super) fn build(self, created_at_ms: i64) -> Result<Host, WorldError> {
@@ -139,6 +164,7 @@ impl HostBuilder {
             os: self.os,
             is_up: self.is_up,
             services: self.services,
+            accounts: self.accounts,
         })
     }
 

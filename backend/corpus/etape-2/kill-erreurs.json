@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "name": "kill-erreurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -9"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill abc"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: abc: arguments must be process or job IDs",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: abc: arguments must be process or job IDs"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -XYZ 1355"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: XYZ: invalid signal specification",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: XYZ: invalid signal specification"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -99 1355"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: 99: invalid signal specification",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: 99: invalid signal specification"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -s"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: -s: option requires an argument\nkill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: -s: option requires an argument\nkill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -s ABC 1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: ABC: invalid signal specification",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: ABC: invalid signal specification"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -n KILL 1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: KILL: invalid signal specification",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: KILL: invalid signal specification"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill 0"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: (0) - (CyberLab) les groupes de processus (0 ou numéro négatif) ne sont pas simulés",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: (0) - (CyberLab) les groupes de processus (0 ou numéro négatif) ne sont pas simulés"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -- -1355"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: (-1355) - (CyberLab) les groupes de processus (0 ou numéro négatif) ne sont pas simulés",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: (-1355) - (CyberLab) les groupes de processus (0 ou numéro négatif) ne sont pas simulés"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill %1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: %1: no such job",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: %1: no such job"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill 1355 abc 99999 812"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: abc: arguments must be process or job IDs\nbash: kill: (99999) - No such process\nbash: kill: (812) - Operation not permitted",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: abc: arguments must be process or job IDs\nbash: kill: (99999) - No such process\nbash: kill: (812) - Operation not permitted"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1355,
+          "command": "tunnel -L 8081",
+          "signal": "TERM"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill ''"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: kill: : arguments must be process or job IDs",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: : arguments must be process or job IDs"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -9 $(echo {1..70})"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: /usr/bin/kill: Argument list too long",
+        "exitCode": 126,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: /usr/bin/kill: Argument list too long"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "kill"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -9"
+      },
+      {
+        "type": "cmd",
+        "line": "kill abc"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -XYZ 1355"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -99 1355"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -s"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -s ABC 1"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -n KILL 1"
+      },
+      {
+        "type": "cmd",
+        "line": "kill 0"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -- -1355"
+      },
+      {
+        "type": "cmd",
+        "line": "kill %1"
+      },
+      {
+        "type": "cmd",
+        "line": "kill 1355 abc 99999 812"
+      },
+      {
+        "type": "cmd",
+        "line": "kill ''"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -9 $(echo {1..70})"
+      }
+    ]
+  }
+}

@@ -1,0 +1,257 @@
+{
+  "version": 1,
+  "name": "cmd-echo-echappements",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -e 'a\\cb'; echo suite"
+      },
+      "output": {
+        "stdout": "asuite\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "asuite\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -e '\\0101\\101\\x41\\u00e9\\U0001F511'"
+      },
+      "output": {
+        "stdout": "A\\101Aé🔑\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "A\\101Aé🔑\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -e '\\a\\b\\e\\f\\r\\v' | cat -v"
+      },
+      "output": {
+        "stdout": "^G^H^[^L^M^K\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "^G^H^[^L^M^K\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -e 'a\\' '\\q\\\"'"
+      },
+      "output": {
+        "stdout": "a\\ \\q\\\"\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\\ \\q\\\"\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -e '\\x' '\\xzz' '\\u'"
+      },
+      "output": {
+        "stdout": "\\x \\xzz \\u\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "\\x \\xzz \\u\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -e '\\0' | cat -v"
+      },
+      "output": {
+        "stdout": "^@\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "^@\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $'\\t'x\"\\t\"'\\t'"
+      },
+      "output": {
+        "stdout": "\tx\\t\\t\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "\tx\\t\\t\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo -e '\\0400\\xff'"
+      },
+      "output": {
+        "stdout": "\u0000ÿ\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "\u0000ÿ\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo -e 'a\\cb'; echo suite"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -e '\\0101\\101\\x41\\u00e9\\U0001F511'"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -e '\\a\\b\\e\\f\\r\\v' | cat -v"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -e 'a\\' '\\q\\\"'"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -e '\\x' '\\xzz' '\\u'"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -e '\\0' | cat -v"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $'\\t'x\"\\t\"'\\t'"
+      },
+      {
+        "type": "cmd",
+        "line": "echo -e '\\0400\\xff'"
+      }
+    ]
+  }
+}

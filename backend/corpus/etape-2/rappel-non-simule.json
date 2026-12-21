@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "name": "rappel-non-simule",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo a"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!!:1"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) les désignateurs « !!:… » de l'historique ne sont pas simulés",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!#"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) la forme « !# » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!?ech?"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) la forme « !? » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!^"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) la forme « !^ » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!*"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) la forme « !* » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!{x}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) la forme « !{ » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!%"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) la forme « !% » de l'historique n'est pas simulée : seuls !!, !n, !-n, !texte et !$ le sont",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "^a^b"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) la substitution rapide « ^ancien^nouveau » n'est pas simulée",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!ech:p"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) les désignateurs « !ech:… » de l'historique ne sont pas simulés",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "!! : x"
+      },
+      "output": {
+        "stdout": "a : x\n",
+        "stderr": "echo a : x",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "echo a : x"
+          },
+          {
+            "stream": "stdout",
+            "text": "a : x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo a"
+      },
+      {
+        "type": "cmd",
+        "line": "echo a : x"
+      }
+    ]
+  }
+}

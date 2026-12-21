@@ -1,0 +1,446 @@
+{
+  "version": 1,
+  "name": "script-imbrique",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "dedans.sh",
+        "content": "echo dedans $0 $1\nfoo\necho x > /tmp/dedans\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "dehors.sh",
+        "content": "bash scripts/dedans.sh 1\nsource scripts/dedans.sh 2\necho y > /tmp/dehors\n./bin/modele.sh\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dehors.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/dehors.sh a; echo z > /tmp/z"
+      },
+      "output": {
+        "stdout": "dedans scripts/dedans.sh 1\ndedans scripts/dehors.sh 2\nmodèle\n",
+        "stderr": "scripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.\nscripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "dedans scripts/dedans.sh 1\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          },
+          {
+            "stream": "stdout",
+            "text": "dedans scripts/dehors.sh 2\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          },
+          {
+            "stream": "stdout",
+            "text": "modèle\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dehors.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dehors.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/tmp/dedans"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/tmp/dedans"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/tmp/dehors"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "./bin/modele.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dehors.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/tmp/z"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/dehors.sh"
+      },
+      "output": {
+        "stdout": "dedans scripts/dedans.sh 1\ndedans bash 2\nmodèle\n",
+        "stderr": "scripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.\nscripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "dedans scripts/dedans.sh 1\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          },
+          {
+            "stream": "stdout",
+            "text": "dedans bash 2\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/dedans.sh: line 2: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles."
+          },
+          {
+            "stream": "stdout",
+            "text": "modèle\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dehors.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dehors.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/tmp/dedans"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/tmp/dedans"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dedans.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/tmp/dehors"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "./bin/modele.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/dehors.sh",
+          "user": "recrue"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "dedans.sh",
+        "content": "echo dedans $0 $1\nfoo\necho x > /tmp/dedans\n"
+      },
+      {
+        "type": "file-write",
+        "path": "dehors.sh",
+        "content": "bash scripts/dedans.sh 1\nsource scripts/dedans.sh 2\necho y > /tmp/dehors\n./bin/modele.sh\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/dehors.sh a; echo z > /tmp/z"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/dehors.sh"
+      }
+    ]
+  }
+}

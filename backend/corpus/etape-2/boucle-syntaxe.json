@@ -1,0 +1,339 @@
+{
+  "version": 1,
+  "name": "boucle-syntaxe",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `newline'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error: unexpected end of file",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error: unexpected end of file",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 2; do"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error: unexpected end of file",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; do echo a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error: unexpected end of file",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; do; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `;'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `done'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for 1a in 1; do echo; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: `1a': not a valid identifier",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for \"i\" in 1; do echo $i; done"
+      },
+      "output": {
+        "stdout": "1\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; do echo a; done echo b"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `echo'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1 do echo a; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `done'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `done'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "do"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `do'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in a; do echo $i; done; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `done'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in (a); do echo; done"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `('",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in 1; do echo a; done > "
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: syntax error near unexpected token `newline'",
+        "exitCode": 2,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "for"
+      },
+      {
+        "type": "cmd",
+        "line": "for i"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 2; do"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; do echo a"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; do; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for 1a in 1; do echo; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for \"i\" in 1; do echo $i; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; do echo a; done echo b"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1 do echo a; done"
+      },
+      {
+        "type": "cmd",
+        "line": "done"
+      },
+      {
+        "type": "cmd",
+        "line": "do"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in a; do echo $i; done; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in (a); do echo; done"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in 1; do echo a; done > "
+      }
+    ]
+  }
+}

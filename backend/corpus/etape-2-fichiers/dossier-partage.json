@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "dossier-partage",
+  "startedAtMs": 1796736720000,
+  "users": {"root":{"uid":0,"gid":0,"groups":[0]},"recrue":{"uid":1000,"gid":1000,"groups":[1000,27]},"admin":{"uid":1001,"gid":1001,"groups":[1001,4,1004]},"stagiaire":{"uid":1002,"gid":1002,"groups":[1002,1004]}},
+  "operations": [
+    {"name":"write","arguments":{"path":"/tmp/a","content":"a","mode":"666"},"who":"admin","atMs":1796736721000,"result":null},
+    {"name":"write","arguments":{"path":"/tmp/a","content":"écrit par recrue"},"who":"recrue","atMs":1796736722000,"result":null},
+    {"name":"remove","arguments":{"path":"/tmp/a"},"who":"recrue","atMs":1796736723000,"error":"EPERM"},
+    {"name":"stat","arguments":{"path":"/tmp/a"},"who":"admin","atMs":1796736724000,"result":{"kind":"file","ino":6,"owner":1001,"group":1001,"mode":"666","mtimeMs":1796736722000,"size":17,"links":1}},
+    {"name":"mkdir","arguments":{"path":"/tmp/d","mode":"777"},"who":"admin","atMs":1796736725000,"result":null},
+    {"name":"rmdir","arguments":{"path":"/tmp/d"},"who":"recrue","atMs":1796736726000,"error":"EPERM"},
+    {"name":"write","arguments":{"path":"/tmp/d/r","content":"r"},"who":"recrue","atMs":1796736727000,"result":null},
+    {"name":"remove","arguments":{"path":"/tmp/d/r"},"who":"admin","atMs":1796736728000,"result":null},
+    {"name":"rmdir","arguments":{"path":"/tmp/d"},"who":"admin","atMs":1796736729000,"result":null},
+    {"name":"remove","arguments":{"path":"/tmp/a"},"who":"admin","atMs":1796736730000,"result":null},
+    {"name":"chown","arguments":{"path":"/tmp","owner":1000,"group":1000},"who":"root","atMs":1796736731000,"result":null},
+    {"name":"write","arguments":{"path":"/tmp/b","content":""},"who":"admin","atMs":1796736732000,"result":null},
+    {"name":"remove","arguments":{"path":"/tmp/b"},"who":"recrue","atMs":1796736733000,"result":null}
+  ],
+  "tree": [
+    {"path":"/","kind":"dir","ino":2,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096},
+    {"path":"/dev","kind":"dir","ino":4,"owner":0,"group":0,"mode":"755","mtimeMs":1796736720000,"size":4096},
+    {"path":"/dev/null","kind":"file","ino":5,"owner":0,"group":0,"mode":"666","mtimeMs":1796736720000,"size":0},
+    {"path":"/tmp","kind":"dir","ino":3,"owner":1000,"group":1000,"mode":"1777","mtimeMs":1796736733000,"size":4096}
+  ]
+}

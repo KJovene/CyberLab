@@ -1,0 +1,388 @@
+{
+  "version": 1,
+  "name": "sudo-sans-mot-de-passe",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo cat /var/log/journal.log | cat -n"
+      },
+      "output": {
+        "stdout": "     1\tligne 1\n     2\tligne 2\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "     1\tligne 1\n     2\tligne 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/var/log/journal.log"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for f in /var/log/journal.log; do sudo cat $f; done; echo ok"
+      },
+      "output": {
+        "stdout": "ligne 1\nligne 2\nok\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "ligne 1\nligne 2\nok\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/var/log/journal.log"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(sudo id -u)"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo id > f; cat f"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo cat /var/log/prive.log"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          }
+        ],
+        "masked": true
+      },
+      "prompt": "[sudo] password for recrue: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "recrue"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "Sorry, user recrue is not allowed to execute '/usr/bin/cat /var/log/prive.log' as root on kali.",
+        "exitCode": 1,
+        "clear": false
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo cat /etc/shadow; echo fin"
+      },
+      "output": {
+        "stdout": "root:$y$j9T$xGAZFOM3ZmDz0m1TKG5TLQ$LuUdT4MxLWnB8iHVO813r0yhneGhLut36K77Ee/Jlms:20432:0:99999:7:::\ndaemon:*:20432:0:99999:7:::\nbin:*:20432:0:99999:7:::\nsys:*:20432:0:99999:7:::\nwww-data:*:20432:0:99999:7:::\nnobody:*:20432:0:99999:7:::\nadmin:$y$j9T$Mw7poYhJkAEjdIYbhwszsg$HWe3TuqhX8R9si3jMOJ9JcKbJoC13.Vd6UB/QENNFaW:20432:0:99999:7:::\nstagiaire:$y$j9T$8krtugzhecqLHoCHvUaj86$3mExVOIBZenvKeznO0nXHkcnjMQ19kLdqg5ZisrVb4I:20432:0:99999:7:::\nappli:!:20432:0:99999:7:::\nfantome:$y$j9T$3mKpdOuh38V3.mJJQutZRW$uAbVWczZ0wi1z.yTzAanScHfmMDn4MUfJAUr3kE1Mgd:20432:0:99999:7:::\nrecrue:$y$j9T$biG/5OGBr4JjQ8JXgi3L/k$r8E7Tq6xLGXxuyXl8Onp50yhnemBr8dJsK7dEOF3/Wc:20432:0:99999:7:::\nfin\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "root:$y$j9T$xGAZFOM3ZmDz0m1TKG5TLQ$LuUdT4MxLWnB8iHVO813r0yhneGhLut36K77Ee/Jlms:20432:0:99999:7:::\ndaemon:*:20432:0:99999:7:::\nbin:*:20432:0:99999:7:::\nsys:*:20432:0:99999:7:::\nwww-data:*:20432:0:99999:7:::\nnobody:*:20432:0:99999:7:::\nadmin:$y$j9T$Mw7poYhJkAEjdIYbhwszsg$HWe3TuqhX8R9si3jMOJ9JcKbJoC13.Vd6UB/QENNFaW:20432:0:99999:7:::\nstagiaire:$y$j9T$8krtugzhecqLHoCHvUaj86$3mExVOIBZenvKeznO0nXHkcnjMQ19kLdqg5ZisrVb4I:20432:0:99999:7:::\nappli:!:20432:0:99999:7:::\nfantome:$y$j9T$3mKpdOuh38V3.mJJQutZRW$uAbVWczZ0wi1z.yTzAanScHfmMDn4MUfJAUr3kE1Mgd:20432:0:99999:7:::\nrecrue:$y$j9T$biG/5OGBr4JjQ8JXgi3L/k$r8E7Tq6xLGXxuyXl8Onp50yhnemBr8dJsK7dEOF3/Wc:20432:0:99999:7:::\nfin\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/shadow"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "sudo id"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo cat /var/log/journal.log | cat -n"
+      },
+      {
+        "type": "cmd",
+        "line": "for f in /var/log/journal.log; do sudo cat $f; done; echo ok"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(sudo id -u)"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo id > f; cat f"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo cat /var/log/prive.log"
+      },
+      {
+        "type": "cmd",
+        "line": "recrue"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo cat /etc/shadow; echo fin"
+      }
+    ]
+  }
+}

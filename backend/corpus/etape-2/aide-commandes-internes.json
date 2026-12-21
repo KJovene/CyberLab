@@ -1,0 +1,417 @@
+{
+  "version": 1,
+  "name": "aide-commandes-internes",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cd --help"
+      },
+      "output": {
+        "stdout": "cd: cd [chemin] | cd -\n    Change de répertoire courant.\n\n    cd change le répertoire courant : le dossier où tes commandes\n    travaillent. Un chemin qui commence par / part de la racine ;\n    sinon, il part du dossier courant. .. désigne le dossier parent et\n    ~ ton dossier personnel.\n\n    Tape « man cd » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "cd: cd [chemin] | cd -\n    Change de répertoire courant.\n\n    cd change le répertoire courant : le dossier où tes commandes\n    travaillent. Un chemin qui commence par / part de la racine ;\n    sinon, il part du dossier courant. .. désigne le dossier parent et\n    ~ ton dossier personnel.\n\n    Tape « man cd » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export --help"
+      },
+      "output": {
+        "stdout": "export: export nom[=valeur]... | export [-p]\n    Exporte des variables (visibles par env et les programmes lancés).\n\n    export rend une variable visible par les programmes lancés depuis\n    le shell (env la montre). Une variable créée par NOM=valeur reste\n    propre au shell tant qu'elle n'est pas exportée. Sans argument,\n    export liste les variables exportées (au format declare -x).\n\n    Tape « man export » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "export: export nom[=valeur]... | export [-p]\n    Exporte des variables (visibles par env et les programmes lancés).\n\n    export rend une variable visible par les programmes lancés depuis\n    le shell (env la montre). Une variable créée par NOM=valeur reste\n    propre au shell tant qu'elle n'est pas exportée. Sans argument,\n    export liste les variables exportées (au format declare -x).\n\n    Tape « man export » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset --help"
+      },
+      "output": {
+        "stdout": "unset: unset [-v] nom...\n    Supprime des variables.\n\n    unset supprime une variable du shell, et de l'environnement si\n    elle était exportée.\n\n    Tape « man unset » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "unset: unset [-v] nom...\n    Supprime des variables.\n\n    unset supprime une variable du shell, et de l'environnement si\n    elle était exportée.\n\n    Tape « man unset » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "set --help"
+      },
+      "output": {
+        "stdout": "set: set\n    Options du shell (non simulé).\n\n    Dans bash, set liste toutes les variables ou change les options du\n    shell (set -e, set -x…). Ce n'est pas simulé dans CyberLab : tape\n    env pour voir les variables exportées, ou echo $NOM pour une\n    variable.\n\n    Tape « man set » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "set: set\n    Options du shell (non simulé).\n\n    Dans bash, set liste toutes les variables ou change les options du\n    shell (set -e, set -x…). Ce n'est pas simulé dans CyberLab : tape\n    env pour voir les variables exportées, ou echo $NOM pour une\n    variable.\n\n    Tape « man set » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "set"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "umask --help"
+      },
+      "output": {
+        "stdout": "umask: umask [-S] [masque]\n    Affiche ou change le masque des droits des nouveaux fichiers.\n\n    Les fichiers que tu crées partent des droits 666 (et les dossiers\n    de 777), moins les bits du masque. Avec le masque par défaut 022,\n    un nouveau fichier a les droits 644 (rw-r--r--).\n\n    Tape « man umask » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "umask: umask [-S] [masque]\n    Affiche ou change le masque des droits des nouveaux fichiers.\n\n    Les fichiers que tu crées partent des droits 666 (et les dossiers\n    de 777), moins les bits du masque. Avec le masque par défaut 022,\n    un nouveau fichier a les droits 644 (rw-r--r--).\n\n    Tape « man umask » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "umask"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "history --help"
+      },
+      "output": {
+        "stdout": "history: history [n]\n    Affiche les commandes déjà tapées.\n\n    history affiche la liste numérotée des commandes tapées pendant\n    cette session ; avec un nombre n, seulement les n dernières. La\n    flèche du haut du clavier rappelle aussi les commandes\n    précédentes.\n\n    Tape « man history » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "history: history [n]\n    Affiche les commandes déjà tapées.\n\n    history affiche la liste numérotée des commandes tapées pendant\n    cette session ; avec un nombre n, seulement les n dernières. La\n    flèche du haut du clavier rappelle aussi les commandes\n    précédentes.\n\n    Tape « man history » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "history"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type --help"
+      },
+      "output": {
+        "stdout": "type: type [-tapPf] nom...\n    Indique comment le shell comprend un nom : mot-clé, commande\n    interne ou programme.\n\n    type dit comment le shell comprend un nom : un mot-clé (for), une\n    commande interne (cd, echo) ou un programme, avec son chemin.\n\n    Tape « man type » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "type: type [-tapPf] nom...\n    Indique comment le shell comprend un nom : mot-clé, commande\n    interne ou programme.\n\n    type dit comment le shell comprend un nom : un mot-clé (for), une\n    commande interne (cd, echo) ou un programme, avec son chemin.\n\n    Tape « man type » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "type"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit --help"
+      },
+      "output": {
+        "stdout": "exit: exit [code]\n    Ferme le shell courant (session ssh, su) et revient au précédent.\n\n    exit quitte le shell courant. Après une connexion ssh, il ferme la\n    session sur la machine distante et te ramène sur la machine d'où\n    tu t'étais connecté (l'invite change). Après su ou sudo -i, il te\n    rend ton identité d'avant.\n\n    Tape « man exit » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit: exit [code]\n    Ferme le shell courant (session ssh, su) et revient au précédent.\n\n    exit quitte le shell courant. Après une connexion ssh, il ferme la\n    session sur la machine distante et te ramène sur la machine d'où\n    tu t'étais connecté (l'invite change). Après su ou sudo -i, il te\n    rend ton identité d'avant.\n\n    Tape « man exit » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source --help"
+      },
+      "output": {
+        "stdout": "source: source fichier [argument...]\n    Exécute les commandes d'un fichier dans le shell courant.\n\n    source lit et exécute les commandes du fichier dans le shell\n    courant, comme si tu les tapais : contrairement à « bash\n    fichier », les variables définies et les cd faits par le fichier\n    restent après. Un exit dans le fichier ferme le shell courant (ta\n    session ssh ou su).\n\n    Tape « man source » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "source: source fichier [argument...]\n    Exécute les commandes d'un fichier dans le shell courant.\n\n    source lit et exécute les commandes du fichier dans le shell\n    courant, comme si tu les tapais : contrairement à « bash\n    fichier », les variables définies et les cd faits par le fichier\n    restent après. Un exit dans le fichier ferme le shell courant (ta\n    session ssh ou su).\n\n    Tape « man source » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": ". --help"
+      },
+      "output": {
+        "stdout": ".: . fichier [argument...]\n    Comme source.\n\n    . lit et exécute les commandes du fichier dans le shell courant,\n    comme si tu les tapais : contrairement à « bash fichier », les\n    variables définies et les cd faits par le fichier restent après.\n    Un exit dans le fichier ferme le shell courant (ta session ssh ou\n    su).\n\n    Tape « man . » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": ".: . fichier [argument...]\n    Comme source.\n\n    . lit et exécute les commandes du fichier dans le shell courant,\n    comme si tu les tapais : contrairement à « bash fichier », les\n    variables définies et les cd faits par le fichier restent après.\n    Un exit dans le fichier ferme le shell courant (ta session ssh ou\n    su).\n\n    Tape « man . » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "."
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "pwd --help"
+      },
+      "output": {
+        "stdout": "pwd: pwd\n    Affiche le répertoire courant.\n\n    pwd affiche le chemin complet du dossier où tu te trouves (le\n    répertoire courant). L'invite en montre souvent une version\n    courte : ~ désigne ton dossier personnel.\n\n    Tape « man pwd » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "pwd: pwd\n    Affiche le répertoire courant.\n\n    pwd affiche le chemin complet du dossier où tu te trouves (le\n    répertoire courant). L'invite en montre souvent une version\n    courte : ~ désigne ton dossier personnel.\n\n    Tape « man pwd » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "pwd"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf --help"
+      },
+      "output": {
+        "stdout": "printf: printf format [argument...]\n    Affiche du texte mis en forme (%s, %d, %x…).\n\n    printf affiche du texte selon un modèle. Chaque % du format est\n    remplacé par l'argument suivant ; le format est réutilisé tant\n    qu'il reste des arguments. Il n'ajoute pas de retour à la ligne :\n    écris \\n dans le format.\n\n    Tape « man printf » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "printf: printf format [argument...]\n    Affiche du texte mis en forme (%s, %d, %x…).\n\n    printf affiche du texte selon un modèle. Chaque % du format est\n    remplacé par l'argument suivant ; le format est réutilisé tant\n    qu'il reste des arguments. Il n'ajoute pas de retour à la ligne :\n    écris \\n dans le format.\n\n    Tape « man printf » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill --help"
+      },
+      "output": {
+        "stdout": "kill: kill [-signal] pid... | kill -s signal pid... | kill -l\n    Envoie un signal à un processus (par défaut : demande d'arrêt,\n    TERM).\n\n    kill envoie un signal à un processus, désigné par son numéro (PID,\n    donné par ps). Par défaut, c'est SIGTERM (15), une demande polie\n    d'arrêt ; SIGKILL (-9) arrête de force. Tu ne peux viser que tes\n    propres processus ; root peut viser tous ceux de la machine.\n\n    Tape « man kill » pour la page complète.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "kill: kill [-signal] pid... | kill -s signal pid... | kill -l\n    Envoie un signal à un processus (par défaut : demande d'arrêt,\n    TERM).\n\n    kill envoie un signal à un processus, désigné par son numéro (PID,\n    donné par ps). Par défaut, c'est SIGTERM (15), une demande polie\n    d'arrêt ; SIGKILL (-9) arrête de force. Tu ne peux viser que tes\n    propres processus ; root peut viser tous ceux de la machine.\n\n    Tape « man kill » pour la page complète.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cd --help"
+      },
+      {
+        "type": "cmd",
+        "line": "export --help"
+      },
+      {
+        "type": "cmd",
+        "line": "unset --help"
+      },
+      {
+        "type": "cmd",
+        "line": "set --help"
+      },
+      {
+        "type": "cmd",
+        "line": "umask --help"
+      },
+      {
+        "type": "cmd",
+        "line": "history --help"
+      },
+      {
+        "type": "cmd",
+        "line": "type --help"
+      },
+      {
+        "type": "cmd",
+        "line": "exit --help"
+      },
+      {
+        "type": "cmd",
+        "line": "source --help"
+      },
+      {
+        "type": "cmd",
+        "line": ". --help"
+      },
+      {
+        "type": "cmd",
+        "line": "pwd --help"
+      },
+      {
+        "type": "cmd",
+        "line": "printf --help"
+      },
+      {
+        "type": "cmd",
+        "line": "kill --help"
+      }
+    ]
+  }
+}

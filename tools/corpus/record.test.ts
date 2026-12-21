@@ -8,9 +8,11 @@ import { lex, type Token } from "@/engine/shell/lexer";
 import { MAX_COMMAND_LENGTH } from "@/lib/limits";
 import { getMission } from "@/missions";
 import { RunActionsSchema } from "@/server/progress";
-import { checkCorpus, CORPUS_DIR, recordScenario, serializeCorpusFile } from "./record";
+import { STAGE1_COMMANDS } from "./ported";
+import { checkCorpus, corpusFolder, recordScenario, serializeCorpusFile } from "./record";
 import { SCENARIOS, UNKNOWN_COMMANDS } from "./scenarios";
 
+const CORPUS_DIR = corpusFolder("etape-1");
 const files = SCENARIOS.map(recordScenario);
 const fileOf = (name: string) => files.find((f) => f.name === name)!;
 
@@ -108,7 +110,7 @@ describe("enregistrement", () => {
 });
 
 describe("fichiers de backend/corpus/etape-1", () => {
-  it("sont à jour (sinon : npm run corpus)", () => {
+  it("sont à jour, comme ceux de l'étape 2 (sinon : npm run corpus)", () => {
     expect(checkCorpus()).toEqual([]);
   });
 
@@ -198,9 +200,8 @@ describe("portée des scénarios (étape 1)", () => {
 
   it("commandes portées seulement, plus des noms inconnus déclarés", () => {
     const names = new Set(allLines.map(commandName).filter((n) => n !== null));
-    const ported = ["cat", "nmap", "curl", "submit", "hint"];
-    expect([...names].filter((n) => !ported.includes(n) && !UNKNOWN_COMMANDS.includes(n))).toEqual([]);
-    for (const n of ported) expect(names, n).toContain(n);
+    expect([...names].filter((n) => !STAGE1_COMMANDS.includes(n) && !UNKNOWN_COMMANDS.includes(n))).toEqual([]);
+    for (const n of STAGE1_COMMANDS) expect(names, n).toContain(n);
     for (const n of UNKNOWN_COMMANDS) expect(names, n).toContain(n);
   });
 
@@ -210,7 +211,7 @@ describe("portée des scénarios (étape 1)", () => {
   });
 
   it("couvre les cas demandés : aide, inconnue, ligne vide, accents, emoji, indices, flags", () => {
-    for (const c of ["cat", "nmap", "curl", "submit", "hint"]) expect(allLines).toContain(`${c} --help`);
+    for (const c of STAGE1_COMMANDS) expect(allLines).toContain(`${c} --help`);
     expect(allLines).toContain("");
     expect(allLines.some((l) => /[éèàç]/.test(l))).toBe(true);
     expect(allLines.some((l) => /\p{Extended_Pictographic}/u.test(l))).toBe(true);

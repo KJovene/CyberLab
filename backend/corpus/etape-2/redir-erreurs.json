@@ -1,0 +1,410 @@
+{
+  "version": 1,
+  "name": "redir-erreurs",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent 2> e; cat e"
+      },
+      "output": {
+        "stdout": "cat: absent: No such file or directory\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "cat: absent: No such file or directory\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/e"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/e"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat autre 2>> e; cat e"
+      },
+      "output": {
+        "stdout": "cat: absent: No such file or directory\ncat: autre: No such file or directory\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "cat: absent: No such file or directory\ncat: autre: No such file or directory\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/e"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/e"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt absent > f 2>&1; cat f"
+      },
+      "output": {
+        "stdout": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/f"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent mission.txt &> g; cat g"
+      },
+      "output": {
+        "stdout": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/g"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/g"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo suite &>> g; cat g"
+      },
+      "output": {
+        "stdout": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\nsuite\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\nsuite\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/g"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/g"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat mission.txt absent >& h; cat h"
+      },
+      "output": {
+        "stdout": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Bienvenue dans le monde d'essai.\nLis cette consigne, puis explore.\ncat: absent: No such file or directory\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/h"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/mission.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/h"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo erreur >&2"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "erreur",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "erreur"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat absent 2>&1"
+      },
+      "output": {
+        "stdout": "cat: absent: No such file or directory\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "cat: absent: No such file or directory\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "foo 2> e; cat e"
+      },
+      "output": {
+        "stdout": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "bash: foo: command not found\n(CyberLab) Tape « help » pour voir les commandes disponibles.\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/e"
+        },
+        {
+          "type": "command_run",
+          "name": "foo"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/e"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "cat absent 2> e; cat e"
+      },
+      {
+        "type": "cmd",
+        "line": "cat autre 2>> e; cat e"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt absent > f 2>&1; cat f"
+      },
+      {
+        "type": "cmd",
+        "line": "cat absent mission.txt &> g; cat g"
+      },
+      {
+        "type": "cmd",
+        "line": "echo suite &>> g; cat g"
+      },
+      {
+        "type": "cmd",
+        "line": "cat mission.txt absent >& h; cat h"
+      },
+      {
+        "type": "cmd",
+        "line": "echo erreur >&2"
+      },
+      {
+        "type": "cmd",
+        "line": "cat absent 2>&1"
+      },
+      {
+        "type": "cmd",
+        "line": "foo 2> e; cat e"
+      }
+    ]
+  }
+}

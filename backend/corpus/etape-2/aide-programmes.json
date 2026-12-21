@@ -1,0 +1,330 @@
+{
+  "version": 1,
+  "name": "aide-programmes",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  bash fichier [argument...]\n  bash -c commandes [nom [argument...]]\nExécute un script (fichier de commandes du shell).\nTape « man bash » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  bash fichier [argument...]\n  bash -c commandes [nom [argument...]]\nExécute un script (fichier de commandes du shell).\nTape « man bash » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sh --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  sh fichier [argument...]\n  sh -c commandes [nom [argument...]]\nExécute un script, comme bash.\nTape « man sh » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  sh fichier [argument...]\n  sh -c commandes [nom [argument...]]\nExécute un script, comme bash.\nTape « man sh » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  su [-] [utilisateur]\nOuvre un shell sous l'identité d'un autre utilisateur (mot de passe\ndemandé).\nTape « man su » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  su [-] [utilisateur]\nOuvre un shell sous l'identité d'un autre utilisateur (mot de passe\ndemandé).\nTape « man su » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  sudo [-u utilisateur] commande [argument...]\n  sudo -l | -i | -s | -k\nExécute une commande en tant que root (ou un autre utilisateur), selon\n/etc/sudoers.\nTape « man sudo » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  sudo [-u utilisateur] commande [argument...]\n  sudo -l | -i | -s | -k\nExécute une commande en tant que root (ou un autre utilisateur), selon\n/etc/sudoers.\nTape « man sudo » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "ps --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  ps aux\n  ps -ef\n  ps [-e] [-f] [-u utilisateur] [-p numéros] [-C nom]\nListe les processus de la machine (ps aux, ps -ef).\nTape « man ps » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  ps aux\n  ps -ef\n  ps [-e] [-f] [-u utilisateur] [-p numéros] [-C nom]\nListe les processus de la machine (ps aux, ps -ef).\nTape « man ps » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  id [-u|-g|-G] [-n] [utilisateur]\nAffiche ton identité (uid, gid, groupes).\nTape « man id » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  id [-u|-g|-G] [-n] [utilisateur]\nAffiche ton identité (uid, gid, groupes).\nTape « man id » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "whoami --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  whoami\nAffiche ton nom d'utilisateur.\nTape « man whoami » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  whoami\nAffiche ton nom d'utilisateur.\nTape « man whoami » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "whoami"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "which --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  which [-a] commande...\nIndique quel programme sera lancé pour une commande (chemin dans\nPATH).\nTape « man which » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  which [-a] commande...\nIndique quel programme sera lancé pour une commande (chemin dans\nPATH).\nTape « man which » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "clear --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  clear\nEfface l'écran du terminal.\nTape « man clear » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  clear\nEfface l'écran du terminal.\nTape « man clear » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "clear"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "env --help"
+      },
+      "output": {
+        "stdout": "Utilisation :\n  env\nAffiche les variables d'environnement (exportées).\nTape « man env » pour la page complète (options et exemples).\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "Utilisation :\n  env\nAffiche les variables d'environnement (exportées).\nTape « man env » pour la page complète (options et exemples).\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "env"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "bash --help"
+      },
+      {
+        "type": "cmd",
+        "line": "sh --help"
+      },
+      {
+        "type": "cmd",
+        "line": "su --help"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo --help"
+      },
+      {
+        "type": "cmd",
+        "line": "ps --help"
+      },
+      {
+        "type": "cmd",
+        "line": "id --help"
+      },
+      {
+        "type": "cmd",
+        "line": "whoami --help"
+      },
+      {
+        "type": "cmd",
+        "line": "which --help"
+      },
+      {
+        "type": "cmd",
+        "line": "clear --help"
+      },
+      {
+        "type": "cmd",
+        "line": "env --help"
+      }
+    ]
+  }
+}

@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "name": "cmd-type",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type cd echo cat for"
+      },
+      "output": {
+        "stdout": "cd is a shell builtin\necho is a shell builtin\ncat is /usr/bin/cat\nfor is a shell keyword\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "cd is a shell builtin\necho is a shell builtin\ncat is /usr/bin/cat\nfor is a shell keyword\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "type"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -t if cd cat outil absent"
+      },
+      "output": {
+        "stdout": "keyword\nbuiltin\nfile\nfile\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "keyword\nbuiltin\nfile\nfile\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -a echo cat true"
+      },
+      "output": {
+        "stdout": "echo is a shell builtin\necho is /usr/bin/echo\necho is /bin/echo\ncat is /usr/bin/cat\ncat is /bin/cat\ntrue is a shell builtin\ntrue is /usr/bin/true\ntrue is /bin/true\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "echo is a shell builtin\necho is /usr/bin/echo\necho is /bin/echo\ncat is /usr/bin/cat\ncat is /bin/cat\ntrue is a shell builtin\ntrue is /usr/bin/true\ntrue is /bin/true\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -p cat cd; echo $?"
+      },
+      "output": {
+        "stdout": "/usr/bin/cat\n0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/usr/bin/cat\n0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -P echo; echo $?"
+      },
+      "output": {
+        "stdout": "/usr/bin/echo\n0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "/usr/bin/echo\n0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "type"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type absent"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: type: absent: not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: type: absent: not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "type"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -x cat"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: type: -x: invalid option\ntype: usage: type [-afptP] name [name ...]",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: type: -x: invalid option\ntype: usage: type [-afptP] name [name ...]"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type outil /usr/bin/cat ./bin/modele.sh bin/sans-x.sh"
+      },
+      "output": {
+        "stdout": "outil is /usr/local/bin/outil\n/usr/bin/cat is /usr/bin/cat\n./bin/modele.sh is ./bin/modele.sh\n",
+        "stderr": "bash: type: bin/sans-x.sh: not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: type: bin/sans-x.sh: not found"
+          },
+          {
+            "stream": "stdout",
+            "text": "outil is /usr/local/bin/outil\n/usr/bin/cat is /usr/bin/cat\n./bin/modele.sh is ./bin/modele.sh\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -- -x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: type: -x: not found",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: type: -x: not found"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type -f cd"
+      },
+      "output": {
+        "stdout": "cd is a shell builtin\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "cd is a shell builtin\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "type read '[' source bash"
+      },
+      "output": {
+        "stdout": "read is a shell builtin\n[ is a shell builtin\nsource is a shell builtin\nbash is /usr/bin/bash\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "read is a shell builtin\n[ is a shell builtin\nsource is a shell builtin\nbash is /usr/bin/bash\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "type cd echo cat for"
+      },
+      {
+        "type": "cmd",
+        "line": "type -t if cd cat outil absent"
+      },
+      {
+        "type": "cmd",
+        "line": "type -a echo cat true"
+      },
+      {
+        "type": "cmd",
+        "line": "type -p cat cd; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "type -P echo; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "type absent"
+      },
+      {
+        "type": "cmd",
+        "line": "type -x cat"
+      },
+      {
+        "type": "cmd",
+        "line": "type outil /usr/bin/cat ./bin/modele.sh bin/sans-x.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "type"
+      },
+      {
+        "type": "cmd",
+        "line": "type -- -x"
+      },
+      {
+        "type": "cmd",
+        "line": "type -f cd"
+      },
+      {
+        "type": "cmd",
+        "line": "type read '[' source bash"
+      }
+    ]
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "name": "ordre-des-developpements",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='{a,b}'; echo $A"
+      },
+      "output": {
+        "stdout": "{a,b}\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "{a,b}\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='*.txt'; echo $A \"$A\""
+      },
+      "output": {
+        "stdout": "hotes.txt mission.txt preuve.txt sans-fin.txt vide.txt *.txt\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "hotes.txt mission.txt preuve.txt sans-fin.txt vide.txt *.txt\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='$HOME'; echo $A"
+      },
+      "output": {
+        "stdout": "$HOME\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "$HOME\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='~'; echo $A"
+      },
+      "output": {
+        "stdout": "~\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "~\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='a;b'; echo $A"
+      },
+      "output": {
+        "stdout": "a;b\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a;b\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='|'; echo a $A cat"
+      },
+      "output": {
+        "stdout": "a | cat\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a | cat\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='echo x'; $A y"
+      },
+      "output": {
+        "stdout": "x y\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "x y\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A='# non'; echo $A # oui"
+      },
+      "output": {
+        "stdout": "# non\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "# non\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "A='{a,b}'; echo $A"
+      },
+      {
+        "type": "cmd",
+        "line": "A='*.txt'; echo $A \"$A\""
+      },
+      {
+        "type": "cmd",
+        "line": "A='$HOME'; echo $A"
+      },
+      {
+        "type": "cmd",
+        "line": "A='~'; echo $A"
+      },
+      {
+        "type": "cmd",
+        "line": "A='a;b'; echo $A"
+      },
+      {
+        "type": "cmd",
+        "line": "A='|'; echo a $A cat"
+      },
+      {
+        "type": "cmd",
+        "line": "A='echo x'; $A y"
+      },
+      {
+        "type": "cmd",
+        "line": "A='# non'; echo $A # oui"
+      }
+    ]
+  }
+}

@@ -1,58 +1,42 @@
-use std::collections::BTreeMap;
+use std::cell::Cell;
 
 use super::arena::{NodeArena, NodeId};
+use super::content::Directory;
 use super::node::NodeContent;
-use super::walk::FinalLink;
-use super::{Credentials, NodeInfo, NodeKind, Permissions, VfsError, path};
-
-/// Taille maximale d'un fichier, en caractères Unicode (le moteur TypeScript compte en unités UTF-16).
-pub(super) const MAX_FILE_SIZE: u64 = 256 * 1024;
-/// Place d'une machine, en caractères : contenu des fichiers et cibles des liens.
-pub(super) const MAX_TOTAL_SIZE: u64 = 4 * 1024 * 1024;
-/// Fichiers, dossiers et liens d'une machine, au plus (racine non comptée).
-pub(super) const MAX_NODES: usize = 10_000;
-
-const DIRECTORY_MODE: u32 = 0o755;
-const FILE_MODE: u32 = 0o644;
-const LINK_MODE: u32 = 0o777;
+use super::write::DIRECTORY_MODE;
+use super::{Credentials, FinalLink, NodeInfo, NodeKind, Permissions, VfsError, path};
 
 /// Système de fichiers d'une machine.
 ///
-/// Les lectures se font sous une identité donnée. Les écritures sont celles du monde : elles ont les droits
-/// de root, et ce qu'elles créent prend le propriétaire et le groupe de son dossier.
-///
-/// Les chemins attendus sont absolus : voir [`Vfs::resolve`].
+/// Une lecture se fait sous une identité donnée ; une écriture, au nom d'un [`Author`](super::Author), qui dit
+/// aussi quand. Les chemins attendus sont absolus : voir [`Vfs::resolve`].
 #[derive(Debug)]
 pub struct Vfs {
-    nodes: NodeArena,
+    pub(super) nodes: NodeArena,
     /// Place occupée, en caractères.
-    used: u64,
-    /// Date donnée aux nœuds créés.
-    created_at_ms: i64,
+    pub(super) used: u64,
+    /// Composants de chemin parcourus. Une `Cell`, car une lecture compte aussi, sans rien changer au disque.
+    steps: Cell<u64>,
 }
 
 impl Vfs {
     /// Machine neuve : `/tmp` et `/dev/null` seulement.
     pub fn new(created_at_ms: i64) -> Self {
         let owned_by_root = |mode| Permissions::new(0, 0, mode);
-        let directory = || NodeContent::Directory(BTreeMap::new());
+        let directory = || NodeContent::Directory(Directory::default());
         let mut nodes = NodeArena::new(owned_by_root(DIRECTORY_MODE), created_at_ms);
         let mut add = |parent, name: &str, mode, content| {
-            nodes.add_child(
-                parent,
-                name.to_owned(),
-                owned_by_root(mode),
-                created_at_ms,
-                content,
-            )
+            let permissions = owned_by_root(mode);
+            nodes.create_child(parent, name.to_owned(), permissions, created_at_ms, content)
         };
         add(NodeArena::ROOT, "tmp", 0o1777, directory());
-        let dev = add(NodeArena::ROOT, "dev", DIRECTORY_MODE, directory());
-        add(dev, "null", 0o666, NodeContent::NullDevice);
+        if let Some(dev) = add(NodeArena::ROOT, "dev", DIRECTORY_MODE, directory()) {
+            add(dev, "null", 0o666, NodeContent::NullDevice);
+        }
         Self {
             nodes,
             used: 0,
-            created_at_ms,
+            steps: Cell::new(0),
         }
     }
 
@@ -68,7 +52,7 @@ impl Vfs {
             return Err(VfsError::PermissionDenied);
         }
         match node.content() {
-            NodeContent::File(text) => Ok(text),
+            NodeContent::File(file) => Ok(file.text()),
             NodeContent::NullDevice => Ok(""),
             NodeContent::Directory(_) => Err(VfsError::IsADirectory),
             NodeContent::Symlink(_) => Err(VfsError::NotFound),
@@ -97,6 +81,34 @@ impl Vfs {
         Ok(self.nodes.get(id).info())
     }
 
+    /// Chemin d'un nœud existant, sans lien symbolique ni `.` ni `..`.
+    pub fn real_path(&self, path: &str, who: &Credentials) -> Result<String, VfsError> {
+        let id = self.find(path, who, FinalLink::Follow)?;
+        Ok(self.nodes.path_of(id))
+    }
+
+    /// Chemin actuel du nœud qui porte le numéro `ino` ; `None` s'il n'existe plus.
+    pub fn path_of(&self, ino: u64) -> Option<String> {
+        self.nodes.find(ino).map(|id| self.nodes.path_of(id))
+    }
+
+    /// Chemins d'un nœud et de tout ce qu'il contient : un dossier avant son contenu, noms triés, liens non
+    /// suivis. Sans contrôle de droits.
+    pub fn tree(&self, path: &str) -> Result<Vec<String>, VfsError> {
+        let mut paths = Vec::new();
+        let mut pending: Vec<(NodeId, String)> = vec![(self.find_as_root(path)?, path.to_owned())];
+        while let Some((id, path)) = pending.pop() {
+            let children = self.nodes.get(id).children().into_iter().flatten();
+            pending.extend(
+                children
+                    .rev()
+                    .map(|(name, child)| (*child, path::join(&path, name))),
+            );
+            paths.push(path);
+        }
+        Ok(paths)
+    }
+
     /// Refuse un opérande écrit avec un `/` final (`f/`) s'il existe sans être un dossier. `path` est
     /// l'opérande résolu ; s'il est introuvable, l'erreur viendra de l'opération elle-même.
     pub fn check_trailing_slash(
@@ -105,133 +117,37 @@ impl Vfs {
         path: &str,
         who: &Credentials,
     ) -> Result<(), VfsError> {
+        if !operand.ends_with('/') || path == "/" {
+            return Ok(());
+        }
         match self.stat(path, who) {
-            Ok(info) if operand.ends_with('/') && info.kind() != NodeKind::Directory => {
-                Err(VfsError::NotADirectory)
-            }
+            Ok(info) if info.kind() != NodeKind::Directory => Err(VfsError::NotADirectory),
             _ => Ok(()),
         }
     }
 
-    /// Écrit un fichier, créé s'il n'existe pas ; un fichier existant garde ses droits.
-    pub fn write(&mut self, path: &str, content: &str) -> Result<(), VfsError> {
-        let location = self.locate(path, &Credentials::root(), FinalLink::Follow)?;
-        let existing = location.node.map(|id| (id, self.nodes.get(id).content()));
-        let previous = match existing {
-            Some((_, NodeContent::NullDevice)) => return Ok(()),
-            Some((id, NodeContent::File(text))) => Some((id, character_count(text))),
-            Some(_) => return Err(VfsError::IsADirectory),
-            None => None,
-        };
-        let size = character_count(content);
-        if size > MAX_FILE_SIZE {
-            return Err(VfsError::NoSpaceLeft);
-        }
-        let content = NodeContent::File(content.to_owned());
-        let Some((id, previous_size)) = previous else {
-            return self.create(location.parent, location.name, FILE_MODE, content);
-        };
-        self.occupy(previous_size, size)?;
-        *self.nodes.get_mut(id).content_mut() = content;
-        Ok(())
+    /// Place occupée, en caractères : contenu des fichiers et cibles des liens.
+    pub fn used_space(&self) -> u64 {
+        self.used
     }
 
-    /// Crée les dossiers manquants d'un chemin (`mkdir -p`).
-    pub fn create_directories(&mut self, path: &str) -> Result<(), VfsError> {
-        let root = Credentials::root();
-        let mut walked = String::new();
-        let mut names = path::components(path).peekable();
-        while let Some(name) = names.next() {
-            walked.push('/');
-            walked.push_str(name);
-            let location = self.locate(&walked, &root, FinalLink::Keep)?;
-            if location.node.is_none() {
-                let content = NodeContent::Directory(BTreeMap::new());
-                self.create(location.parent, location.name, DIRECTORY_MODE, content)?;
-                continue;
-            }
-            match self.stat(&walked, &root) {
-                Ok(info) if info.kind() == NodeKind::Directory => {}
-                Ok(_) if names.peek().is_some() => return Err(VfsError::NotADirectory),
-                // `NotFound` : lien cassé, dont le nom est pris.
-                Ok(_) | Err(VfsError::NotFound) => return Err(VfsError::AlreadyExists),
-                Err(error) => return Err(error),
-            }
-        }
-        Ok(())
+    /// Nombre de fichiers, de dossiers et de liens, racine non comptée.
+    pub fn node_count(&self) -> u64 {
+        self.nodes.count()
     }
 
-    /// Crée à `path` un lien symbolique vers `target`.
-    pub fn symlink(&mut self, target: &str, path: &str) -> Result<(), VfsError> {
-        path::check_path_length(target)?;
-        let location = self.locate(path, &Credentials::root(), FinalLink::Keep)?;
-        if location.node.is_some() {
-            return Err(VfsError::AlreadyExists);
-        }
-        let content = NodeContent::Symlink(target.to_owned());
-        self.create(location.parent, location.name, LINK_MODE, content)
+    /// Composants de chemin parcourus depuis la création du disque, liens suivis compris : un chemin profond
+    /// coûte à chaque accès. L'écart entre deux lectures de ce compteur mesure le travail fait entre elles.
+    pub fn steps(&self) -> u64 {
+        self.steps.get()
     }
 
-    /// Change le propriétaire, le groupe et le mode d'un nœud, sans suivre un lien final.
-    pub fn set_permissions(
-        &mut self,
-        path: &str,
-        permissions: Permissions,
-    ) -> Result<(), VfsError> {
-        let id = self.find(path, &Credentials::root(), FinalLink::Keep)?;
-        self.nodes.get_mut(id).set_permissions(permissions);
-        Ok(())
+    pub(super) fn count_steps(&self, steps: u64) {
+        self.steps.set(self.steps.get() + steps);
     }
 
-    /// Donne un nœud et tout ce qu'il contient à un propriétaire et à un groupe ; les modes ne changent pas.
-    pub fn assign_tree(&mut self, path: &str, owner: u32, group: u32) -> Result<(), VfsError> {
-        let mut pending = vec![self.find(path, &Credentials::root(), FinalLink::Keep)?];
-        while let Some(id) = pending.pop() {
-            let node = self.nodes.get_mut(id);
-            let mode = node.permissions().mode();
-            node.set_permissions(Permissions::new(owner, group, mode));
-            pending.extend(node.children().into_iter().flat_map(BTreeMap::values));
-        }
-        Ok(())
+    /// Nœud désigné par un chemin, sans contrôle de droits ni lien final suivi.
+    pub(super) fn find_as_root(&self, path: &str) -> Result<NodeId, VfsError> {
+        self.find(path, &Credentials::root(), FinalLink::Keep)
     }
-
-    pub(super) fn nodes(&self) -> &NodeArena {
-        &self.nodes
-    }
-
-    /// Ajoute un nœud à un dossier, au nom du propriétaire de ce dossier, s'il reste de la place.
-    fn create(
-        &mut self,
-        parent: NodeId,
-        name: String,
-        mode: u32,
-        content: NodeContent,
-    ) -> Result<(), VfsError> {
-        if self.nodes.len() > MAX_NODES {
-            return Err(VfsError::NoSpaceLeft);
-        }
-        let size = match &content {
-            NodeContent::File(text) | NodeContent::Symlink(text) => character_count(text),
-            NodeContent::NullDevice | NodeContent::Directory(_) => 0,
-        };
-        self.occupy(0, size)?;
-        let permissions = self.nodes.get(parent).permissions().with_mode(mode);
-        self.nodes
-            .add_child(parent, name, permissions, self.created_at_ms, content);
-        Ok(())
-    }
-
-    /// Remplace `previous` caractères par `size` dans la place occupée.
-    fn occupy(&mut self, previous: u64, size: u64) -> Result<(), VfsError> {
-        let used = self.used - previous + size;
-        if used > MAX_TOTAL_SIZE {
-            return Err(VfsError::NoSpaceLeft);
-        }
-        self.used = used;
-        Ok(())
-    }
-}
-
-fn character_count(text: &str) -> u64 {
-    text.chars().count() as u64
 }

@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "name": "arith-nombres",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((010)) $((0x1F)) $((0XaB)) $((0))"
+      },
+      "output": {
+        "stdout": "8 31 171 0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "8 31 171 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((08))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 08: value too great for base (error token is \"08\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 08: value too great for base (error token is \"08\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((0x))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 0x: value too great for base (error token is \"0x\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 0x: value too great for base (error token is \"0x\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((9223372036854775807+1)) $((9223372036854775808)) $((-9223372036854775808/-1))"
+      },
+      "output": {
+        "stdout": "-9223372036854775808 -9223372036854775808 -9223372036854775808\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "-9223372036854775808 -9223372036854775808 -9223372036854775808\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((99999999999999999999))"
+      },
+      "output": {
+        "stdout": "7766279631452241919\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "7766279631452241919\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((3**40)) $((3**41))"
+      },
+      "output": {
+        "stdout": "-6289078614652622815 -420491770248316829\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "-6289078614652622815 -420491770248316829\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((1.5))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 1.5: syntax error: invalid arithmetic operator (error token is \".5\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 1.5: syntax error: invalid arithmetic operator (error token is \".5\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $((2a))"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: 2a: value too great for base (error token is \"2a\")",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: 2a: value too great for base (error token is \"2a\")"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "echo $((010)) $((0x1F)) $((0XaB)) $((0))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((08))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((0x))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((9223372036854775807+1)) $((9223372036854775808)) $((-9223372036854775808/-1))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((99999999999999999999))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((3**40)) $((3**41))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((1.5))"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $((2a))"
+      }
+    ]
+  }
+}

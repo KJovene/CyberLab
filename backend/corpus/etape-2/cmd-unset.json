@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "name": "cmd-unset",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "A=1; B=2; unset A B; echo [$A$B]"
+      },
+      "output": {
+        "stdout": "[]\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[]\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "export C=1; unset C; env"
+      },
+      "output": {
+        "stdout": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "HOME=/home/recrue\nUSER=recrue\nLOGNAME=recrue\nPWD=/home/recrue\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\nSHELL=/bin/bash\nHOSTNAME=kali\nTERM=xterm-256color\nLANG=C.UTF-8\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "export"
+        },
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "env"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset 1a"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: unset: `1a': not a valid identifier",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: unset: `1a': not a valid identifier"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset absent; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset -v HOME; echo [$HOME] ~"
+      },
+      "output": {
+        "stdout": "[] /home/recrue\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "[] /home/recrue\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset -f x"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "unset: option '-f' non simulée dans CyberLab. Tape « man unset » pour les options disponibles.",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "unset: option '-f' non simulée dans CyberLab. Tape « man unset » pour les options disponibles."
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "unset"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "unset PATH; which cat; cat vide.txt; echo $?"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "which"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/vide.txt"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "A=1; B=2; unset A B; echo [$A$B]"
+      },
+      {
+        "type": "cmd",
+        "line": "export C=1; unset C; env"
+      },
+      {
+        "type": "cmd",
+        "line": "unset 1a"
+      },
+      {
+        "type": "cmd",
+        "line": "unset absent; echo $?"
+      },
+      {
+        "type": "cmd",
+        "line": "unset -v HOME; echo [$HOME] ~"
+      },
+      {
+        "type": "cmd",
+        "line": "unset -f x"
+      },
+      {
+        "type": "cmd",
+        "line": "unset"
+      },
+      {
+        "type": "cmd",
+        "line": "unset PATH; which cat; cat vide.txt; echo $?"
+      }
+    ]
+  }
+}

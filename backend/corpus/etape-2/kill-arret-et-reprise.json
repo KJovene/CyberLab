@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "name": "kill-arret-et-reprise",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -STOP 1355; ps -fp 1355; ps u -p 1355"
+      },
+      "output": {
+        "stdout": "UID          PID    PPID  C STIME TTY          TIME CMD\nrecrue      1355    1310 12 Dec05 ?        08:40:50 tunnel -L 8081\nUSER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nrecrue      1355 12.5  1.2   5000  1200 ?        T    Dec05 520:50 tunnel -L 8081\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "UID          PID    PPID  C STIME TTY          TIME CMD\nrecrue      1355    1310 12 Dec05 ?        08:40:50 tunnel -L 8081\nUSER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nrecrue      1355 12.5  1.2   5000  1200 ?        T    Dec05 520:50 tunnel -L 8081\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -TERM 1355; ps x"
+      },
+      "output": {
+        "stdout": "    PID TTY      STAT   TIME COMMAND\n   1310 ?        R     11:23 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1322 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1355 ?        T    520:50 tunnel -L 8081\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1366 pts/0    R+     0:00 ps x\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY      STAT   TIME COMMAND\n   1310 ?        R     11:23 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1322 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1355 ?        T    520:50 tunnel -L 8081\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1366 pts/0    R+     0:00 ps x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -CONT 1355; ps -p 1355"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1355,
+          "command": "tunnel -L 8081",
+          "signal": "TERM"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -TSTP 1356; ps x"
+      },
+      "output": {
+        "stdout": "    PID TTY      STAT   TIME COMMAND\n   1310 ?        R     11:24 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1322 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1368 pts/0    R+     0:00 ps x\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY      STAT   TIME COMMAND\n   1310 ?        R     11:24 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1322 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1356 pts/3    Ss     0:00 bash\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1368 pts/0    R+     0:00 ps x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -STOP 1356"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -9 1356; ps x"
+      },
+      "output": {
+        "stdout": "    PID TTY      STAT   TIME COMMAND\n   1310 ?        R     11:26 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1322 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1369 pts/0    R+     0:00 ps x\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY      STAT   TIME COMMAND\n   1310 ?        R     11:26 /bin/bash /home/recrue/bin/sauvegarde.sh\n   1322 ?        S      0:00 /usr/local/bin/veilleur --port 7000\n   1362 ?        Sl     0:00 /usr/bin/qterminal\n   1363 pts/0    Ss     0:00 bash\n   1369 pts/0    R+     0:00 ps x\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "process_killed",
+          "host": "10.10.0.2",
+          "pid": 1356,
+          "command": "bash",
+          "signal": "KILL"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "kill -STOP 1310; ps u -p 1310; kill -CONT 1310; ps u -p 1310"
+      },
+      "output": {
+        "stdout": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nrecrue      1310 97.3  0.2  11346  4028 ?        T    13:20  11:27 /bin/bash /home/recrue/bin/sauvegarde.sh\nUSER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nrecrue      1310 97.3  0.2  11346  4028 ?        R    13:20  11:27 /bin/bash /home/recrue/bin/sauvegarde.sh\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nrecrue      1310 97.3  0.2  11346  4028 ?        T    13:20  11:27 /bin/bash /home/recrue/bin/sauvegarde.sh\nUSER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nrecrue      1310 97.3  0.2  11346  4028 ?        R    13:20  11:27 /bin/bash /home/recrue/bin/sauvegarde.sh\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "kill -STOP 1355; ps -fp 1355; ps u -p 1355"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -TERM 1355; ps x"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -CONT 1355; ps -p 1355"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -TSTP 1356; ps x"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -STOP 1356"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -9 1356; ps x"
+      },
+      {
+        "type": "cmd",
+        "line": "kill -STOP 1310; ps u -p 1310; kill -CONT 1310; ps u -p 1310"
+      }
+    ]
+  }
+}

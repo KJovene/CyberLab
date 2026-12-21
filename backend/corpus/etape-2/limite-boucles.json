@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "name": "limite-boucles",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do :; done; echo ok"
+      },
+      "output": {
+        "stdout": "ok\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "ok\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": ":"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..100}; do for j in {1..100}; do :; done; done; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": ":"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..600}; do :; done; for i in {1..600}; do :; done; echo jamais"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $i"
+      },
+      "output": {
+        "stdout": "400\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "400\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $(for i in {1..999}; do :; done; echo a); for i in 1 2; do echo $i; done"
+      },
+      "output": {
+        "stdout": "a\n1\n",
+        "stderr": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n1\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre d'itérations de boucle limité à 1000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": ":"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "for i in {1..1000}; do :; done; echo ok"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..100}; do for j in {1..100}; do :; done; done; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..600}; do :; done; for i in {1..600}; do :; done; echo jamais"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $i"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $(for i in {1..999}; do :; done; echo a); for i in 1 2; do echo $i; done"
+      }
+    ]
+  }
+}

@@ -1,0 +1,592 @@
+{
+  "version": 1,
+  "name": "script-erreur-de-syntaxe",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "a.sh",
+        "content": "echo a\necho )\necho b\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "b.sh",
+        "content": "echo a\necho \"b\necho c\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "c.sh",
+        "content": "echo a\nfor i in 1; do\necho b\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "d.sh",
+        "content": "echo a; echo b; |\necho c\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "e.sh",
+        "content": "for i in 1; do\n  echo $i\n  ;;\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/e.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/a.sh; echo code $?"
+      },
+      "output": {
+        "stdout": "a\ncode 2\n",
+        "stderr": "scripts/a.sh: line 2: syntax error near unexpected token `)'\nscripts/a.sh: line 2: `echo )'",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/a.sh: line 2: syntax error near unexpected token `)'\nscripts/a.sh: line 2: `echo )'"
+          },
+          {
+            "stream": "stdout",
+            "text": "code 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/b.sh; echo code $?"
+      },
+      "output": {
+        "stdout": "a\ncode 2\n",
+        "stderr": "scripts/b.sh: line 2: unexpected EOF while looking for matching `\"'",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/b.sh: line 2: unexpected EOF while looking for matching `\"'"
+          },
+          {
+            "stream": "stdout",
+            "text": "code 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/b.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/c.sh; echo code $?"
+      },
+      "output": {
+        "stdout": "a\ncode 2\n",
+        "stderr": "scripts/c.sh: line 4: syntax error: unexpected end of file",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/c.sh: line 4: syntax error: unexpected end of file"
+          },
+          {
+            "stream": "stdout",
+            "text": "code 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/c.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash scripts/d.sh; echo code $?"
+      },
+      "output": {
+        "stdout": "code 2\n",
+        "stderr": "scripts/d.sh: line 1: syntax error near unexpected token `|'\nscripts/d.sh: line 1: `echo a; echo b; |'",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "scripts/d.sh: line 1: syntax error near unexpected token `|'\nscripts/d.sh: line 1: `echo a; echo b; |'"
+          },
+          {
+            "stream": "stdout",
+            "text": "code 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/d.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/a.sh; echo code $?"
+      },
+      "output": {
+        "stdout": "a\ncode 2\n",
+        "stderr": "bash: scripts/a.sh: line 2: syntax error near unexpected token `)'\nbash: scripts/a.sh: line 2: `echo )'",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: scripts/a.sh: line 2: syntax error near unexpected token `)'\nbash: scripts/a.sh: line 2: `echo )'"
+          },
+          {
+            "stream": "stdout",
+            "text": "code 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "./bin/modele.sh; bash scripts/e.sh; echo code $?"
+      },
+      "output": {
+        "stdout": "modèle\ncode 2\n",
+        "stderr": "scripts/e.sh: line 3: syntax error near unexpected token `;;'\nscripts/e.sh: line 3: `  ;;'",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "modèle\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "scripts/e.sh: line 3: syntax error near unexpected token `;;'\nscripts/e.sh: line 3: `  ;;'"
+          },
+          {
+            "stream": "stdout",
+            "text": "code 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "./bin/modele.sh"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/bin/modele.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/e.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/e.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/e.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "bash < scripts/a.sh"
+      },
+      "output": {
+        "stdout": "a\n",
+        "stderr": "bash: line 2: syntax error near unexpected token `)'\nbash: line 2: `echo )'",
+        "exitCode": 2,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "a\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "bash: line 2: syntax error near unexpected token `)'\nbash: line 2: `echo )'"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/a.sh"
+        },
+        {
+          "type": "command_run",
+          "name": "bash"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "a.sh",
+        "content": "echo a\necho )\necho b\n"
+      },
+      {
+        "type": "file-write",
+        "path": "b.sh",
+        "content": "echo a\necho \"b\necho c\n"
+      },
+      {
+        "type": "file-write",
+        "path": "c.sh",
+        "content": "echo a\nfor i in 1; do\necho b\n"
+      },
+      {
+        "type": "file-write",
+        "path": "d.sh",
+        "content": "echo a; echo b; |\necho c\n"
+      },
+      {
+        "type": "file-write",
+        "path": "e.sh",
+        "content": "for i in 1; do\n  echo $i\n  ;;\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/a.sh; echo code $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/b.sh; echo code $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/c.sh; echo code $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash scripts/d.sh; echo code $?"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/a.sh; echo code $?"
+      },
+      {
+        "type": "cmd",
+        "line": "./bin/modele.sh; bash scripts/e.sh; echo code $?"
+      },
+      {
+        "type": "cmd",
+        "line": "bash < scripts/a.sh"
+      }
+    ]
+  }
+}

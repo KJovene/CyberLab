@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "name": "cmd-printf-entiers",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d %d %d %d\\n' 010 0x1F +5 \"'a\""
+      },
+      "output": {
+        "stdout": "8 31 5 97\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "8 31 5 97\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%u %x %o\\n' -1 -1 -1"
+      },
+      "output": {
+        "stdout": "18446744073709551615 ffffffffffffffff 1777777777777777777777\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "18446744073709551615 ffffffffffffffff 1777777777777777777777\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d\\n' 99999999999999999999"
+      },
+      "output": {
+        "stdout": "9223372036854775807\n",
+        "stderr": "bash: printf: warning: 99999999999999999999: Numerical result out of range",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: warning: 99999999999999999999: Numerical result out of range"
+          },
+          {
+            "stream": "stdout",
+            "text": "9223372036854775807\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d\\n' -99999999999999999999"
+      },
+      "output": {
+        "stdout": "-9223372036854775808\n",
+        "stderr": "bash: printf: warning: -99999999999999999999: Numerical result out of range",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: warning: -99999999999999999999: Numerical result out of range"
+          },
+          {
+            "stream": "stdout",
+            "text": "-9223372036854775808\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%u\\n' 18446744073709551615"
+      },
+      "output": {
+        "stdout": "18446744073709551615\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "18446744073709551615\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d\\n' abc"
+      },
+      "output": {
+        "stdout": "0\n",
+        "stderr": "bash: printf: abc: invalid number",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: abc: invalid number"
+          },
+          {
+            "stream": "stdout",
+            "text": "0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d|%d|%d\\n' 3.5 12abc ''"
+      },
+      "output": {
+        "stdout": "3|12|0\n",
+        "stderr": "bash: printf: 3.5: invalid number\nbash: printf: 12abc: invalid number",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: 3.5: invalid number\nbash: printf: 12abc: invalid number"
+          },
+          {
+            "stream": "stdout",
+            "text": "3|12|0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d\\n' \"'é\" '\"' ' 7'"
+      },
+      "output": {
+        "stdout": "233\n0\n7\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "233\n0\n7\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%i %d\\n' 08 0x"
+      },
+      "output": {
+        "stdout": "8 0\n",
+        "stderr": "bash: printf: 0x: invalid number",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: 0x: invalid number"
+          },
+          {
+            "stream": "stdout",
+            "text": "8 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "printf '%d %d\\n' 1 x 3"
+      },
+      "output": {
+        "stdout": "1 0\n3 0\n",
+        "stderr": "bash: printf: x: invalid number",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: printf: x: invalid number"
+          },
+          {
+            "stream": "stdout",
+            "text": "1 0\n3 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    }
+  ],
+  "final": {
+    "done": 0,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "printf '%d %d %d %d\\n' 010 0x1F +5 \"'a\""
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%u %x %o\\n' -1 -1 -1"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d\\n' 99999999999999999999"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d\\n' -99999999999999999999"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%u\\n' 18446744073709551615"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d\\n' abc"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d|%d|%d\\n' 3.5 12abc ''"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d\\n' \"'é\" '\"' ' 7'"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%i %d\\n' 08 0x"
+      },
+      {
+        "type": "cmd",
+        "line": "printf '%d %d\\n' 1 x 3"
+      }
+    ]
+  }
+}
