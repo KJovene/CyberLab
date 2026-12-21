@@ -5,6 +5,7 @@ use thiserror::Error;
 use crate::domain::{Session, SessionToken, User};
 use crate::ports::{
     Clock, PasswordHasher, SessionRepository, TechnicalError, TokenGenerator, UserRepository,
+    VerificationError,
 };
 
 /// Ouvre une session avec une adresse e-mail et un mot de passe.
@@ -27,8 +28,19 @@ pub enum LoginError {
     /// Compte inconnu ou mauvais mot de passe : rien ne dit lequel des deux.
     #[error("e-mail ou mot de passe incorrect")]
     WrongCredentials,
+    #[error("trop de connexions en attente")]
+    Busy,
     #[error(transparent)]
     Technical(#[from] TechnicalError),
+}
+
+impl From<VerificationError> for LoginError {
+    fn from(error: VerificationError) -> Self {
+        match error {
+            VerificationError::Busy => Self::Busy,
+            VerificationError::Technical(error) => Self::Technical(error),
+        }
+    }
 }
 
 impl Login {
@@ -61,6 +73,7 @@ impl Login {
 
         let token = self.tokens.generate()?;
         let now = self.clock.now();
+        self.sessions.delete_expired(&user.id, now).await?;
         let session = Session::opened(user.id.clone(), now);
         self.sessions.create(&token.digest(), &session, now).await?;
         Ok(OpenedSession { user, token })

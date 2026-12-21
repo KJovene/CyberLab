@@ -6,6 +6,8 @@ use sqlx::SqlitePool;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 
+use super::legacy_schema;
+
 static MIGRATIONS: Migrator = sqlx::migrate!("./migrations");
 
 const MAX_CONNECTIONS: u32 = 5;
@@ -35,6 +37,10 @@ impl Database {
             .connect_with(options)
             .await
             .map_err(|error| TechnicalError::new("ouverture de la base", error))?;
+        // Avant toute modification : une base refusée reste telle quelle.
+        legacy_schema::check(&pool, &MIGRATIONS)
+            .await
+            .map_err(|error| TechnicalError::new("reprise de la base", error))?;
         MIGRATIONS
             .run(&pool)
             .await

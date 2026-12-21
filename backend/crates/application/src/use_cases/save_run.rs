@@ -45,6 +45,8 @@ pub enum SaveRunError {
     Restarted,
     #[error("partie trop longue à rejouer")]
     TooCostly,
+    #[error("moteur arrêté pendant le rejeu")]
+    Crashed,
     #[error("trop de rejeux en attente")]
     Busy,
     #[error(transparent)]
@@ -55,6 +57,7 @@ impl From<ReplayFailure> for SaveRunError {
     fn from(failure: ReplayFailure) -> Self {
         match failure {
             ReplayFailure::TooCostly => Self::TooCostly,
+            ReplayFailure::Crashed => Self::Crashed,
             ReplayFailure::Busy => Self::Busy,
             ReplayFailure::Technical(error) => Self::Technical(error),
         }
@@ -115,14 +118,13 @@ impl SaveRun {
         let now = self.clock.now();
         let expected_start = self.runs.started_at(key).await?;
         let started_at = expected_start.unwrap_or_else(|| accepted_start(requested_start, now));
-        let actions = journal.into_actions();
 
         let outcome = self
             .replays
             .replay(ReplayInput {
                 mission_id: key.mission_id.clone(),
                 started_at,
-                actions: actions.clone(),
+                actions: journal.for_replay(),
             })
             .await?;
 
@@ -134,7 +136,7 @@ impl SaveRun {
                 expected_start,
                 started_at,
                 updated_at: now,
-                actions,
+                actions: journal.into_actions(),
                 score: outcome.score,
                 captured_run: outcome.captured_run,
                 rules: rules.clone(),

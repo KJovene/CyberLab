@@ -3,10 +3,15 @@
 #![allow(clippy::unwrap_used)]
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use cyberlab_application::domain::{Credentials, RunKey, Session, SessionToken, Timestamp, UserId};
-use cyberlab_application::ports::{RunRepository, SessionRepository, UserRepository};
+use cyberlab_application::domain::{
+    Credentials, RunCommit, RunKey, RunScore, Session, SessionToken, Timestamp, UserId,
+};
+use cyberlab_application::ports::{CommitError, RunRepository, SessionRepository, UserRepository};
 use cyberlab_application::testing::contracts::{self, alice, bob};
+use cyberlab_engine::game::{CapturedRun, ScoringRules};
 use cyberlab_infrastructure::sqlite::{
     Database, SqliteProgress, SqliteRuns, SqliteSessions, SqliteUsers,
 };
@@ -280,4 +285,153 @@ async fn un_journal_illisible_reste_intact_dans_la_base() {
     let run = SqliteRuns::new(&database).find(&key).await.unwrap();
     assert_eq!(run.unwrap().actions, None);
     assert_eq!(dump(&mut connection, "mission_runs").await, before);
+}
+
+#[tokio::test]
+async fn une_base_trop_ancienne_est_refusee_sans_etre_modifiee() {
+    let sandbox = Sandbox::with_legacy_db();
+    let mut connection = sandbox.connect().await;
+    // Une table absente sera créée ; une colonne absente ne peut pas l'être.
+    for change in [
+        "DROP TABLE user_settings",
+        "ALTER TABLE mission_progress DROP COLUMN hardening_count",
+        "ALTER TABLE mission_runs DROP COLUMN schema_version",
+    ] {
+        sqlx::query(change).execute(&mut connection).await.unwrap();
+    }
+    let error = Database::open(&sandbox.file()).await.unwrap_err();
+    let message = error.to_string();
+    let missing = "(il manque mission_progress.hardening_count, mission_runs.schema_version)";
+    assert!(message.contains(missing), "{message}");
+    assert_eq!(dump(&mut connection, "session").await.len(), 2);
+    let tables: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sqlite_master WHERE name IN ('_sqlx_migrations', 'user_settings')",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .unwrap();
+    assert_eq!(tables, 0);
+}
+
+#[tokio::test]
+async fn une_table_absente_d_une_base_existante_est_creee() {
+    let sandbox = Sandbox::with_legacy_db();
+    let mut connection = sandbox.connect().await;
+    sqlx::query("DROP TABLE user_settings")
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    sandbox.migrate().await;
+    assert!(dump(&mut connection, "user_settings").await.is_empty());
+    // Une base déjà reprise n'est plus comparée au schéma de départ.
+    sqlx::query("ALTER TABLE user_files DROP COLUMN language")
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    sandbox.migrate().await;
+}
+
+fn initiation(user: &str) -> RunKey {
+    RunKey {
+        user_id: UserId::new(user),
+        mission_id: "initiation".to_owned(),
+    }
+}
+
+/// Partie réussie, prête à être enregistrée.
+fn captured_run(user: &str, expected_start: Option<Timestamp>) -> RunCommit {
+    RunCommit {
+        key: initiation(user),
+        expected_start,
+        started_at: Timestamp::from_ms(1_000),
+        updated_at: Timestamp::from_ms(2_000),
+        actions: Vec::new(),
+        score: RunScore {
+            done: 5,
+            total: 5,
+            captured: true,
+            hints_used: 0,
+        },
+        captured_run: Some(CapturedRun::new(0, Vec::new(), None)),
+        rules: ScoringRules::new(100, Vec::new(), 0),
+    }
+}
+
+#[tokio::test]
+async fn la_partie_et_la_progression_s_enregistrent_ensemble_ou_pas_du_tout() {
+    let sandbox = Sandbox::new();
+    let database = database_with_accounts(&sandbox).await;
+    let mut connection = sandbox.connect().await;
+    let broken = "CREATE TRIGGER panne BEFORE INSERT ON mission_progress
+                  BEGIN SELECT raise(ABORT, 'panne'); END";
+    sqlx::query(broken).execute(&mut connection).await.unwrap();
+    let runs = SqliteRuns::new(&database);
+    let error = runs.commit(captured_run("alice", None)).await.unwrap_err();
+    assert!(matches!(error, CommitError::Technical(_)));
+    assert!(dump(&mut connection, "mission_runs").await.is_empty());
+
+    sqlx::query("DROP TRIGGER panne")
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    runs.commit(captured_run("alice", None)).await.unwrap();
+    assert_eq!(dump(&mut connection, "mission_runs").await.len(), 1);
+    assert_eq!(dump(&mut connection, "mission_progress").await.len(), 1);
+}
+
+/// Un effacement insistant, lancé de plus en plus tard, finit par tomber à chaque étape de l'enregistrement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn une_partie_effacee_au_moment_de_l_enregistrement_ne_revient_jamais() {
+    let sandbox = Sandbox::new();
+    let database = database_with_accounts(&sandbox).await;
+    let runs = Arc::new(SqliteRuns::new(&database));
+    let impatient = SqliteConnectOptions::new()
+        .filename(sandbox.file())
+        .busy_timeout(Duration::ZERO);
+    let mut connection = SqliteConnection::connect_with(&impatient).await.unwrap();
+    let start = Some(Timestamp::from_ms(1_000));
+    for round in 0..300 {
+        runs.commit(captured_run("alice", None)).await.unwrap();
+        let saving = runs.clone();
+        let started = Instant::now();
+        let save = tokio::spawn(async move { saving.commit(captured_run("alice", start)).await });
+        while started.elapsed() < Duration::from_micros(3 * round) {
+            std::hint::spin_loop();
+        }
+        let mut deleted = 0;
+        loop {
+            let is_last = save.is_finished();
+            let delete = sqlx::query("DELETE FROM mission_runs").execute(&mut connection);
+            // En échec si l'enregistrement tient la base : on recommence aussitôt.
+            deleted += delete.await.map_or(0, |result| result.rows_affected());
+            if is_last {
+                break;
+            }
+        }
+        let saved = save.await.unwrap();
+        assert!(
+            matches!(saved, Ok(_) | Err(CommitError::Restarted)),
+            "{saved:?}"
+        );
+        // Deux lignes effacées : la partie serait revenue après un premier effacement.
+        assert_eq!(deleted, 1, "tour {round}");
+    }
+}
+
+#[tokio::test]
+async fn la_base_refuse_un_compte_inconnu_et_se_lit_pendant_une_ecriture() {
+    let sandbox = Sandbox::new();
+    let database = database_with_accounts(&sandbox).await;
+    let runs = SqliteRuns::new(&database);
+    // Clés étrangères vérifiées.
+    let error = runs.commit(captured_run("eve", None)).await.unwrap_err();
+    assert!(matches!(error, CommitError::Technical(_)));
+
+    // Journal WAL : une écriture en cours ne bloque pas les lectures.
+    let mut connection = sandbox.connect().await;
+    let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+        .fetch_one(&mut connection)
+        .await
+        .unwrap();
+    assert_eq!(mode, "wal");
 }

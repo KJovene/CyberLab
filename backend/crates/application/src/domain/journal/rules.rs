@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::RunJournal;
 use super::net_call::is_valid_net_call;
 use super::script_path::{PathLanguage, language_of};
+use crate::domain::lenient_json::JsonShape;
 
 const MAX_LINE_LENGTH: usize = 500;
 const MAX_PATH_LENGTH: usize = 1_024;
@@ -15,6 +16,13 @@ const MAX_HOST_LENGTH: usize = 255;
 const MAX_CONTENT_BYTES: usize = 100_000;
 const MAX_SCRIPT_OUTPUT: usize = 20_000;
 const MAX_SCRIPT_CALLS: usize = 500;
+
+/// Imbrication d'une action ; la liste qui la contient ajoute le 127e et dernier niveau que `serde_json` relit.
+const MAX_NESTING: usize = 126;
+/// Éléments JSON d'une action et de la partie : chacun occupe jusqu'à 700 octets une fois lu, même s'il n'en pèse que
+/// quatre. 500 appels réseau d'un script, avec une dizaine d'en-têtes chacun, en comptent 9 000.
+const MAX_VALUES: usize = 20_000;
+const MAX_RUN_VALUES: usize = 100_000;
 
 const MAX_FOREIGN_BYTES: usize = 2_048;
 const MAX_TYPE_LENGTH: usize = 64;
@@ -50,14 +58,6 @@ pub(super) const MAX_JSON_BYTES: usize = {
     assert!(LINE > MAX_FOREIGN_BYTES);
     RunJournal::MAX_ACTIONS * LINE + LIMITED_PER_RUN + BODY_ENVELOPE
 };
-
-pub(super) fn are_valid(actions: &[SavedAction]) -> bool {
-    let mut totals = RunTotals::default();
-    actions.iter().all(|action| match action {
-        SavedAction::Known(action) => is_valid(action) && totals.accept(action),
-        SavedAction::Foreign(value) => is_acceptable_foreign(value),
-    })
-}
 
 fn is_valid(action: &RunAction) -> bool {
     match action {
@@ -107,9 +107,10 @@ fn is_acceptable_foreign(value: &Value) -> bool {
         && json(value).len() <= MAX_FOREIGN_BYTES
 }
 
-/// Ce que pèsent ensemble les actions d'une partie dont le nombre seul ne limite pas la taille.
+/// Ce que pèsent ensemble les actions d'une partie, dont le nombre seul ne limite pas la taille.
 #[derive(Default)]
-struct RunTotals {
+pub(super) struct RunTotals {
+    values: usize,
     calls: usize,
     script_length: usize,
     fix_length: usize,
@@ -117,6 +118,23 @@ struct RunTotals {
 }
 
 impl RunTotals {
+    /// Lit l'action suivante ; `None` si elle est invalide ou si la partie dépasse alors une limite. Son coût est mesuré
+    /// avant de la construire.
+    pub(super) fn read(&mut self, json: &str) -> Option<SavedAction> {
+        let shape = JsonShape::of(json);
+        self.values += shape.values;
+        if shape.nesting > MAX_NESTING || shape.values > MAX_VALUES || self.values > MAX_RUN_VALUES
+        {
+            return None;
+        }
+        let action = SavedAction::from(serde_json::from_str::<Value>(json).ok()?);
+        let is_accepted = match &action {
+            SavedAction::Known(action) => is_valid(action) && self.accept(action),
+            SavedAction::Foreign(value) => is_acceptable_foreign(value),
+        };
+        is_accepted.then_some(action)
+    }
+
     /// Ajoute une action ; faux si la partie dépasse alors une limite.
     fn accept(&mut self, action: &RunAction) -> bool {
         match action {

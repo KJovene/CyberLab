@@ -78,4 +78,14 @@ impl SessionRepository for SqliteSessions {
             .map_err(failed("fermeture d'une session"))?;
         Ok(())
     }
+
+    async fn delete_expired(&self, user_id: &UserId, now: Timestamp) -> Result<(), TechnicalError> {
+        sqlx::query("DELETE FROM session WHERE user_id = ? AND expires_at < ?")
+            .bind(user_id.as_str())
+            .bind(now.as_ms())
+            .execute(&self.pool)
+            .await
+            .map_err(failed("effacement des sessions expirées"))?;
+        Ok(())
+    }
 }

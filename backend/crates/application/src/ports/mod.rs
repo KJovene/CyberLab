@@ -12,7 +12,7 @@ mod users;
 
 pub use clock::Clock;
 pub use error::TechnicalError;
-pub use passwords::PasswordHasher;
+pub use passwords::{PasswordHasher, VerificationError};
 pub use progress::ProgressRepository;
 pub use replays::{ReplayFailure, ReplayInput, ReplayOutcome, ReplayRunner};
 pub use runs::{CommitError, RunRepository};

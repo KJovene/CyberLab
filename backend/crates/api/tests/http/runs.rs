@@ -181,9 +181,11 @@ async fn une_action_trop_imbriquee_est_refusee_comme_une_action_invalide() {
         let (open, close) = ("[".repeat(depth), "]".repeat(depth));
         format!(r#"{{"actions":[{{"type":"futur","x":{open}{close}}}]}}"#)
     };
+    assert_eq!(player.put(RUN, nested(125)).await.status, 200);
+    // La réponse ajoute deux niveaux : un de moins, pour que ce test puisse la relire.
     assert_eq!(player.put(RUN, nested(124)).await.status, 200);
     assert_eq!(player.get(RUN).await.body["readable"], true);
-    let refused = player.put(RUN, nested(125)).await;
+    let refused = player.put(RUN, nested(126)).await;
     refused.assert_refused(400, INVALID_ACTIONS);
 }
 
@@ -302,4 +304,30 @@ async fn un_corps_envoye_morceau_par_morceau_n_est_pas_lu_au_dela_du_plafond() {
     let broken = stream::iter([Err::<Vec<u8>, _>(std::io::Error::other("coupé"))]);
     let reply = send(Body::from_stream(broken)).await;
     reply.assert_refused(400, "Requête interrompue ou illisible.");
+}
+
+#[tokio::test]
+async fn un_gros_corps_de_petits_elements_est_refuse_comme_aujourd_hui() {
+    let app = App::start().await;
+    let player = app.player(ALICE).await;
+    let full_of = |element: &str| {
+        let count = (MAX_BODY_BYTES - 100) / (element.len() + 1);
+        vec![element; count].join(",")
+    };
+    for element in ["0", r#"{"a":0}"#] {
+        let elements = full_of(element);
+        let many = player
+            .put(RUN, format!(r#"{{"actions":[{elements}]}}"#))
+            .await;
+        many.assert_refused(413, "Trop d'actions (2000 au maximum).");
+        let one = format!(r#"{{"actions":[{{"type":"hint","x":[{elements}]}}]}}"#);
+        player
+            .put(RUN, one)
+            .await
+            .assert_refused(400, INVALID_ACTIONS);
+    }
+    // La date est vérifiée avant le nombre d'actions.
+    let body = format!(r#"{{"actions":[{}],"startedAt":"hier"}}"#, full_of("0"));
+    let reply = player.put(RUN, body).await;
+    reply.assert_refused(400, "Le champ « startedAt » doit être une date ISO 8601.");
 }

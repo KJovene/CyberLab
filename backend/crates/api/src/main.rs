@@ -1,12 +1,19 @@
 use std::process::ExitCode;
 
-use cyberlab_api::composition;
 use cyberlab_api::config::Config;
+use cyberlab_api::{composition, panics};
+use tokio::runtime::Runtime;
 use tokio::signal::unix::{SignalKind, signal};
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    match run().await {
+fn main() -> ExitCode {
+    panics::hide_messages();
+    let result = Runtime::new().map_err(Into::into).and_then(|runtime| {
+        let result = runtime.block_on(run());
+        // Un calcul encore en cours ne retient pas l'arrêt.
+        runtime.shutdown_background();
+        result
+    });
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("[cyberlab] Démarrage refusé : {error}");

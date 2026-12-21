@@ -6,36 +6,20 @@
 use std::borrow::Cow;
 
 use serde_json::Value;
-use thiserror::Error;
-
-/// Listes et objets imbriqués que `serde_json` accepte de lire.
-pub const MAX_NESTING: usize = 127;
 
 const REPLACEMENT: &str = "\\uFFFD";
 /// Longueur de `\uXXXX`.
 const ESCAPE_LENGTH: usize = 6;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum JsonError {
-    #[error("JSON invalide")]
-    Malformed,
-    #[error("plus de {MAX_NESTING} niveaux d'imbrication")]
-    TooDeep,
-}
-
-pub fn parse(text: &str) -> Result<Value, JsonError> {
-    serde_json::from_str(&repair_surrogates(text)).map_err(|_| {
-        if nesting(text) > MAX_NESTING {
-            JsonError::TooDeep
-        } else {
-            JsonError::Malformed
-        }
-    })
+/// Lit une valeur entière. À réserver aux textes dont la taille est limitée : une liste de petits objets occupe cent
+/// fois la place de son texte.
+pub fn parse(text: &str) -> serde_json::Result<Value> {
+    serde_json::from_str(&repair(text))
 }
 
 /// Remplace chaque moitié d'emoji isolée. Une barre oblique inverse n'existe qu'à l'intérieur des chaînes : il
 /// suffit de suivre les échappements.
-fn repair_surrogates(text: &str) -> Cow<'_, str> {
+pub fn repair(text: &str) -> Cow<'_, str> {
     let bytes = text.as_bytes();
     let mut repaired = String::new();
     let mut copied = 0;
@@ -47,6 +31,8 @@ fn repair_surrogates(text: &str) -> Cow<'_, str> {
                 position = next + ESCAPE_LENGTH;
             }
             Some(0xD800..=0xDFFF) => {
+                // Même longueur avant et après.
+                repaired.reserve_exact(text.len() - repaired.len());
                 repaired.push_str(&text[copied..offset]);
                 repaired.push_str(REPLACEMENT);
                 copied = next;
@@ -80,26 +66,40 @@ fn code_unit(bytes: &[u8], offset: usize) -> Option<u16> {
     })
 }
 
-/// Plus grand nombre de listes et d'objets ouverts en même temps.
-fn nesting(text: &str) -> usize {
-    let (mut depth, mut deepest) = (0_usize, 0);
-    let mut in_string = false;
-    let mut bytes = text.bytes();
-    while let Some(byte) = bytes.next() {
-        match byte {
-            b'"' => in_string = !in_string,
-            b'\\' if in_string => {
-                bytes.next();
+/// Ce que coûte la lecture d'un texte JSON, mesuré sans le lire.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct JsonShape {
+    /// Plus grand nombre de listes et d'objets ouverts en même temps.
+    pub nesting: usize,
+    /// Nombre d'éléments, à peu près : au plus un par virgule et par liste ou objet ouvert.
+    pub values: usize,
+}
+
+impl JsonShape {
+    /// `text` : du JSON valable.
+    pub fn of(text: &str) -> Self {
+        let mut shape = Self::default();
+        let mut depth = 0_usize;
+        let mut in_string = false;
+        let mut bytes = text.bytes();
+        while let Some(byte) = bytes.next() {
+            match byte {
+                b'"' => in_string = !in_string,
+                b'\\' if in_string => {
+                    bytes.next();
+                }
+                b'[' | b'{' if !in_string => {
+                    depth += 1;
+                    shape.nesting = shape.nesting.max(depth);
+                    shape.values += 1;
+                }
+                b',' if !in_string => shape.values += 1,
+                b']' | b'}' if !in_string => depth = depth.saturating_sub(1),
+                _ => {}
             }
-            b'[' | b'{' if !in_string => {
-                depth += 1;
-                deepest = deepest.max(depth);
-            }
-            b']' | b'}' if !in_string => depth = depth.saturating_sub(1),
-            _ => {}
         }
+        shape
     }
-    deepest
 }
 
 #[cfg(test)]
@@ -118,7 +118,7 @@ mod tests {
             (r#""\ud83d\n""#, "\u{FFFD}\n"),
             (r#""\ud83dé""#, "\u{FFFD}é"),
         ] {
-            assert_eq!(parse(text), Ok(json!(expected)), "{text}");
+            assert_eq!(parse(text).unwrap(), json!(expected), "{text}");
         }
     }
 
@@ -130,17 +130,14 @@ mod tests {
             (r#""\\ud83d""#, r"\ud83d"),
             (r#""\\\ud83d""#, "\\\u{FFFD}"),
         ] {
-            assert_eq!(parse(text), Ok(json!(expected)), "{text}");
+            assert_eq!(parse(text).unwrap(), json!(expected), "{text}");
         }
-        assert!(matches!(
-            repair_surrogates(r#"{"a":"é"}"#),
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(repair(r#"{"a":"é"}"#), Cow::Borrowed(_)));
     }
 
     #[test]
     fn une_cle_abimee_est_lue_aussi() {
-        assert_eq!(parse(r#"{"\ud83d":1}"#), Ok(json!({ "\u{FFFD}": 1 })));
+        assert_eq!(parse(r#"{"\ud83d":1}"#).unwrap(), json!({ "\u{FFFD}": 1 }));
     }
 
     #[test]
@@ -154,17 +151,19 @@ mod tests {
             r#""\ud83d"#,
             "\"\\",
         ] {
-            assert_eq!(parse(text), Err(JsonError::Malformed), "{text}");
+            assert!(parse(text).is_err(), "{text}");
         }
     }
 
     #[test]
-    fn une_imbrication_trop_profonde_est_signalee_a_part() {
-        let nested = |depth| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
-        assert!(parse(&nested(MAX_NESTING)).is_ok());
-        assert_eq!(parse(&nested(MAX_NESTING + 1)), Err(JsonError::TooDeep));
-        // Des crochets dans une chaîne n'imbriquent rien.
-        let brackets = format!(r#"["\"{}", oups]"#, "[".repeat(200));
-        assert_eq!(parse(&brackets), Err(JsonError::Malformed));
+    fn la_forme_se_mesure_hors_des_chaines() {
+        let shape = |text| {
+            let JsonShape { nesting, values } = JsonShape::of(text);
+            (nesting, values)
+        };
+        assert_eq!(shape("1"), (0, 0));
+        assert_eq!(shape(r#"{"a":[1,2,{"b":0}],"c":[]}"#), (3, 7));
+        assert_eq!(shape(r#"["\"[[,[", "\\", 1]"#), (1, 3));
+        assert_eq!(shape("[[],[[]]]"), (3, 5));
     }
 }

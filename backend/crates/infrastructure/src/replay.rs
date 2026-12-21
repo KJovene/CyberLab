@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -8,12 +7,13 @@ use cyberlab_application::ports::{
 };
 use cyberlab_engine::game::{Budget, MissionRun, Phase, ReplayError, Transcript};
 use cyberlab_missions::MissionRegistry;
-use tokio::sync::Semaphore;
-use tokio::{task, time};
+
+use crate::blocking::{BlockingLane, LaneError};
 
 /// Temps accordé au rejeu d'une partie.
 const TIME_LIMIT: Duration = Duration::from_secs(3);
 const MAX_CONCURRENT: usize = 2;
+const MAX_QUEUED: usize = 16;
 /// Attente d'une place avant de répondre que le serveur est occupé.
 const MAX_WAIT: Duration = Duration::from_secs(15);
 
@@ -21,35 +21,36 @@ const MAX_WAIT: Duration = Duration::from_secs(15);
 /// disparaît dans la même fonction.
 pub struct ThreadReplays {
     missions: &'static MissionRegistry,
-    slots: Arc<Semaphore>,
+    lane: BlockingLane,
     time_limit: Duration,
-    max_wait: Duration,
 }
 
 impl ThreadReplays {
     pub fn new(missions: &'static MissionRegistry) -> Self {
         Self {
             missions,
-            slots: Arc::new(Semaphore::new(MAX_CONCURRENT)),
+            lane: BlockingLane::new(MAX_CONCURRENT, MAX_QUEUED, MAX_WAIT),
             time_limit: TIME_LIMIT,
-            max_wait: MAX_WAIT,
         }
+    }
+
+    async fn apart(
+        &self,
+        work: impl FnOnce() -> Result<ReplayOutcome, ReplayFailure> + Send + 'static,
+    ) -> Result<ReplayOutcome, ReplayFailure> {
+        self.lane.run(work).await.map_err(|error| match error {
+            LaneError::Busy => ReplayFailure::Busy,
+            LaneError::Crashed => ReplayFailure::Crashed,
+        })?
     }
 }
 
 #[async_trait]
 impl ReplayRunner for ThreadReplays {
     async fn replay(&self, input: ReplayInput) -> Result<ReplayOutcome, ReplayFailure> {
-        let slot = time::timeout(self.max_wait, self.slots.clone().acquire_owned())
-            .await
-            .map_err(|_| ReplayFailure::Busy)?
-            .map_err(failed)?;
         let (missions, time_limit) = (self.missions, self.time_limit);
-        let replay = task::spawn_blocking(move || {
-            let _slot = slot;
-            replay(missions, input, &Deadline::after(time_limit))
-        });
-        replay.await.map_err(failed)?
+        let work = move || replay(missions, input, &Deadline::after(time_limit));
+        self.apart(work).await
     }
 }
 
@@ -164,15 +165,27 @@ mod tests {
         };
         let stopped = replays.replay(solution()).await;
         assert!(matches!(stopped, Err(ReplayFailure::TooCostly)));
-        // La place est rendue.
-        assert_eq!(replays.slots.available_permits(), MAX_CONCURRENT);
+    }
+
+    #[tokio::test]
+    async fn un_arret_du_moteur_est_distingue_d_un_serveur_occupe() {
+        let replays = ThreadReplays::new(registry());
+        let stopped = replays.apart(|| panic!("moteur arrêté")).await;
+        assert!(matches!(stopped, Err(ReplayFailure::Crashed)));
+        assert!(replays.replay(solution()).await.is_ok());
+    }
+
+    #[test]
+    fn les_limites_sont_celles_de_l_application_actuelle() {
+        assert_eq!((MAX_CONCURRENT, MAX_QUEUED), (2, 16));
+        assert_eq!((TIME_LIMIT.as_secs(), MAX_WAIT.as_secs()), (3, 15));
+        assert_eq!(ThreadReplays::new(registry()).time_limit, TIME_LIMIT);
     }
 
     #[tokio::test]
     async fn sans_place_libre_le_serveur_se_dit_occupe() {
         let replays = ThreadReplays {
-            slots: Arc::new(Semaphore::new(0)),
-            max_wait: Duration::from_millis(1),
+            lane: BlockingLane::new(0, 0, MAX_WAIT),
             ..ThreadReplays::new(registry())
         };
         let refused = replays.replay(solution()).await;

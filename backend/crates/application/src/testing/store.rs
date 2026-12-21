@@ -90,6 +90,13 @@ impl SessionRepository for InMemoryStore {
         self.tables().sessions.remove(digest);
         Ok(())
     }
+
+    async fn delete_expired(&self, user_id: &UserId, now: Timestamp) -> Result<(), TechnicalError> {
+        let is_kept = |session: &Session| session.user_id != *user_id || !session.is_expired(now);
+        let mut tables = self.tables();
+        tables.sessions.retain(|_, session| is_kept(session));
+        Ok(())
+    }
 }
 
 #[async_trait]

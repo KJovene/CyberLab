@@ -92,7 +92,9 @@ Une requête traverse les couches dans cet ordre : route (`api`), cas d'usage (`
 | `application/use_cases` | une structure par action du joueur, avec une méthode `execute` |
 | `application/testing` | ports en mémoire et tests de contrat, compilés pour les tests seulement |
 | `infrastructure/sqlite`, `migrations` | dépôts SQLite et schéma |
-| `infrastructure/replay.rs` | rejeu d'une partie dans un fil à part, 3 secondes au plus |
+| `infrastructure/blocking.rs` | longs calculs à l'écart des requêtes : peu à la fois, attente limitée, puis 503 |
+| `infrastructure/replay.rs` | rejeu d'une partie, 3 secondes au plus |
+| `api/body.rs`, `received_run.rs` | réception d'un corps : taille, durée et mémoire limitées |
 | `api/dto.rs` | formes JSON des requêtes et des réponses |
 | `api/typescript.rs` | types TypeScript de l'interface (`scripts/generate-types.sh`) |
 | `api/errors.rs` | statut et message de chaque refus |
@@ -114,7 +116,10 @@ CYBERLAB_MODE=developpement cargo run -p cyberlab-api
 ```
 
 Au démarrage, la base est créée ou mise à jour. Une base de l'application actuelle garde tout, sauf les sessions :
-chacun se reconnecte une fois. N'utilise donc qu'une copie de la base tant que l'ancienne application tourne.
+chacun se reconnecte une fois. Si elle est trop ancienne (colonnes absentes), le serveur refuse de démarrer sans la
+modifier. N'utilise donc qu'une copie de la base tant que l'ancienne application tourne.
+
+À l'arrêt (SIGTERM ou Ctrl+C), le serveur termine les requêtes et les sauvegardes en cours, en 8 secondes au plus.
 
 ## Vérifier
 

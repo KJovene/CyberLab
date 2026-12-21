@@ -19,24 +19,24 @@ use crate::app::{ALICE, App, RUN, ZOE, solution};
 
 /// Vrai rejeu, qui attend que le test le laisse commencer.
 #[derive(Clone)]
-struct HeldReplays {
+pub struct HeldReplays {
     started: Arc<Semaphore>,
     allowed: Arc<Semaphore>,
 }
 
 impl HeldReplays {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             started: Arc::new(Semaphore::new(0)),
             allowed: Arc::new(Semaphore::new(0)),
         }
     }
 
-    async fn wait_for_start(&self) {
+    pub async fn wait_for_start(&self) {
         self.started.acquire().await.unwrap().forget();
     }
 
-    fn release(&self) {
+    pub fn release(&self) {
         self.allowed.add_permits(1);
     }
 }
@@ -121,6 +121,12 @@ async fn un_rejeu_refuse_laisse_la_partie_intacte() {
     for (failure, status, message) in [
         (
             (|| ReplayFailure::TooCostly) as Failure,
+            422,
+            "Cette partie est trop lourde à vérifier.",
+        ),
+        // Le moteur s'est arrêté : recommencer échouerait de même.
+        (
+            || ReplayFailure::Crashed,
             422,
             "Cette partie est trop lourde à vérifier.",
         ),

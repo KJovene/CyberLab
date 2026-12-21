@@ -2,11 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::request::Builder;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use cyberlab_api::composition::{Ports, router};
+use cyberlab_api::composition::{Application, Ports, TimeLimits};
 use cyberlab_api::config::PublicUrl;
 use cyberlab_application::ports::ReplayRunner;
 use cyberlab_infrastructure::sqlite::Database;
@@ -14,6 +13,7 @@ use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Connection, SqliteConnection};
 use tempfile::TempDir;
+use tokio::net::TcpListener;
 use tokio::time::timeout;
 use tower::ServiceExt;
 
@@ -43,7 +43,7 @@ pub fn solution(count: usize) -> Value {
 
 pub struct App {
     folder: TempDir,
-    router: Router,
+    application: Application,
 }
 
 pub struct Reply {
@@ -64,6 +64,14 @@ impl App {
 
     /// `change` remplace les ports que le test veut contrôler.
     pub async fn with(public_url: &str, change: impl FnOnce(&mut Ports)) -> Self {
+        Self::with_limits(public_url, TimeLimits::default(), change).await
+    }
+
+    pub async fn with_limits(
+        public_url: &str,
+        limits: TimeLimits,
+        change: impl FnOnce(&mut Ports),
+    ) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let legacy = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/legacy.db");
         let file = folder.path().join("cyberlab.db");
@@ -73,8 +81,18 @@ impl App {
         change(&mut ports);
         Self {
             folder,
-            router: router(ports, PublicUrl::parse(public_url).unwrap()),
+            application: Application::new(ports, PublicUrl::parse(public_url).unwrap(), limits),
         }
+    }
+
+    /// Sert de vraies connexions jusqu'à `stop`. Le dossier de la base est rendu : il s'efface avec sa valeur.
+    pub async fn serve(
+        self,
+        listener: TcpListener,
+        stop: impl Future<Output = ()> + Send + 'static,
+    ) -> TempDir {
+        self.application.serve(listener, stop).await.unwrap();
+        self.folder
     }
 
     /// Accès direct à la base, pour la préparer ou la vérifier.
@@ -93,7 +111,7 @@ impl App {
     }
 
     pub async fn send(&self, request: Request<Body>) -> Reply {
-        let response = self.router.clone().oneshot(request);
+        let response = self.application.router().oneshot(request);
         // Un test en échec s'arrête au lieu d'attendre sans fin.
         let response = timeout(Duration::from_secs(20), response).await;
         let response = response.expect("réponse en moins de 20 secondes").unwrap();

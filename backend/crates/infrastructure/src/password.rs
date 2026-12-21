@@ -1,13 +1,13 @@
-use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use cyberlab_application::domain::PasswordHash;
-use cyberlab_application::ports::{PasswordHasher, TechnicalError};
+use cyberlab_application::ports::{PasswordHasher, TechnicalError, VerificationError};
 use scrypt::Params;
 use subtle::ConstantTimeEq;
-use tokio::sync::Semaphore;
-use tokio::task;
 use unicode_normalization::UnicodeNormalization;
+
+use crate::blocking::{BlockingLane, LaneError};
 
 const LOG2_N: u8 = 14;
 const R: u32 = 16;
@@ -15,36 +15,34 @@ const P: u32 = 1;
 const KEY_BYTES: usize = 64;
 /// Chaque calcul occupe un cœur et 32 Mo de mémoire.
 const MAX_CONCURRENT: usize = 4;
+/// Une connexion attend ainsi une à deux secondes au plus.
+const MAX_QUEUED: usize = 64;
+const MAX_WAIT: Duration = Duration::from_secs(5);
 
 /// Empreintes `sel:clé` en hexadécimal, au format de l'application précédente (Better Auth).
 pub struct ScryptPasswords {
-    slots: Arc<Semaphore>,
+    lane: BlockingLane,
 }
 
 impl Default for ScryptPasswords {
     fn default() -> Self {
         Self {
-            slots: Arc::new(Semaphore::new(MAX_CONCURRENT)),
+            lane: BlockingLane::new(MAX_CONCURRENT, MAX_QUEUED, MAX_WAIT),
         }
     }
 }
 
 #[async_trait]
 impl PasswordHasher for ScryptPasswords {
-    async fn verify(&self, password: &str, hash: &PasswordHash) -> Result<bool, TechnicalError> {
+    async fn verify(&self, password: &str, hash: &PasswordHash) -> Result<bool, VerificationError> {
         let failed = |error| TechnicalError::new("vérification d'un mot de passe", error);
-        let slot = self.slots.clone().acquire_owned().await;
-        let slot = slot.map_err(|error| failed(error.into()))?;
         let (password, hash) = (password.to_owned(), hash.clone());
-        // La place est rendue à la fin du calcul, même si la requête a été abandonnée entre-temps.
-        let verification = task::spawn_blocking(move || {
-            let _slot = slot;
-            matches(&password, &hash)
-        });
-        verification
-            .await
-            .map_err(|error| failed(error.into()))?
-            .map_err(failed)
+        let verification = self.lane.run(move || matches(&password, &hash)).await;
+        match verification {
+            Ok(result) => Ok(result.map_err(failed)?),
+            Err(LaneError::Busy) => Err(VerificationError::Busy),
+            Err(error @ LaneError::Crashed) => Err(failed(error.into()).into()),
+        }
     }
 
     fn decoy(&self) -> PasswordHash {
@@ -79,7 +77,7 @@ mod tests {
     /// Empreinte écrite par l'application Next.js pour « Pâte-à-crêpes-① » (`backend/fixtures/legacy.db`).
     const LEGACY_HASH: &str = "707fd03e4ffc4a4e3df6b21150646b88:be40536f0485a2dec263959efb3646eeda8e6fb40480fb4e2dd5df2cccd216ae21c7cb92f378961f9b978b3085d2203e4348e073626faa7131c89f05f7175de3";
 
-    async fn verify(password: &str, hash: PasswordHash) -> Result<bool, TechnicalError> {
+    async fn verify(password: &str, hash: PasswordHash) -> Result<bool, VerificationError> {
         ScryptPasswords::default().verify(password, &hash).await
     }
 
@@ -114,5 +112,15 @@ mod tests {
             error.to_string(),
             "vérification d'un mot de passe : empreinte sans sel"
         );
+    }
+
+    #[tokio::test]
+    async fn un_afflux_de_connexions_est_refuse_au_lieu_d_attendre_sans_fin() {
+        assert_eq!((MAX_CONCURRENT, MAX_QUEUED, MAX_WAIT.as_secs()), (4, 64, 5));
+        let passwords = ScryptPasswords {
+            lane: BlockingLane::new(0, 0, MAX_WAIT),
+        };
+        let refused = passwords.verify("x", &passwords.decoy()).await;
+        assert!(matches!(refused, Err(VerificationError::Busy)));
     }
 }

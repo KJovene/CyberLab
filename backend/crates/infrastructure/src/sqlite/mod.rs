@@ -2,6 +2,7 @@
 
 mod database;
 mod journal_format;
+mod legacy_schema;
 mod progress;
 mod runs;
 mod sessions;

@@ -40,7 +40,10 @@ d'une partie jouée normalement.
 | Sujet | Serveur actuel | Serveur Rust | Raison |
 |---|---|---|---|
 | Moitié d'emoji isolée (`"\ud83d"`) | gardée | lue comme U+FFFD (`�`), à la réception et en base | une chaîne Rust ne peut pas la contenir, et un seul caractère ne doit pas faire perdre toute la partie |
-| JSON de plus de 127 niveaux d'imbrication, corps ou liste compris | accepté | reçu : 400, comme une action invalide ; déjà en base : partie « illisible » (`readable: false`), laissée intacte | limite de `serde_json`, qui évite d'épuiser la pile |
+| Action de plus de 126 niveaux d'imbrication | acceptée | reçue : 400 ; déjà en base : partie « illisible » (`readable: false`), que la relecture laisse intacte | limite de `serde_json`, qui évite d'épuiser la pile |
+| Nombre démesuré dans une action inconnue (`1e400`) | lu comme l'infini, enregistré `null` | reçu : 400 ; en base : partie « illisible » | Rust n'a pas de nombre pour lui ; `JSON.stringify` écrit déjà `null` |
+| Action de plus de 20 000 éléments JSON, ou partie de plus de 100 000 | acceptée | 400 | un petit objet occupe cent fois la place de son texte ; les 5 000 appels réseau permis, avec une dizaine d'en-têtes chacun, y tiennent |
+| Corps envoyé en plus de 30 secondes | attendu sans limite | 400 « Requête interrompue ou illisible. » | un envoi bloqué occuperait la place de sauvegarde du joueur |
 | Clé `__proto__` d'une action inconnue | retirée | gardée | simple donnée en Rust |
 | Entier écrit avec une décimale (`"exitCode": 1.0`, `"port": 80.0`) dans une action `script` | accepté | 400 | un navigateur n'écrit jamais un entier ainsi |
 

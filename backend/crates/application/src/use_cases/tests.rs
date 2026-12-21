@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cyberlab_engine::game::{CapturedRun, SavedAction};
+use cyberlab_engine::game::CapturedRun;
 use cyberlab_missions::registry;
 use serde_json::json;
 
@@ -135,6 +135,16 @@ mod sessions {
     }
 
     #[tokio::test]
+    async fn une_connexion_efface_les_sessions_expirees_du_joueur() {
+        let app = fixture();
+        let old = app.log_in().await;
+        app.clock.set(NOW.plus(24 * 8 * HOUR));
+        let recent = app.log_in().await;
+        assert_eq!(app.end_of(&old).await, None);
+        assert!(app.end_of(&recent).await.is_some());
+    }
+
+    #[tokio::test]
     async fn la_deconnexion_ferme_la_session_et_se_repete_sans_erreur() {
         let app = fixture();
         let (token, other) = (app.log_in().await, app.log_in().await);
@@ -167,8 +177,7 @@ mod runs {
     }
 
     fn journal(actions: serde_json::Value) -> RunJournal {
-        let actions = actions.as_array().unwrap().iter().cloned();
-        RunJournal::new(actions.map(SavedAction::from).collect()).unwrap()
+        RunJournal::read(&actions.to_string()).unwrap()
     }
 
     fn outcome(captured_with: Option<u32>) -> ReplayOutcome {

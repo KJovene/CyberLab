@@ -53,11 +53,13 @@ mod tests {
 
     #[test]
     fn un_journal_illisible_est_signale() {
-        let deep = format!(
-            r#"[{{"type":"futur","x":{}{}}}]"#,
-            "[".repeat(126),
-            "]".repeat(126)
-        );
+        let nested = |depth| {
+            let (open, close) = ("[".repeat(depth), "]".repeat(depth));
+            format!(r#"[{{"type":"futur","x":{open}{close}}}]"#)
+        };
+        // L'action la plus imbriquée que le serveur accepte de recevoir se relit.
+        assert!(decode(&nested(125), VERSION).is_some());
+        let deep = nested(126);
         for text in [
             r#"[{"type":"cmd","#,
             r#"{"type":"cmd"}"#,

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 
 use super::TechnicalError;
-use crate::domain::{Session, Timestamp, TokenDigest};
+use crate::domain::{Session, Timestamp, TokenDigest, UserId};
 
 #[async_trait]
 pub trait SessionRepository: Send + Sync {
@@ -24,4 +24,7 @@ pub trait SessionRepository: Send + Sync {
 
     /// Sans effet si la session n'existe pas.
     async fn delete(&self, digest: &TokenDigest) -> Result<(), TechnicalError>;
+
+    /// Efface les sessions d'un joueur déjà expirées à `now`.
+    async fn delete_expired(&self, user_id: &UserId, now: Timestamp) -> Result<(), TechnicalError>;
 }

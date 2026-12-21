@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Method, Request, header};
 use cyberlab_application::domain::PasswordHash;
-use cyberlab_application::ports::{PasswordHasher, TechnicalError};
+use cyberlab_application::ports::{PasswordHasher, VerificationError};
 use cyberlab_infrastructure::ScryptPasswords;
 use serde_json::json;
 use tokio::sync::Mutex;
@@ -70,7 +70,7 @@ struct WatchedPasswords {
 
 #[async_trait]
 impl PasswordHasher for WatchedPasswords {
-    async fn verify(&self, password: &str, hash: &PasswordHash) -> Result<bool, TechnicalError> {
+    async fn verify(&self, password: &str, hash: &PasswordHash) -> Result<bool, VerificationError> {
         self.verified.lock().await.push(hash.clone());
         self.scrypt.verify(password, hash).await
     }
@@ -96,6 +96,57 @@ async fn un_compte_inconnu_et_un_mauvais_mot_de_passe_ont_la_meme_reponse() {
     assert_eq!(verified.len(), 2);
     assert_eq!(verified[1], passwords.decoy());
     assert_eq!(verified[0].as_str().len(), verified[1].as_str().len());
+}
+
+struct BusyPasswords;
+
+#[async_trait]
+impl PasswordHasher for BusyPasswords {
+    async fn verify(&self, _: &str, _: &PasswordHash) -> Result<bool, VerificationError> {
+        Err(VerificationError::Busy)
+    }
+
+    fn decoy(&self) -> PasswordHash {
+        PasswordHash::new("")
+    }
+}
+
+#[tokio::test]
+async fn trop_de_connexions_en_attente_font_repondre_que_le_serveur_est_occupe() {
+    let app = App::with(ORIGIN, |ports| ports.passwords = Arc::new(BusyPasswords)).await;
+    let reply = app.log_in(ALICE).await;
+    reply.assert_refused(503, "Le serveur est occupé, réessaie dans un instant.");
+    assert_eq!(reply.headers[header::RETRY_AFTER], "2");
+}
+
+#[tokio::test]
+async fn un_autre_cookie_ne_deconnecte_jamais_le_joueur() {
+    let app = App::start().await;
+    let player = app.player(ALICE).await;
+    let stale = format!("{COOKIE_NAME}=perime");
+    let valid = &player.cookie;
+    let with_bytes = [b"a=caf\xe9; ", valid.as_bytes()].concat();
+    let fourth = format!("{stale}; {stale}; {stale}; {valid}");
+    let fifth = format!("{stale}; {fourth}");
+    for (cookies, status) in [
+        (with_bytes, 200),
+        (fourth.into_bytes(), 200),
+        (fifth.into_bytes(), 401),
+    ] {
+        let request = Request::builder().uri("/api/session");
+        let request = request.header(header::COOKIE, cookies).body(Body::empty());
+        assert_eq!(app.send(request.unwrap()).await.status, status);
+    }
+
+    // C'est le bon jeton qui est prolongé, et tous sont fermés à la déconnexion.
+    age_session(&app).await;
+    let both = format!("{stale}; {valid}");
+    let request = Request::builder().uri(RUN).header(header::COOKIE, &both);
+    let reply = app.send(request.body(Body::empty()).unwrap()).await;
+    assert!(reply.set_cookie().unwrap().starts_with(valid.as_str()));
+    let request = post("/api/auth/deconnexion").header(header::COOKIE, &both);
+    app.send(request.body(Body::empty()).unwrap()).await;
+    assert_eq!(player.get("/api/session").await.status, 401);
 }
 
 #[tokio::test]

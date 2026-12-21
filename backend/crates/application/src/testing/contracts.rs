@@ -3,12 +3,14 @@
 //! Chaque contrat attend un dépôt sans partie, sans session et sans progression, où existent les comptes
 //! [`alice`] et [`bob`].
 
+use std::time::Duration;
+
 use cyberlab_engine::game::{CapturedRun, FixProgress, MissionProgress, SavedAction, ScoringRules};
 use serde_json::{Value, json};
 
 use crate::domain::{
-    Credentials, PasswordHash, RunCommit, RunKey, RunScore, Session, SessionToken, StoredRun,
-    Timestamp, User, UserId,
+    Credentials, PasswordHash, RunCommit, RunKey, RunScore, SESSION_LIFETIME, Session,
+    SessionToken, StoredRun, Timestamp, User, UserId,
 };
 use crate::ports::{
     CommitError, ProgressRepository, RunRepository, SessionRepository, UserRepository,
@@ -75,6 +77,26 @@ pub async fn sessions(sessions: &dyn SessionRepository) {
     assert!(!sessions.extend(&digest, &extended, LATER).await.unwrap());
     assert_eq!(sessions.find(&digest).await.unwrap(), None);
     assert_eq!(sessions.find(&other).await.unwrap(), Some(bob_session));
+
+    // Seules les sessions expirées de ce joueur sont effacées ; la dernière milliseconde est encore valable.
+    let expires_at = LATER.plus(SESSION_LIFETIME);
+    let just_after = expires_at.plus(Duration::from_millis(1));
+    let recent = SessionToken::new("autre jeton d'Alice").digest();
+    let recent_session = Session::opened(alice().user.id, just_after);
+    sessions.create(&digest, &extended, LATER).await.unwrap();
+    sessions
+        .create(&recent, &recent_session, just_after)
+        .await
+        .unwrap();
+    let is_open = async |digest| sessions.find(digest).await.unwrap().is_some();
+    for (now, is_first_open) in [(expires_at, true), (just_after, false)] {
+        sessions
+            .delete_expired(&alice().user.id, now)
+            .await
+            .unwrap();
+        assert_eq!(is_open(&digest).await, is_first_open);
+        assert!(is_open(&recent).await && is_open(&other).await);
+    }
 }
 
 pub async fn runs(runs: &dyn RunRepository, progress: &dyn ProgressRepository) {

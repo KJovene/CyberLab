@@ -8,13 +8,15 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use cyberlab_application::domain::{SESSION_LIFETIME, SessionToken, User};
 use cyberlab_application::ports::TechnicalError;
-use cyberlab_application::use_cases::Renewal;
+use cyberlab_application::use_cases::{ActiveSession, Renewal};
 
-use crate::composition::UseCases;
+use crate::composition::AppState;
 use crate::config::PublicUrl;
 use crate::errors::ApiError;
 
 const COOKIE_NAME: &str = "cyberlab.session_token";
+/// Jetons essayés par requête : chacun coûte une lecture de la base.
+const MAX_TOKENS: usize = 4;
 
 /// Cookie qui porte le jeton de session, sous le même nom que dans l'application précédente.
 #[derive(Debug, Clone)]
@@ -34,15 +36,20 @@ impl SessionCookie {
         }
     }
 
-    pub fn read(&self, headers: &HeaderMap) -> Option<SessionToken> {
+    /// Jetons envoyés, dans l'ordre. Un navigateur peut avoir gardé plusieurs cookies de ce nom (autre chemin, autre
+    /// domaine), et un autre cookie peut contenir n'importe quels octets : ni l'un ni l'autre ne déconnecte le joueur.
+    pub fn read(&self, headers: &HeaderMap) -> Vec<SessionToken> {
         headers
             .get_all(header::COOKIE)
             .iter()
-            .filter_map(|cookies| cookies.to_str().ok())
-            .flat_map(|cookies| cookies.split(';'))
-            .filter_map(|cookie| cookie.trim().split_once('='))
-            .find(|(name, _)| *name == self.name)
-            .map(|(_, token)| SessionToken::new(token))
+            .flat_map(|cookies| cookies.as_bytes().split(|byte| *byte == b';'))
+            .filter_map(|cookie| {
+                let cookie = str::from_utf8(cookie).ok()?;
+                let (name, token) = cookie.trim().split_once('=')?;
+                (name == self.name).then(|| SessionToken::new(token))
+            })
+            .take(MAX_TOKENS)
+            .collect()
     }
 
     /// En-tête `Set-Cookie` qui pose le jeton ou prolonge sa durée.
@@ -68,40 +75,51 @@ impl SessionCookie {
 
 /// Exige une session, sans la prolonger. Le joueur est ensuite disponible par `Extension<User>`.
 pub async fn require(
-    State(use_cases): State<Arc<UseCases>>,
+    State(app): State<Arc<AppState>>,
     request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    authorize(&use_cases, Renewal::Never, request, next).await
+    authorize(&app, Renewal::Never, request, next).await
 }
 
 /// Exige une session et la prolonge si besoin ; le cookie prolongé part alors avec la réponse, même si c'est un
 /// refus.
 pub async fn require_and_renew(
-    State(use_cases): State<Arc<UseCases>>,
+    State(app): State<Arc<AppState>>,
     request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    authorize(&use_cases, Renewal::Allowed, request, next).await
+    authorize(&app, Renewal::Allowed, request, next).await
 }
 
 async fn authorize(
-    use_cases: &UseCases,
+    app: &AppState,
     renewal: Renewal,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    let token = use_cases.cookie.read(request.headers());
-    let token = token.ok_or(ApiError::LoginRequired)?;
-    let session = use_cases.current_session.execute(&token, renewal).await?;
-    let session = session.ok_or(ApiError::LoginRequired)?;
+    let (token, session) = find_session(app, renewal, request.headers()).await?;
     request.extensions_mut().insert::<User>(session.user);
     let mut response = next.run(request).await.into_response();
     if session.is_renewed {
-        let cookie = use_cases.cookie.keep(&token)?;
+        let cookie = app.cookie.keep(&token)?;
         response.headers_mut().append(header::SET_COOKIE, cookie);
     }
     Ok(response)
+}
+
+/// Première session valable parmi les jetons envoyés.
+async fn find_session(
+    app: &AppState,
+    renewal: Renewal,
+    headers: &HeaderMap,
+) -> Result<(SessionToken, ActiveSession), ApiError> {
+    for token in app.cookie.read(headers) {
+        if let Some(session) = app.current_session.execute(&token, renewal).await? {
+            return Ok((token, session));
+        }
+    }
+    Err(ApiError::LoginRequired)
 }
 
 #[cfg(test)]
@@ -130,19 +148,27 @@ mod tests {
     }
 
     #[test]
-    fn le_jeton_est_retrouve_parmi_les_autres_cookies() {
-        let read = |lines: &[&str]| {
+    fn les_jetons_sont_retrouves_parmi_les_autres_cookies() {
+        let read = |lines: &[&[u8]]| {
             let lines = lines
                 .iter()
-                .map(|line| HeaderValue::from_str(line).unwrap());
+                .map(|line| HeaderValue::from_bytes(line).unwrap());
             let headers = lines.map(|line| (header::COOKIE, line)).collect();
-            cookie("http://localhost:3000").read(&headers)
+            let tokens = cookie("http://localhost:3000").read(&headers);
+            let tokens = tokens.iter().map(|token| token.reveal().to_owned());
+            tokens.collect::<Vec<String>>()
         };
-        let token = Some(SessionToken::new("abc"));
-        assert_eq!(read(&["cyberlab.session_token=abc"]), token);
-        assert_eq!(read(&["a=1; cyberlab.session_token=abc; b=2"]), token);
-        assert_eq!(read(&["a=1", "cyberlab.session_token=abc"]), token);
-        assert_eq!(read(&["__Secure-cyberlab.session_token=abc"]), None);
-        assert_eq!(read(&["a=1; b", ""]), None);
+        for lines in [
+            &[b"cyberlab.session_token=abc".as_slice()] as &[&[u8]],
+            &[b"a=1; cyberlab.session_token=abc; b=2"],
+            &[b"a=1", b"cyberlab.session_token=abc"],
+            // Octets qui ne sont pas de l'UTF-8, dans un autre cookie du même en-tête.
+            &[b"a=caf\xe9; cyberlab.session_token=abc; \xff"],
+        ] {
+            assert_eq!(read(lines), ["abc"]);
+        }
+        assert!(read(&[b"__Secure-cyberlab.session_token=abc", b"a=1; b", b""]).is_empty());
+        let many = b"cyberlab.session_token=1; cyberlab.session_token=2; cyberlab.session_token=3";
+        assert_eq!(read(&[many, many]), ["1", "2", "3", "1"]);
     }
 }

@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use crate::domain::{PasswordHash, SessionToken, Timestamp};
 use crate::ports::{
     Clock, PasswordHasher, ReplayFailure, ReplayInput, ReplayOutcome, ReplayRunner, TechnicalError,
-    TokenGenerator,
+    TokenGenerator, VerificationError,
 };
 
 /// Horloge que le test avance lui-même.
@@ -51,7 +51,7 @@ impl PlainPasswords {
 
 #[async_trait]
 impl PasswordHasher for PlainPasswords {
-    async fn verify(&self, password: &str, hash: &PasswordHash) -> Result<bool, TechnicalError> {
+    async fn verify(&self, password: &str, hash: &PasswordHash) -> Result<bool, VerificationError> {
         self.0.lock().unwrap().push(hash.clone());
         Ok(password == hash.as_str())
     }

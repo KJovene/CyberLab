@@ -31,6 +31,9 @@ pub enum ReplayFailure {
     /// Partie trop longue à rejouer.
     #[error("temps de rejeu dépassé")]
     TooCostly,
+    /// Le moteur s'est arrêté sur une erreur interne : un nouvel essai échouerait de même.
+    #[error("moteur arrêté pendant le rejeu")]
+    Crashed,
     /// Trop de parties attendent déjà.
     #[error("trop de rejeux en attente")]
     Busy,

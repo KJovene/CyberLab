@@ -3,6 +3,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use cyberlab_application::ports::TechnicalError;
 use cyberlab_application::use_cases::{LoginError, RunError, SaveRunError};
+use cyberlab_infrastructure::LaneError;
 
 use crate::dto::{ErrorCode, ErrorResponse};
 
@@ -110,6 +111,7 @@ impl From<LoginError> for ApiError {
     fn from(error: LoginError) -> Self {
         match error {
             LoginError::WrongCredentials => Self::WrongCredentials,
+            LoginError::Busy => Self::Busy,
             LoginError::Technical(error) => error.into(),
         }
     }
@@ -130,9 +132,19 @@ impl From<SaveRunError> for ApiError {
             SaveRunError::UnknownMission => Self::UnknownMission,
             SaveRunError::AlreadySaving => Self::AlreadySaving,
             SaveRunError::Restarted => Self::Restarted,
-            SaveRunError::TooCostly => Self::TooCostly,
+            // Un nouvel essai échouerait de même : le navigateur ne doit pas recommencer sans fin.
+            SaveRunError::TooCostly | SaveRunError::Crashed => Self::TooCostly,
             SaveRunError::Busy => Self::Busy,
             SaveRunError::Technical(error) => error.into(),
+        }
+    }
+}
+
+impl From<LaneError> for ApiError {
+    fn from(error: LaneError) -> Self {
+        match error {
+            LaneError::Busy => Self::Busy,
+            LaneError::Crashed => TechnicalError::new("lecture d'une requête", error).into(),
         }
     }
 }

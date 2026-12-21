@@ -54,12 +54,13 @@ pub struct UserDto {
 }
 
 /// Partie envoyée par l'interface. Un résultat annoncé avec elle est ignoré.
-#[derive(Debug)]
-#[cfg_attr(
-    feature = "typescript",
-    derive(ts_rs::TS),
-    ts(rename_all = "camelCase", optional_fields)
+#[cfg(feature = "typescript")]
+#[expect(
+    dead_code,
+    reason = "décrit la requête, que `received_run.rs` lit sans la construire en entier"
 )]
+#[derive(ts_rs::TS)]
+#[ts(rename_all = "camelCase", optional_fields)]
 pub struct SaveRunRequest {
     pub actions: Vec<SavedAction>,
     /// Début de la partie (ISO 8601), retenu à la première sauvegarde.

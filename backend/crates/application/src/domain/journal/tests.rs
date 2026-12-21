@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::*;
 
 fn check(actions: Vec<Value>) -> Result<RunJournal, JournalError> {
-    RunJournal::new(actions.into_iter().map(SavedAction::from).collect())
+    RunJournal::read(&json!(actions).to_string())
 }
 
 fn is_accepted(actions: &[Value]) -> bool {
@@ -168,6 +168,46 @@ fn un_fichier_ou_une_correction_hors_limites_est_refuse() {
         let label = action.to_string().chars().take(80).collect::<String>();
         assert_eq!(is_accepted(&[action]), accepted, "{label}");
     }
+}
+
+#[test]
+fn une_action_trop_imbriquee_est_refusee() {
+    let nested = |depth: usize| {
+        let (open, close) = ("[".repeat(depth), "]".repeat(depth));
+        RunJournal::read(&format!(r#"[{{"type":"futur","x":{open}{close}}}]"#))
+    };
+    // L'objet lui-même compte pour un niveau.
+    let deepest = json!(nested(125).unwrap().into_actions()).to_string();
+    assert!(serde_json::from_str::<Value>(&deepest).is_ok());
+    assert_eq!(nested(126), Err(JournalError::InvalidAction));
+    assert_eq!(nested(100_000), Err(JournalError::InvalidAction));
+}
+
+#[test]
+fn le_nombre_d_elements_est_limite_par_action_et_pour_la_partie() {
+    // Champs en trop d'une action connue : ignorés, mais pas gratuits.
+    let hint = |values: usize| json!({ "type": "hint", "x": vec![0; values - 2] });
+    assert!(is_accepted(&[hint(20_000)]));
+    assert!(!is_accepted(&[hint(20_001)]));
+    assert!(is_accepted(&vec![hint(20_000); 5]));
+    let mut too_many = vec![hint(20_000); 5];
+    too_many.push(json!({ "type": "hint" }));
+    assert!(!is_accepted(&too_many));
+}
+
+#[test]
+fn le_rejeu_ne_recoit_que_le_type_d_une_action_etrangere() {
+    let foreign = json!({ "type": "futur", "x": [1, 2] });
+    let journal = check(vec![cmd("ls"), foreign.clone()]).unwrap();
+    let replayed = json!([cmd("ls"), { "type": "futur" }]);
+    assert_eq!(json!(journal.for_replay()), replayed);
+    assert_eq!(json!(journal.into_actions()), json!([cmd("ls"), foreign]));
+}
+
+#[test]
+fn un_nombre_que_rust_ne_sait_pas_lire_rend_l_action_invalide() {
+    let read = RunJournal::read(r#"[{"type":"futur","n":1e400}]"#);
+    assert_eq!(read, Err(JournalError::InvalidAction));
 }
 
 /// Le plus grand nombre de copies de `action` tenant dans `limit` est accepté, une de plus est refusée.
