@@ -116,6 +116,41 @@ docker run -p 3000:3000 -v cyberlab-data:/app/data \
 En production, `BETTER_AUTH_URL` est l'adresse publique du site, en `https://`, et le site doit être
 ouvert à cette adresse exacte.
 
+## Refonte en cours
+
+Sur la branche `refonte/rust`, CyberLab est réécrit en deux projets : un serveur et un moteur de jeu en Rust ([backend/](backend/README.md)), une
+interface React ([frontend/](frontend/README.md)). Tant qu'elle n'est pas finie, l'application en service est celle décrite plus haut.
+L'étape 1 permet de se connecter et de jouer « Premier contact ».
+
+Il faut Node.js 24 et [Rust](https://rustup.rs). Depuis la racine, dans un premier terminal, le serveur, sur une copie de la base d'essai :
+
+```bash
+cd backend
+mkdir -p data && rm -f data/refonte.db* && cp fixtures/legacy.db data/refonte.db
+CYBERLAB_MODE=developpement cargo run -p cyberlab-api
+```
+
+Dans un second terminal, le moteur du navigateur et l'interface :
+
+```bash
+cd frontend
+npm install
+../backend/scripts/build-wasm.sh
+npm run dev
+```
+
+Ouvre http://localhost:5180 et connecte-toi avec le compte fictif `alice@example.test`, mot de passe `Corpus-Etape1!` : sa mission est à moitié faite.
+
+| Tests | Commande |
+| --- | --- |
+| moteur et serveur | `cargo test --workspace` dans `backend/` |
+| interface | `../backend/scripts/build-wasm.sh --testing` une fois, puis `npm test` dans `frontend/` |
+| de bout en bout (ordinateur, iPhone, iPad) | `npx playwright install` une fois, puis `npm run e2e` dans `frontend/` |
+
+[Conception](docs/superpowers/specs/2026-12-21-refonte-rust-design.md) ·
+[plan de l'étape 1](docs/superpowers/plans/2026-12-21-plan-10-refonte-etape-1.md) ·
+[mesures](docs/superpowers/plans/2026-12-21-plan-10-mesures.md)
+
 ## Documentation
 
 - [Conception générale](docs/superpowers/specs/2026-12-08-cyberlab-design.md)

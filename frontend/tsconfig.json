@@ -20,6 +20,6 @@
     "allowImportingTsExtensions": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "tests", "eslint", "*.ts", "*.js"],
+  "include": ["src", "tests", "e2e", "mesures", "eslint", "*.ts", "*.js"],
   "exclude": ["node_modules", "dist", "src/infrastructure/wasm/*.js", "src/infrastructure/wasm-testing/*.js"]
 }

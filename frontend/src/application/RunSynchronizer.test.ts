@@ -394,6 +394,24 @@ describe("recommencer", () => {
     expect(sentLines().at(-1)).toEqual(["n"]);
   });
 
+  it("page masquée deux fois pendant le même envoi : attend les deux envois partis à côté", async () => {
+    const [release, releaseHidden, releaseLeft] = [gateway.hold(), gateway.hold(), gateway.hold()];
+    sync.schedule(run("a", "b"));
+    sync.schedule(run("a", "b", "c"));
+    sync.flush();
+    sync.schedule(run("a", "b", "c", "d"));
+    sync.flush();
+    expect(gateway.saves).toHaveLength(3);
+    const reset = sync.reset();
+    release();
+    releaseLeft();
+    await settle();
+    expect(gateway.resets).toEqual([]);
+    releaseHidden();
+    expect(await reset).toBe(true);
+    expect(gateway.resets).toEqual([KEY.missionId]);
+  });
+
   it("envoi à côté encore sans réponse quand la partie est rouverte : ignoré par la suivante", async () => {
     const release = gateway.hold();
     const releaseBeside = gateway.hold();

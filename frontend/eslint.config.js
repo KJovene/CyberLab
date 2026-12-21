@@ -32,6 +32,11 @@ export default defineConfig([
     rules: { "@typescript-eslint/no-non-null-assertion": "off" },
   },
   {
+    // Playwright lit les paramètres d'une fixture : `{}` quand elle n'en demande aucune.
+    files: ["{e2e,mesures}/**"],
+    rules: { "no-empty-pattern": ["error", { allowObjectPatternsAsParameters: true }] },
+  },
+  {
     files: ["src/{domain,application}/**/*.{ts,tsx}"],
     ignores: ["**/*.test.{ts,tsx}"],
     rules: {

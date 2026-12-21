@@ -36,6 +36,11 @@ lance l'API avec `PUBLIC_URL=http://localhost:5280` et l'interface avec `npm run
 | `npm test` | tests, une fois (`npm run test:watch` : en continu) |
 | `npm run typecheck`, `npm run lint` | types ; règles de code et de couches |
 | `npm run build`, puis `npm run preview` | version de production dans `dist/`, servie sur le même port |
+| `npm run e2e` | tests de bout en bout (ordinateur, iPhone, iPad) ; Node 24, et `npx playwright install` une fois |
+| `npm run mesures` | durées et poids, comparés à l'application actuelle : [résultats](../docs/superpowers/plans/2026-12-21-plan-10-mesures.md) |
+
+`e2e` et `mesures` compilent et lancent eux-mêmes leurs serveurs, sur d'autres ports et avec leur propre copie de la base
+d'essai. `mesures` demande aussi `npm install` à la racine.
 
 ## Couches
 
@@ -66,4 +71,4 @@ requête, ni accès au moteur ou au stockage : elle reçoit ses services par `us
 | `presentation/App.tsx` | adresses des pages |
 | `presentation/theme/` | couleurs des 13 thèmes ; `public/theme-init.js` pose le thème avant le premier affichage |
 
-Les tests sont à côté du code. `application/testing/` et `presentation/testing.tsx` contiennent les ports simulés.
+Les tests sont à côté du code, sauf ceux de bout en bout, dans `e2e/`. `application/testing/` et `presentation/testing.tsx` contiennent les ports simulés.
