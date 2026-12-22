@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::Command;
+use super::bash::{Bash, Source};
 use super::builtins::{
     Cd, Colon, Echo, Export, False, HistoryCommand, Printf, Pwd, Set, Test, True, Type, Umask,
     Unset,
@@ -16,12 +17,10 @@ use super::which::Which;
 use super::whoami::WhoAmI;
 
 /// Commandes de CyberLab que ce moteur ne sait pas encore exécuter.
-const UNPORTED: [&str; 87] = [
-    ".",
+const UNPORTED: [&str; 83] = [
     "awk",
     "base64",
     "basename",
-    "bash",
     "chgrp",
     "chmod",
     "chown",
@@ -75,11 +74,9 @@ const UNPORTED: [&str; 87] = [
     "rmdir",
     "sed",
     "seq",
-    "sh",
     "sha1sum",
     "sha256sum",
     "sort",
-    "source",
     "split",
     "ss",
     "ssh",
@@ -117,7 +114,9 @@ impl CommandRegistry {
         let mut registry = Self {
             commands: BTreeMap::new(),
         };
-        let commands: [Box<dyn Command>; 25] = [
+        let commands: [Box<dyn Command>; 29] = [
+            Box::new(Bash::BASH),
+            Box::new(Bash::SH),
             Box::new(Cat),
             Box::new(Cd),
             Box::new(Clear),
@@ -134,6 +133,8 @@ impl CommandRegistry {
             Box::new(Printf),
             Box::new(Pwd),
             Box::new(Set),
+            Box::new(Source::DOT),
+            Box::new(Source::SOURCE),
             Box::new(Submit),
             Box::new(Test::BRACKET),
             Box::new(Test::COMMAND),

@@ -3,10 +3,10 @@ use thiserror::Error;
 use super::expansion::ArithmeticError;
 use super::syntax::SyntaxError;
 use crate::events::FULL_LOG_MESSAGE;
-use crate::limits::{Interruption, LimitExceeded};
+use crate::limits::{Interruption, LimitExceeded, work_notice};
 
-/// Ce qui arrête plus que la commande en cours. Il remonte par `?` ; chaque niveau (sous-shell, ligne tapée) retient ce
-/// qui le concerne et laisse passer le reste.
+/// Ce qui arrête plus que la commande en cours. Il remonte par `?` ; chaque niveau (sous-shell, script, ligne tapée)
+/// retient ce qui le concerne et laisse passer le reste.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub(crate) enum Stop {
     /// Le temps du rejeu est écoulé : la partie elle-même s'arrête.
@@ -18,9 +18,15 @@ pub(crate) enum Stop {
     /// Le journal des événements s'est rempli : comme une limite.
     #[error("{FULL_LOG_MESSAGE}")]
     FullLog,
-    /// Mot impossible à développer : seul le sous-shell s'arrête, ou la ligne s'il n'y en a pas.
+    /// Mot impossible à développer : seul le sous-shell ou le script s'arrête, ou la ligne s'il n'y en a pas.
     #[error("{message}")]
     Expansion { message: String, status: u8 },
+    /// Le travail de la ligne est épuisé par la lecture de ses scripts : comme une limite.
+    #[error("{}", work_notice("bash"))]
+    WorkExhausted,
+    /// Commande non simulée qui changerait le déroulement d'un script : seul ce script s'arrête. Le message dit déjà où.
+    #[error("{0}")]
+    ScriptStopped(String),
     /// Toute la ligne s'arrête, quel que soit l'endroit.
     #[error("(CyberLab) pas encore porté : {0}")]
     Unported(Unported),
@@ -31,8 +37,6 @@ pub(crate) enum Stop {
 pub(crate) enum Unported {
     #[error("la commande « {0} »")]
     Command(String),
-    #[error("les scripts lancés par leur chemin (« {0} »)")]
-    Script(String),
     #[error("le numéro du shell ($$)")]
     ShellNumber,
 }

@@ -2,6 +2,8 @@ use super::command_scope::{CommandScope, SavedVariables};
 use super::line::Line;
 use super::place::Place;
 use super::redirection::{Redirected, reason};
+use super::script::{Launch, check_stopper};
+use super::script_call::ScriptCall;
 use super::stream::{Destination, Streams};
 use crate::commands::{Command, CommandCall, CommandContext, CommandResult, launch, program_at};
 use crate::events::GameEvent;
@@ -17,6 +19,22 @@ use crate::vfs::{NodeKind, Vfs, VfsError};
 /// milliers de noms, et le joueur en choisit la longueur.
 const MAX_NAME_LENGTH: u64 = 4096;
 
+/// Ce que désigne le premier mot d'une commande.
+enum Program<'a, 'c> {
+    Command(&'a dyn Command),
+    Script(ScriptCall<'c>),
+    /// Introuvable : la réponse de bash.
+    Missing(CommandResult),
+}
+
+/// Fin d'une commande.
+enum Launched {
+    /// Son résultat reste à montrer.
+    Command(CommandResult),
+    /// Un script a tout montré lui-même ; il ne reste que son code.
+    Script(u8),
+}
+
 impl<'a> Line<'a> {
     /// Exécute une commande simple, dans l'ordre de bash : ses mots, ses redirections, puis ses affectations.
     pub(super) fn run_command(
@@ -26,8 +44,10 @@ impl<'a> Line<'a> {
         streams: Streams<'_>,
         place: Place<'_>,
     ) -> Result<u8, Stop> {
+        self.enter_command(command.line, place)?;
         let mut scope = CommandScope::new(self, shell, place, &streams.stderr);
         let words = expand_words(&command.words, &mut scope)?;
+        check_stopper(&words, place)?;
         let Some(redirected) = scope.redirect(&command.redirects, &streams)? else {
             return Ok(1);
         };
@@ -47,9 +67,12 @@ impl<'a> Line<'a> {
             is_alone_on_line: place.is_alone_on_line(),
             is_in_subshell: place.is_in_subshell(),
         };
-        let result = assigned.and_then(|()| self.launch(name, call, shell));
+        let launched = assigned.and_then(|()| self.launch(name, call, shell, &redirected, place));
         saved.restore(shell);
-        Ok(self.show(name, &result?, &redirected))
+        match launched? {
+            Launched::Command(result) => Ok(self.show(name, &result, &redirected, place)),
+            Launched::Script(status) => Ok(status),
+        }
     }
 
     fn launch(
@@ -57,36 +80,53 @@ impl<'a> Line<'a> {
         name: &str,
         call: CommandCall<'_>,
         shell: &mut ShellState,
-    ) -> Result<CommandResult, Stop> {
-        let program = self.find_command(name, shell)?;
+        redirected: &Redirected,
+        place: Place<'_>,
+    ) -> Result<Launched, Stop> {
+        let program = self.find_program(name, call.arguments, shell)?;
         let shown = cut(name, MAX_NAME_LENGTH).unwrap_or(name).to_owned();
         self.context
             .events
             .emit(GameEvent::CommandRun { name: shown });
-        match program {
-            Ok(program) => {
+        Ok(match program {
+            Program::Command(command) => {
                 let mut context = CommandContext::new(call, shell, self.context.reborrow());
-                Ok(launch(program, &mut context)?)
+                Launched::Command(launch(command, &mut context)?)
             }
-            Err(refusal) => Ok(refusal),
-        }
+            Program::Script(script) => {
+                let launch = Launch {
+                    stdin: call.stdin,
+                    is_stdin_terminal: call.is_stdin_terminal,
+                    redirected,
+                    place,
+                };
+                Launched::Script(self.run_script(script, shell, launch)?)
+            }
+            Program::Missing(refusal) => Launched::Command(refusal),
+        })
     }
 
     /// Montre le résultat d'une commande et rend son code. À l'écran, les erreurs précèdent la sortie ; ailleurs, elles
     /// la suivent.
-    fn show(&mut self, name: &str, result: &CommandResult, redirected: &Redirected) -> u8 {
+    fn show(
+        &mut self,
+        name: &str,
+        result: &CommandResult,
+        redirected: &Redirected,
+        place: Place<'_>,
+    ) -> u8 {
         let is_on_screen = matches!(redirected.stdout, Destination::Screen);
         if is_on_screen {
             if result.clears_screen() {
                 self.screen.clear();
-                self.show_errors(result, redirected)
+                self.show_errors(result, redirected, place)
             } else {
-                let errors = self.show_errors(result, redirected);
-                errors.and(self.show_output(name, result, redirected))
+                let errors = self.show_errors(result, redirected, place);
+                errors.and(self.show_output(name, result, redirected, place))
             }
         } else {
-            let output = self.show_output(name, result, redirected);
-            output.and(self.show_errors(result, redirected))
+            let output = self.show_output(name, result, redirected, place);
+            output.and(self.show_errors(result, redirected, place))
         }
         .map_or(1, |()| result.exit_code())
     }
@@ -96,12 +136,13 @@ impl<'a> Line<'a> {
         name: &str,
         result: &CommandResult,
         redirected: &Redirected,
+        place: Place<'_>,
     ) -> Result<(), VfsError> {
         let written = self.write(&truncated(result.stdout()), &redirected.stdout);
         if let Err(error) = written {
             let command = if name == "echo" { "bash: echo" } else { name };
             let message = format!("{command}: write error: {}", reason(error));
-            self.report(&message, &redirected.stderr);
+            self.report(&message, &redirected.stderr, place);
         }
         written
     }
@@ -110,38 +151,54 @@ impl<'a> Line<'a> {
         &mut self,
         result: &CommandResult,
         redirected: &Redirected,
+        place: Place<'_>,
     ) -> Result<(), VfsError> {
         if result.stderr().is_empty() {
             return Ok(());
         }
-        self.write_message(result.stderr(), &redirected.stderr)
+        self.write_message(&place.situate(result.stderr()), &redirected.stderr)
     }
 
-    /// Commande désignée par son nom, ou par le chemin de son programme ; sinon, la réponse de bash.
-    fn find_command(
+    /// Ce que désigne un nom : une commande, ou le chemin d'un programme ou d'un script.
+    fn find_program<'c>(
         &self,
-        name: &str,
+        name: &'c str,
+        arguments: &'c [String],
         shell: &ShellState,
-    ) -> Result<Result<&'a dyn Command, CommandResult>, Stop> {
+    ) -> Result<Program<'a, 'c>, Stop> {
         let registry = self.context.registry;
         if let Some(command) = registry.get(name) {
-            return Ok(Ok(command));
+            return Ok(Program::of(command, arguments));
         }
         if registry.is_unported(name) {
             return Err(Unported::Command(name.to_owned()).into());
         }
         if !name.contains('/') {
-            return Ok(Err(not_found(name)));
+            return Ok(Program::Missing(not_found(name)));
         }
         let path = Vfs::resolve(shell.directory(), name, shell.home());
         let files = self.context.world.host(shell.host()).files();
         if name.ends_with('/') {
-            return Ok(Err(not_a_program(name, &path, files, shell)));
+            return Ok(Program::Missing(not_a_program(name, &path, files, shell)));
         }
-        let program = program_at(&path, registry, files);
-        let program = program.ok_or_else(|| Unported::Script(name.to_owned()))?;
-        let command = registry.get(program).map(Ok);
-        Ok(command.ok_or_else(|| Unported::Command(program.to_owned()))?)
+        let Some(program) = program_at(&path, registry, files) else {
+            return Ok(Program::Script(ScriptCall::File {
+                program: None,
+                file: name,
+                arguments,
+            }));
+        };
+        let command = registry.get(program);
+        let command = command.ok_or_else(|| Unported::Command(program.to_owned()))?;
+        Ok(Program::of(command, arguments))
+    }
+}
+
+impl<'a, 'c> Program<'a, 'c> {
+    /// `command`, ou le script qu'elle demande d'exécuter.
+    fn of(command: &'a dyn Command, arguments: &'c [String]) -> Self {
+        let script = ScriptCall::read(command.name(), arguments);
+        script.map_or(Self::Command(command), Self::Script)
     }
 }
 

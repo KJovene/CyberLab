@@ -1,5 +1,6 @@
 //! Commandes du terminal.
 
+mod bash;
 mod builtins;
 mod cat;
 mod clear;
@@ -21,8 +22,9 @@ mod text_output;
 mod which;
 mod whoami;
 
+pub(crate) use bash::{interactive_shell, missing_file};
 pub use context::CommandContext;
-pub(crate) use context::{CommandCall, LineContext};
+pub(crate) use context::{CHARACTERS_PER_UNIT, CommandCall, LineContext};
 pub use manual::Manual;
 pub(crate) use programs::program_at;
 pub use registry::CommandRegistry;

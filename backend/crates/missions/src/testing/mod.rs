@@ -13,10 +13,14 @@ use cyberlab_engine::clock::SimClock;
 use cyberlab_engine::events::GameEvent;
 use cyberlab_engine::mission::{Condition, FlagPath, Mission, Objective};
 use cyberlab_engine::world::{
-    Account, HostBuilder, NewProcess, NodeAttributes, Percent, Pid, Respawn, World, WorldError,
+    Account, FileWatch, HostBuilder, NewProcess, NodeAttributes, Percent, Pid, Respawn, World,
+    WorldError,
 };
 use serde_json::{Map, Value};
-use spec::{AccountSpec, AttributesSpec, EventSpec, HostSpec, ProcessSpec, RespawnSpec, TrialSpec};
+use spec::{
+    AccountSpec, AttributesSpec, EventSpec, HostSpec, ProcessSpec, RespawnSpec, TrialSpec,
+    WatchSpec,
+};
 
 const DESCRIPTION: &str = include_str!("../../../../corpus/monde-essai.json");
 
@@ -135,10 +139,25 @@ fn host(spec: &'static HostSpec, now_ms: i64) -> HostBuilder {
     for process in &spec.processes {
         host = host.process(Pid::new(process.pid), process_of(process, now_ms));
     }
+    for watch in &spec.watches {
+        host = host.watch(watch_of(watch));
+    }
     for service in &spec.services {
         host = host.service(service.build());
     }
     host
+}
+
+fn watch_of(spec: &'static WatchSpec) -> FileWatch {
+    let test = |content: &str| spec.test.accepts(content);
+    let mut watch = FileWatch::new(&spec.path, &spec.check, test);
+    if spec.absent {
+        watch = watch.or_absent();
+    }
+    if let Some(check) = &spec.script {
+        watch = watch.with_script_check(check);
+    }
+    watch
 }
 
 fn process_of(spec: &ProcessSpec, now_ms: i64) -> NewProcess {

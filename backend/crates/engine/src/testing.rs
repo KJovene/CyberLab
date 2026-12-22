@@ -202,6 +202,9 @@ impl Terminal {
             &self.game,
             budget,
         )?;
+        for event in self.world.check_watches(budget)? {
+            self.events.emit(event);
+        }
         Ok(executed.output)
     }
 
@@ -227,6 +230,16 @@ impl Terminal {
     /// Disque de la machine du joueur.
     pub(crate) fn files(&self) -> &crate::vfs::Vfs {
         self.world.host(self.world.attacker()).files()
+    }
+
+    pub(crate) fn files_mut(&mut self) -> &mut crate::vfs::Vfs {
+        self.world.host_mut(self.world.attacker()).files_mut()
+    }
+
+    /// Avance l'horloge comme l'action suivante d'une partie ; les lignes de ce terminal sont sinon à la même heure.
+    pub(crate) fn advance_clock(&mut self) {
+        let steps = (self.world.clock().now_ms() - START_MS) / 1_000;
+        self.world.clock_mut().rewind(steps as u64 + 1);
     }
 
     pub(crate) fn events_mut(&mut self) -> &mut EventLog {

@@ -7,11 +7,6 @@ mod escapes;
 mod lexer;
 mod nesting;
 mod parser;
-// Les scripts arrivent avec la tâche 6 ; seuls les tests lisent déjà des scripts.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "lu par les scripts bash (plan 11, tâche 6)")
-)]
 mod script_reader;
 mod segments;
 #[cfg(test)]
@@ -23,7 +18,6 @@ pub(crate) use ast::{
 };
 pub(crate) use error::SyntaxError;
 pub(crate) use escapes::EscapeStyle;
-#[cfg(test)]
 pub(crate) use script_reader::{ScriptError, ScriptReader};
 pub(crate) use segments::parse_operand;
 

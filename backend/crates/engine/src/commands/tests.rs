@@ -13,7 +13,7 @@ fn les_pages_de_manuel_sont_celles_du_moteur_typescript() {
     for name in [
         "cat", "cd", "clear", "curl", "echo", "env", "export", "false", "hint", "history", "id",
         "nmap", "printf", "pwd", "set", "submit", "test", "true", "type", "umask", "unset",
-        "which", "whoami", ":", "[",
+        "which", "whoami", ":", "[", "bash", "sh", "source", ".",
     ] {
         let command = registry.get(name).unwrap();
         assert_eq!(command.name(), name);

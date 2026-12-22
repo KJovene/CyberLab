@@ -81,6 +81,11 @@ impl LineWork {
         }
     }
 
+    /// Compte `units` unités sans rien arrêter : la prochaine dépense en tiendra compte.
+    pub(crate) fn charge(&mut self, units: u64) {
+        self.left = self.left.saturating_sub_unsigned(units);
+    }
+
     /// Dépense `units` unités, et ce que la ligne a fait depuis la dernière dépense ; faux quand il ne reste rien.
     pub(crate) fn spend(
         &mut self,

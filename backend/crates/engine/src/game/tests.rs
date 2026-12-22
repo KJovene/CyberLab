@@ -6,6 +6,8 @@ use crate::events::GameEvent;
 use crate::limits::{Interruption, Unlimited};
 use crate::testing::{Countdown, FakeCommand, START_MS, TEST_MISSION};
 
+mod files;
+
 const FLAG_LINE: &str = "submit CYBERLAB{test}";
 
 fn new_run() -> MissionRun {
@@ -125,7 +127,7 @@ mod journal {
             { "type": "script", "lang": "ruby" },
             { "type": "script", "lang": "js", "file": "a.js", "calls": [{ "kind": "dns", "host": "a" }],
               "stdout": "", "stderr": "", "exitCode": 0 },
-            { "type": "file-write", "path": "a.sh", "content": "echo" },
+            { "type": "file-write", "path": 3, "content": "echo" },
             { "type": "interrupt" },
             { "type": "fix-edit", "host": "10.10.0.10", "path": "/a", "content": "" },
             { "type": "fix-check" },

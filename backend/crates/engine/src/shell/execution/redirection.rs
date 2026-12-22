@@ -91,7 +91,8 @@ impl CommandScope<'_, '_> {
             match self.apply(redirect, &mut redirected) {
                 Ok(()) => {}
                 Err(Failure::Refused(message)) => {
-                    self.line.report(&message, &redirected.stderr);
+                    let place = self.place;
+                    self.line.report(&message, &redirected.stderr, place);
                     return Ok(None);
                 }
                 Err(Failure::Stop(stop)) => return Err(stop),

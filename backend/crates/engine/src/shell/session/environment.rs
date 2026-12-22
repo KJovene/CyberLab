@@ -110,6 +110,15 @@ impl Environment {
         environment
     }
 
+    /// Copie des variables exportées, pour un programme que ce shell attend.
+    pub(super) fn for_child(&self) -> Result<Self, LimitExceeded> {
+        self.check_copy()?;
+        let mut child = self.clone();
+        child.variables.retain(|_, variable| variable.is_exported);
+        child.size = self.size + child.variables.len() * ENTRY_SIZE;
+        Ok(child)
+    }
+
     /// Vérifie qu'un sous-shell peut recevoir une copie (`clone`).
     pub(super) fn check_copy(&self) -> Result<(), LimitExceeded> {
         self.check_room(self.variables.len() * ENTRY_SIZE)

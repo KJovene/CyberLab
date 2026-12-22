@@ -1,8 +1,13 @@
 use serde::Serialize;
 use thiserror::Error;
 
+use super::action_limits::MAX_CONTENT_BYTES;
 use super::journal::Journal;
-use super::{CapturedRun, RunAction, SavedAction, ScoringRules, Transcript, TranscriptEntry};
+use super::player_files::ScriptFolder;
+use super::{
+    CapturedRun, FileWriteOutcome, PathLanguage, RunAction, SavedAction, ScoringRules, Transcript,
+    TranscriptEntry,
+};
 use crate::clock::SimClock;
 use crate::commands::CommandRegistry;
 use crate::events::{EventLog, GameEvent};
@@ -67,8 +72,8 @@ impl MissionRun {
         Self::open(mission, started_at_ms, Transcript::recording(), registry)
     }
 
-    /// Rejoue un journal. Les actions inconnues, mal formées ou pas encore portées restent à leur place, sans
-    /// effet.
+    /// Rejoue un journal. Les actions inconnues, mal formées ou pas encore portées restent à leur place, sans effet ; une
+    /// écriture de fichier refusée le quitte.
     pub fn restore(
         mission: &'static dyn Mission,
         started_at_ms: i64,
@@ -118,6 +123,7 @@ impl MissionRun {
     ) -> Result<ExecOutput, Interruption> {
         let (Input::Typed(typed) | Input::Replayed(typed)) = input;
         if is_blank(typed) {
+            self.check_watches(budget)?;
             return Ok(ExecOutput::empty());
         }
         self.start_action();
@@ -130,6 +136,7 @@ impl MissionRun {
             &self.game,
             budget,
         )?;
+        self.check_watches(budget)?;
         self.transcript.record(prompt, typed, &executed.output);
         if let Some(line) = executed.line {
             self.journal
@@ -138,12 +145,74 @@ impl MissionRun {
         Ok(executed.output)
     }
 
+    /// Teste, à la fin de chaque ligne même refusée, les fichiers surveillés qui ont changé.
+    fn check_watches(&mut self, budget: &dyn Budget) -> Result<(), Interruption> {
+        for event in self.world.check_watches(budget)? {
+            self.events.emit(event);
+        }
+        Ok(())
+    }
+
     /// Bouton « Indice ». `None`, sans rien noter, si tous les objectifs sont remplis.
     pub fn request_hint(&mut self) -> Option<Hint> {
         self.start_action();
         let hint = self.game.request_hint(&mut self.events)?;
         self.journal.append(SavedAction::Known(RunAction::Hint));
         Some(hint)
+    }
+
+    /// Contenu de `~/scripts/PATH` sur la machine du joueur ; `None` s'il est absent ou illisible.
+    pub fn script_file(&self, path: &str) -> Option<&str> {
+        let files = self.world.host(self.world.attacker()).files();
+        self.script_folder().read(path, files)
+    }
+
+    /// Écrit un script bash dans `~/scripts` sur la machine du joueur : `path` est relatif à ce dossier.
+    pub fn write_file(&mut self, path: &str, content: &str) -> FileWriteOutcome {
+        if let Err(refusal) = check_write(path, content) {
+            return refusal;
+        }
+        if self.script_file(path) == Some(content) {
+            return FileWriteOutcome::Unchanged;
+        }
+        self.deposit(path, content, true)
+    }
+
+    /// Écrit un script déjà vérifié et le note au journal. En jeu, deux écritures de suite du même fichier n'en font
+    /// qu'une ; au rejeu, chacune est appliquée, même sans changement : l'heure des actions suivantes en dépend.
+    fn deposit(&mut self, path: &str, content: &str, merges: bool) -> FileWriteOutcome {
+        let action = RunAction::FileWrite {
+            path: path.to_owned(),
+            content: content.to_owned(),
+        };
+        let Some(entry) = self.journal.room_for(&action, merges) else {
+            return FileWriteOutcome::full_journal();
+        };
+        if entry.replaces_last {
+            let step = self.journal.last_clock_step();
+            self.world.clock_mut().rewind(step);
+        } else {
+            self.start_action();
+        }
+        let now_ms = self.world.clock().now_ms();
+        let login = self.session.login();
+        let folder = ScriptFolder::new(login.home(), login.credentials());
+        let host = self.world.host_mut(self.world.attacker());
+        let deposit = folder.write(path, content, host.files_mut(), now_ms);
+        if !entry.replaces_last {
+            for event in deposit.events(host.ip()) {
+                self.events.emit(event);
+            }
+        }
+        if deposit.has_changed() {
+            self.journal.write(action, entry);
+        }
+        deposit.outcome(path)
+    }
+
+    fn script_folder(&self) -> ScriptFolder<'_> {
+        let login = self.session.login();
+        ScriptFolder::new(login.home(), login.credentials())
     }
 
     /// Invite du terminal.
@@ -218,6 +287,12 @@ impl MissionRun {
                 SavedAction::Known(RunAction::Hint) => {
                     self.request_hint();
                 }
+                // Refusée, elle quitte le journal.
+                SavedAction::Known(RunAction::FileWrite { path, content }) => {
+                    if check_write(&path, &content).is_ok() {
+                        self.deposit(&path, &content, false);
+                    }
+                }
                 other => self.journal.append(other),
             }
         }
@@ -229,4 +304,15 @@ impl MissionRun {
         let step = self.journal.next_clock_step();
         self.world.clock_mut().rewind(step);
     }
+}
+
+/// Refus d'une écriture dont le nom ou la taille ne convient pas.
+fn check_write(path: &str, content: &str) -> Result<(), FileWriteOutcome> {
+    if PathLanguage::of(path) != Some(PathLanguage::Bash) {
+        return Err(FileWriteOutcome::invalid_path());
+    }
+    if content.len() > MAX_CONTENT_BYTES {
+        return Err(FileWriteOutcome::too_large());
+    }
+    Ok(())
 }

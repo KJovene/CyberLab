@@ -2,13 +2,14 @@ use std::time::{Duration, Instant};
 
 use super::{limit, shown, terminal};
 use crate::shell::expansion::scans;
-use crate::testing::on_stack;
+use crate::testing::{START_MS, Terminal, on_stack};
+use crate::vfs::{Author, Credentials, WriteMode};
 
 const EXPANSION_LIMIT: &str = "nombre de caractères produits par le développement d'une commande";
 
 /// Exécute une ligne et vérifie qu'elle finit vite, même sans optimisation.
 #[allow(clippy::disallowed_types, reason = "mesure le temps d'une ligne")]
-fn quick(terminal: &mut crate::testing::Terminal, line: &str) -> crate::shell::ExecOutput {
+fn quick(terminal: &mut Terminal, line: &str) -> crate::shell::ExecOutput {
     let start = Instant::now();
     let output = terminal.run(line);
     let elapsed = start.elapsed();
@@ -126,14 +127,98 @@ fn un_decoupage_en_tres_nombreux_mots_s_arrete_a_la_limite() {
     quick(&mut terminal, line);
 }
 
-/// Pile du fil de ce test : sans optimisation, le cas le plus lourd en demande de 416 à 448 Kio ; 1 Mio laisse la place
-/// aux niveaux des scripts (tâche 6), qui partagent les mêmes 64 niveaux. Optimisé, il en demande bien moins : le test
+/// Pile du fil de ce test : sans optimisation, le cas le plus lourd en demande de 416 à 448 Kio ; celle
+/// du module WebAssembly est de 1 Mio, celle du fil où le serveur rejoue une partie de 2 Mio. Optimisé, il en demande bien moins : le test
 /// s'y fait avec 256 Kio (il en faut de 128 à 160), le quart de la pile du module WebAssembly.
 const TEST_STACK: usize = if cfg!(debug_assertions) {
     1024 * 1024
 } else {
     256 * 1024
 };
+
+/// Un script qui se relance, par toutes les formes qui lancent un script, s'arrête à la limite et non à la fin de la pile.
+#[test]
+fn les_scripts_imbriques_sont_bornes_avant_la_pile() {
+    on_stack(TEST_STACK, || {
+        let mut terminal = terminal();
+        let too_many_scripts =
+            "niveau d'imbrication des scripts (bash, ./script, source) limité à 8";
+        // Avant de se relancer, chaque niveau exécute le `test` le plus imbriqué.
+        let heavy = format!("[ {}a{} ]", "\\( ".repeat(64), " \\)".repeat(64));
+        for relaunch in [
+            "bash a.sh",
+            "./a.sh",
+            "source a.sh",
+            ". ./a.sh x",
+            "bash < a.sh",
+            "cat a.sh | bash",
+            "echo $(bash a.sh)",
+            "for i in 1; do echo $(source a.sh x); done",
+            "for i in 1; do ./a.sh | cat; done",
+        ] {
+            write_script(&mut terminal, &format!("{heavy}\n{relaunch}\n"));
+            for line in ["bash a.sh", "source a.sh"] {
+                let output = terminal.run(line);
+                let shown = [output.stdout(), output.stderr()].concat();
+                assert!(shown.contains(too_many_scripts), "{relaunch} : {shown}");
+                assert_eq!(output.exit_code(), 1, "{relaunch}");
+            }
+        }
+        terminal.run("export X='bash -c \"$X\"'");
+        let output = terminal.run("bash -c \"$X\"");
+        assert!(
+            output.stderr().contains(too_many_scripts),
+            "{}",
+            output.stderr()
+        );
+    });
+}
+
+/// Scripts, boucles et substitutions partagent les mêmes 64 niveaux : le mélange le plus profond tient dans la pile.
+#[test]
+fn les_niveaux_des_scripts_s_ajoutent_a_ceux_des_boucles_et_des_substitutions() {
+    on_stack(TEST_STACK, || {
+        let mut terminal = terminal();
+        let heavy = format!("[ {}a{} ]", "\\( ".repeat(64), " \\)".repeat(64));
+        // Avec le sien, un script qui se relance sous 7 niveaux en compte 8 : huit scripts font les 64.
+        let relaunch = |depth: usize, leaf: &str| {
+            let opening = "for i in 1; do ".repeat(depth);
+            format!("{opening}{leaf}{}", "; done".repeat(depth))
+        };
+        for (relaunch, message) in [
+            (
+                relaunch(7, "source a.sh"),
+                "des scripts (bash, ./script, source) limité à 8",
+            ),
+            (
+                relaunch(6, "echo $(source a.sh)"),
+                "des scripts (bash, ./script, source) limité à 8",
+            ),
+            (relaunch(8, "source a.sh"), "xargs, find -exec) limité à 64"),
+        ] {
+            write_script(&mut terminal, &format!("{heavy}\n{relaunch}\n"));
+            let output = terminal.run("source a.sh");
+            assert!(
+                output.stderr().ends_with(message),
+                "{relaunch} : {}",
+                output.stderr()
+            );
+            assert_eq!(output.exit_code(), 1);
+        }
+    });
+}
+
+/// Écrit `a.sh`, exécutable, dans le dossier du joueur.
+fn write_script(terminal: &mut Terminal, text: &str) {
+    let root = Credentials::root();
+    let author = Author::new(&root, START_MS);
+    let files = terminal.files_mut();
+    let path = "/home/recrue/a.sh";
+    files
+        .write(path, text, WriteMode::Replace, 0o755, &author)
+        .unwrap();
+    files.set_mode(path, 0o755, &author).unwrap();
+}
 
 /// 64 niveaux de boucles et de substitutions, et au fond une expression de `test` de 64 parenthèses, tiennent dans la
 /// pile ; un niveau de plus donne le message de la limite.

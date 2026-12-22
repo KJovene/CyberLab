@@ -3,6 +3,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use super::line::Line;
+use super::place::Place;
 use crate::events::GameEvent;
 use crate::limits::MAX_OUTPUT_LENGTH;
 use crate::shell::session::ShellState;
@@ -117,8 +118,13 @@ impl Line<'_> {
         self.write(&format!("{message}\n"), destination)
     }
 
-    /// Message du shell lui-même ; perdu si sa destination le refuse.
-    pub(super) fn report(&mut self, message: &str, destination: &Destination) {
+    /// Message du shell lui-même, tel que le script en cours le montre ; perdu si sa destination le refuse.
+    pub(super) fn report(&mut self, message: &str, destination: &Destination, place: Place<'_>) {
+        self.report_as_is(&place.situate(message), destination);
+    }
+
+    /// Message du shell qui dit déjà d'où il vient.
+    pub(super) fn report_as_is(&mut self, message: &str, destination: &Destination) {
         let _ = self.write_message(message, destination);
     }
 

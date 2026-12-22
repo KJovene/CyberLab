@@ -36,6 +36,11 @@ impl Session {
         &self.history
     }
 
+    /// Shell de connexion du joueur : son identité et son dossier personnel.
+    pub(crate) fn login(&self) -> &ShellState {
+        &self.shell
+    }
+
     pub(super) fn record(&mut self, line: String) {
         self.history.record(line);
     }

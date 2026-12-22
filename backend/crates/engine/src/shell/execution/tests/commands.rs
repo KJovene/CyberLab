@@ -289,13 +289,7 @@ fn un_programme_est_designe_par_son_chemin() {
         assert_eq!(terminal.print(line), "Bienvenue", "{line}");
     }
     let refused = "bash: /usr/sbin/cat: No such file or directory";
-    assert!(
-        terminal
-            .run("/usr/sbin/cat")
-            .stderr()
-            .contains("pas encore porté")
-    );
-    let _ = refused;
+    assert_eq!(terminal.fail("/usr/sbin/cat"), (refused.to_owned(), 127));
     let output = terminal.run("notes/");
     assert_eq!(shown(&output), ("", "bash: notes/: Is a directory", 126));
     let output = terminal.run("mission.txt/");

@@ -1,10 +1,11 @@
-//! Tests portés de `executor.test.ts`, `expand.test.ts` et `builtins.test.ts`, et ceux des limites.
+//! Tests portés de `executor.test.ts`, `expand.test.ts`, `builtins.test.ts` et `script.test.ts`, et ceux des limites.
 
 mod commands;
 mod expansion;
 mod limits;
 mod lists;
 mod redirections;
+mod scripts;
 
 use crate::shell::ExecOutput;
 use crate::testing::{Terminal, player_machine, web_server};

@@ -57,7 +57,40 @@ pub(super) struct HostSpec {
     pub(super) attributes: Ordered<AttributesSpec>,
     pub(super) cron: Ordered<TextSpec>,
     pub(super) processes: Vec<ProcessSpec>,
+    pub(super) watches: Vec<WatchSpec>,
     pub(super) services: Vec<ServiceSpec>,
+}
+
+/// Fichier surveillé.
+#[derive(Debug, Deserialize)]
+pub(super) struct WatchSpec {
+    pub(super) path: String,
+    pub(super) check: String,
+    pub(super) test: FileTestSpec,
+    /// Sa disparition compte aussi.
+    #[serde(default)]
+    pub(super) absent: bool,
+    /// Nom du test de ce qu'un script y a écrit.
+    pub(super) script: Option<String>,
+}
+
+/// Ce que le contenu d'un fichier surveillé doit vérifier.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum FileTestSpec {
+    Contains(String),
+    Equals(String),
+    Differs(String),
+}
+
+impl FileTestSpec {
+    pub(super) fn accepts(&self, content: &str) -> bool {
+        match self {
+            Self::Contains(text) => content.contains(text.as_str()),
+            Self::Equals(text) => content == text,
+            Self::Differs(text) => content != text,
+        }
+    }
 }
 
 /// Processus qui tourne au début de la partie.

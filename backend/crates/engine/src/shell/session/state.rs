@@ -51,6 +51,15 @@ impl ShellState {
         }
     }
 
+    /// Shell d'un script, que celui-ci attend : il hérite du dossier, de l'umask et des seules variables exportées.
+    pub(crate) fn child(&self) -> Result<Self, LimitExceeded> {
+        Ok(Self {
+            environment: Rc::new(self.environment.for_child()?),
+            last_status: 0,
+            ..self.clone()
+        })
+    }
+
     pub(crate) fn host(&self) -> HostId {
         self.login.host
     }

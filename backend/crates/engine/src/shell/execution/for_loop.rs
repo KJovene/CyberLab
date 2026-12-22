@@ -18,6 +18,7 @@ impl Line<'_> {
         streams: Streams<'_>,
         place: Place<'_>,
     ) -> Result<u8, Stop> {
+        self.enter_command(for_loop.line, place)?;
         let mut scope = CommandScope::new(self, shell, place, &streams.stderr);
         let items = match &for_loop.items {
             Some(words) => expand_words(words, &mut scope)?,

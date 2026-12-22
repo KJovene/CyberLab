@@ -48,13 +48,14 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Emoji protégé par `\` dans un motif quelconque (`${V#\🔑?}`) | ne correspond pas : seule la moitié de l'emoji est protégée | correspond | un emoji est un seul caractère |
 | Moitié d'emoji écrite en `\u` (`$'\ud83d'`, `echo -e`, `printf`) | gardée ; deux moitiés de suite forment l'emoji | `�` pour chaque moitié | une chaîne Rust ne peut pas la contenir |
 | `\c` devant un emoji dans `$'…'` | agit sur la moitié de l'emoji et laisse l'autre | agit sur l'emoji entier | même raison |
-| Longueur d'une ligne de script (4 096) et longueur et travail d'un calcul `$((…))` | en unités UTF-16 | en caractères | un emoji est un seul caractère ; sans effet sans emoji |
+| Longueur d'un script (100 000) et de ses lignes (4 096), travail de sa lecture et du test des fichiers surveillés, longueur et travail d'un calcul `$((…))` | en unités UTF-16 | en caractères | un emoji est un seul caractère ; sans effet sans emoji |
 | Travail d'un motif `${X#…}` ou `${X%…}` | comparaisons seulement | comparaisons, et caractères lus dans la valeur et le motif | le compte suit le travail réel ; la ligne s'arrête un peu plus tôt, seulement près de la limite de 16 777 216 |
 | Numéro de descripteur démesuré cité dans une erreur (`echo > 99999999999999999999999>`) | `1e+23>` | `18446744073709551615>` | écriture des nombres propre à JavaScript |
 | Classe dont le nom est une méthode de JavaScript (`[[:constructor:]]`) | acceptée, correspond à tout ; erreur interne pour `[[:valueOf:]]` | classe inconnue | défaut du moteur TypeScript |
 | Script : nom de boucle invalide qui contient « near unexpected token » | la ligne fautive est aussi affichée | seul le message est affiché | bash ne montre la ligne que pour un jeton inattendu |
 | Variables qui occupent plus de 16 Mio (noms et valeurs en octets, plus 128 octets par variable ; celles des shells qui attendent la fin d'un sous-shell comptent aussi), surtout par `X+=…` répété : une affectation seule reste bornée à 1 Mio | acceptées, sans limite | la ligne s'arrête : « nombre d'octets occupés par les variables limité à 16777216 » | sans borne, une boucle remplirait la mémoire du navigateur ; `X+=$Y` échappait à la borne de 1 Mio d'un développement |
 | Nom de commande de plus de 4 096 caractères (`$X` d'une variable démesurée) | gardé entier dans l'événement `command_run` | coupé à 4 096 caractères dans l'événement | le journal garde des milliers de noms ; aucun chemin n'est plus long |
+| Nom de script de plus de 4 096 caractères (`bash -c … "$X"`) | gardé entier dans ses messages | coupé à 4 096 caractères | dix mille messages peuvent le répéter |
 | Entier de `printf` invalide dont le début lisible dépasse 64 bits (`printf %d 99999999999999999999x`) | tous ses chiffres | la limite de 64 bits, comme bash | `strtoimax` de bash s'arrête à la limite ; JavaScript calcule sans borne |
 | Largeur de `printf` (`%-5s`) ou découpage selon un `IFS` qui contient un emoji | l'emoji compte pour deux | pour un | un emoji est un seul caractère |
 | Texte d'un signal qui ne tue jamais (`CHLD`, `CONT`, `STOP`, `TSTP`, `TTIN`, `TTOU`, `URG`, `WINCH`) | « Real-time signal -17 » | « Child exited », « Continued »… (textes de glibc) | ces signaux ne tuent pas : leur texte n'est jamais affiché |
@@ -87,9 +88,9 @@ Elles disparaissent quand la partie concernée est portée.
 
 | Sujet | Moteur TypeScript | Moteur Rust |
 |---|---|---|
-| Actions `script`, `file-write`, `interrupt`, `fix-edit`, `fix-check`, `fix-reveal` | exécutées, ou retirées du journal si elles sont refusées | gardées à leur place dans le journal, sans effet |
-| Commandes pas encore portées, où qu'elles soient : dans un tube, une boucle, un `$(…)` ; scripts lancés par leur chemin et `$$` | exécutés | la ligne s'arrête là : ce qui précède reste fait et affiché, puis le refus, code 1 ; la ligne est journalisée |
-| Fichiers surveillés et relances de processus (événements `file_matched` et `process_respawned`) | émis | absents : le corpus arrête la comparaison d'une partie à l'étape qui en attend |
+| Actions `script`, `interrupt`, `fix-edit`, `fix-check`, `fix-reveal` | exécutées, ou retirées du journal si elles sont refusées | gardées à leur place dans le journal, sans effet |
+| Commandes pas encore portées, où qu'elles soient : dans un tube, une boucle, un `$(…)`, un script ; `$$` | exécutés | la ligne s'arrête là, même au milieu d'un script, qui n'a alors pas d'événement `script_ended` : ce qui précède reste fait et affiché, puis le refus, code 1 ; la ligne est journalisée |
+| Relances de processus (événement `process_respawned`) | émis | absentes : le corpus arrête la comparaison d'une partie à l'étape qui en attend |
 | Mission dont le `/etc/passwd` ne décrit pas `recrue` | la ligne du joueur y est ajoutée au début de la partie | le fichier reste tel quel ; le joueur garde son identité habituelle |
 | Missions pas encore portées, sur le serveur | jouables | 404 « Mission introuvable. » |
 | Phase de correction, dans `GET /api/missions` | `fix` vaut `"a-faire"` ou `"validee"`, `maxXp` la compte | `fix` vaut `null` ou `"validee"`, `maxXp` ne la compte pas ; l'XP d'une correction déjà validée reste acquise, sans ses renforcements |

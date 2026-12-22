@@ -37,7 +37,7 @@ impl Line<'_> {
             };
             let mut subshell = shell.clone();
             let place = place.in_pipe(index == 0);
-            status = self.in_subshell(&streams.stderr, |line| {
+            status = self.in_subshell(&streams.stderr, place, |line| {
                 line.run_element(&mut subshell, command, element_streams, place)
             })?;
             input = truncated(&capture.into_text()).into_owned();

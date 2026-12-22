@@ -6,6 +6,7 @@ use crate::events::{EventLog, GameEvent};
 use crate::vfs::{Credentials, NodeKind, VfsError};
 
 mod accounts;
+mod watches;
 
 /// 8 décembre 2026, 13 h 32 UTC.
 const START_MS: i64 = 1_796_736_720_000;

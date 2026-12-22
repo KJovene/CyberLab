@@ -969,3 +969,178 @@ VOIR AUSSI
     être ], entouré d'espaces.
 
     Tape « man [ » pour la page complète.
+=== bash
+NOM
+    bash - Exécute un script (fichier de commandes du shell).
+
+SYNOPSIS
+    bash fichier [argument...]
+    bash -c commandes [nom [argument...]]
+
+DESCRIPTION
+    bash est le shell : c'est lui qui lit chaque ligne que tu tapes.
+    « bash fichier » lui fait lire les commandes d'un fichier, une
+    ligne après l'autre : c'est un script. Le script tourne dans un
+    nouveau bash : ses variables, ses cd et son exit ne changent rien
+    à ton terminal. Il ne voit que les variables exportées (export).
+
+    « ./fichier » lance un script exécutable : il faut d'abord lui
+    donner le droit d'exécution (chmod +x fichier), sinon bash répond
+    « Permission denied ». La première ligne peut indiquer
+    l'interpréteur : #!/bin/bash (ou #!/bin/sh).
+
+    Dans le script, $0 est son nom, $1 à $9 les arguments, $# leur
+    nombre, "$@" tous les arguments (chacun gardé entier), $* tous les
+    arguments en une chaîne. exit n termine le script avec le code n.
+    Les lignes qui commencent par # sont des commentaires ; une ligne
+    finie par \ continue sur la suivante ; une boucle for peut
+    s'étaler sur plusieurs lignes.
+
+    Une erreur est signalée avec la ligne du script : « ./verif.sh:
+    line 3: … ». Écris tes scripts dans l'onglet Code d'une mission :
+    un fichier .sh enregistré est copié dans ~/scripts sur ta machine.
+
+OPTIONS
+    -c commandes
+        exécute le texte commandes comme un script ($0 vaut le nom
+        donné ensuite).
+
+    Non simulé dans CyberLab : if, while, until, case, les fonctions
+    et read dans les scripts ; bash interactif imbriqué (bash seul) ;
+    les options (-x, -e…) ; un script lancé par sudo, xargs ou find
+    -exec ; $$ dans un script vaut le numéro du shell qui le lance. sh
+    est ici le même shell que bash.
+
+EXEMPLES
+    bash scripts/verif.sh
+        exécute le script, sans droit d'exécution nécessaire.
+
+    chmod +x scripts/verif.sh
+        rend le script exécutable : « ./scripts/verif.sh 10.10.0.10 »
+        le lance alors avec un argument ($1).
+
+    bash -c 'echo $0 a reçu $1' test bonjour
+        affiche « test a reçu bonjour ».
+
+VOIR AUSSI
+    source, chmod, for, test
+=== bash --help
+Utilisation :
+  bash fichier [argument...]
+  bash -c commandes [nom [argument...]]
+Exécute un script (fichier de commandes du shell).
+Tape « man bash » pour la page complète (options et exemples).
+=== sh
+NOM
+    sh - Exécute un script, comme bash.
+
+SYNOPSIS
+    sh fichier [argument...]
+    sh -c commandes [nom [argument...]]
+
+DESCRIPTION
+    sh exécute un script comme bash (dans CyberLab, sh est le même
+    shell que bash). Un script qui commence par #!/bin/sh est lancé
+    ainsi par « ./fichier ».
+
+OPTIONS
+    -c commandes
+        exécute le texte commandes comme un script.
+
+    Non simulé dans CyberLab : les différences de dash (le sh de
+    Debian) avec bash, sh interactif, les options.
+
+EXEMPLES
+    sh scripts/verif.sh
+        exécute le script.
+
+VOIR AUSSI
+    bash, source
+=== sh --help
+Utilisation :
+  sh fichier [argument...]
+  sh -c commandes [nom [argument...]]
+Exécute un script, comme bash.
+Tape « man sh » pour la page complète (options et exemples).
+=== source
+NOM
+    source - Exécute les commandes d'un fichier dans le shell courant.
+
+SYNOPSIS
+    source fichier [argument...]
+
+DESCRIPTION
+    source lit et exécute les commandes du fichier dans le shell
+    courant, comme si tu les tapais : contrairement à « bash
+    fichier », les variables définies et les cd faits par le fichier
+    restent après. Un exit dans le fichier ferme le shell courant (ta
+    session ssh ou su).
+
+    Avec des arguments, ils deviennent $1, $2… pendant la lecture du
+    fichier. Le droit d'exécution n'est pas nécessaire, seulement le
+    droit de lecture.
+
+    Non simulé dans CyberLab : la recherche du fichier dans PATH,
+    return.
+
+EXEMPLES
+    source scripts/variables.sh
+        définit dans ton shell les variables du fichier.
+
+    source scripts/variables.sh && echo $CIBLE
+        affiche une variable définie par le fichier.
+
+VOIR AUSSI
+    bash, export
+=== source --help
+source: source fichier [argument...]
+    Exécute les commandes d'un fichier dans le shell courant.
+
+    source lit et exécute les commandes du fichier dans le shell
+    courant, comme si tu les tapais : contrairement à « bash
+    fichier », les variables définies et les cd faits par le fichier
+    restent après. Un exit dans le fichier ferme le shell courant (ta
+    session ssh ou su).
+
+    Tape « man source » pour la page complète.
+=== .
+NOM
+    . - Comme source.
+
+SYNOPSIS
+    . fichier [argument...]
+
+DESCRIPTION
+    . lit et exécute les commandes du fichier dans le shell courant,
+    comme si tu les tapais : contrairement à « bash fichier », les
+    variables définies et les cd faits par le fichier restent après.
+    Un exit dans le fichier ferme le shell courant (ta session ssh ou
+    su).
+
+    Avec des arguments, ils deviennent $1, $2… pendant la lecture du
+    fichier. Le droit d'exécution n'est pas nécessaire, seulement le
+    droit de lecture.
+
+    Non simulé dans CyberLab : la recherche du fichier dans PATH,
+    return.
+
+EXEMPLES
+    . scripts/variables.sh
+        définit dans ton shell les variables du fichier.
+
+    . scripts/variables.sh && echo $CIBLE
+        affiche une variable définie par le fichier.
+
+VOIR AUSSI
+    source, bash, export
+=== . --help
+.: . fichier [argument...]
+    Comme source.
+
+    . lit et exécute les commandes du fichier dans le shell courant,
+    comme si tu les tapais : contrairement à « bash fichier », les
+    variables définies et les cd faits par le fichier restent après.
+    Un exit dans le fichier ferme le shell courant (ta session ssh ou
+    su).
+
+    Tape « man . » pour la page complète.

@@ -16,7 +16,7 @@ use crate::vfs::{Credentials, Vfs};
 pub(super) struct CommandScope<'c, 'l> {
     pub(super) line: &'c mut Line<'l>,
     pub(super) shell: &'c mut ShellState,
-    place: Place<'c>,
+    pub(super) place: Place<'c>,
     /// Erreurs des `$(…)` : celles de la commande avant ses propres redirections.
     stderr: &'c Destination,
     production: Production,
@@ -138,7 +138,7 @@ impl ExpansionScope for CommandScope<'_, '_> {
             stderr: self.stderr.clone(),
         };
         let mut subshell = self.shell.clone();
-        let status = self.line.in_subshell(self.stderr, |line| {
+        let status = self.line.in_subshell(self.stderr, place, |line| {
             line.run_list(&mut subshell, &script, streams, place)
         })?;
         self.substitution_status = Some(status);

@@ -6,7 +6,7 @@ use crate::text::utf16_length;
 
 const MAX_PATH_LENGTH: usize = 1_024;
 const MAX_HOST_LENGTH: usize = 255;
-const MAX_CONTENT_BYTES: usize = 100_000;
+pub(super) const MAX_CONTENT_BYTES: usize = 100_000;
 const MAX_SCRIPT_OUTPUT: usize = 20_000;
 
 impl RunAction {
@@ -93,8 +93,7 @@ impl RunTotals {
                 self.script_length += utf16_length(&json(action));
             }
             RunAction::FixEdit { .. } => self.fix_length += utf16_length(&json(action)),
-            // La virgule qui suit l'action compte.
-            RunAction::FileWrite { .. } => self.file_bytes += json(action).len() + 1,
+            RunAction::FileWrite { .. } => self.file_bytes += journaled_bytes(action),
             RunAction::Cmd { .. }
             | RunAction::Hint
             | RunAction::Interrupt
@@ -106,6 +105,11 @@ impl RunTotals {
             && self.fix_length <= Self::MAX_FIX_LENGTH
             && self.file_bytes <= Self::MAX_FILE_BYTES
     }
+}
+
+/// Octets d'une action dans un journal enregistré, avec la virgule qui la suit.
+pub(super) fn journaled_bytes(action: &RunAction) -> usize {
+    json(action).len() + 1
 }
 
 /// JSON compact, comme `JSON.stringify`.

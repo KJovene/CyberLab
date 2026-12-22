@@ -32,9 +32,8 @@ fn une_commande_pas_encore_portee_arrete_toute_la_ligne() {
         ("echo a | ls | cat", "la commande « ls »"),
         ("echo $(echo $(ls))", "la commande « ls »"),
         ("for i in 1; do /usr/bin/ls; done", "la commande « ls »"),
-        ("./f", "les scripts lancés par leur chemin (« ./f »)"),
         ("echo $$", "le numéro du shell ($$)"),
-        ("bash -c 'echo a'", "la commande « bash »"),
+        ("bash -c 'echo a; ls'", "la commande « ls »"),
     ] {
         let output = terminal.run(line);
         let message = format!("(CyberLab) pas encore porté : {what}");

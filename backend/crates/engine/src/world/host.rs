@@ -7,8 +7,10 @@ use super::processes::{
     LoginLog, NewProcess, PLAYER_UPTIME_S, Pid, Process, ProcessTable, server_uptime_s, unit_of,
 };
 use super::users::UserCache;
+use super::watches::{FileWatch, WatchedFile};
 use super::{Account, NodeAttributes, Service, UserDatabase, WorldError};
 use crate::events::GameEvent;
+use crate::limits::{Budget, Interruption};
 use crate::vfs::Vfs;
 
 /// Désigne une machine de son monde.
@@ -27,6 +29,7 @@ pub struct Host {
     processes: ProcessTable,
     logins: LoginLog,
     user_cache: UserCache,
+    watches: Vec<WatchedFile>,
 }
 
 impl Host {
@@ -103,6 +106,22 @@ impl Host {
         events.collect()
     }
 
+    pub(super) fn watches(&self) -> &[WatchedFile] {
+        &self.watches
+    }
+
+    /// Voir [`World::check_watches`](super::World::check_watches).
+    pub(super) fn check_watches(
+        &mut self,
+        budget: &dyn Budget,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), Interruption> {
+        for watched in &mut self.watches {
+            events.extend(watched.check(&self.ip, &self.files, budget)?);
+        }
+        Ok(())
+    }
+
     /// Contenu d'un fichier lu par le système (droits de root) ; `None` s'il est absent ou illisible.
     pub fn read_text(&self, path: &str) -> Option<&str> {
         self.files.read_as_root(path).map(|(_, text)| text)
@@ -142,6 +161,7 @@ pub struct HostBuilder {
     links: Vec<(String, String)>,
     attributes: Vec<(String, NodeAttributes)>,
     processes: Vec<Process>,
+    watches: Vec<FileWatch>,
     /// Absent : la machine n'a même pas le dossier des crontabs.
     crontabs: Option<Vec<(String, String)>>,
     /// Temps écoulé depuis son démarrage au début de la partie.
@@ -164,6 +184,7 @@ impl HostBuilder {
             links: Vec::new(),
             attributes: Vec::new(),
             processes: Vec::new(),
+            watches: Vec::new(),
             crontabs: None,
         }
     }
@@ -231,6 +252,12 @@ impl HostBuilder {
         self
     }
 
+    /// Fichier surveillé. Son contenu au début de la partie n'est pas testé.
+    pub fn watch(mut self, watch: FileWatch) -> Self {
+        self.watches.push(watch);
+        self
+    }
+
     /// Fait de la machine celle du joueur : elle vient de démarrer et a son compte, sauf si la mission l'a déjà décrit.
     pub(super) fn with_player(mut self) -> Self {
         self.uptime_s = PLAYER_UPTIME_S;
@@ -265,8 +292,13 @@ impl HostBuilder {
         let services = self.services.iter();
         let units: Vec<String> = services.map(|service| unit_of(service.as_ref())).collect();
         let booted_at_ms = created_at_ms.saturating_sub(self.uptime_s * 1_000);
+        let files = disk.finish();
+        let watches = self.watches.into_iter();
         Ok(Host {
-            files: disk.finish(),
+            watches: watches
+                .map(|watch| WatchedFile::new(watch, &files))
+                .collect(),
+            files,
             processes: ProcessTable::at_start(booted_at_ms, &units, self.processes),
             logins: LoginLog::default(),
             ip: self.ip,

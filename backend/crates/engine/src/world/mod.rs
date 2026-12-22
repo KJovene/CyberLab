@@ -14,6 +14,7 @@ mod sudoers;
 #[cfg(test)]
 mod tests;
 mod users;
+mod watches;
 
 pub use accounts::Account;
 pub use error::WorldError;
@@ -28,9 +29,12 @@ pub use processes::{
 pub use service::{Service, ServiceContext};
 pub use sudoers::{SudoEntry, SudoGrant, SudoRule, Sudoers};
 pub use users::{Group, User, UserDatabase};
+pub use watches::FileWatch;
+pub(crate) use watches::ScriptStart;
 
 use crate::clock::SimClock;
 use crate::events::GameEvent;
+use crate::limits::{Budget, Interruption};
 use crate::vfs::Credentials;
 
 /// Les machines d'une partie et son horloge.
@@ -103,6 +107,35 @@ impl World {
         hosts
             .flat_map(|host| host.respawn_due(now_ms, charge))
             .collect()
+    }
+
+    /// Teste les fichiers surveillés qui ont changé depuis le dernier appel, et renvoie les événements à noter. À appeler à
+    /// la fin de chaque ligne.
+    pub(crate) fn check_watches(
+        &mut self,
+        budget: &dyn Budget,
+    ) -> Result<Vec<GameEvent>, Interruption> {
+        let mut events = Vec::new();
+        for host in &mut self.hosts {
+            host.check_watches(budget, &mut events)?;
+        }
+        Ok(events)
+    }
+
+    /// Repère à prendre au début d'un script, pour [`World::check_script`].
+    pub(crate) fn start_script(&self) -> ScriptStart {
+        ScriptStart::of(self.hosts.iter())
+    }
+
+    /// Teste ce qui a été écrit dans les fichiers surveillés depuis le début d'un script, et renvoie les événements à
+    /// noter. `charge` reçoit le nombre de caractères de chaque texte testé, à compter au travail de la ligne.
+    pub(crate) fn check_script(
+        &self,
+        start: &ScriptStart,
+        budget: &dyn Budget,
+        charge: &mut dyn FnMut(u64),
+    ) -> Result<Vec<GameEvent>, Interruption> {
+        start.check(self.hosts.iter(), budget, charge)
     }
 
     /// Toutes les machines, celle du joueur d'abord.

@@ -8,7 +8,7 @@ use crate::vfs::{Credentials, Vfs, VfsError};
 use crate::world::{Host, HttpRequest, HttpResponse, World};
 
 /// Caractères de texte lus ou écrits pour une unité de travail.
-pub(super) const CHARACTERS_PER_UNIT: u64 = 256;
+pub(crate) const CHARACTERS_PER_UNIT: u64 = 256;
 
 /// Ce que partagent toutes les commandes d'une ligne.
 pub(crate) struct LineContext<'a> {

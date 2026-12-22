@@ -15,13 +15,15 @@ const ITERATION_LIMIT: LimitExceeded =
 
 /// Ligne tapée en cours d'exécution : tout ce que ses commandes partagent.
 ///
-/// Les niveaux où elle descend (tubes, substitutions, boucles) reçoivent à part leur shell, leurs entrées et sorties, et
-/// leur place.
+/// Les niveaux où elle descend (tubes, substitutions, boucles, scripts) reçoivent à part leur shell, leurs entrées et
+/// sorties, et leur place.
 pub(in crate::shell) struct Line<'a> {
     pub(super) context: LineContext<'a>,
     pub(super) screen: Screen,
     pub(super) expansion_work: ExpansionWork,
     iterations: u64,
+    /// Commandes exécutées par les scripts.
+    pub(super) script_commands: u64,
     /// Commande du jeu, acceptée malgré un journal des événements plein.
     ignores_full_log: bool,
 }
@@ -33,6 +35,7 @@ impl<'a> Line<'a> {
             screen: Screen::default(),
             expansion_work: ExpansionWork::default(),
             iterations: 0,
+            script_commands: 0,
             ignores_full_log,
         }
     }
@@ -96,11 +99,12 @@ impl<'a> Line<'a> {
     pub(super) fn in_subshell(
         &mut self,
         stderr: &Destination,
+        place: Place<'_>,
         run: impl FnOnce(&mut Self) -> Result<u8, Stop>,
     ) -> Result<u8, Stop> {
         match run(self) {
             Err(Stop::Expansion { message, status }) => {
-                self.report(&message, stderr);
+                self.report(&message, stderr, place);
                 Ok(status)
             }
             other => other,

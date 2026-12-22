@@ -13,10 +13,7 @@ use crate::short_form::{short_list, short_text};
 
 const UNPORTED: &str = "(CyberLab) pas encore porté";
 /// Événements de ce que ce moteur ne simule pas encore.
-const UNPORTED_EVENTS: [(&str, &str); 2] = [
-    ("file_matched", "les fichiers surveillés"),
-    ("process_respawned", "les relances de processus"),
-];
+const UNPORTED_EVENTS: [(&str, &str); 1] = [("process_respawned", "les relances de processus")];
 
 /// Partie enregistrée.
 #[derive(Deserialize)]
@@ -64,13 +61,7 @@ pub fn compare(
         }
         let actual = player.play(&step.action);
         if let Some(message) = refusal(&actual) {
-            let clears = step.output["clear"] == true || actual["output"]["clear"] == true;
-            let defect = if clears {
-                None
-            } else {
-                refusal_defect(step, &actual)
-            };
-            return match defect {
+            return match refusal_defect(step, &actual) {
                 Some(defect) => Verdict::Different(format!("{place} : {defect}")),
                 None => Verdict::Refused {
                     line: step.action["line"].to_string(),
@@ -100,10 +91,8 @@ pub fn compare(
 /// Étape qui demande ce que ce moteur ne simule pas encore : une action pas encore portée, ou un événement d'un
 /// système absent.
 fn unported_step(step: &Step) -> Option<&'static str> {
-    match step.action["type"].as_str() {
-        Some("interrupt") => return Some("l'action interrupt"),
-        Some("file-write") => return Some("l'action file-write"),
-        _ => {}
+    if step.action["type"] == "interrupt" {
+        return Some("l'action interrupt");
     }
     let listed = match &step.events {
         Value::Array(events) => events.iter().collect::<Vec<_>>(),
@@ -144,6 +133,9 @@ impl Player {
                 json!(self.run.execute(&line).expect("ligne finie"))
             }
             SavedAction::Known(RunAction::Hint) => json!(self.run.request_hint()),
+            SavedAction::Known(RunAction::FileWrite { path, content }) => {
+                json!(self.run.write_file(&path, &content))
+            }
             // Seule une sauvegarde relue peut contenir une autre action.
             other => {
                 let mut actions = self.run.actions().to_vec();
@@ -203,7 +195,7 @@ fn in_short_form_of(expected: &Value, actual: Value) -> Value {
 }
 
 /// Un refus ne vient qu'après ce que la référence a fait aussi : code 1, des événements qui commencent les siens, et un
-/// affichage qui commence le sien.
+/// affichage qui commence le sien, sauf si l'écran a été effacé.
 fn refusal_defect(step: &Step, actual: &Value) -> Option<&'static str> {
     if actual["output"]["exitCode"] != 1 {
         return Some("refus sans le code 1");

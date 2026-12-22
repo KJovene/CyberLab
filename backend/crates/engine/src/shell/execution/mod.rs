@@ -7,6 +7,10 @@ mod line;
 mod pipeline;
 mod place;
 mod redirection;
+mod script;
+mod script_call;
+mod script_file;
+mod script_frame;
 mod stream;
 #[cfg(test)]
 mod tests;

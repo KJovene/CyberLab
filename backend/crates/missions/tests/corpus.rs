@@ -110,6 +110,31 @@ fn chaque_partie_de_l_etape_1_est_reproduite() {
     );
 }
 
+/// Un écran effacé ne dispense que de comparer l'affichage : un refus au mauvais moment reste une différence.
+#[test]
+fn un_refus_apres_un_ecran_efface_est_verifie_aussi() {
+    let started = |name: &str| json!({ "type": "command_run", "name": name });
+    let verdict_with = |events: Value| {
+        let scenario = json!({
+            "mission": "essai",
+            "startedAt": "2026-12-08T13:32:00.000Z",
+            "name": "ecran-efface",
+            "steps": [{
+                "action": { "type": "cmd", "line": "clear; ls" },
+                "output": { "stdout": "", "stderr": "", "exitCode": 0, "clear": true, "chunks": [] },
+                "prompt": "",
+                "events": events,
+            }],
+            "final": {},
+        });
+        verdict(&serde_json::from_value(scenario).expect("scénario lisible"))
+    };
+    let stopped = verdict_with(json!([started("clear"), started("ls")]));
+    assert!(matches!(stopped, Verdict::Refused { .. }));
+    let different = verdict_with(json!([started("ls")]));
+    assert!(matches!(different, Verdict::Different(_)));
+}
+
 /// Une partie de l'étape 2 est reproduite, ou arrêtée par ce qui n'est pas encore porté ; la liste des parties
 /// arrêtées s'affiche avec `--nocapture`.
 #[test]
