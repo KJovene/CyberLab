@@ -19,22 +19,25 @@ struct CachedUsers {
 }
 
 impl UserCache {
-    /// Comptes décrits par les fichiers de `files`, toujours le disque de la même machine.
-    pub(in crate::world) fn read(&self, files: &Vfs) -> Rc<UserDatabase> {
+    /// Comptes décrits par les fichiers de `files`, toujours le disque de la même machine, et caractères lus pour les
+    /// obtenir : aucun s'ils étaient gardés.
+    pub(in crate::world) fn read(&self, files: &Vfs) -> (Rc<UserDatabase>, u64) {
         let found = [PASSWD_PATH, GROUP_PATH]
             .map(|path| files.state_and_text(path, FinalLink::Follow).unzip());
         let [(passwd_state, passwd), (group_state, group)] = found;
         let states = [passwd_state, group_state];
         let known = self.0.take().filter(|known| known.states == states);
-        let known = known.unwrap_or_else(|| CachedUsers {
-            states,
-            users: Rc::new(UserDatabase::parse(
-                passwd.unwrap_or_default(),
-                group.unwrap_or_default(),
-            )),
+        let mut characters = 0;
+        let known = known.unwrap_or_else(|| {
+            let (passwd, group) = (passwd.unwrap_or_default(), group.unwrap_or_default());
+            characters = (passwd.len() + group.len()) as u64;
+            CachedUsers {
+                states,
+                users: Rc::new(UserDatabase::parse(passwd, group)),
+            }
         });
         let users = Rc::clone(&known.users);
         self.0.set(Some(known));
-        users
+        (users, characters)
     }
 }

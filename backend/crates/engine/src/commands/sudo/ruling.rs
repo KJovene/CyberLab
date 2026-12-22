@@ -8,6 +8,9 @@ use crate::shell::NewShell;
 use crate::vfs::Credentials;
 use crate::world::{SudoGrant, SudoRule, Sudoers};
 
+/// Travail compté pour chaque caractère de `sudo -l` : ses règles sont copiées morceau par morceau.
+const LISTING_COST: u64 = 4;
+
 /// Ce que `/etc/sudoers` décide d'une demande. Tout est lu à ce moment-là : le mot de passe, tapé plus tard, n'y change
 /// rien.
 pub(super) struct Ruling {
@@ -36,13 +39,12 @@ impl Ruling {
         request: &Request<'_>,
         context: &mut CommandContext<'_>,
     ) -> Result<Result<Self, CommandResult>, Interruption> {
-        let steps = context.files().steps();
-        let users = context.host().users();
-        context.charge_uncounted(users.lookup_work())?;
+        let users = context.read_users()?;
         let Some(target) = users.credentials_of(request.target) else {
             let message = format!("sudo: unknown user {}", request.target);
             return Ok(Err(CommandResult::failure(message, 1)));
         };
+        let steps = context.files().steps();
         let argv = argv_of(request, context);
         let mut reading = 0;
         let mut charge = |characters| reading += characters;
@@ -68,8 +70,12 @@ impl Ruling {
         } else {
             entry.is_some_and(|entry| entry.is_passwordless())
         };
+        let action = decide(request, &sudoers, entry.is_some(), &argv, context);
+        if let Action::ShowRules(text) = &action {
+            context.charge_uncounted(text.len() as u64 * LISTING_COST)?;
+        }
         Ok(Ok(Self {
-            action: decide(request, &sudoers, entry.is_some(), &argv, context),
+            action,
             target,
             argv,
             is_passwordless,

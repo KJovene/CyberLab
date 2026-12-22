@@ -233,6 +233,8 @@ Toute la syntaxe du shell simulé, avec ces commandes : celles de l'étape 1, `t
 `limite-travail-de-la-ligne` fixe le moment exact où une ligne s'arrête faute de travail. `DIVERGENCES.md` permet de le
 déplacer un peu, mais ce scénario demande le compte exact, atteignable en comptant comme la référence (événements gardés,
 composants de chemin par 64, un script lu : 1 plus sa longueur divisée par 256). Un compte différent est à justifier.
+Les scénarios de `tools/corpus/stage2/lineWork.ts` font de même pour `su`, `sudo`, `exit`, `ps` et `kill` répétés
+10 000 fois avec vingt comptes de plus, et `limite-travail-epuise` pour ce qu'ils font une fois le travail épuisé.
 
 `tools/corpus/stage2/stage2.test.ts` refuse un scénario où le nom d'une autre commande apparaît, même comme simple
 argument, dans une ligne, un script ou une règle de sudo. Deux limites n'ont pas de scénario, faute de place :

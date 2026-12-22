@@ -244,9 +244,11 @@ mod limits {
         assert_eq!(blockers.len(), 1);
         assert!(blockers[0].ends_with(" : trop de fichiers inclus"));
         let one_file = text.len() as u64 + 100;
-        let groups = 14 * 64;
+        let groups = 14 * 4;
+        // Presque toutes les lignes sont des inclusions de 16 caractères : 1 de plus par caractère, 3 pour la règle.
+        let parsing = 3 * (MAX_READING + one_file);
         assert!(work > MAX_READING * 9 / 10, "{work}");
-        assert!(work <= MAX_READING + groups + one_file);
+        assert!(work <= MAX_READING + parsing + groups + one_file);
     }
 
     /// Chaque inclusion passe par quarante liens, dont chacun repart de la racine par un long chemin.
@@ -310,7 +312,8 @@ mod limits {
         let commands = "/usr/bin/x *a*b*, ".repeat(1_000);
         let text = format!("admin ALL=(root, lea) {commands}ALL\nrecrue ALL={commands}ALL\n");
         let (sudoers, reading) = read_counting(&world(&text, &[]), &admin());
-        assert!(reading >= text.len() as u64);
+        // Les deux règles sont lues, puis comprises.
+        assert!(reading >= 2 * (text.len() as u64 - 2));
         let argument = "é".repeat(500);
         // Mille commandes comparées à 1 000 octets chacune ; celles de recrue ne comptent pas.
         let argv = ["x".to_owned(), argument];
@@ -323,7 +326,7 @@ mod limits {
     fn chaque_groupe_de_la_machine_compte_dans_la_lecture() {
         let groups = "g:x:1:\n".repeat(1_000);
         let world = world("", &[("/etc/group", &groups)]);
-        assert!(read_counting(&world, &admin()).1 >= 1_000 * 64);
+        assert!(read_counting(&world, &admin()).1 >= 1_000 * 4);
     }
 }
 

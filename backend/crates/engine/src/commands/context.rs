@@ -9,10 +9,16 @@ use crate::shell::{
     Authentications, Environment, History, Mode, NewShell, PipeElement, ShellStack, ShellState,
 };
 use crate::vfs::{Credentials, Vfs, VfsError};
-use crate::world::{Host, HttpRequest, HttpResponse, Pid, ProcessTable, Signal, World};
+use crate::world::{
+    Host, HttpRequest, HttpResponse, Pid, ProcessTable, Signal, UserDatabase, World,
+};
 
 /// Travail compté pour chaque argument lu, en plus de ses caractères.
 const WORD_COST: u64 = 32;
+/// Travail compté pour chaque caractère d'un argument : il est lu, copié, puis cité dans un message.
+const ARGUMENT_COST: u64 = 4;
+/// Travail compté pour chaque composant de chemin parcouru, en caractères.
+const STEP_COST: u64 = 4;
 
 /// Ce que partagent toutes les commandes d'une ligne.
 pub(crate) struct LineContext<'a> {
@@ -262,16 +268,23 @@ impl<'a> CommandContext<'a> {
     /// appeler avant de les lire.
     pub(super) fn charge_arguments(&mut self) -> Result<(), Interruption> {
         let words = self.arguments().iter();
-        let characters = words.map(|word| WORD_COST + word.len() as u64);
+        let characters = words.map(|word| WORD_COST + word.len() as u64 * ARGUMENT_COST);
         self.charge_uncounted(characters.sum())
     }
 
-    /// Compte les chemins parcourus depuis que le disque en était à `start`, s'il y en a beaucoup : la ligne s'arrête si
-    /// elle le répète trop.
+    /// Comptes de la machine ; compte le travail pour les lire, et pour y chercher un utilisateur et ses groupes.
+    pub(super) fn read_users(&mut self) -> Result<Rc<UserDatabase>, Interruption> {
+        let steps = self.files().steps();
+        let (users, characters) = self.host().users_and_reading();
+        self.charge_walk(steps)?;
+        self.charge_uncounted(characters + users.lookup_work())?;
+        Ok(users)
+    }
+
+    /// Compte les chemins parcourus depuis que le disque en était à `start` : voir [`Self::charge_uncounted`].
     pub(super) fn charge_walk(&mut self, start: u64) -> Result<(), Interruption> {
-        let line = &mut self.line;
-        let host = self.shell.host();
-        line.work.charge_walk(start, line.events, line.world, host)
+        let walked = self.files().steps() - start;
+        self.charge_uncounted(walked * STEP_COST)
     }
 
     /// Lance une autre commande dans le même shell, avec les mêmes limites ; `None` si elle n'existe pas. Sa sortie

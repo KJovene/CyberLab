@@ -1,0 +1,758 @@
+{
+  "version": 1,
+  "name": "limite-sudo-repete",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "comptes.sh",
+        "content": "u0:x:3000:3000:u0,,,:/home/u0:/bin/bash\nu1:x:3001:3001:u1,,,:/home/u1:/bin/bash\nu2:x:3002:3002:u2,,,:/home/u2:/bin/bash\nu3:x:3003:3003:u3,,,:/home/u3:/bin/bash\nu4:x:3004:3004:u4,,,:/home/u4:/bin/bash\nu5:x:3005:3005:u5,,,:/home/u5:/bin/bash\nu6:x:3006:3006:u6,,,:/home/u6:/bin/bash\nu7:x:3007:3007:u7,,,:/home/u7:/bin/bash\nu8:x:3008:3008:u8,,,:/home/u8:/bin/bash\nu9:x:3009:3009:u9,,,:/home/u9:/bin/bash\nu10:x:3010:3010:u10,,,:/home/u10:/bin/bash\nu11:x:3011:3011:u11,,,:/home/u11:/bin/bash\nu12:x:3012:3012:u12,,,:/home/u12:/bin/bash\nu13:x:3013:3013:u13,,,:/home/u13:/bin/bash\nu14:x:3014:3014:u14,,,:/home/u14:/bin/bash\nu15:x:3015:3015:u15,,,:/home/u15:/bin/bash\nu16:x:3016:3016:u16,,,:/home/u16:/bin/bash\nu17:x:3017:3017:u17,,,:/home/u17:/bin/bash\nu18:x:3018:3018:u18,,,:/home/u18:/bin/bash\nu19:x:3019:3019:u19,,,:/home/u19:/bin/bash\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/comptes.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "groupes.sh",
+        "content": "u0:x:3000:recrue,admin\nu1:x:3001:\nu2:x:3002:\nu3:x:3003:\nu4:x:3004:recrue,admin\nu5:x:3005:\nu6:x:3006:\nu7:x:3007:\nu8:x:3008:recrue,admin\nu9:x:3009:\nu10:x:3010:\nu11:x:3011:\nu12:x:3012:recrue,admin\nu13:x:3013:\nu14:x:3014:\nu15:x:3015:\nu16:x:3016:recrue,admin\nu17:x:3017:\nu18:x:3018:\nu19:x:3019:\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/groupes.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat scripts/comptes.sh >> /etc/passwd; cat scripts/groupes.sh >> /etc/group; echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/comptes.sh"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/groupes.sh"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo sudo id > m0 2>&1\nsudo sudo id > m1 2>&1\nsudo sudo id > m2 2>&1\nsudo sudo id > m3 2>&1\nsudo sudo id > m4 2>&1\nsudo sudo id > m5 2>&1\nsudo sudo id > m6 2>&1\nsudo sudo id > m7 2>&1\nsudo sudo id > m8 2>&1\nsudo sudo id > m9 2>&1\nsudo sudo id > m10 2>&1\nsudo sudo id > m11 2>&1\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 39995,
+        "fnv1a32": "e35a9ffe",
+        "first": [
+          {
+            "type": "command_run",
+            "name": "source"
+          },
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh"
+          },
+          {
+            "type": "script_run",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          }
+        ],
+        "last": [
+          {
+            "type": "user_switched",
+            "host": "10.10.0.2",
+            "from": "recrue",
+            "to": "root",
+            "via": "sudo"
+          },
+          {
+            "type": "user_switched",
+            "host": "10.10.0.2",
+            "from": "root",
+            "to": "root",
+            "via": "sudo"
+          },
+          {
+            "type": "script_ended",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $? $i; for k in {0..11}; do X=$(cat m$k); echo $k ${#X}; done; ps"
+      },
+      "output": {
+        "stdout": "1 834\n0 264\n1 264\n2 264\n3 264\n4 264\n5 264\n6 264\n7 264\n8 264\n9 264\n10 264\n11 264\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1366 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1 834\n0 264\n1 264\n2 264\n3 264\n4 264\n5 264\n6 264\n7 264\n8 264\n9 264\n10 264\n11 264\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1366 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m0"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m1"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m2"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m3"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m4"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m5"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m6"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m7"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m8"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m9"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m10"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m11"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo ps > m0 2>&1\nsudo ps > m1 2>&1\nsudo ps > m2 2>&1\nsudo ps > m3 2>&1\nsudo ps > m4 2>&1\nsudo ps > m5 2>&1\nsudo ps > m6 2>&1\nsudo ps > m7 2>&1\nsudo ps > m8 2>&1\nsudo ps > m9 2>&1\nsudo ps > m10 2>&1\nsudo ps > m11 2>&1\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 20001,
+        "fnv1a32": "710be738",
+        "first": [
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh"
+          },
+          {
+            "type": "script_run",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          },
+          {
+            "type": "file_modified",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/m0"
+          }
+        ],
+        "last": [
+          {
+            "type": "file_modified",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/m2"
+          },
+          {
+            "type": "user_switched",
+            "host": "10.10.0.2",
+            "from": "recrue",
+            "to": "root",
+            "via": "sudo"
+          },
+          {
+            "type": "script_ended",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $? $i; for k in {0..11}; do X=$(cat m$k); echo $k ${#X}; done; ps"
+      },
+      "output": {
+        "stdout": "1 834\n0 171\n1 171\n2 171\n3 171\n4 171\n5 171\n6 171\n7 171\n8 171\n9 171\n10 171\n11 171\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n  11366 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1 834\n0 171\n1 171\n2 171\n3 171\n4 171\n5 171\n6 171\n7 171\n8 171\n9 171\n10 171\n11 171\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n  11366 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m0"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m1"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m2"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m3"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m4"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m5"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m6"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m7"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m8"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m9"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m10"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m11"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo -l > m0 2>&1\nsudo -l > m1 2>&1\nsudo -l > m2 2>&1\nsudo -l > m3 2>&1\nsudo -l > m4 2>&1\nsudo -l > m5 2>&1\nsudo -l > m6 2>&1\nsudo -l > m7 2>&1\nsudo -l > m8 2>&1\nsudo -l > m9 2>&1\nsudo -l > m10 2>&1\nsudo -l > m11 2>&1\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 10002,
+        "fnv1a32": "1ccc4acd",
+        "first": [
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh"
+          },
+          {
+            "type": "script_run",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          },
+          {
+            "type": "file_modified",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/m0"
+          }
+        ],
+        "last": [
+          {
+            "type": "file_modified",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/m1"
+          },
+          {
+            "type": "file_modified",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/m2"
+          },
+          {
+            "type": "script_ended",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo $? $i; for k in {0..11}; do X=$(cat m$k); echo $k ${#X}; done; ps"
+      },
+      "output": {
+        "stdout": "1 834\n0 410\n1 410\n2 410\n3 410\n4 410\n5 410\n6 410\n7 410\n8 410\n9 410\n10 410\n11 410\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n  11367 pts/0    00:00:00 ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "1 834\n0 410\n1 410\n2 410\n3 410\n4 410\n5 410\n6 410\n7 410\n8 410\n9 410\n10 410\n11 410\n    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n  11367 pts/0    00:00:00 ps\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m0"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m1"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m2"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m3"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m4"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m5"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m6"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m7"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m8"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m9"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m10"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/m11"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo",
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "comptes.sh",
+        "content": "u0:x:3000:3000:u0,,,:/home/u0:/bin/bash\nu1:x:3001:3001:u1,,,:/home/u1:/bin/bash\nu2:x:3002:3002:u2,,,:/home/u2:/bin/bash\nu3:x:3003:3003:u3,,,:/home/u3:/bin/bash\nu4:x:3004:3004:u4,,,:/home/u4:/bin/bash\nu5:x:3005:3005:u5,,,:/home/u5:/bin/bash\nu6:x:3006:3006:u6,,,:/home/u6:/bin/bash\nu7:x:3007:3007:u7,,,:/home/u7:/bin/bash\nu8:x:3008:3008:u8,,,:/home/u8:/bin/bash\nu9:x:3009:3009:u9,,,:/home/u9:/bin/bash\nu10:x:3010:3010:u10,,,:/home/u10:/bin/bash\nu11:x:3011:3011:u11,,,:/home/u11:/bin/bash\nu12:x:3012:3012:u12,,,:/home/u12:/bin/bash\nu13:x:3013:3013:u13,,,:/home/u13:/bin/bash\nu14:x:3014:3014:u14,,,:/home/u14:/bin/bash\nu15:x:3015:3015:u15,,,:/home/u15:/bin/bash\nu16:x:3016:3016:u16,,,:/home/u16:/bin/bash\nu17:x:3017:3017:u17,,,:/home/u17:/bin/bash\nu18:x:3018:3018:u18,,,:/home/u18:/bin/bash\nu19:x:3019:3019:u19,,,:/home/u19:/bin/bash\n"
+      },
+      {
+        "type": "file-write",
+        "path": "groupes.sh",
+        "content": "u0:x:3000:recrue,admin\nu1:x:3001:\nu2:x:3002:\nu3:x:3003:\nu4:x:3004:recrue,admin\nu5:x:3005:\nu6:x:3006:\nu7:x:3007:\nu8:x:3008:recrue,admin\nu9:x:3009:\nu10:x:3010:\nu11:x:3011:\nu12:x:3012:recrue,admin\nu13:x:3013:\nu14:x:3014:\nu15:x:3015:\nu16:x:3016:recrue,admin\nu17:x:3017:\nu18:x:3018:\nu19:x:3019:\n"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "cat scripts/comptes.sh >> /etc/passwd; cat scripts/groupes.sh >> /etc/group; echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo sudo id > m0 2>&1\nsudo sudo id > m1 2>&1\nsudo sudo id > m2 2>&1\nsudo sudo id > m3 2>&1\nsudo sudo id > m4 2>&1\nsudo sudo id > m5 2>&1\nsudo sudo id > m6 2>&1\nsudo sudo id > m7 2>&1\nsudo sudo id > m8 2>&1\nsudo sudo id > m9 2>&1\nsudo sudo id > m10 2>&1\nsudo sudo id > m11 2>&1\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $? $i; for k in {0..11}; do X=$(cat m$k); echo $k ${#X}; done; ps"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo ps > m0 2>&1\nsudo ps > m1 2>&1\nsudo ps > m2 2>&1\nsudo ps > m3 2>&1\nsudo ps > m4 2>&1\nsudo ps > m5 2>&1\nsudo ps > m6 2>&1\nsudo ps > m7 2>&1\nsudo ps > m8 2>&1\nsudo ps > m9 2>&1\nsudo ps > m10 2>&1\nsudo ps > m11 2>&1\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $? $i; for k in {0..11}; do X=$(cat m$k); echo $k ${#X}; done; ps"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo -l > m0 2>&1\nsudo -l > m1 2>&1\nsudo -l > m2 2>&1\nsudo -l > m3 2>&1\nsudo -l > m4 2>&1\nsudo -l > m5 2>&1\nsudo -l > m6 2>&1\nsudo -l > m7 2>&1\nsudo -l > m8 2>&1\nsudo -l > m9 2>&1\nsudo -l > m10 2>&1\nsudo -l > m11 2>&1\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "cmd",
+        "line": "echo $? $i; for k in {0..11}; do X=$(cat m$k); echo $k ${#X}; done; ps"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "f0d7a3f0",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

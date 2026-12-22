@@ -54,8 +54,8 @@ static MANUAL: Manual = Manual {
 
 /// Lignes affichées entre deux vérifications du temps de rejeu.
 const LINES_PER_CHECK: usize = 64;
-/// Travail compté pour chaque processus examiné, ou commande du tube, en caractères.
-const PROCESS_COST: u64 = 128;
+/// Travail compté pour chaque processus examiné, ou commande du tube, en caractères ; celui de sa ligne s'y ajoute.
+const PROCESS_COST: u64 = 32;
 
 pub(super) struct Ps;
 
@@ -91,6 +91,9 @@ impl Command for Ps {
         let rows: Vec<String> = listed
             .map(|process| selection.format.row(process, now_ms))
             .collect();
+
+        let characters = rows.iter().map(|row| row.len() as u64);
+        context.charge_uncounted(characters.sum())?;
 
         let mut output = TextOutput::new("ps");
         let mut goes_on = output.add(selection.format.header(), context);

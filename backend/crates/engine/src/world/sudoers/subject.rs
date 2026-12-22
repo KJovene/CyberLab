@@ -6,7 +6,7 @@ use crate::vfs::Credentials;
 use crate::world::{Host, UserDatabase};
 
 /// Travail compté pour chaque groupe de la machine, en caractères : son nom est rangé puis cherché.
-const GROUP_COST: u64 = 64;
+const GROUP_COST: u64 = 4;
 
 /// L'utilisateur qui lance `sudo` et sa machine, avec tous les noms qui les désignent. Les noms de ses groupes sont
 /// cherchés une seule fois : une règle peut en citer des dizaines de milliers.

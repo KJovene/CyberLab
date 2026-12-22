@@ -130,6 +130,11 @@ impl Host {
     /// Utilisateurs et groupes décrits en ce moment par `/etc/passwd` et `/etc/group`. Ces fichiers ne sont relus que
     /// s'ils ont changé.
     pub fn users(&self) -> Rc<UserDatabase> {
+        self.users_and_reading().0
+    }
+
+    /// Comme [`Host::users`], avec le nombre de caractères lus dans ces fichiers.
+    pub(crate) fn users_and_reading(&self) -> (Rc<UserDatabase>, u64) {
         self.user_cache.read(&self.files)
     }
 

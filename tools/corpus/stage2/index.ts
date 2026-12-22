@@ -7,6 +7,7 @@ import { EXECUTION_SCENARIOS } from "./execution";
 import { EXPANSION_SCENARIOS } from "./expansion";
 import { FILE_SCENARIOS } from "./files";
 import { HISTORY_SCENARIOS } from "./history";
+import { LINE_WORK_SCENARIOS } from "./lineWork";
 import { PROCESS_SCENARIOS } from "./processes";
 import { SCRIPT_SCENARIOS } from "./scripts";
 
@@ -19,5 +20,6 @@ export const STAGE2_SCENARIOS: Scenario[] = [
   ...SCRIPT_SCENARIOS,
   ...ACCOUNT_SCENARIOS,
   ...PROCESS_SCENARIOS,
+  ...LINE_WORK_SCENARIOS,
   ...FILE_SCENARIOS,
 ];

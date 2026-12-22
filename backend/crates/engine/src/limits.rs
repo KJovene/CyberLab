@@ -18,13 +18,10 @@ const STEPS_PER_UNIT: u64 = 64;
 pub(crate) const CHARACTERS_PER_UNIT: u64 = 256;
 /// Caractères gardés de la commande d'un processus que le joueur lance : les programmes simulés en ont bien moins.
 pub(crate) const MAX_COMMAND_TEXT: u64 = 4_096;
-/// Caractères d'une tranche de travail que le moteur TypeScript ne compte pas : voir [`LineWork::charge_uncounted`].
-const UNCOUNTED_SLICE: u64 = 8_192;
-/// Caractères que les travaux plus petits qu'une tranche peuvent faire en tout sur une ligne : bien plus que les 10 000
-/// commandes d'un script ordinaire.
-const MAX_SMALL_WORK: u64 = 64 * 1024 * 1024;
-/// Composants de chemin d'un parcours que [`LineWork::charge_walk`] compte.
-const LONG_WALK: u64 = 1_024;
+/// Caractères que les commandes d'une ligne peuvent lire ou écrire sans que le moteur TypeScript les compte : voir
+/// [`LineWork::charge_uncounted`]. Environ deux secondes de travail dans un navigateur, et plusieurs fois ce que font les
+/// 10 000 commandes d'un script ordinaire.
+const MAX_UNCOUNTED_WORK: u64 = 128 * 1024 * 1024;
 /// Niveaux d'exécution de toute sorte : bien moins que ce que la pile permet, au navigateur comme sur le serveur.
 const MAX_NESTING: u64 = 64;
 const NESTING_LIMIT: LimitExceeded = LimitExceeded::new(
@@ -108,8 +105,8 @@ pub(crate) struct LineWork {
     counted_events: u64,
     /// Composants de chemin déjà comptés, et la machine où ils l'ont été.
     counted_steps: Option<(HostId, u64)>,
-    /// Caractères des travaux trop petits pour être comptés.
-    small_work: u64,
+    /// Travail que la référence ne compte pas, en caractères.
+    uncounted: u64,
 }
 
 impl LineWork {
@@ -119,7 +116,7 @@ impl LineWork {
             left: MAX_LINE_WORK,
             counted_events: events.all().len() as u64,
             counted_steps: None,
-            small_work: 0,
+            uncounted: 0,
         }
     }
 
@@ -134,42 +131,14 @@ impl LineWork {
     }
 
     /// Compte un travail sur `characters` caractères que le moteur TypeScript fait sans le compter, et arrête la ligne
-    /// s'il la mène à sa limite. Il ne compte que par grandes tranches : un travail ordinaire ne coûte rien, et les lignes
-    /// ordinaires s'arrêtent exactement au même endroit que dans la référence. Les petits travaux n'ont qu'un maximum.
+    /// s'il y en a trop. Il a sa propre limite : celle de la référence n'avance pas, et une ligne qui l'a épuisée continue
+    /// comme chez elle.
     pub(crate) fn charge_uncounted(&mut self, characters: u64) -> Result<(), Interruption> {
-        let slices = characters / UNCOUNTED_SLICE;
-        if slices == 0 {
-            self.small_work += characters;
-        } else {
-            self.charge_text(slices * UNCOUNTED_SLICE);
-        }
-        if self.left < 0 || self.small_work > MAX_SMALL_WORK {
+        self.uncounted = self.uncounted.saturating_add(characters);
+        if self.uncounted > MAX_UNCOUNTED_WORK {
             return Err(Interruption::WorkExhausted);
         }
         Ok(())
-    }
-
-    /// Compte les chemins parcourus sur `host` depuis `start` (voir [`Vfs::steps`](crate::vfs::Vfs::steps)), et arrête la
-    /// ligne s'ils la mènent à sa limite. Sans cela, ceux d'une ligne qui n'a encore rien dépensé ne comptent pas. Comme
-    /// pour [`LineWork::charge_uncounted`], un parcours ordinaire ne change rien.
-    pub(crate) fn charge_walk(
-        &mut self,
-        start: u64,
-        events: &EventLog,
-        world: &World,
-        host: HostId,
-    ) -> Result<(), Interruption> {
-        if world.host(host).files().steps() - start < LONG_WALK {
-            return Ok(());
-        }
-        if !matches!(self.counted_steps, Some((known, _)) if known == host) {
-            self.counted_steps = Some((host, start));
-        }
-        if self.spend(0, events, world, host) {
-            Ok(())
-        } else {
-            Err(Interruption::WorkExhausted)
-        }
     }
 
     /// Dépense `units` unités, et ce que la ligne a fait depuis la dernière dépense ; faux quand il ne reste rien.

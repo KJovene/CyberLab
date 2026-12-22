@@ -8,8 +8,10 @@ use crate::world::Process;
 
 /// Éléments de toutes les listes d'une commande.
 const MAX_LISTED: usize = 4_096;
-/// Travail compté pour chaque élément d'une liste, et chaque propriétaire comparé à ceux de `-u`, en caractères.
-const ITEM_COST: u64 = 32;
+/// Travail compté pour chaque élément d'une liste, et chaque nom que `-u` accepte, en caractères.
+const ITEM_COST: u64 = 16;
+/// Travail compté pour chaque caractère d'une liste, découpée puis lue.
+const LIST_CHARACTER_COST: u64 = 4;
 
 /// Processus à montrer, et comment.
 #[derive(Default)]
@@ -24,6 +26,8 @@ pub(super) struct Selection {
     users: BTreeSet<String>,
     pids: BTreeSet<u64>,
     names: BTreeSet<String>,
+    /// Utilisateurs que `-u` accepte ; vide avant le premier `-u`.
+    known_users: BTreeSet<String>,
 }
 
 /// Option suivie d'une liste.
@@ -137,7 +141,8 @@ impl Selection {
         let items = value.split(|c| c == ',' || is_white_space(c));
         let items: Vec<&str> = items.filter(|item| !item.is_empty()).collect();
         let known = self.users.len() + self.pids.len() + self.names.len();
-        context.charge_uncounted(items.len() as u64 * ITEM_COST)?;
+        let characters = value.len() as u64 * LIST_CHARACTER_COST;
+        context.charge_uncounted(items.len() as u64 * ITEM_COST + characters)?;
         if known + items.len() > MAX_LISTED {
             let message =
                 format!("ps: (CyberLab) listes de plus de {MAX_LISTED} éléments non simulées");
@@ -155,19 +160,11 @@ impl Selection {
                 }
             }
             List::Users => {
-                let steps = context.files().steps();
-                let accounts = context.host().users();
-                context.charge_walk(steps)?;
-                let owners = context.host().processes().list().len() as u64;
-                context.charge_uncounted(accounts.lookup_work() + owners * ITEM_COST)?;
-                let processes = context.host().processes().list().iter();
-                let known: BTreeSet<&str> = processes
-                    .map(Process::user)
-                    .chain(accounts.user_names())
-                    .chain(["root"])
-                    .collect();
+                if self.known_users.is_empty() {
+                    self.known_users = known_users(context)?;
+                }
                 for item in items {
-                    if !known.contains(item) {
+                    if !self.known_users.contains(item) {
                         return Ok(Err(refuse("user name does not exist")));
                     }
                     self.users.insert(item.to_owned());
@@ -197,6 +194,18 @@ impl Selection {
             || self.pids.contains(&u64::from(process.pid().get()))
             || (!self.names.is_empty() && self.names.contains(&process.short_name()))
     }
+}
+
+/// Comptes de la machine, et propriétaires de ses processus.
+fn known_users(context: &mut CommandContext<'_>) -> Result<BTreeSet<String>, Interruption> {
+    let accounts = context.read_users()?;
+    let owners = context.host().processes().list().len();
+    let names = accounts.user_names().count() + owners;
+    context.charge_uncounted(names as u64 * ITEM_COST)?;
+    let processes = context.host().processes().list().iter();
+    let owners = processes.map(Process::user);
+    let names = owners.chain(accounts.user_names()).chain(["root"]);
+    Ok(names.map(str::to_owned).collect())
 }
 
 /// Refus de procps pour une liste absente ou fausse.

@@ -18,6 +18,11 @@ const MAX_INCLUDE_DEPTH: u32 = 8;
 pub(super) const MAX_READING: u64 = 2 * 1024 * 1024;
 /// Travail compté pour ouvrir un fichier, même vide ou absent.
 const OPENING_COST: u64 = 64;
+/// Travail compté pour chaque ligne lue, en caractères, en plus de son texte.
+const LINE_COST: u64 = 8;
+/// Travail compté pour chaque règle, et pour chacun de ses caractères : ses noms et ses commandes sont copiés.
+const RULE_COST: u64 = 64;
+const RULE_CHARACTER_COST: u64 = 1;
 /// Règles écartées dont le message est gardé.
 pub(super) const MAX_MESSAGES: usize = 100;
 
@@ -32,6 +37,8 @@ pub(super) struct Parser<'a> {
     reading: u64,
     /// Composants de chemin parcourus.
     steps: u64,
+    /// Travail fait pour découper les lignes et comprendre les règles.
+    parsing: u64,
 }
 
 /// Endroit d'une règle, cité dans les messages.
@@ -62,10 +69,11 @@ impl<'a> Parser<'a> {
             found: Sudoers::default(),
             reading: 0,
             steps: 0,
+            parsing: 0,
         }
     }
 
-    /// Règles trouvées, et caractères de texte lus.
+    /// Règles trouvées, et travail fait, en caractères ; les chemins sont comptés par le disque.
     pub(super) fn parse(mut self, path: &str) -> (Sudoers, u64) {
         let file = Rc::from(path);
         let start = Place {
@@ -75,7 +83,7 @@ impl<'a> Parser<'a> {
         if let Err(Abandoned(message)) = self.read_file(path, start, 0) {
             self.found.blockers.push(message);
         }
-        (self.found, self.reading - self.steps)
+        (self.found, self.reading - self.steps + self.parsing)
     }
 
     /// Lit un fichier, inclus à l'endroit `place` ; un fichier absent est ignoré.
@@ -87,6 +95,7 @@ impl<'a> Parser<'a> {
         self.spend(files.steps() - steps, text.len() as u64, place)?;
         let file = Rc::from(path);
         for (line, text) in logical_lines(text) {
+            self.parsing += LINE_COST;
             self.read_line(trim(&text), Place { file: &file, line }, depth)?;
         }
         Ok(())
@@ -118,6 +127,7 @@ impl<'a> Parser<'a> {
         if line.is_empty() || is_alias_definition(line) {
             return Ok(());
         }
+        self.parsing += RULE_COST + line.len() as u64 * RULE_CHARACTER_COST;
         if let Some(options) = after_word(line, "Defaults") {
             let options = split_commas(options).into_iter().map(default_option);
             self.found.defaults.extend(options);

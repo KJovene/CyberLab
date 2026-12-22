@@ -39,6 +39,9 @@ const MAX_TARGETS: usize = 64;
 /// Signaux par ligne de `kill -l`.
 const TABLE_COLUMNS: usize = 5;
 
+/// Travail compté pour chaque signal que `kill -l` traduit, en caractères : son nom est comparé à tous les autres.
+const SIGNAL_COST: u64 = 256;
+
 pub(super) struct Kill;
 
 impl Command for Kill {
@@ -58,7 +61,10 @@ impl Command for Kill {
         context.charge_arguments()?;
         match context.arguments() {
             [option] if is_list(option) => Ok(CommandResult::success(signal_table())),
-            [option, signals @ ..] if is_list(option) => Ok(translate(signals)),
+            [option, signals @ ..] if is_list(option) => {
+                context.charge_uncounted(signals.len() as u64 * SIGNAL_COST)?;
+                Ok(translate(signals))
+            }
             arguments => match read_arguments(arguments) {
                 Ok((signal, targets)) => signal_all(signal, targets, context),
                 Err(refusal) => Ok(refusal),

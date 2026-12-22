@@ -290,5 +290,5 @@ fn les_membres_des_groupes_comptent_dans_la_recherche_d_un_compte() {
         let world = host_with([], &[("/etc/group", &group)]);
         web01(&world).users().lookup_work()
     };
-    assert_eq!(work(50_000) - work(0), 50_000 * 16);
+    assert_eq!(work(50_000) - work(0), 50_000);
 }

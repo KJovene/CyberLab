@@ -1,0 +1,1113 @@
+{
+  "version": 1,
+  "name": "limite-travail-epuise",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "comptes.sh",
+        "content": "u0:x:3000:3000:u0,,,:/home/u0:/bin/bash\nu1:x:3001:3001:u1,,,:/home/u1:/bin/bash\nu2:x:3002:3002:u2,,,:/home/u2:/bin/bash\nu3:x:3003:3003:u3,,,:/home/u3:/bin/bash\nu4:x:3004:3004:u4,,,:/home/u4:/bin/bash\nu5:x:3005:3005:u5,,,:/home/u5:/bin/bash\nu6:x:3006:3006:u6,,,:/home/u6:/bin/bash\nu7:x:3007:3007:u7,,,:/home/u7:/bin/bash\nu8:x:3008:3008:u8,,,:/home/u8:/bin/bash\nu9:x:3009:3009:u9,,,:/home/u9:/bin/bash\nu10:x:3010:3010:u10,,,:/home/u10:/bin/bash\nu11:x:3011:3011:u11,,,:/home/u11:/bin/bash\nu12:x:3012:3012:u12,,,:/home/u12:/bin/bash\nu13:x:3013:3013:u13,,,:/home/u13:/bin/bash\nu14:x:3014:3014:u14,,,:/home/u14:/bin/bash\nu15:x:3015:3015:u15,,,:/home/u15:/bin/bash\nu16:x:3016:3016:u16,,,:/home/u16:/bin/bash\nu17:x:3017:3017:u17,,,:/home/u17:/bin/bash\nu18:x:3018:3018:u18,,,:/home/u18:/bin/bash\nu19:x:3019:3019:u19,,,:/home/u19:/bin/bash\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/comptes.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "groupes.sh",
+        "content": "u0:x:3000:recrue,admin\nu1:x:3001:\nu2:x:3002:\nu3:x:3003:\nu4:x:3004:recrue,admin\nu5:x:3005:\nu6:x:3006:\nu7:x:3007:\nu8:x:3008:recrue,admin\nu9:x:3009:\nu10:x:3010:\nu11:x:3011:\nu12:x:3012:recrue,admin\nu13:x:3013:\nu14:x:3014:\nu15:x:3015:\nu16:x:3016:recrue,admin\nu17:x:3017:\nu18:x:3018:\nu19:x:3019:\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/groupes.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat scripts/comptes.sh >> /etc/passwd; cat scripts/groupes.sh >> /etc/group; echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/comptes.sh"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/groupes.sh"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "X=$(printf 'x%.0s' {1..959}); for i in {1..100}; do echo $X; done > gros"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "printf"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; su x y; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 2\n",
+        "stderr": "(CyberLab) les arguments passés au shell (« su x y ») ne sont pas simulés : tape « su x », puis la commande.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) les arguments passés au shell (« su x y ») ne sont pas simulés : tape « su x », puis la commande."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "su"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; su admin; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 1\n",
+        "stderr": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin ».",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « su » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « su admin »."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "su"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; su -x; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 2\n",
+        "stderr": "su: option '-x' non simulée dans CyberLab. Tape « man su » pour les options disponibles.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "su: option '-x' non simulée dans CyberLab. Tape « man su » pour les options disponibles."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "su"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo id; echo suite $?"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\nsuite 0\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\nsuite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo -l; echo suite $?"
+      },
+      "output": {
+        "stdout": "Matching Defaults entries for recrue on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser recrue may run the following commands on kali:\n    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*, !/usr/bin/cat /var/log/prive.log\n    (ALL : ALL) NOPASSWD: ALL\nsuite 0\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "Matching Defaults entries for recrue on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser recrue may run the following commands on kali:\n    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*, !/usr/bin/cat /var/log/prive.log\n    (ALL : ALL) NOPASSWD: ALL\nsuite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo x; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 1\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: x: command not found",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: x: command not found"
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo sudo id; echo suite $?"
+      },
+      "output": {
+        "stdout": "uid=0(root) gid=0(root) groups=0(root)\nsuite 0\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=0(root) gid=0(root) groups=0(root)\nsuite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo -k; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "suite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo ps aux; echo suite $?"
+      },
+      "output": {
+        "stdout": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot           1  0.0  0.6 168120 12960 ?        Ss   13:17   0:00 /sbin/init\nroot           2  0.0  0.0      0     0 ?        S    13:17   0:00 [kthreadd]\nroot           3  0.0  0.0      0     0 ?        I<   13:17   0:00 [rcu_gp]\nsuite 1\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nps: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nps: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros)."
+          },
+          {
+            "stream": "stdout",
+            "text": "USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\nroot           1  0.0  0.6 168120 12960 ?        Ss   13:17   0:00 /sbin/init\nroot           2  0.0  0.0      0     0 ?        S    13:17   0:00 [kthreadd]\nroot           3  0.0  0.0      0     0 ?        I<   13:17   0:00 [rcu_gp]\nsuite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps -Z; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 2\n",
+        "stderr": "ps: option '-Z' non simulée dans CyberLab. Tape « man ps » pour les options disponibles.",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: option '-Z' non simulée dans CyberLab. Tape « man ps » pour les options disponibles."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 2\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps; echo suite $?"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1367 pts/0    00:00:00 ps\nsuite 0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n   1363 pts/0    00:00:00 bash\n   1367 pts/0    00:00:00 ps\nsuite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps -u root; echo suite $?"
+      },
+      "output": {
+        "stdout": "    PID TTY          TIME CMD\n      1 ?        00:00:00 init\n      2 ?        00:00:00 kthreadd\n      3 ?        00:00:00 rcu_gp\n      4 ?        00:00:00 rcu_par_gp\n      5 ?        00:00:00 slub_flushwq\n      6 ?        00:00:00 netns\n      8 ?        00:00:00 kworker/0:0H-ev\nsuite 1\n",
+        "stderr": "ps: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros)."
+          },
+          {
+            "stream": "stdout",
+            "text": "    PID TTY          TIME CMD\n      1 ?        00:00:00 init\n      2 ?        00:00:00 kthreadd\n      3 ?        00:00:00 rcu_gp\n      4 ?        00:00:00 rcu_par_gp\n      5 ?        00:00:00 slub_flushwq\n      6 ?        00:00:00 netns\n      8 ?        00:00:00 kworker/0:0H-ev\nsuite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps -u personne; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 1\n",
+        "stderr": "error: user name does not exist\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "error: user name does not exist\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1)."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps aux | cat; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 1\n",
+        "stderr": "ps: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "ps: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros)."
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; kill 99999; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 1\n",
+        "stderr": "bash: kill: (99999) - No such process",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: kill: (99999) - No such process"
+          },
+          {
+            "stream": "stdout",
+            "text": "suite 1\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; kill -l 9; echo suite $?"
+      },
+      "output": {
+        "stdout": "KILL\nsuite 0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "KILL\nsuite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; kill -l; echo suite $?"
+      },
+      "output": {
+        "stdout": " 1) SIGHUP\t 2) SIGINT\t 3) SIGQUIT\t 4) SIGILL\t 5) SIGTRAP\n 6) SIGABRT\t 7) SIGBUS\t 8) SIGFPE\t 9) SIGKILL\t10) SIGUSR1\n11) SIGSEGV\t12) SIGUSR2\t13) SIGPIPE\t14) SIGALRM\t15) SIGTERM\n16) SIGSTKFLT\t17) SIGCHLD\t18) SIGCONT\t19) SIGSTOP\t20) SIGTSTP\n21) SIGTTIN\t22) SIGTTOU\t23) SIGURG\t24) SIGXCPU\t25) SIGXFSZ\n26) SIGVTALRM\t27) SIGPROF\t28) SIGWINCH\t29) SIGIO\t30) SIGPWR\n31) SIGSYS\t34) SIGRTMIN\t35) SIGRTMIN+1\t36) SIGRTMIN+2\t37) SIGRTMIN+3\n38) SIGRTMIN+4\t39) SIGRTMIN+5\t40) SIGRTMIN+6\t41) SIGRTMIN+7\t42) SIGRTMIN+8\n43) SIGRTMIN+9\t44) SIGRTMIN+10\t45) SIGRTMIN+11\t46) SIGRTMIN+12\t47) SIGRTMIN+13\n48) SIGRTMIN+14\t49) SIGRTMIN+15\t50) SIGRTMAX-14\t51) SIGRTMAX-13\t52) SIGRTMAX-12\n53) SIGRTMAX-11\t54) SIGRTMAX-10\t55) SIGRTMAX-9\t56) SIGRTMAX-8\t57) SIGRTMAX-7\n58) SIGRTMAX-6\t59) SIGRTMAX-5\t60) SIGRTMAX-4\t61) SIGRTMAX-3\t62) SIGRTMAX-2\n63) SIGRTMAX-1\t64) SIGRTMAX\t\nsuite 0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": " 1) SIGHUP\t 2) SIGINT\t 3) SIGQUIT\t 4) SIGILL\t 5) SIGTRAP\n 6) SIGABRT\t 7) SIGBUS\t 8) SIGFPE\t 9) SIGKILL\t10) SIGUSR1\n11) SIGSEGV\t12) SIGUSR2\t13) SIGPIPE\t14) SIGALRM\t15) SIGTERM\n16) SIGSTKFLT\t17) SIGCHLD\t18) SIGCONT\t19) SIGSTOP\t20) SIGTSTP\n21) SIGTTIN\t22) SIGTTOU\t23) SIGURG\t24) SIGXCPU\t25) SIGXFSZ\n26) SIGVTALRM\t27) SIGPROF\t28) SIGWINCH\t29) SIGIO\t30) SIGPWR\n31) SIGSYS\t34) SIGRTMIN\t35) SIGRTMIN+1\t36) SIGRTMIN+2\t37) SIGRTMIN+3\n38) SIGRTMIN+4\t39) SIGRTMIN+5\t40) SIGRTMIN+6\t41) SIGRTMIN+7\t42) SIGRTMIN+8\n43) SIGRTMIN+9\t44) SIGRTMIN+10\t45) SIGRTMIN+11\t46) SIGRTMIN+12\t47) SIGRTMIN+13\n48) SIGRTMIN+14\t49) SIGRTMIN+15\t50) SIGRTMAX-14\t51) SIGRTMAX-13\t52) SIGRTMAX-12\n53) SIGRTMAX-11\t54) SIGRTMAX-10\t55) SIGRTMAX-9\t56) SIGRTMAX-8\t57) SIGRTMAX-7\n58) SIGRTMAX-6\t59) SIGRTMAX-5\t60) SIGRTMAX-4\t61) SIGRTMAX-3\t62) SIGRTMAX-2\n63) SIGRTMAX-1\t64) SIGRTMAX\t\nsuite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "kill"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; echo $(exit 3); echo suite $?"
+      },
+      "output": {
+        "stdout": "\nsuite 0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "\nsuite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "exit"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; exit 3 | true; echo suite $?"
+      },
+      "output": {
+        "stdout": "suite 0\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "suite 0\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "command_run",
+          "name": "exit"
+        },
+        {
+          "type": "command_run",
+          "name": "true"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo",
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "comptes.sh",
+        "content": "u0:x:3000:3000:u0,,,:/home/u0:/bin/bash\nu1:x:3001:3001:u1,,,:/home/u1:/bin/bash\nu2:x:3002:3002:u2,,,:/home/u2:/bin/bash\nu3:x:3003:3003:u3,,,:/home/u3:/bin/bash\nu4:x:3004:3004:u4,,,:/home/u4:/bin/bash\nu5:x:3005:3005:u5,,,:/home/u5:/bin/bash\nu6:x:3006:3006:u6,,,:/home/u6:/bin/bash\nu7:x:3007:3007:u7,,,:/home/u7:/bin/bash\nu8:x:3008:3008:u8,,,:/home/u8:/bin/bash\nu9:x:3009:3009:u9,,,:/home/u9:/bin/bash\nu10:x:3010:3010:u10,,,:/home/u10:/bin/bash\nu11:x:3011:3011:u11,,,:/home/u11:/bin/bash\nu12:x:3012:3012:u12,,,:/home/u12:/bin/bash\nu13:x:3013:3013:u13,,,:/home/u13:/bin/bash\nu14:x:3014:3014:u14,,,:/home/u14:/bin/bash\nu15:x:3015:3015:u15,,,:/home/u15:/bin/bash\nu16:x:3016:3016:u16,,,:/home/u16:/bin/bash\nu17:x:3017:3017:u17,,,:/home/u17:/bin/bash\nu18:x:3018:3018:u18,,,:/home/u18:/bin/bash\nu19:x:3019:3019:u19,,,:/home/u19:/bin/bash\n"
+      },
+      {
+        "type": "file-write",
+        "path": "groupes.sh",
+        "content": "u0:x:3000:recrue,admin\nu1:x:3001:\nu2:x:3002:\nu3:x:3003:\nu4:x:3004:recrue,admin\nu5:x:3005:\nu6:x:3006:\nu7:x:3007:\nu8:x:3008:recrue,admin\nu9:x:3009:\nu10:x:3010:\nu11:x:3011:\nu12:x:3012:recrue,admin\nu13:x:3013:\nu14:x:3014:\nu15:x:3015:\nu16:x:3016:recrue,admin\nu17:x:3017:\nu18:x:3018:\nu19:x:3019:\n"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "cat scripts/comptes.sh >> /etc/passwd; cat scripts/groupes.sh >> /etc/group; echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "X=$(printf 'x%.0s' {1..959}); for i in {1..100}; do echo $X; done > gros"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; su x y; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; su admin; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; su -x; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo id; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo -l; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo x; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo sudo id; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo -k; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; sudo ps aux; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps -Z; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps -u root; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps -u personne; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; ps aux | cat; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; kill 99999; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; kill -l 9; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; kill -l; echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; echo $(exit 3); echo suite $?"
+      },
+      {
+        "type": "cmd",
+        "line": "for i in {1..300}; do cat gros; done > /dev/null 2>&1; exit 3 | true; echo suite $?"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "c250abb0",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

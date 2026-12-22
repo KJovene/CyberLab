@@ -13,9 +13,9 @@ use crate::text::parse_digits;
 use crate::vfs::{Credentials, Vfs};
 
 /// Travail compté pour chaque utilisateur ou groupe examiné, en caractères.
-const LOOKUP_COST: u64 = 64;
+const LOOKUP_COST: u64 = 2;
 /// Travail compté pour chaque membre d'un groupe.
-const MEMBER_COST: u64 = 16;
+const MEMBER_COST: u64 = 1;
 
 pub(super) const PASSWD_PATH: &str = "/etc/passwd";
 pub(super) const GROUP_PATH: &str = "/etc/group";
