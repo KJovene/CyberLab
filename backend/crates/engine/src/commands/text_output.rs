@@ -1,6 +1,5 @@
-use super::context::CHARACTERS_PER_UNIT;
 use super::{CommandContext, CommandResult};
-use crate::limits::MAX_OUTPUT_LENGTH;
+use crate::limits::{CHARACTERS_PER_UNIT, MAX_OUTPUT_LENGTH};
 use crate::text::cut;
 
 /// Sortie d'une commande qui transforme du texte. Chaque ajout dépense le travail de la ligne, et rien n'est gardé

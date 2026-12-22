@@ -28,6 +28,10 @@ pub(super) struct Parser<'a> {
     files: &'a Vfs,
     subject: &'a Subject<'a>,
     found: Sudoers,
+    /// Travail fait, chemins compris, que [`MAX_READING`] limite.
+    reading: u64,
+    /// Composants de chemin parcourus.
+    steps: u64,
 }
 
 /// Endroit d'une règle, cité dans les messages.
@@ -56,10 +60,13 @@ impl<'a> Parser<'a> {
             files,
             subject,
             found: Sudoers::default(),
+            reading: 0,
+            steps: 0,
         }
     }
 
-    pub(super) fn parse(mut self, path: &str) -> Sudoers {
+    /// Règles trouvées, et caractères de texte lus.
+    pub(super) fn parse(mut self, path: &str) -> (Sudoers, u64) {
         let file = Rc::from(path);
         let start = Place {
             file: &file,
@@ -68,7 +75,7 @@ impl<'a> Parser<'a> {
         if let Err(Abandoned(message)) = self.read_file(path, start, 0) {
             self.found.blockers.push(message);
         }
-        self.found
+        (self.found, self.reading - self.steps)
     }
 
     /// Lit un fichier, inclus à l'endroit `place` ; un fichier absent est ignoré.
@@ -77,7 +84,7 @@ impl<'a> Parser<'a> {
         let steps = files.steps();
         let text = files.read(path, Credentials::shared_root());
         let text = text.unwrap_or_default();
-        self.spend(files.steps() - steps + text.len() as u64, place)?;
+        self.spend(files.steps() - steps, text.len() as u64, place)?;
         let file = Rc::from(path);
         for (line, text) in logical_lines(text) {
             self.read_line(trim(&text), Place { file: &file, line }, depth)?;
@@ -86,9 +93,10 @@ impl<'a> Parser<'a> {
     }
 
     /// Compte le travail d'un fichier ou d'un dossier ouvert.
-    fn spend(&mut self, work: u64, place: Place<'_>) -> Result<(), Abandoned> {
-        self.found.reading_work += OPENING_COST + work;
-        if self.found.reading_work > MAX_READING {
+    fn spend(&mut self, steps: u64, text: u64, place: Place<'_>) -> Result<(), Abandoned> {
+        self.steps += steps;
+        self.reading += OPENING_COST + steps + text;
+        if self.reading > MAX_READING {
             return Err(Abandoned(place.message("trop de fichiers inclus")));
         }
         Ok(())
@@ -131,7 +139,7 @@ impl<'a> Parser<'a> {
         let steps = files.steps();
         let names = files.list(path, Credentials::shared_root());
         let names = names.unwrap_or_default();
-        self.spend(files.steps() - steps + names.len() as u64, place)?;
+        self.spend(files.steps() - steps, names.len() as u64, place)?;
         // Comme sudo : les noms qui finissent par « ~ » ou contiennent un point sont ignorés.
         let is_read = |name: &&str| !name.ends_with('~') && !name.contains('.');
         for name in names.into_iter().filter(is_read) {

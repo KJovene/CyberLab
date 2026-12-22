@@ -1,12 +1,14 @@
 use std::rc::Rc;
 
+use super::frame::{Frame, NewShell};
 use super::{Environment, SavedVariable};
 use crate::events::{EventLog, GameEvent};
 use crate::limits::LimitExceeded;
-use crate::vfs::{Credentials, Vfs, VfsError};
-use crate::world::{HostId, World};
+use crate::vfs::{Credentials, NodeKind, Vfs, VfsError};
+use crate::world::{HostId, Pid, World};
 
 const DEFAULT_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+const DEFAULT_SHELL: &str = "/bin/bash";
 /// Droits retirés aux fichiers créés, tant que le joueur ne les change pas.
 const DEFAULT_UMASK: u32 = 0o022;
 const PERMISSION_BITS: u32 = 0o777;
@@ -15,7 +17,9 @@ const PERMISSION_BITS: u32 = 0o777;
 /// son code.
 #[derive(Debug, Clone)]
 pub(crate) struct ShellState {
-    login: Rc<Login>,
+    frame: Rc<Frame>,
+    /// Utilisateur du shell ; `sudo commande` en met un autre à sa place, le temps de la commande.
+    credentials: Rc<Credentials>,
     directory: String,
     /// Numéro du dossier courant, connu après un `cd` : il le désigne encore si le dossier est déplacé.
     directory_ino: Option<u64>,
@@ -24,30 +28,83 @@ pub(crate) struct ShellState {
     last_status: u8,
 }
 
-/// Qui a ouvert le shell, et où : rien n'y change ensuite.
-#[derive(Debug)]
-struct Login {
-    host: HostId,
-    credentials: Credentials,
-    home: String,
-}
-
 impl ShellState {
-    /// Shell de connexion d'un utilisateur, dans son dossier personnel.
-    pub(crate) fn log_in(world: &World, host: HostId, credentials: Credentials) -> Self {
-        let home = format!("/home/{}", credentials.user());
-        let environment = login_environment(credentials.user(), &home, world.host(host).hostname());
+    /// Shell du joueur sur sa machine, ouvert au début de la partie.
+    pub(super) fn of_player(world: &mut World) -> Self {
+        let player = world.player();
+        let home = format!("/home/{}", player.user());
+        let frame = Frame::of_player(&player, home.clone(), world);
+        let hostname = world.host(frame.host).hostname();
+        let environment = login_environment(player.user(), &home, &home, hostname);
+        Self::opened(frame, player, home, environment)
+    }
+
+    /// Shell d'un autre utilisateur, ouvert par `su` ou `sudo` depuis celui-ci, qui attend sa fin. Le texte est un
+    /// avertissement à montrer, vide le plus souvent.
+    pub(crate) fn switch_user(
+        &self,
+        new: NewShell,
+        world: &mut World,
+    ) -> Result<(Self, String), LimitExceeded> {
+        let host = world.host(self.host());
+        let users = host.users();
+        let user = new.user.user();
+        let account = users.find_user(user);
+        let home = match account {
+            Some(account) => account.home().to_owned(),
+            None if new.user.is_root() => "/root".to_owned(),
+            None => format!("/home/{user}"),
+        };
+        let mut warning = String::new();
+        let (directory, environment) = if new.is_login_shell {
+            let info = host.files().stat(&home, &new.user);
+            let is_directory = info.is_ok_and(|info| info.kind() == NodeKind::Directory);
+            let directory = if is_directory {
+                home.clone()
+            } else {
+                warning = format!(
+                    "su: warning: cannot change directory to {home}: No such file or directory"
+                );
+                "/".to_owned()
+            };
+            let opened = login_environment(user, &home, &directory, host.hostname());
+            (directory, opened.awaited_by(&self.environment)?)
+        } else {
+            let shell = account.map_or(DEFAULT_SHELL, |account| account.shell());
+            self.environment.check_copy()?;
+            let mut environment = Environment::clone(&self.environment);
+            environment.set("HOME", home.as_str())?;
+            environment.set("SHELL", shell)?;
+            if !new.user.is_root() {
+                environment.set("USER", user)?;
+                environment.set("LOGNAME", user)?;
+            }
+            for name in ["HOME", "SHELL", "USER", "LOGNAME"] {
+                environment.export(name)?;
+            }
+            (self.directory.clone(), environment)
+        };
+        let frame = self.frame.switched(&new, home, world);
+        Ok((
+            Self::opened(frame, new.user, directory, environment),
+            warning,
+        ))
+    }
+
+    fn opened(
+        frame: Frame,
+        credentials: Credentials,
+        directory: String,
+        environment: Environment,
+    ) -> Self {
         Self {
-            directory: home.clone(),
+            frame: Rc::new(frame),
+            credentials: Rc::new(credentials),
+            directory,
             directory_ino: None,
             umask: DEFAULT_UMASK,
             environment: Rc::new(environment),
             last_status: 0,
-            login: Rc::new(Login {
-                host,
-                credentials,
-                home,
-            }),
         }
     }
 
@@ -61,16 +118,46 @@ impl ShellState {
     }
 
     pub(crate) fn host(&self) -> HostId {
-        self.login.host
+        self.frame.host
     }
 
-    pub(crate) fn credentials(&self) -> &Credentials {
-        &self.login.credentials
+    /// Identité des commandes lancées.
+    pub(crate) fn credentials(&self) -> &Rc<Credentials> {
+        &self.credentials
+    }
+
+    /// Change l'identité des commandes lancées, et rend la précédente, à remettre ensuite.
+    pub(crate) fn replace_credentials(&mut self, credentials: Rc<Credentials>) -> Rc<Credentials> {
+        std::mem::replace(&mut self.credentials, credentials)
+    }
+
+    /// Numéro du shell, `$$` ; `None` quand la table des processus était pleine à son ouverture.
+    pub(crate) fn pid(&self) -> Option<Pid> {
+        self.frame.pid
+    }
+
+    /// Terminal, sans `/dev/` : `pts/0`.
+    pub(crate) fn terminal(&self) -> &str {
+        &self.frame.terminal
+    }
+
+    /// Shell de connexion : `su -`, `sudo -i`.
+    pub(crate) fn is_login_shell(&self) -> bool {
+        self.frame.is_login_shell
+    }
+
+    /// Processus qui se terminent avec le shell.
+    pub(super) fn processes(&self) -> impl Iterator<Item = Pid> {
+        self.frame.processes.iter().copied()
+    }
+
+    pub(super) fn end_processes(&self, world: &mut World) {
+        self.frame.end_processes(world);
     }
 
     /// Dossier personnel.
     pub(crate) fn home(&self) -> &str {
-        &self.login.home
+        &self.frame.home
     }
 
     /// Dossier courant.
@@ -143,7 +230,9 @@ impl ShellState {
         let hostname = world.host(self.host()).hostname();
         let machine = hostname.split('.').next().unwrap_or(hostname);
         let directory = match self.directory.strip_prefix(self.home()) {
-            Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+            Some("") => "~".to_owned(),
+            // Sous un dossier personnel `/`, rien ne s'abrège.
+            Some(rest) if rest.starts_with('/') && self.home() != "/" => format!("~{rest}"),
             _ => self.directory.clone(),
         };
         let user = self.credentials().user();
@@ -156,15 +245,15 @@ impl ShellState {
     }
 }
 
-/// Variables d'un shell qui s'ouvre, toutes exportées.
-fn login_environment(user: &str, home: &str, hostname: &str) -> Environment {
+/// Variables d'un shell de connexion qui s'ouvre dans `directory`, toutes exportées.
+fn login_environment(user: &str, home: &str, directory: &str, hostname: &str) -> Environment {
     let mut environment = Environment::exporting(&[
         ("HOME", home),
         ("USER", user),
         ("LOGNAME", user),
-        ("PWD", home),
+        ("PWD", directory),
         ("PATH", DEFAULT_PATH),
-        ("SHELL", "/bin/bash"),
+        ("SHELL", DEFAULT_SHELL),
         ("HOSTNAME", hostname),
         ("TERM", "xterm-256color"),
         ("LANG", "C.UTF-8"),

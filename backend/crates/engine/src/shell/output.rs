@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use serde::Serialize;
 
+use crate::commands::CommandResult;
 use crate::limits::MAX_OUTPUT_LENGTH;
 use crate::text::cut;
 
@@ -59,6 +60,48 @@ impl ExecOutput {
         }
     }
 
+    /// Réponse d'un programme à une ligne : elle est montrée d'un bloc.
+    pub(super) fn of_program(result: &CommandResult) -> Self {
+        Self {
+            stdout: truncated(result.stdout()).into_owned(),
+            clear: result.clears_screen(),
+            ..Self::refusal(result.stderr().to_owned(), result.exit_code())
+        }
+    }
+
+    /// Programme interrompu par Ctrl+C.
+    pub(crate) fn interrupted() -> Self {
+        Self::refusal(String::new(), 130)
+    }
+
+    /// Ajoute, en un morceau à part, ce que le terminal affiche quand le shell du programme est tué.
+    pub(super) fn followed_by_error(self, message: String, exit_code: u8) -> Self {
+        let chunk = |stream, text: &str| {
+            let text = text.to_owned();
+            (!text.is_empty()).then_some(OutputChunk { stream, text })
+        };
+        let chunks = [
+            chunk(Stream::Stdout, &self.stdout),
+            chunk(Stream::Stderr, &self.stderr),
+            chunk(Stream::Stderr, &message),
+        ];
+        let separator = if self.stderr.is_empty() { "" } else { "\n" };
+        Self {
+            stderr: format!("{}{separator}{message}", self.stderr),
+            exit_code,
+            chunks: Some(chunks.into_iter().flatten().collect()),
+            ..self
+        }
+    }
+
+    /// Prévient le terminal que la saisie suivante est masquée, ou non.
+    pub(crate) fn before_masked_input(self, is_masked: bool) -> Self {
+        Self {
+            masked: is_masked.then_some(true),
+            ..self
+        }
+    }
+
     pub fn stdout(&self) -> &str {
         &self.stdout
     }
@@ -70,6 +113,11 @@ impl ExecOutput {
 
     pub fn exit_code(&self) -> u8 {
         self.exit_code
+    }
+
+    /// La saisie suivante est un mot de passe : ni affichée, ni gardée.
+    pub fn is_masked(&self) -> bool {
+        self.masked == Some(true)
     }
 
     /// L'écran a été effacé avant cette sortie.

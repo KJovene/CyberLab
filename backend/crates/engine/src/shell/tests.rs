@@ -32,7 +32,6 @@ fn une_commande_pas_encore_portee_arrete_toute_la_ligne() {
         ("echo a | ls | cat", "la commande « ls »"),
         ("echo $(echo $(ls))", "la commande « ls »"),
         ("for i in 1; do /usr/bin/ls; done", "la commande « ls »"),
-        ("echo $$", "le numéro du shell ($$)"),
         ("bash -c 'echo a; ls'", "la commande « ls »"),
     ] {
         let output = terminal.run(line);
@@ -109,6 +108,24 @@ mod full_log {
         let output = terminal.run("cat mission.txt; echo jamais");
         let shown = (output.stdout(), output.stderr(), output.exit_code());
         assert_eq!(shown, ("Bienvenue", FULL_LOG_MESSAGE, 1));
+    }
+
+    /// Le mot de passe attendu reste demandé ; seule une réponse vide est encore lue.
+    #[test]
+    fn une_saisie_ouverte_refuse_les_lignes_non_vides() {
+        let mut terminal = Terminal::new();
+        terminal.run("su");
+        fill(terminal.events_mut(), 0);
+        let refused = terminal.run("x");
+        assert_eq!(
+            (refused.stderr(), refused.exit_code()),
+            (FULL_LOG_MESSAGE, 1)
+        );
+        assert!(!refused.is_masked(), "comme la référence");
+        assert_eq!(terminal.prompt(), "Password: ");
+        let failed = "su: Authentication failure".to_owned();
+        assert_eq!(terminal.fail(""), (failed, 1));
+        assert_eq!(terminal.prompt(), "recrue@kali:~$ ");
     }
 }
 

@@ -3,7 +3,7 @@
 use super::removal::Removal;
 use super::scope::ExpansionScope;
 use crate::shell::SharedText;
-use crate::shell::stop::{Stop, Unported};
+use crate::shell::stop::Stop;
 use crate::shell::syntax::{is_name_character, is_name_start};
 use crate::text::is_number;
 
@@ -20,7 +20,10 @@ pub(super) fn value_of(name: &str, scope: &dyn ExpansionScope) -> Result<Option<
         "#" => Some(positional.len().to_string().into()),
         "0" => Some(scope.parameters().zero().into()),
         "@" | "*" => (!positional.is_empty()).then(|| positional.join(" ").into()),
-        "$" => return Err(Unported::ShellNumber.into()),
+        "$" => {
+            let pid = scope.shell_pid().ok_or_else(without_number)?;
+            Some(pid.to_string().into())
+        }
         // Aucune tâche de fond.
         "!" => None,
         "-" => Some(SHELL_OPTIONS.into()),
@@ -33,6 +36,11 @@ pub(super) fn value_of(name: &str, scope: &dyn ExpansionScope) -> Result<Option<
         _ => scope.variable(name).cloned(),
     };
     Ok(value)
+}
+
+/// La table des processus était pleine à l'ouverture du shell.
+fn without_number() -> Stop {
+    Stop::expansion("bash: (CyberLab) le numéro de processus du shell « $$ » n'est pas simulé")
 }
 
 fn random_refused(name: &str) -> Stop {

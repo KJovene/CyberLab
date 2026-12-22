@@ -36,6 +36,20 @@ impl UtcDate {
         format!("{weekday}, {day:02} {month} {year:04} {hour:02}:{minute:02}:{second:02} GMT")
     }
 
+    /// Date de lancement d'un processus, comme `ps` l'affiche à la date `now` : l'heure s'il est du jour, sinon le jour
+    /// (`Dec08`), sinon l'année.
+    pub fn to_start_column(self, now: Self) -> String {
+        let (year, month, day) = self.year_month_day();
+        if year != now.year_month_day().0 {
+            return year.to_string();
+        }
+        if self.days != now.days {
+            return format!("{}{day:02}", MONTHS[month as usize - 1]);
+        }
+        let (hour, minute, _) = self.hour_minute_second();
+        format!("{hour:02}:{minute:02}")
+    }
+
     /// Année, mois (1 à 12) et jour, par des cycles de 400 ans qui commencent un 1er mars : le 29 février
     /// tombe ainsi en fin d'année.
     fn year_month_day(self) -> (i64, i64, i64) {

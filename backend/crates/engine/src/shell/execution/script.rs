@@ -8,7 +8,7 @@ use super::script_call::ScriptCall;
 use super::script_file::{ScriptFile, Unreadable, check_length};
 use super::script_frame::{ScriptFrame, short_name};
 use super::stream::Streams;
-use crate::commands::{CHARACTERS_PER_UNIT, interactive_shell, missing_file};
+use crate::commands::{interactive_shell, missing_file};
 use crate::events::GameEvent;
 use crate::limits::LimitExceeded;
 use crate::shell::expansion::Parameters;
@@ -206,7 +206,10 @@ impl Line<'_> {
             parameters: &parameters,
             is_in_subshell: true,
         };
-        self.run_text(script, &mut shell.child()?, launch)
+        match self.run_text(script, &mut shell.child()?, launch) {
+            Err(Stop::Exit(status)) => Ok(status),
+            other => other,
+        }
     }
 
     /// Note le début et la fin d'un script lu dans un fichier : ce qui se passe entre les deux vient de lui.
@@ -227,7 +230,7 @@ impl Line<'_> {
         // Script lancé depuis l'invite : ce qu'il écrit lui-même dans un fichier surveillé est testé à sa fin.
         let start = (!place.is_in_script()).then(|| self.context.world.start_script());
         let result = run(self, shell);
-        if let (Some(start), Ok(_)) = (start, &result) {
+        if let (Some(start), Ok(_) | Err(Stop::Exit(_))) = (start, &result) {
             self.check_written_files(&start)?;
         }
         // Arrêté par ce que ce moteur ne sait pas faire, le script n'est pas fini : la référence, elle, continue.
@@ -242,7 +245,7 @@ impl Line<'_> {
     fn check_written_files(&mut self, start: &ScriptStart) -> Result<(), Stop> {
         let context = &mut self.context;
         let work = &mut *context.work;
-        let mut charge = |characters: u64| work.charge(characters / CHARACTERS_PER_UNIT);
+        let mut charge = |characters| work.charge_text(characters);
         let matched = context
             .world
             .check_script(start, context.budget, &mut charge)?;

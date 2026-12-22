@@ -57,11 +57,10 @@ impl<'a> Line<'a> {
             Ok(status) => status,
             Err(Stop::BudgetExhausted) => return Err(Interruption::Budget),
             Err(stop) => {
-                self.screen.print_error(&stop.to_string());
-                let status = match stop {
-                    Stop::Expansion { status, .. } => status,
-                    _ => 1,
-                };
+                if !matches!(stop, Stop::Exit(_)) {
+                    self.screen.print_error(&stop.to_string());
+                }
+                let status = stop.status();
                 shell.set_last_status(status);
                 status
             }
@@ -95,7 +94,7 @@ impl<'a> Line<'a> {
         Ok(status)
     }
 
-    /// Exécute `run` dans un sous-shell : un mot impossible à développer n'arrête que lui.
+    /// Exécute `run` dans un sous-shell : `exit` ou un mot impossible à développer n'arrêtent que lui.
     pub(super) fn in_subshell(
         &mut self,
         stderr: &Destination,
@@ -107,6 +106,7 @@ impl<'a> Line<'a> {
                 self.report(&message, stderr, place);
                 Ok(status)
             }
+            Err(Stop::Exit(status)) => Ok(status),
             other => other,
         }
     }

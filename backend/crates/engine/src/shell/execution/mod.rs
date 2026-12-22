@@ -4,6 +4,7 @@ mod command;
 mod command_scope;
 mod for_loop;
 mod line;
+mod pipe_element;
 mod pipeline;
 mod place;
 mod redirection;
@@ -16,3 +17,4 @@ mod stream;
 mod tests;
 
 pub(super) use line::Line;
+pub(crate) use pipe_element::PipeElement;

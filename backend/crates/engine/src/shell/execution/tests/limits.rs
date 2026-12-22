@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use super::{limit, shown, terminal};
 use crate::shell::expansion::scans;
-use crate::testing::{START_MS, Terminal, on_stack};
+use crate::testing::{START_MS, Terminal, administered_by_player, on_stack, web_server};
 use crate::vfs::{Author, Credentials, WriteMode};
 
 const EXPANSION_LIMIT: &str = "nombre de caractères produits par le développement d'une commande";
@@ -206,6 +206,49 @@ fn les_niveaux_des_scripts_s_ajoutent_a_ceux_des_boucles_et_des_substitutions() 
             assert_eq!(output.exit_code(), 1);
         }
     });
+}
+
+/// Chaque `sudo` compte un niveau, comme une boucle : 64 en tout, et l'expression la plus imbriquée au fond.
+#[test]
+fn les_sudo_imbriques_sont_bornes_avant_la_pile() {
+    on_stack(TEST_STACK, || {
+        let mut terminal = Terminal::on(administered_by_player(), web_server());
+        let levels = |loops: usize, sudos: usize| {
+            let (opening, closing) = ("for i in 1; do ".repeat(loops), "; done".repeat(loops));
+            let heavy = format!("test {}a{}", "\\( ".repeat(64), " \\)".repeat(64));
+            format!("{opening}{}{heavy}{closing}", "sudo ".repeat(sudos))
+        };
+        let message = limit(
+            "niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec)",
+            64,
+        );
+        for (loops, sudos) in [(0, 64), (32, 32), (16, 48)] {
+            let output = terminal.run(&levels(loops, sudos));
+            assert_eq!(shown(&output), ("", "", 0), "{loops} {sudos}");
+            let output = terminal.run(&levels(loops, sudos + 1));
+            assert_eq!(shown(&output), ("", message.as_str(), 1), "{loops} {sudos}");
+        }
+    });
+}
+
+/// Un long argument, que `sudo`, `kill`, `ps` et `exit` lisent ou répètent dans leurs messages, coûte du travail.
+#[test]
+fn les_longs_arguments_repetes_sont_bornes_et_vite() {
+    let mut terminal = Terminal::on(administered_by_player(), web_server());
+    terminal.run("N=$(printf '%0900000d' 0)");
+    let message = "bash: (CyberLab) arrêt : plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne.";
+    for command in [
+        "sudo x \"$N\"",
+        "sudo -u \"$N\" id",
+        "kill \"$N\"",
+        "kill -s \"$N\" 1",
+        "ps -p \"$N\"",
+        ": $(exit \"$N\")",
+    ] {
+        let line = format!("for i in {{1..1000}}; do {command}; done 2> /dev/null");
+        let output = quick(&mut terminal, &line);
+        assert_eq!(output.stderr(), message, "{command}");
+    }
 }
 
 /// Écrit `a.sh`, exécutable, dans le dossier du joueur.

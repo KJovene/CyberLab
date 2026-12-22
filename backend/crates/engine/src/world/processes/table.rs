@@ -46,7 +46,8 @@ impl ProcessTable {
     }
 
     pub fn get(&self, pid: Pid) -> Option<&Process> {
-        self.processes.iter().find(|process| process.pid() == pid)
+        let index = self.position(pid)?;
+        self.processes.get(index)
     }
 
     /// Lance un processus ; `None` quand la table est pleine ou que les numéros sont épuisés.
@@ -117,9 +118,13 @@ impl ProcessTable {
     }
 
     pub(super) fn process_mut(&mut self, pid: Pid) -> Option<&mut Process> {
-        self.processes
-            .iter_mut()
-            .find(|process| process.pid() == pid)
+        let index = self.position(pid)?;
+        self.processes.get_mut(index)
+    }
+
+    fn position(&self, pid: Pid) -> Option<usize> {
+        let by_pid = |process: &Process| process.pid();
+        self.processes.binary_search_by_key(&pid, by_pid).ok()
     }
 
     pub(super) fn unit(&self, name: &str) -> Option<&Unit> {

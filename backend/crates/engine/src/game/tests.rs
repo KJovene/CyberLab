@@ -7,6 +7,7 @@ use crate::limits::{Interruption, Unlimited};
 use crate::testing::{Countdown, FakeCommand, START_MS, TEST_MISSION};
 
 mod files;
+mod programs;
 
 const FLAG_LINE: &str = "submit CYBERLAB{test}";
 
@@ -128,7 +129,6 @@ mod journal {
             { "type": "script", "lang": "js", "file": "a.js", "calls": [{ "kind": "dns", "host": "a" }],
               "stdout": "", "stderr": "", "exitCode": 0 },
             { "type": "file-write", "path": 3, "content": "echo" },
-            { "type": "interrupt" },
             { "type": "fix-edit", "host": "10.10.0.10", "path": "/a", "content": "" },
             { "type": "fix-check" },
             { "type": "fix-reveal" },
@@ -136,7 +136,7 @@ mod journal {
         ]);
         let run = restore(saved(actions.clone()));
         assert_eq!(json!(run.actions()), actions);
-        let only_lines = restore(saved(json!([actions[0], actions[10]])));
+        let only_lines = restore(saved(json!([actions[0], actions[9]])));
         assert_eq!(run.events(), only_lines.events());
     }
 
@@ -181,6 +181,7 @@ mod clock {
         let mut run = new_run();
         assert_eq!(second_shown(&mut run), "01");
         run.execute("  ").unwrap();
+        assert_eq!(run.interrupt().exit_code(), 0);
         assert_eq!(second_shown(&mut run), "02");
         run.request_hint();
         run.execute("ls").unwrap();
@@ -196,7 +197,8 @@ mod clock {
         for (action, second) in [
             (json!({ "type": "note-future" }), "02"),
             (json!({ "type": "cmd" }), "02"),
-            (json!({ "type": "interrupt" }), "02"),
+            // Sans programme à arrêter, un Ctrl+C n'est pas une action.
+            (json!({ "type": "interrupt" }), "01"),
             (
                 json!({ "type": "file-write", "path": "a.sh", "content": "" }),
                 "02",

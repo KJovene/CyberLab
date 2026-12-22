@@ -113,7 +113,7 @@ pub(crate) fn interactive_shell(name: &str) -> String {
 }
 
 /// Réponse à un script lancé par un autre programme (`sudo bash f`, `xargs bash`).
-fn indirect_script(example: &str) -> CommandResult {
+pub(super) fn indirect_script(example: &str) -> CommandResult {
     let message = format!(
         "(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « {example} » directement."
     );

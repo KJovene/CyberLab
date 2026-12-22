@@ -12,8 +12,6 @@ use crate::json_difference::difference;
 use crate::short_form::{short_list, short_text};
 
 const UNPORTED: &str = "(CyberLab) pas encore porté";
-/// Événements de ce que ce moteur ne simule pas encore.
-const UNPORTED_EVENTS: [(&str, &str); 1] = [("process_respawned", "les relances de processus")];
 
 /// Partie enregistrée.
 #[derive(Deserialize)]
@@ -53,12 +51,6 @@ pub fn compare(
     let mut player = Player::start(mission, started_at_ms);
     for (i, step) in recording.steps.iter().enumerate() {
         let place = format!("{}, étape {} ({})", recording.name, i + 1, step.action);
-        if let Some(message) = unported_step(step) {
-            return Verdict::Refused {
-                line: step.action.to_string(),
-                message: message.to_owned(),
-            };
-        }
         let actual = player.play(&step.action);
         if let Some(message) = refusal(&actual) {
             return match refusal_defect(step, &actual) {
@@ -88,27 +80,6 @@ pub fn compare(
     found.map_or(Verdict::Same, Verdict::Different)
 }
 
-/// Étape qui demande ce que ce moteur ne simule pas encore : une action pas encore portée, ou un événement d'un
-/// système absent.
-fn unported_step(step: &Step) -> Option<&'static str> {
-    if step.action["type"] == "interrupt" {
-        return Some("l'action interrupt");
-    }
-    let listed = match &step.events {
-        Value::Array(events) => events.iter().collect::<Vec<_>>(),
-        short => [&short["first"], &short["last"]]
-            .into_iter()
-            .flat_map(|part| part.as_array().into_iter().flatten())
-            .collect(),
-    };
-    UNPORTED_EVENTS.iter().find_map(|(kind, what)| {
-        listed
-            .iter()
-            .any(|event| event["type"] == *kind)
-            .then_some(*what)
-    })
-}
-
 /// Partie en cours de rejeu, action par action.
 struct Player {
     mission: &'static dyn Mission,
@@ -133,6 +104,7 @@ impl Player {
                 json!(self.run.execute(&line).expect("ligne finie"))
             }
             SavedAction::Known(RunAction::Hint) => json!(self.run.request_hint()),
+            SavedAction::Known(RunAction::Interrupt) => json!(self.run.interrupt()),
             SavedAction::Known(RunAction::FileWrite { path, content }) => {
                 json!(self.run.write_file(&path, &content))
             }

@@ -75,7 +75,7 @@ impl Capture {
 pub(super) struct OpenFile {
     host: HostId,
     path: String,
-    owner: Credentials,
+    owner: Rc<Credentials>,
     mode: u32,
     /// Sa création ou sa modification a déjà donné un événement.
     is_reported: Cell<bool>,
@@ -86,7 +86,7 @@ impl OpenFile {
         Self {
             host: shell.host(),
             path,
-            owner: shell.credentials().clone(),
+            owner: Rc::clone(shell.credentials()),
             mode,
             is_reported: Cell::new(is_reported),
         }

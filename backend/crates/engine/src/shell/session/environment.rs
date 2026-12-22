@@ -110,6 +110,13 @@ impl Environment {
         environment
     }
 
+    /// Les mêmes variables, pour un shell ouvert depuis celui de `waiting`, qui attend sa fin.
+    pub(super) fn awaited_by(mut self, waiting: &Self) -> Result<Self, LimitExceeded> {
+        waiting.check_room(self.size)?;
+        self.size += waiting.size;
+        Ok(self)
+    }
+
     /// Copie des variables exportées, pour un programme que ce shell attend.
     pub(super) fn for_child(&self) -> Result<Self, LimitExceeded> {
         self.check_copy()?;

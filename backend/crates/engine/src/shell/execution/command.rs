@@ -10,7 +10,7 @@ use crate::events::GameEvent;
 use crate::shell::expansion::expand_words;
 use crate::shell::output::truncated;
 use crate::shell::session::ShellState;
-use crate::shell::stop::{Stop, Unported};
+use crate::shell::stop::Stop;
 use crate::shell::syntax::SimpleCommand;
 use crate::text::cut;
 use crate::vfs::{NodeKind, Vfs, VfsError};
@@ -66,11 +66,23 @@ impl<'a> Line<'a> {
             is_stdin_terminal: place.is_stdin_terminal() && redirected.stdin.is_none(),
             is_alone_on_line: place.is_alone_on_line(),
             is_in_subshell: place.is_in_subshell(),
+            is_run_by_program: false,
+            pipe: place.pipe(),
+            nesting: place.nesting(),
         };
         let launched = assigned.and_then(|()| self.launch(name, call, shell, &redirected, place));
         saved.restore(shell);
         match launched? {
-            Launched::Command(result) => Ok(self.show(name, &result, &redirected, place)),
+            Launched::Command(result) => {
+                let status = self.show(name, &result, &redirected, place);
+                if let Some(signal) = self.context.stack.killing_signal() {
+                    return Err(Stop::ShellKilled(signal));
+                }
+                if result.ends_shell() {
+                    return Err(Stop::Exit(status));
+                }
+                Ok(status)
+            }
             Launched::Script(status) => Ok(status),
         }
     }
@@ -170,8 +182,8 @@ impl<'a> Line<'a> {
         if let Some(command) = registry.get(name) {
             return Ok(Program::of(command, arguments));
         }
-        if registry.is_unported(name) {
-            return Err(Unported::Command(name.to_owned()).into());
+        if let Some(unported) = registry.unported(name) {
+            return Err(Stop::Unported(unported));
         }
         if !name.contains('/') {
             return Ok(Program::Missing(not_found(name)));
@@ -188,9 +200,14 @@ impl<'a> Line<'a> {
                 arguments,
             }));
         };
+        if let Some(unported) = registry.unported(program) {
+            return Err(Stop::Unported(unported));
+        }
         let command = registry.get(program);
-        let command = command.ok_or_else(|| Unported::Command(program.to_owned()))?;
-        Ok(Program::of(command, arguments))
+        Ok(command.map_or_else(
+            || Program::Missing(not_found(name)),
+            |command| Program::of(command, arguments),
+        ))
     }
 }
 

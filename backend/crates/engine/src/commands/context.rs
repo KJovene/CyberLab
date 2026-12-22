@@ -1,14 +1,15 @@
+use std::rc::Rc;
+
 use super::{CommandRegistry, CommandResult, launch};
 use crate::events::{EventLog, GameEvent};
-use crate::limits::{Budget, Interruption, LimitExceeded, LineWork};
+use crate::limits::{Budget, CHARACTERS_PER_UNIT, Interruption, LimitExceeded, LineWork, Nesting};
 use crate::mission::{Game, Hint};
 use crate::services::{ConnectError, Connection};
-use crate::shell::{Environment, History, ShellState};
+use crate::shell::{
+    Authentications, Environment, History, Mode, NewShell, PipeElement, ShellStack, ShellState,
+};
 use crate::vfs::{Credentials, Vfs, VfsError};
-use crate::world::{Host, HttpRequest, HttpResponse, World};
-
-/// Caractères de texte lus ou écrits pour une unité de travail.
-pub(crate) const CHARACTERS_PER_UNIT: u64 = 256;
+use crate::world::{Host, HttpRequest, HttpResponse, Pid, ProcessTable, Signal, World};
 
 /// Ce que partagent toutes les commandes d'une ligne.
 pub(crate) struct LineContext<'a> {
@@ -17,6 +18,7 @@ pub(crate) struct LineContext<'a> {
     pub(crate) events: &'a mut EventLog,
     pub(crate) game: &'a Game,
     pub(crate) history: &'a History,
+    pub(crate) stack: &'a mut ShellStack,
     pub(crate) budget: &'a dyn Budget,
     pub(crate) work: &'a mut LineWork,
 }
@@ -30,6 +32,7 @@ impl LineContext<'_> {
             events: self.events,
             game: self.game,
             history: self.history,
+            stack: self.stack,
             budget: self.budget,
             work: self.work,
         }
@@ -45,6 +48,11 @@ pub(crate) struct CommandCall<'a> {
     pub(crate) is_stdin_terminal: bool,
     pub(crate) is_alone_on_line: bool,
     pub(crate) is_in_subshell: bool,
+    /// Lancée par un autre programme (`sudo`), et non par le shell.
+    pub(crate) is_run_by_program: bool,
+    /// Le tube dont elle est une commande.
+    pub(crate) pipe: Option<PipeElement<'a>>,
+    pub(crate) nesting: Nesting,
 }
 
 /// Ce qu'une commande reçoit pour s'exécuter : ses arguments et son entrée, le shell qui la lance, le monde, la partie et
@@ -88,6 +96,16 @@ impl<'a> CommandContext<'a> {
         self.call.is_in_subshell
     }
 
+    /// Lancée par un autre programme, comme `sudo` : ce n'est pas la commande interne de bash du même nom.
+    pub(super) fn is_run_by_program(&self) -> bool {
+        self.call.is_run_by_program
+    }
+
+    /// Le tube dont elle est directement une commande ; `None` sans tube.
+    pub(super) fn pipe(&self) -> Option<PipeElement<'a>> {
+        self.call.pipe
+    }
+
     pub fn world(&self) -> &World {
         self.line.world
     }
@@ -95,6 +113,15 @@ impl<'a> CommandContext<'a> {
     /// Machine où la commande s'exécute.
     pub fn host(&self) -> &Host {
         self.line.world.host(self.shell.host())
+    }
+
+    pub(super) fn processes_mut(&mut self) -> &mut ProcessTable {
+        self.line.world.host_mut(self.shell.host()).processes_mut()
+    }
+
+    /// Heure du monde, en millisecondes depuis 1970.
+    pub fn now_ms(&self) -> i64 {
+        self.line.world.clock().now_ms()
     }
 
     pub fn files(&self) -> &Vfs {
@@ -134,6 +161,58 @@ impl<'a> CommandContext<'a> {
         self.shell.change_directory(directory, ino);
     }
 
+    /// Numéro du shell ; `None` quand la table des processus était pleine à son ouverture.
+    pub(super) fn shell_pid(&self) -> Option<Pid> {
+        self.shell.pid()
+    }
+
+    /// Terminal du shell, sans `/dev/` : `pts/0`.
+    pub(super) fn terminal(&self) -> &str {
+        self.shell.terminal()
+    }
+
+    /// Le shell a été ouvert par `su -` ou `sudo -i`.
+    pub(super) fn is_login_shell(&self) -> bool {
+        self.shell.is_login_shell()
+    }
+
+    /// Passe, à la fin de la ligne, dans le shell d'un autre utilisateur. Le texte rendu est un avertissement, vide le
+    /// plus souvent.
+    pub(super) fn switch_user(&mut self, new: NewShell) -> Result<String, LimitExceeded> {
+        let (shell, warning) = self.shell.switch_user(new, self.line.world)?;
+        self.line.stack.open(shell);
+        Ok(warning)
+    }
+
+    /// Ferme le shell ; faux si c'est celui du terminal du joueur, qui reste ouvert.
+    pub(super) fn close_shell(&mut self) -> bool {
+        self.line.stack.close_current(self.shell, self.line.world)
+    }
+
+    /// Profondeur du shell dont ce processus fait partie, 0 pour le terminal du joueur ; `None` s'il n'est à aucun.
+    pub(super) fn shell_depth_of(&self, pid: Pid) -> Option<usize> {
+        self.line.stack.depth_of(pid)
+    }
+
+    /// Ferme les shells ouverts à partir de `depth`, tués par `signal` : la ligne s'arrêtera après cette commande.
+    pub(super) fn kill_shells_from(&mut self, depth: usize, signal: Signal) {
+        let line = &mut self.line;
+        line.stack.kill_from(depth, signal, self.shell, line.world);
+    }
+
+    /// Donne les lignes suivantes à `mode`, qui y répondra avec l'identité de cette commande.
+    pub(crate) fn read_lines(&mut self, mode: Box<dyn Mode>) {
+        let credentials = Rc::clone(self.shell.credentials());
+        self.line
+            .stack
+            .read_lines(mode, credentials, self.call.nesting);
+    }
+
+    /// Authentifications de `sudo` dans ce shell.
+    pub(super) fn authentications(&mut self) -> &mut Authentications {
+        self.line.stack.authentications()
+    }
+
     /// Droits retirés aux fichiers créés.
     pub fn umask(&self) -> u32 {
         self.shell.umask()
@@ -170,6 +249,26 @@ impl<'a> CommandContext<'a> {
         self.spend_work(1 + characters / CHARACTERS_PER_UNIT)
     }
 
+    /// Compte un travail sur `characters` caractères que le moteur TypeScript fait sans le compter : la ligne s'arrête si
+    /// elle le répète trop.
+    pub(super) fn charge_uncounted(&mut self, characters: u64) -> Result<(), Interruption> {
+        self.line.work.charge_uncounted(characters)
+    }
+
+    /// Compte la lecture des arguments, que leurs messages d'erreur citent : voir [`Self::charge_uncounted`].
+    pub(super) fn charge_arguments(&mut self) -> Result<(), Interruption> {
+        let characters = self.arguments().iter().map(|word| word.len() as u64);
+        self.charge_uncounted(characters.sum())
+    }
+
+    /// Compte les chemins parcourus depuis que le disque en était à `start`, s'il y en a beaucoup : la ligne s'arrête si
+    /// elle le répète trop.
+    pub(super) fn charge_walk(&mut self, start: u64) -> Result<(), Interruption> {
+        let line = &mut self.line;
+        let host = self.shell.host();
+        line.work.charge_walk(start, line.events, line.world, host)
+    }
+
     /// Lance une autre commande dans le même shell, avec les mêmes limites ; `None` si elle n'existe pas. Sa sortie
     /// revient à la commande qui l'a lancée ; une interruption arrête les deux.
     pub fn run_command(
@@ -177,7 +276,33 @@ impl<'a> CommandContext<'a> {
         name: &str,
         arguments: &[String],
     ) -> Result<Option<CommandResult>, Interruption> {
+        self.run_program(name, arguments, self.is_alone_on_line())
+    }
+
+    /// Comme `run_command`, avec l'identité de `user` le temps de la commande.
+    pub(super) fn run_command_as(
+        &mut self,
+        user: Credentials,
+        name: &str,
+        arguments: &[String],
+        is_alone_on_line: bool,
+    ) -> Result<Option<CommandResult>, Interruption> {
+        let own = self.shell.replace_credentials(Rc::new(user));
+        let result = self.run_program(name, arguments, is_alone_on_line);
+        self.shell.replace_credentials(own);
+        result
+    }
+
+    fn run_program(
+        &mut self,
+        name: &str,
+        arguments: &[String],
+        is_alone_on_line: bool,
+    ) -> Result<Option<CommandResult>, Interruption> {
         self.check_budget()?;
+        if let Some(unported) = self.line.registry.unported(name) {
+            return Err(Interruption::Unported(unported));
+        }
         let Some(command) = self.line.registry.get(name) else {
             return Ok(None);
         };
@@ -186,6 +311,9 @@ impl<'a> CommandContext<'a> {
         });
         let call = CommandCall {
             arguments,
+            is_alone_on_line,
+            is_run_by_program: true,
+            nesting: self.call.nesting.deeper()?,
             ..self.call
         };
         let mut context = CommandContext::new(call, self.shell, self.line.reborrow());

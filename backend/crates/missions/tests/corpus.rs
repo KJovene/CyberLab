@@ -13,7 +13,7 @@ mod short_form;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cyberlab_engine::clock::SimClock;
+use cyberlab_engine::game::MissionRun;
 use cyberlab_engine::mission::Mission;
 use cyberlab_missions::testing::trial_mission;
 use disks::disk_nodes;
@@ -172,10 +172,10 @@ fn chaque_partie_de_l_etape_2_est_reproduite_jusqu_a_ce_qui_n_est_pas_porte() {
 /// Le monde d'essai prêt à jouer : chaque nœud de chaque disque, au début d'une partie.
 #[test]
 fn le_monde_d_essai_est_prepare_comme_la_reference() {
-    let world = mission("essai")
-        .create_world(SimClock::new(milliseconds("2026-12-08T13:32:00.000Z")))
-        .expect("monde constructible");
-    for (_, host) in world.hosts() {
+    let started_at_ms = milliseconds("2026-12-08T13:32:00.000Z");
+    // La partie ouvre le terminal du joueur, qui a ses propres processus.
+    let run = MissionRun::new(mission("essai"), started_at_ms).expect("monde constructible");
+    for (_, host) in run.world().hosts() {
         let name = host.hostname().split('.').next().unwrap_or_default();
         let file = format!("{CORPUS}/etape-2-monde/{name}.json");
         let prepared: Value =
@@ -187,15 +187,7 @@ fn le_monde_d_essai_est_prepare_comme_la_reference() {
             .as_array()
             .cloned()
             .unwrap_or_default();
-        // Le terminal du joueur et son shell s'ouvrent avec la session (tâche 7).
-        let is_prepared = |process: &Value| {
-            process["startedAtMs"] != world.clock().now_ms() || process["ppid"] == 0
-        };
-        let expected: Vec<Value> = processes
-            .iter()
-            .filter(|p| is_prepared(p))
-            .map(described_process)
-            .collect();
+        let expected: Vec<Value> = processes.iter().map(described_process).collect();
         let actual: Vec<Value> = host
             .processes()
             .list()

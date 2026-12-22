@@ -11,6 +11,7 @@ use crate::shell::stop::Stop;
 use crate::shell::syntax::{Assignment, parse_counting};
 use crate::text::cut;
 use crate::vfs::{Credentials, Vfs};
+use crate::world::Pid;
 
 /// Une commande dont les mots, les redirections et les affectations se développent : son shell et sa place dans la ligne.
 pub(super) struct CommandScope<'c, 'l> {
@@ -109,6 +110,10 @@ impl ExpansionScope for CommandScope<'_, '_> {
 
     fn last_status(&self) -> u8 {
         self.shell.last_status()
+    }
+
+    fn shell_pid(&self) -> Option<Pid> {
+        self.shell.pid()
     }
 
     fn directory(&self) -> &str {

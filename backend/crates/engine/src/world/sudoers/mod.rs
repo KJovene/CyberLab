@@ -3,8 +3,8 @@
 //! Les alias et les autres formes non simulées écartent leur règle, avec un message. Une règle écartée ne doit jamais
 //! élargir ce qui est permis : si elle pouvait restreindre quelqu'un, `sudo` lui est refusé.
 //!
-//! Root peut écrire ces fichiers comme il veut. Leur lecture est donc bornée, et le travail de chaque étape est donné à
-//! l'appelant, qui le compte à la ligne : voir [`Sudoers::reading_work`] et [`Sudoers::matching_work`].
+//! Root peut écrire ces fichiers comme il veut. Leur lecture est donc bornée, et chaque étape reçoit de l'appelant la
+//! fonction qui compte son travail à la ligne : [`Sudoers::read`] et [`Sudoers::allows`] ne s'emploient pas sans elle.
 
 mod commands;
 mod entry;
@@ -35,7 +35,6 @@ pub struct Sudoers {
     rules: Vec<SudoRule>,
     ignored: Vec<Message>,
     blockers: Vec<Message>,
-    reading_work: u64,
 }
 
 /// Règle qui concerne l'utilisateur, réduite à ses commandes.
@@ -53,25 +52,14 @@ struct Message {
 }
 
 impl Sudoers {
-    /// Lit les règles qui concernent `who` ; sans `/etc/sudoers`, il n'y en a aucune.
-    pub fn read(host: &Host, who: &Credentials) -> Self {
+    /// Lit les règles qui concernent `who` ; sans `/etc/sudoers`, il n'y en a aucune. `charge` reçoit le travail fait, en
+    /// caractères de texte lus ; les chemins parcourus sont déjà comptés par le disque.
+    pub fn read(host: &Host, who: &Credentials, charge: &mut dyn FnMut(u64)) -> Self {
         let users = host.users();
         let subject = Subject::new(who, &users, host);
-        let mut sudoers = Parser::new(host.files(), &subject).parse(SUDOERS_PATH);
-        sudoers.reading_work += subject.work();
+        let (sudoers, characters) = Parser::new(host.files(), &subject).parse(SUDOERS_PATH);
+        charge(characters + subject.work());
         sudoers
-    }
-
-    /// Travail fait par [`Sudoers::read`], en caractères de texte lus, à compter à la ligne qui a lancé `sudo`.
-    pub fn reading_work(&self) -> u64 {
-        self.reading_work
-    }
-
-    /// Travail que demandera [`Sudoers::allows`], au plus, dans la même unité : à compter avant de l'appeler.
-    pub fn matching_work(&self, argv: &[String]) -> u64 {
-        let arguments: u64 = argv.iter().map(|word| word.len() as u64 + 1).sum();
-        let grants = self.rules.iter().flat_map(SudoRule::grants);
-        grants.map(|grant| grant.matching_work(arguments)).sum()
     }
 
     /// Options `Defaults`, telles que les affiche `sudo -l`.
@@ -97,15 +85,26 @@ impl Sudoers {
     /// Entrée qui permet de lancer `argv` en tant que `target` ; `None` si c'est interdit. La dernière entrée qui
     /// correspond l'emporte. `argv` commence par le nom de la commande, sans son dossier.
     ///
-    /// Ne tient pas compte des règles écartées : voir [`Sudoers::blockers`].
-    pub fn allows(&self, argv: &[String], target: &str) -> Option<&SudoEntry> {
-        let invocation = Invocation::new(argv)?;
-        let grants = self.rules.iter().flat_map(SudoRule::grants);
-        grants
+    /// Ne tient pas compte des règles écartées : voir [`Sudoers::blockers`]. `charge` reçoit d'avance le travail à faire,
+    /// au plus, en caractères comparés ; son erreur l'empêche.
+    pub fn allows<E>(
+        &self,
+        argv: &[String],
+        target: &str,
+        charge: &mut dyn FnMut(u64) -> Result<(), E>,
+    ) -> Result<Option<&SudoEntry>, E> {
+        let grants = || self.rules.iter().flat_map(SudoRule::grants);
+        let arguments: u64 = argv.iter().map(|word| word.len() as u64 + 1).sum();
+        let comparing: u64 = grants().map(|grant| grant.matching_work(arguments)).sum();
+        charge(arguments + comparing)?;
+        let Some(invocation) = Invocation::new(argv) else {
+            return Ok(None);
+        };
+        let entry = grants()
             .filter(|grant| grant.accepts_target(target))
             .flat_map(SudoGrant::entries)
-            .rfind(|entry| entry.accepts(&invocation))
-            .filter(|entry| !entry.is_negated())
+            .rfind(|entry| entry.accepts(&invocation));
+        Ok(entry.filter(|entry| !entry.is_negated()))
     }
 }
 

@@ -13,7 +13,8 @@ fn les_pages_de_manuel_sont_celles_du_moteur_typescript() {
     for name in [
         "cat", "cd", "clear", "curl", "echo", "env", "export", "false", "hint", "history", "id",
         "nmap", "printf", "pwd", "set", "submit", "test", "true", "type", "umask", "unset",
-        "which", "whoami", ":", "[", "bash", "sh", "source", ".",
+        "which", "whoami", ":", "[", "bash", "sh", "source", ".", "su", "sudo", "exit", "ps",
+        "kill",
     ] {
         let command = registry.get(name).unwrap();
         assert_eq!(command.name(), name);
@@ -32,13 +33,14 @@ fn les_pages_de_manuel_sont_celles_du_moteur_typescript() {
 #[test]
 fn une_commande_existante_mais_pas_portee_se_distingue_d_une_inconnue() {
     let mut registry = CommandRegistry::with_defaults();
-    assert!(registry.is_unported("ls") && registry.is_unported("sort"));
-    assert!(!registry.is_unported("cat") && !registry.is_unported("nmpa"));
+    let is_unported = |registry: &CommandRegistry, name| registry.unported(name) == Some(name);
+    assert!(is_unported(&registry, "ls") && is_unported(&registry, "sort"));
+    assert!(!is_unported(&registry, "cat") && !is_unported(&registry, "nmpa"));
     registry.register(Box::new(FakeCommand {
         name: "sort",
         run: |_| Ok(CommandResult::success("")),
     }));
-    assert!(!registry.is_unported("sort") && registry.get("sort").is_some());
+    assert!(!is_unported(&registry, "sort") && registry.get("sort").is_some());
 }
 
 /// `cd dossier` : le dossier est donné par son chemin absolu.

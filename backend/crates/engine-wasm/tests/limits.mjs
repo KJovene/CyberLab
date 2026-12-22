@@ -36,6 +36,15 @@ for (const [relaunch, limit] of [
   });
 }
 
+test("des sudo imbriqués s'arrêtent, sous des boucles aussi", () => {
+  const nested = (depth, sudos) => loops(depth, "sudo ".repeat(sudos) + HEAVY.replace(/^\[ | \]$/g, " ").replace(/^/, "test"));
+  for (const [depth, sudos] of [[0, 64], [32, 32]]) {
+    const { stderr, exitCode } = play(administered(), nested(depth, sudos));
+    assert.deepEqual([stderr, exitCode], ["", 0]);
+    assert.ok(play(administered(), nested(depth, sudos + 1)).stderr.includes(LEVELS));
+  }
+});
+
 test("des bash -c imbriqués s'arrêtent", () => {
   const nested = { type: "cmd", line: `export X='bash -c "$X"'` };
   assert.ok(play([nested], 'bash -c "$X"').stderr.includes(SCRIPTS));
@@ -57,7 +66,40 @@ const EXPORT = { type: "cmd", line: "export M" };
 const twoBytes = (count) => ({ type: "cmd", line: `E=é; for i in {1..15}; do E=$E$E; done; export E=${"$E".repeat(count)}` });
 const FROM_FILE = { type: "cmd", line: "X=$(cat scripts/f.sh)" };
 
+const WORK = "plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne";
+const COMMANDS = "nombre de commandes exécutées par les scripts limité à 10000";
+/** Le joueur devient root sans mot de passe ; `more` ajoute à ce que fait root avant. */
+const administered = (...more) => [
+  { type: "cmd", line: "sudo -s" },
+  { type: "cmd", line: "recrue" },
+  ...more,
+  { type: "cmd", line: "echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers" },
+  { type: "cmd", line: "exit" },
+];
+/** Ajoute `count` fois 80 Ko de `text` au fichier `path`, en tant que root. */
+const fill = (path, text, count) => [
+  { type: "file-write", path: "s.sh", content: text.repeat(Math.floor(80_000 / text.length)) },
+  { type: "cmd", line: `for i in {1..${count}}; do cat scripts/s.sh; done >> ${path}` },
+];
+const RULE = "recrue ALL=(root) /usr/bin/id, /usr/bin/w*i\n";
+const USER = "invite:x:1001:1001::/home/invite:/bin/bash\n";
+const NUMBERS = { type: "cmd", line: 'L=$(echo {1..1000}); export L="$L $L $L $L"' };
+const quiet = (command) => repeated(`${command} > /dev/null 2>&1`);
+
 for (const [title, actions, line, expected] of [
+  ["sudo", [...administered(), quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
+  ["sudo refusé, sans mot de passe", [quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
+  ["62 sudo imbriqués", [...administered(), quiet(`${"sudo ".repeat(61)}x`)], "bash scripts/f.sh", WORK],
+  ["sudo, règles de 2 Mo", [...administered(...fill("/etc/sudoers", RULE, 20)), quiet("sudo x")], "bash scripts/f.sh", WORK],
+  ["sudo, règles de 80 Ko", [...administered(...fill("/etc/sudoers", RULE, 1)), quiet("sudo x")], "bash scripts/f.sh", WORK],
+  ["sudo, 2 Mo de comptes", [...administered(...fill("/etc/passwd", USER, 20)), quiet("sudo id")], "bash scripts/f.sh", WORK],
+  ["su refusé", [quiet("su")], "bash scripts/f.sh", COMMANDS],
+  ["ps aux", [quiet("ps aux")], "bash scripts/f.sh", COMMANDS],
+  ["ps, tubes de 100 commandes", [quiet(Array(100).fill("ps ax").join(" | "))], "bash scripts/f.sh", WORK],
+  ["ps -C, 4 000 noms", [NUMBERS, quiet('ps -C "$L"')], "bash scripts/f.sh", WORK],
+  ["kill, 64 cibles", [quiet(`kill${" 99999".repeat(64)}`)], "bash scripts/f.sh", COMMANDS],
+  ["kill $$, 64 fois", [quiet(`kill${" $$".repeat(64)}`)], "bash scripts/f.sh", COMMANDS],
+  ["kill -9 $$", [quiet("kill -9 $$")], "bash scripts/f.sh", COMMANDS],
   ["bash -c imbriqués, texte de 1 Mo", [LONG, export_("$M")], 'bash -c "$X"', TOO_LONG],
   ["bash -c imbriqués, texte de 64 Ko", [LONG, export_("$A")], 'bash -c "$X"', SCRIPTS],
   ["bash -c répété, texte de 1 Mo", [LONG], 'for i in {1..100}; do bash -c ")$M"; done', TOO_LONG],

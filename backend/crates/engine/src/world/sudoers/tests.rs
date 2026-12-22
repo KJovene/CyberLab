@@ -17,7 +17,19 @@ fn world(text: &str, files: &[(&str, &str)]) -> World {
 }
 
 fn read(world: &World, who: &Credentials) -> Sudoers {
-    Sudoers::read(world.host(world.attacker()), who)
+    read_counting(world, who).0
+}
+
+/// Règles, et travail de lecture annoncé.
+fn read_counting(world: &World, who: &Credentials) -> (Sudoers, u64) {
+    let mut work = 0;
+    let sudoers = Sudoers::read(world.host(world.attacker()), who, &mut |done| work += done);
+    (sudoers, work)
+}
+
+fn find<'s>(sudoers: &'s Sudoers, argv: &[String], target: &str) -> Option<&'s SudoEntry> {
+    let free = &mut |_| Ok::<(), ()>(());
+    sudoers.allows(argv, target, free).unwrap()
 }
 
 fn sudoers(text: &str, who: &Credentials) -> Sudoers {
@@ -42,7 +54,7 @@ fn argv(line: &str) -> Vec<String> {
 }
 
 fn allows(sudoers: &Sudoers, line: &str, target: &str) -> bool {
-    sudoers.allows(&argv(line), target).is_some()
+    find(sudoers, &argv(line), target).is_some()
 }
 
 /// Entrées qui s'appliquent, écrites comme par `sudo -l`.
@@ -106,7 +118,7 @@ fn autorise_selon_le_programme_ses_arguments_et_la_cible() {
     assert!(admin("ls", "max") && !admin("ls", "root"));
     let recrue = sudoers(SAMPLE, &recrue());
     assert!(allows(&recrue, "nimporte quoi", "admin"));
-    assert_eq!(recrue.allows(&[], "root"), None);
+    assert_eq!(find(&recrue, &[], "root"), None);
     let nobody = Credentials::new("nobody", 65534, 65534, vec![]);
     assert!(!allows(&sudoers(SAMPLE, &nobody), "id", "root"));
 }
@@ -119,7 +131,7 @@ fn la_derniere_entree_qui_correspond_l_emporte() {
         &admin(),
     );
     let allowed = |line| {
-        let entry = sudoers.allows(&argv(line), "root");
+        let entry = find(&sudoers, &argv(line), "root");
         entry.map(SudoEntry::is_passwordless)
     };
     assert_eq!(allowed("cat /etc/passwd"), Some(true));
@@ -227,12 +239,14 @@ mod limits {
     #[test]
     fn des_inclusions_demesurees_s_arretent_et_refusent_sudo() {
         let text = format!("admin ALL=ALL\n{}", "@include sudoers\n".repeat(100));
-        let sudoers = sudoers(&text, &admin());
+        let (sudoers, work) = read_counting(&world(&text, &[]), &admin());
         let blockers = sudoers.blockers();
         assert_eq!(blockers.len(), 1);
         assert!(blockers[0].ends_with(" : trop de fichiers inclus"));
         let one_file = text.len() as u64 + 100;
-        assert!(sudoers.reading_work() <= MAX_READING + 14 * 64 + one_file);
+        let groups = 14 * 64;
+        assert!(work > MAX_READING * 9 / 10, "{work}");
+        assert!(work <= MAX_READING + groups + one_file);
     }
 
     /// Chaque inclusion passe par quarante liens, dont chacun repart de la racine par un long chemin.
@@ -251,11 +265,12 @@ mod limits {
                 });
                 let files = world.host(world.attacker()).files();
                 let before = files.steps();
-                let sudoers = read(&world, &admin());
+                let (sudoers, work) = read_counting(&world, &admin());
                 let steps = files.steps() - before;
                 assert!(steps > MAX_READING / 2, "chemin trop court : {steps}");
                 assert!(steps <= MAX_READING + 40 * 801, "{steps}");
-                assert!(sudoers.reading_work() >= steps);
+                // Le disque a déjà compté ces pas : ils ne sont pas annoncés deux fois.
+                assert!(work < steps / 4, "{work}");
                 assert!(sudoers.blockers()[0].ends_with(" : trop de fichiers inclus"));
             }
         }
@@ -294,11 +309,13 @@ mod limits {
     fn le_travail_annonce_couvre_les_textes_lus_et_compares() {
         let commands = "/usr/bin/x *a*b*, ".repeat(1_000);
         let text = format!("admin ALL=(root, lea) {commands}ALL\nrecrue ALL={commands}ALL\n");
-        let sudoers = sudoers(&text, &admin());
-        assert!(sudoers.reading_work() >= text.len() as u64);
+        let (sudoers, reading) = read_counting(&world(&text, &[]), &admin());
+        assert!(reading >= text.len() as u64);
         let argument = "é".repeat(500);
         // Mille commandes comparées à 1 000 octets chacune ; celles de recrue ne comptent pas.
-        let work = sudoers.matching_work(&["x".to_owned(), argument]);
+        let argv = ["x".to_owned(), argument];
+        let refused = sudoers.allows(&argv, "root", &mut |work| Err(work));
+        let work = refused.unwrap_err();
         assert!((1_000_000..1_100_000).contains(&work), "{work}");
     }
 
@@ -306,7 +323,7 @@ mod limits {
     fn chaque_groupe_de_la_machine_compte_dans_la_lecture() {
         let groups = "g:x:1:\n".repeat(1_000);
         let world = world("", &[("/etc/group", &groups)]);
-        assert!(read(&world, &admin()).reading_work() >= 1_000 * 64);
+        assert!(read_counting(&world, &admin()).1 >= 1_000 * 64);
     }
 }
 

@@ -1,25 +1,20 @@
 use std::borrow::Cow;
 
+use super::pipe_element::PipeElement;
 use super::script_frame::ScriptFrame;
-use crate::limits::LimitExceeded;
+use crate::limits::{LimitExceeded, Nesting};
 use crate::shell::expansion::Parameters;
 
 /// `$(…)` les uns dans les autres.
 const MAX_SUBSTITUTIONS: u64 = 8;
 /// Scripts les uns dans les autres.
 const MAX_SCRIPTS: u64 = 8;
-/// Niveaux d'exécution de toute sorte : bien moins que ce que la pile permet, au navigateur comme sur le serveur.
-const MAX_NESTING: u64 = 64;
 
 const SUBSTITUTION_LIMIT: LimitExceeded =
     LimitExceeded::new("niveau d'imbrication des substitutions", MAX_SUBSTITUTIONS);
 const SCRIPT_LIMIT: LimitExceeded = LimitExceeded::new(
     "niveau d'imbrication des scripts (bash, ./script, source)",
     MAX_SCRIPTS,
-);
-const NESTING_LIMIT: LimitExceeded = LimitExceeded::new(
-    "niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec)",
-    MAX_NESTING,
 );
 
 /// Où une commande s'exécute dans la ligne. Chaque niveau en donne une nouvelle à ce qu'il contient.
@@ -29,13 +24,15 @@ pub(super) struct Place<'p> {
     is_alone_on_line: bool,
     is_in_subshell: bool,
     is_stdin_terminal: bool,
+    /// Le tube dont elle est directement une commande, s'il y en a plusieurs.
+    pipe: Option<PipeElement<'p>>,
     /// Script en cours, s'il y en a un.
     script: Option<&'p ScriptFrame<'p>>,
     /// Dans un `$(…)`, les messages donnent la ligne de la commande qui le contient.
     is_line_fixed: bool,
     substitutions: u64,
     scripts: u64,
-    nesting: u64,
+    nesting: Nesting,
 }
 
 impl<'p> Place<'p> {
@@ -46,21 +43,28 @@ impl<'p> Place<'p> {
             is_alone_on_line: has_one_command,
             is_in_subshell: false,
             is_stdin_terminal: true,
+            pipe: None,
             script: None,
             is_line_fixed: false,
             substitutions: 0,
             scripts: 0,
-            nesting: 0,
+            nesting: Nesting::default(),
         }
     }
 
     /// Commande d'un tube de plusieurs commandes ; toutes sauf la première lisent la précédente.
-    pub(super) fn in_pipe(self, is_first: bool) -> Self {
+    pub(super) fn in_pipe(self, element: PipeElement<'p>, is_first: bool) -> Self {
         Self {
             is_in_subshell: true,
             is_stdin_terminal: self.is_stdin_terminal && is_first,
+            pipe: Some(element),
             ..self
         }
+    }
+
+    /// Commande sans tube.
+    pub(super) fn outside_pipe(self) -> Self {
+        Self { pipe: None, ..self }
     }
 
     /// Commandes d'un `$(…)`. Le niveau d'exécution reste à compter, par `nested`.
@@ -115,11 +119,8 @@ impl<'p> Place<'p> {
     }
 
     pub(super) fn nested(self) -> Result<Self, LimitExceeded> {
-        if self.nesting >= MAX_NESTING {
-            return Err(NESTING_LIMIT);
-        }
         Ok(Self {
-            nesting: self.nesting + 1,
+            nesting: self.nesting.deeper()?,
             ..self
         })
     }
@@ -163,5 +164,13 @@ impl<'p> Place<'p> {
 
     pub(super) fn is_stdin_terminal(&self) -> bool {
         self.is_stdin_terminal
+    }
+
+    pub(super) fn pipe(&self) -> Option<PipeElement<'p>> {
+        self.pipe
+    }
+
+    pub(super) fn nesting(&self) -> Nesting {
+        self.nesting
     }
 }

@@ -4,6 +4,7 @@ use super::expansion::ArithmeticError;
 use super::syntax::SyntaxError;
 use crate::events::FULL_LOG_MESSAGE;
 use crate::limits::{Interruption, LimitExceeded, work_notice};
+use crate::world::Signal;
 
 /// Ce qui arrête plus que la commande en cours. Il remonte par `?` ; chaque niveau (sous-shell, script, ligne tapée)
 /// retient ce qui le concerne et laisse passer le reste.
@@ -21,27 +22,34 @@ pub(crate) enum Stop {
     /// Mot impossible à développer : seul le sous-shell ou le script s'arrête, ou la ligne s'il n'y en a pas.
     #[error("{message}")]
     Expansion { message: String, status: u8 },
-    /// Le travail de la ligne est épuisé par la lecture de ses scripts : comme une limite.
+    /// Le travail de la ligne est épuisé par ce qu'elle lit : comme une limite.
     #[error("{}", work_notice("bash"))]
     WorkExhausted,
     /// Commande non simulée qui changerait le déroulement d'un script : seul ce script s'arrête. Le message dit déjà où.
     #[error("{0}")]
     ScriptStopped(String),
-    /// Toute la ligne s'arrête, quel que soit l'endroit.
-    #[error("(CyberLab) pas encore porté : {0}")]
-    Unported(Unported),
-}
-
-/// Ce que ce moteur ne sait pas encore faire : il le dit, plutôt que de donner un résultat approché.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub(crate) enum Unported {
-    #[error("la commande « {0} »")]
-    Command(String),
-    #[error("le numéro du shell ($$)")]
-    ShellNumber,
+    /// Commande que ce moteur ne sait pas encore exécuter : il le dit, plutôt que de donner un résultat approché. Toute la
+    /// ligne s'arrête, quel que soit l'endroit.
+    #[error("{}", Interruption::Unported(.0))]
+    Unported(&'static str),
+    /// `exit` : le sous-shell ou le script s'arrête, avec ce code, ou la ligne s'il n'y en a pas.
+    #[error("exit {0}")]
+    Exit(u8),
+    /// Le shell de la ligne a été tué : toute la ligne s'arrête, et le terminal affiche ce que le signal a fait.
+    #[error("{}", .0.description())]
+    ShellKilled(Signal),
 }
 
 impl Stop {
+    /// Code de la ligne qui s'arrête ainsi.
+    pub(super) fn status(&self) -> u8 {
+        match self {
+            Self::Expansion { status, .. } | Self::Exit(status) => *status,
+            Self::ShellKilled(signal) => signal.death_status(),
+            _ => 1,
+        }
+    }
+
     /// Mot refusé, avec le code 1.
     pub(crate) fn expansion(message: impl Into<String>) -> Self {
         Self::Expansion {
@@ -56,6 +64,8 @@ impl From<Interruption> for Stop {
         match interruption {
             Interruption::Budget => Self::BudgetExhausted,
             Interruption::Limit(limit) => Self::Limit(limit),
+            Interruption::WorkExhausted => Self::WorkExhausted,
+            Interruption::Unported(command) => Self::Unported(command),
         }
     }
 }
@@ -82,11 +92,5 @@ impl From<SyntaxError> for Stop {
             message: error.to_string(),
             status: 2,
         }
-    }
-}
-
-impl From<Unported> for Stop {
-    fn from(unported: Unported) -> Self {
-        Self::Unported(unported)
     }
 }

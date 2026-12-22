@@ -7,15 +7,20 @@ mod clear;
 mod context;
 mod curl;
 mod env;
+mod exit;
 mod game;
 mod id;
+mod kill;
 mod manual;
 mod nmap;
 mod options;
 mod path_search;
 mod programs;
+mod ps;
 mod registry;
 mod result;
+mod su;
+mod sudo;
 #[cfg(test)]
 mod tests;
 mod text_output;
@@ -24,7 +29,7 @@ mod whoami;
 
 pub(crate) use bash::{interactive_shell, missing_file};
 pub use context::CommandContext;
-pub(crate) use context::{CHARACTERS_PER_UNIT, CommandCall, LineContext};
+pub(crate) use context::{CommandCall, LineContext};
 pub use manual::Manual;
 pub(crate) use programs::program_at;
 pub use registry::CommandRegistry;
@@ -43,6 +48,12 @@ pub trait Command {
 
     /// La commande s'exécute encore quand le journal des événements de la partie est plein.
     fn runs_with_full_log(&self) -> bool {
+        false
+    }
+
+    /// Avec ces arguments, la commande ouvre un shell ou un programme qui lit les lignes suivantes : elle refuse de
+    /// démarrer si elle n'est pas seule sur sa ligne.
+    fn opens_shell(&self, _arguments: &[String]) -> bool {
         false
     }
 

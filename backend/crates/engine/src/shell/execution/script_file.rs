@@ -1,9 +1,8 @@
 use std::fmt;
 
 use super::line::Line;
-use crate::commands::CHARACTERS_PER_UNIT;
 use crate::events::GameEvent;
-use crate::limits::LimitExceeded;
+use crate::limits::{CHARACTERS_PER_UNIT, LimitExceeded};
 use crate::shell::reading_work::{ReadingWork, cost_of_text};
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;

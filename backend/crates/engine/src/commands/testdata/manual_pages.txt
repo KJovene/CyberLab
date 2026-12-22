@@ -1144,3 +1144,244 @@ VOIR AUSSI
     su).
 
     Tape « man . » pour la page complète.
+=== su
+NOM
+    su - Ouvre un shell sous l'identité d'un autre utilisateur (mot de
+      passe demandé).
+
+SYNOPSIS
+    su [-] [utilisateur]
+
+DESCRIPTION
+    su ouvre un shell sous l'identité d'un autre utilisateur (root par
+    défaut) : il demande le mot de passe de ce compte. Rien ne
+    s'affiche pendant que tu tapes le mot de passe, c'est normal. Un
+    mauvais mot de passe donne « su: Authentication failure ».
+
+    L'invite change (# pour root) ; exit referme ce shell et te rend
+    ton identité. su se tape seul sur sa ligne.
+
+OPTIONS
+    -   shell de connexion : dossier personnel et variables du compte
+        (aussi -l, --login).
+
+    Non simulé dans CyberLab : -c commande, -s shell, -p.
+
+EXEMPLES
+    su admin
+        devient admin, en restant dans le même dossier.
+
+    su - admin
+        devient admin, dans son dossier personnel.
+
+    sudo su
+        devient root avec ton propre mot de passe, si sudo te
+        l'autorise.
+
+VOIR AUSSI
+    sudo, exit, whoami
+=== su --help
+Utilisation :
+  su [-] [utilisateur]
+Ouvre un shell sous l'identité d'un autre utilisateur (mot de passe
+demandé).
+Tape « man su » pour la page complète (options et exemples).
+=== sudo
+NOM
+    sudo - Exécute une commande en tant que root (ou un autre
+      utilisateur), selon /etc/sudoers.
+
+SYNOPSIS
+    sudo [-u utilisateur] commande [argument...]
+    sudo -l | -i | -s | -k
+
+DESCRIPTION
+    sudo lance une commande avec les droits de root (ou d'un autre
+    compte), si /etc/sudoers te l'autorise. Il demande ton propre mot
+    de passe (pas celui de root), puis s'en souvient 15 minutes. Une
+    règle NOPASSWD dispense du mot de passe pour les commandes qu'elle
+    liste.
+
+    Si tu n'es pas dans /etc/sudoers, sudo répond « recrue is not in
+    the sudoers file. » Quand le mot de passe est demandé, ou pour
+    ouvrir un shell (-i, -s), tape sudo seul sur sa ligne (sans ;, &&,
+    | ni >). Les commandes internes du shell (cd, export…) ne passent
+    pas par sudo.
+
+OPTIONS
+    -u nom  lance la commande en tant que cet utilisateur au lieu de
+            root.
+    -l      liste ce que tu as le droit de lancer avec sudo.
+    -i      ouvre un shell de connexion root (exit pour revenir).
+    -s      ouvre un shell root en restant dans le même dossier.
+    -k      oublie le mot de passe : il sera redemandé.
+
+    Non simulé dans CyberLab : -e (sudoedit), -b, -E, -H, -n, -v, -g,
+    les options longues.
+
+EXEMPLES
+    sudo -l
+        ce que sudo te permet : la première chose à vérifier.
+
+    sudo cat /etc/shadow
+        lit un fichier réservé à root.
+
+    sudo -u admin id
+        lance id en tant qu'admin.
+
+    sudo -i
+        ouvre un shell root.
+
+VOIR AUSSI
+    su, id, exit
+=== sudo --help
+Utilisation :
+  sudo [-u utilisateur] commande [argument...]
+  sudo -l | -i | -s | -k
+Exécute une commande en tant que root (ou un autre utilisateur), selon
+/etc/sudoers.
+Tape « man sudo » pour la page complète (options et exemples).
+=== exit
+NOM
+    exit - Ferme le shell courant (session ssh, su) et revient au
+      précédent.
+
+SYNOPSIS
+    exit [code]
+
+DESCRIPTION
+    exit quitte le shell courant. Après une connexion ssh, il ferme la
+    session sur la machine distante et te ramène sur la machine d'où
+    tu t'étais connecté (l'invite change). Après su ou sudo -i, il te
+    rend ton identité d'avant.
+
+    Sur ta propre machine (kali), exit ne ferme rien dans CyberLab. Le
+    code donné devient le code de retour du shell ; sans code, c'est
+    celui de la dernière commande.
+
+EXEMPLES
+    exit
+        ferme la session ssh ou su en cours.
+
+    exit 1
+        quitte avec le code de retour 1.
+
+VOIR AUSSI
+    ssh, su, sudo
+=== exit --help
+exit: exit [code]
+    Ferme le shell courant (session ssh, su) et revient au précédent.
+
+    exit quitte le shell courant. Après une connexion ssh, il ferme la
+    session sur la machine distante et te ramène sur la machine d'où
+    tu t'étais connecté (l'invite change). Après su ou sudo -i, il te
+    rend ton identité d'avant.
+
+    Tape « man exit » pour la page complète.
+=== ps
+NOM
+    ps - Liste les processus de la machine (ps aux, ps -ef).
+
+SYNOPSIS
+    ps aux
+    ps -ef
+    ps [-e] [-f] [-u utilisateur] [-p numéros] [-C nom]
+
+DESCRIPTION
+    ps liste les programmes qui tournent (processus) : leur numéro
+    (PID), leur propriétaire, leur consommation (%CPU, %MEM), leur
+    terminal et la commande qui les a lancés. Sans option, seulement
+    ceux de ton terminal.
+
+    Pour chercher un processus, combine-le avec grep, ou utilise
+    pgrep.
+
+OPTIONS
+    aux     tous les processus, avec l'utilisateur, %CPU, %MEM et la
+            commande complète.
+    -ef     tous les processus, avec le numéro du parent (PPID).
+    -e      tous les processus, format court (aussi -A).
+    -f      format complet (UID, PPID, heure de lancement).
+    -u nom  les processus de cet utilisateur.
+    -p 1,42
+            ces processus-là.
+    -C nom  les processus qui portent ce nom.
+
+    Non simulé dans CyberLab : -o (colonnes choisies), --sort,
+    --forest, f, -H, -L.
+
+EXEMPLES
+    ps aux
+        tous les processus de la machine.
+
+    ps aux | grep cron
+        le démon cron (et la ligne du grep lui-même).
+
+    ps -ef | grep sshd
+        les sessions SSH et leur processus parent.
+
+    ps -u www-data
+        ce que fait le compte du serveur web.
+
+VOIR AUSSI
+    pgrep, kill, top, systemctl
+=== ps --help
+Utilisation :
+  ps aux
+  ps -ef
+  ps [-e] [-f] [-u utilisateur] [-p numéros] [-C nom]
+Liste les processus de la machine (ps aux, ps -ef).
+Tape « man ps » pour la page complète (options et exemples).
+=== kill
+NOM
+    kill - Envoie un signal à un processus (par défaut : demande
+      d'arrêt, TERM).
+
+SYNOPSIS
+    kill [-signal] pid...
+    kill -s signal pid...
+    kill -l
+
+DESCRIPTION
+    kill envoie un signal à un processus, désigné par son numéro (PID,
+    donné par ps). Par défaut, c'est SIGTERM (15), une demande polie
+    d'arrêt ; SIGKILL (-9) arrête de force. Tu ne peux viser que tes
+    propres processus ; root peut viser tous ceux de la machine.
+
+    Un shell ignore SIGTERM : kill $$ ne le ferme pas, kill -9 $$
+    ferme la session ssh ou su (comme exit). Tuer le sshd de ta
+    session ferme la connexion. Un processus relancé par cron revient
+    tant que sa ligne est dans la crontab.
+
+OPTIONS
+    -9      SIGKILL : arrêt forcé (aussi -KILL, -s KILL).
+    -15     SIGTERM : demande d'arrêt, par défaut (aussi -TERM).
+    -s nom  le signal à envoyer, par son nom.
+    -l      liste des signaux.
+
+    Non simulé dans CyberLab : les groupes de processus (kill 0, kill
+    -- -PID) et les tâches (%1).
+
+EXEMPLES
+    kill 4242
+        demande au processus 4242 de s'arrêter.
+
+    kill -9 4242
+        l'arrête de force.
+
+    kill -l
+        la liste des signaux.
+
+VOIR AUSSI
+    ps, pkill, pgrep
+=== kill --help
+kill: kill [-signal] pid... | kill -s signal pid... | kill -l
+    Envoie un signal à un processus (par défaut : demande d'arrêt,
+    TERM).
+
+    kill envoie un signal à un processus, désigné par son numéro (PID,
+    donné par ps). Par défaut, c'est SIGTERM (15), une demande polie
+    d'arrêt ; SIGKILL (-9) arrête de force. Tu ne peux viser que tes
+    propres processus ; root peut viser tous ceux de la machine.
+
+    Tape « man kill » pour la page complète.

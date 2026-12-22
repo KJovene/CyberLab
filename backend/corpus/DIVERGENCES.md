@@ -63,6 +63,10 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Largeur de `printf` (`%-5s`) ou découpage selon un `IFS` qui contient un emoji | l'emoji compte pour deux | pour un | un emoji est un seul caractère |
 | Texte d'un signal qui ne tue jamais (`CHLD`, `CONT`, `STOP`, `TSTP`, `TTIN`, `TTOU`, `URG`, `WINCH`) | « Real-time signal -17 » | « Child exited », « Continued »… (textes de glibc) | ces signaux ne tuent pas : leur texte n'est jamais affiché |
 | Nom court (`comm`) d'une commande dont le premier mot contient un retour à la ligne, un retour chariot, U+2028 ou U+2029 avant un `/` | tout le mot, `/` compris | ce qui suit le dernier `/` | le `.` d'une expression régulière JavaScript s'arrête à ces caractères ; seul un maillon de tube vu par `ps` peut porter un tel nom |
+| `sudo`, `ps -u`, `ps`, `kill` et `exit` répétés en boucle sur de grands textes : sudoers ou comptes de plusieurs milliers de lignes, longs arguments, longues listes ; ou plus de 64 Mio lus par petits morceaux (environ 21 000 `sudo` sur une ligne) | le travail n'est pas compté : jusqu'à plusieurs minutes | il compte dans la limite de 100 000 de la ligne, par tranches entières de 8 192 caractères | moins de 3 secondes, au navigateur comme sur le serveur ; un usage ordinaire ne coûte rien |
+| Maillon de tube de plus de 4 096 caractères (`echo $X \| ps -ef`), vu par `ps` | montré en entier | coupé à 4 096 caractères | dix mille `ps` pourraient le recopier |
+| Numéro démesuré donné à `kill` (`kill 99999999999999999999999`) | `(1e+23)`, ou arrondi au-delà de 2^53 | les chiffres tapés, sans zéros en tête | écriture des nombres propre à JavaScript |
+| Variables des shells qui attendent la fin d'un `su` ou d'un `sudo -s` | sans limite | elles partagent les 16 Mio des variables du shell courant | cent shells ouverts l'un dans l'autre garderaient autant de copies |
 
 ## Serveur
 
@@ -91,9 +95,8 @@ Elles disparaissent quand la partie concernée est portée.
 
 | Sujet | Moteur TypeScript | Moteur Rust |
 |---|---|---|
-| Actions `script`, `interrupt`, `fix-edit`, `fix-check`, `fix-reveal` | exécutées, ou retirées du journal si elles sont refusées | gardées à leur place dans le journal, sans effet |
-| Commandes pas encore portées, où qu'elles soient : dans un tube, une boucle, un `$(…)`, un script ; `$$` | exécutés | la ligne s'arrête là, même au milieu d'un script, qui n'a alors pas d'événement `script_ended` : ce qui précède reste fait et affiché, puis le refus, code 1 ; la ligne est journalisée |
-| Relances de processus (événement `process_respawned`) | émis | absentes : le corpus arrête la comparaison d'une partie à l'étape qui en attend |
+| Actions `script`, `fix-edit`, `fix-check`, `fix-reveal` | exécutées, ou retirées du journal si elles sont refusées | gardées à leur place dans le journal, sans effet |
+| Commandes pas encore portées, où qu'elles soient : dans un tube, une boucle, un `$(…)`, un script, après `sudo` | exécutées | la ligne s'arrête là, même au milieu d'un script, qui n'a alors pas d'événement `script_ended` : ce qui précède reste fait et affiché, puis le refus, code 1 ; la ligne est journalisée |
 | Mission dont le `/etc/passwd` ne décrit pas `recrue` | la ligne du joueur y est ajoutée au début de la partie | le fichier reste tel quel ; le joueur garde son identité habituelle |
 | Missions pas encore portées, sur le serveur | jouables | 404 « Mission introuvable. » |
 | Phase de correction, dans `GET /api/missions` | `fix` vaut `"a-faire"` ou `"validee"`, `maxXp` la compte | `fix` vaut `null` ou `"validee"`, `maxXp` ne la compte pas ; l'XP d'une correction déjà validée reste acquise, sans ses renforcements |

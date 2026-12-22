@@ -12,6 +12,9 @@ use super::accounts::ROOT;
 use crate::text::parse_digits;
 use crate::vfs::{Credentials, Vfs};
 
+/// Travail compté pour chaque utilisateur ou groupe examiné, en caractères.
+const LOOKUP_COST: u64 = 64;
+
 pub(super) const PASSWD_PATH: &str = "/etc/passwd";
 pub(super) const GROUP_PATH: &str = "/etc/group";
 
@@ -95,7 +98,12 @@ impl UserDatabase {
         Some(Credentials::new(name, user.uid, user.gid, groups))
     }
 
-    pub(super) fn user_names(&self) -> impl Iterator<Item = &str> {
+    /// Travail pour chercher un utilisateur et ses groupes, en caractères lus.
+    pub(crate) fn lookup_work(&self) -> u64 {
+        (self.users.len() + self.groups.len()) as u64 * LOOKUP_COST
+    }
+
+    pub(crate) fn user_names(&self) -> impl Iterator<Item = &str> {
         self.users.iter().map(User::name)
     }
 

@@ -132,6 +132,11 @@ impl Signal {
         }
     }
 
+    /// Code de sortie d'un programme qui en meurt, comme le shell le donne.
+    pub fn death_status(self) -> u8 {
+        128 + self.0
+    }
+
     /// Effet sur un programme qui n'a rien prévu pour ce signal.
     pub(super) fn default_reaction(self) -> Reaction {
         match self.0 {

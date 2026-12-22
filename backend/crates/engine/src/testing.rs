@@ -11,7 +11,10 @@ use crate::mission::{FlagPath, Game, Mission, Objective, has_captured_flag};
 use crate::services::TcpService;
 use crate::services::http::HttpService;
 use crate::shell::{ExecOutput, Input, Session, Shell};
-use crate::world::{HostBuilder, HttpResponse, World, WorldError};
+use crate::world::{
+    Account, Host, HostBuilder, HttpResponse, NewProcess, NodeAttributes, Percent, Pid, Process,
+    Respawn, World, WorldError,
+};
 
 /// 8 décembre 2026, 13 h 32 UTC.
 pub(crate) const START_MS: i64 = 1_796_736_720_000;
@@ -21,6 +24,55 @@ pub(crate) fn player_machine() -> HostBuilder {
     HostBuilder::new("10.10.0.2", "kali", "Kali GNU/Linux")
         .file("/home/recrue/mission.txt", "Bienvenue")
         .file("/home/recrue/w.txt", "a\tb\r\n\n\n\nfin")
+}
+
+/// Règles de sudoers : le joueur devient qui il veut, sans mot de passe.
+pub(crate) const NO_PASSWORD: &str = "root ALL=(ALL:ALL) ALL\nrecrue ALL=(ALL:ALL) NOPASSWD: ALL\n";
+
+/// Machine du joueur avec un second compte, `admin` : lui seul lit `/srv/partage/secret.txt`. Root est verrouillé.
+pub(crate) fn shared_machine() -> HostBuilder {
+    let admin = Account::new("admin", "Adm1n-pw");
+    let private = NodeAttributes::default()
+        .owner(1001)
+        .group(1001)
+        .mode(0o600);
+    player_machine()
+        .directory("/home/admin")
+        .account(admin.with_uid(1001).with_gid(1001))
+        .file("/srv/partage/secret.txt", "motif confidentiel\n")
+        .attributes("/srv/partage/secret.txt", private)
+}
+
+/// La même, où [`NO_PASSWORD`] est la seule règle de sudo.
+pub(crate) fn administered_by_player() -> HostBuilder {
+    shared_machine().file("/etc/sudoers", NO_PASSWORD)
+}
+
+/// La même, avec trois processus de plus, dont une tâche que cron relance pour admin.
+pub(crate) fn busy_machine() -> HostBuilder {
+    let process = |user: &str, command: &str, age_s: i64, cpu: u32, memory: u32| {
+        NewProcess::new(user, command, START_MS - age_s * 1_000)
+            .with_cpu(Percent::tenths(cpu))
+            .with_memory(Percent::tenths(memory))
+    };
+    let backup = process("sauvegarde", "/usr/bin/rsync --daemon", 199_170, 0, 1);
+    let worker = process(
+        "deploy",
+        "/usr/bin/python3 /opt/app/worker.py",
+        19_020,
+        12,
+        21,
+    );
+    let sync = process("admin", "/bin/sh /usr/local/bin/sync.sh", 55_920, 975, 4);
+    let sync = sync.with_respawn(Respawn::WhileCronRuns("sync.sh".into()));
+    administered_by_player()
+        .process(Pid::new(4100), backup.in_state("Ss"))
+        .process(Pid::new(4242), worker)
+        .process(Pid::new(4300), sync)
+        .crontabs([(
+            "admin",
+            "# sauvegarde continue\n* * * * * /usr/local/bin/sync.sh\n",
+        )])
 }
 
 /// Cible sous nginx, avec un formulaire de connexion.
@@ -160,10 +212,10 @@ impl Terminal {
         Self::in_world(World::new(clock, attacker, vec![target]).unwrap())
     }
 
-    pub(crate) fn in_world(world: World) -> Self {
+    pub(crate) fn in_world(mut world: World) -> Self {
         Self {
             shell: Shell::new(CommandRegistry::with_defaults()),
-            session: Session::of_player(&world),
+            session: Session::of_player(&mut world),
             world,
             events: EventLog::default(),
             game: Game::new(&TEST_MISSION),
@@ -191,7 +243,7 @@ impl Terminal {
         line: &str,
         budget: &dyn Budget,
     ) -> Result<ExecOutput, Interruption> {
-        if crate::text::is_blank(line) {
+        if crate::text::is_blank(line) && !self.session.is_program_open() {
             return Ok(ExecOutput::empty());
         }
         let executed = self.shell.execute(
@@ -227,9 +279,19 @@ impl Terminal {
         self.events.all()
     }
 
+    /// Machine du joueur.
+    pub(crate) fn machine(&self) -> &Host {
+        self.world.host(self.world.attacker())
+    }
+
+    /// Processus de la machine du joueur.
+    pub(crate) fn process(&self, pid: u32) -> Option<&Process> {
+        self.machine().processes().get(Pid::new(pid))
+    }
+
     /// Disque de la machine du joueur.
     pub(crate) fn files(&self) -> &crate::vfs::Vfs {
-        self.world.host(self.world.attacker()).files()
+        self.machine().files()
     }
 
     pub(crate) fn files_mut(&mut self) -> &mut crate::vfs::Vfs {

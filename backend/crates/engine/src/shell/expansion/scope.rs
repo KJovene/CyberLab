@@ -8,6 +8,7 @@ use crate::shell::SharedText;
 use crate::shell::reading_work::ReadingWork;
 use crate::shell::stop::Stop;
 use crate::vfs::{Credentials, Vfs};
+use crate::world::Pid;
 
 /// Caractères produits pour une commande. C'est aussi la plus longue valeur qu'une affectation peut donner.
 const MAX_PRODUCED: u64 = 1024 * 1024;
@@ -28,6 +29,9 @@ pub(crate) trait ExpansionScope {
 
     /// `$?`
     fn last_status(&self) -> u8;
+
+    /// `$$` ; `None` si le shell n'a pas de numéro.
+    fn shell_pid(&self) -> Option<Pid>;
 
     /// Dossier courant.
     fn directory(&self) -> &str;

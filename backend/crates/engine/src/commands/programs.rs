@@ -77,6 +77,10 @@ const BUILTINS: [&str; 61] = [
 const ALSO_PROGRAMS: [&str; 8] = [
     "echo", "printf", "pwd", "test", "[", "true", "false", "kill",
 ];
+/// Commandes simulées qui n'existent que dans le shell : un programme qui en lance d'autres ne les trouve pas.
+const SHELL_ONLY: [&str; 10] = [
+    "cd", "export", "unset", "set", "exit", "history", "umask", "type", "source", ".",
+];
 /// Mots-clés de bash, simulés ou non.
 const KEYWORDS: [&str; 22] = [
     "if", "then", "else", "elif", "fi", "case", "esac", "for", "select", "while", "until", "do",
@@ -89,6 +93,10 @@ const ELF_SIGNATURE: &str = "\u{7f}ELF";
 
 pub(super) fn is_builtin(name: &str) -> bool {
     BUILTINS.contains(&name)
+}
+
+pub(super) fn is_shell_only(name: &str) -> bool {
+    SHELL_ONLY.contains(&name)
 }
 
 pub(super) fn is_keyword(name: &str) -> bool {

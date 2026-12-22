@@ -94,13 +94,13 @@ impl MissionRun {
         transcript: Transcript,
         registry: CommandRegistry,
     ) -> Result<Self, WorldError> {
-        let world = mission.create_world(SimClock::new(started_at_ms))?;
+        let mut world = mission.create_world(SimClock::new(started_at_ms))?;
         Ok(Self {
             game: Game::new(mission),
             objectives: ObjectiveTracker::new(mission),
             scoring: ScoringRules::of(mission),
             shell: Shell::new(registry),
-            session: Session::of_player(&world),
+            session: Session::of_player(&mut world),
             world,
             events: EventLog::default(),
             journal: Journal::default(),
@@ -108,7 +108,8 @@ impl MissionRun {
         })
     }
 
-    /// Exécute une ligne tapée. Une ligne blanche ne compte pas comme une action.
+    /// Exécute une ligne tapée. Une ligne blanche ne compte pas comme une action, sauf si un programme l'attend : c'est
+    /// alors un mot de passe vide.
     ///
     /// Le jeu n'a pas de budget : aucune interruption n'y est attendue. S'il en venait une, la ligne n'est pas au
     /// journal et le monde a pu changer : la partie est à restaurer depuis son dernier journal.
@@ -122,12 +123,14 @@ impl MissionRun {
         budget: &dyn Budget,
     ) -> Result<ExecOutput, Interruption> {
         let (Input::Typed(typed) | Input::Replayed(typed)) = input;
-        if is_blank(typed) {
+        if is_blank(typed) && !self.session.is_program_open() {
             self.check_watches(budget)?;
             return Ok(ExecOutput::empty());
         }
         self.start_action();
         let prompt = self.prompt();
+        // Un mot de passe n'est gardé que dans le journal, qui doit pouvoir être rejoué.
+        let shown = if self.is_input_masked() { "" } else { typed };
         let executed = self.shell.execute(
             input,
             &mut self.session,
@@ -137,12 +140,34 @@ impl MissionRun {
             budget,
         )?;
         self.check_watches(budget)?;
-        self.transcript.record(prompt, typed, &executed.output);
+        self.transcript.record(prompt, shown, &executed.output);
         if let Some(line) = executed.line {
             self.journal
                 .append(SavedAction::Known(RunAction::Cmd { line }));
         }
         Ok(executed.output)
+    }
+
+    /// Ctrl+C : arrête le programme qui lit les lignes (`su` qui attend un mot de passe). Sans programme, rien ne se passe
+    /// et rien n'est noté.
+    pub fn interrupt(&mut self) -> ExecOutput {
+        if !self.session.is_program_open() {
+            return ExecOutput::empty();
+        }
+        self.start_action();
+        let prompt = self.prompt();
+        self.session.interrupt();
+        let output = ExecOutput::interrupted().before_masked_input(self.is_input_masked());
+        self.transcript.record(prompt, "^C", &output);
+        self.journal
+            .append(SavedAction::Known(RunAction::Interrupt));
+        output
+    }
+
+    /// Lignes exécutées par le shell, de la plus ancienne à la plus récente : ce que rappelle la flèche du haut. Une
+    /// saisie lue par un programme, comme un mot de passe, n'y est pas.
+    pub fn history(&self) -> &[String] {
+        self.session.history().entries()
     }
 
     /// Teste, à la fin de chaque ligne même refusée, les fichiers surveillés qui ont changé.
@@ -220,6 +245,12 @@ impl MissionRun {
         self.session.prompt(&self.world)
     }
 
+    /// La prochaine ligne est un mot de passe : l'interface ne l'affiche pas. À relire après chaque action et après une
+    /// reprise, car une ligne refusée ou une partie rechargée ne le redit pas dans sa sortie.
+    pub fn is_input_masked(&self) -> bool {
+        self.session.is_input_masked()
+    }
+
     pub fn state(&self) -> RunState {
         let events = self.events.all();
         let objectives = self.objectives.states(events);
@@ -286,6 +317,10 @@ impl MissionRun {
                 }
                 SavedAction::Known(RunAction::Hint) => {
                     self.request_hint();
+                }
+                // Sans programme à arrêter, elle quitte le journal.
+                SavedAction::Known(RunAction::Interrupt) => {
+                    self.interrupt();
                 }
                 // Refusée, elle quitte le journal.
                 SavedAction::Known(RunAction::FileWrite { path, content }) => {

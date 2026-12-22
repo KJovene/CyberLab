@@ -15,10 +15,11 @@ mod syntax;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use execution::PipeElement;
 pub(crate) use history::History;
 pub(crate) use interpreter::{Input, Shell};
 pub use output::{ExecOutput, OutputChunk, Stream};
 pub use session::Environment;
-pub(crate) use session::{Session, ShellState};
+pub(crate) use session::{Authentications, Mode, NewShell, Reply, Session, ShellStack, ShellState};
 pub(crate) use shared_text::SharedText;
 pub(crate) use syntax::{EscapeStyle, is_name};

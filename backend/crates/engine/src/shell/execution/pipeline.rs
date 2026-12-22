@@ -1,4 +1,5 @@
 use super::line::Line;
+use super::pipe_element::PipeElement;
 use super::place::Place;
 use super::stream::{Capture, Destination, Streams};
 use crate::shell::output::truncated;
@@ -17,9 +18,11 @@ impl Line<'_> {
         place: Place<'_>,
     ) -> Result<u8, Stop> {
         if let [command] = pipeline.commands.as_slice() {
-            let status = self.run_element(shell, command, streams, place)?;
-            self.check_progress()?;
-            return Ok(status);
+            let result = self.run_element(shell, command, streams, place.outside_pipe());
+            if let Ok(_) | Err(Stop::Exit(_)) = &result {
+                self.check_progress()?;
+            }
+            return result;
         }
         let last = pipeline.commands.len().saturating_sub(1);
         let mut status = 0;
@@ -36,7 +39,7 @@ impl Line<'_> {
                 stderr: streams.stderr.clone(),
             };
             let mut subshell = shell.clone();
-            let place = place.in_pipe(index == 0);
+            let place = place.in_pipe(PipeElement::new(&pipeline.commands, index), index == 0);
             status = self.in_subshell(&streams.stderr, place, |line| {
                 line.run_element(&mut subshell, command, element_streams, place)
             })?;

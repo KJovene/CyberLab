@@ -37,14 +37,14 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 |---|---|
 | `game` | la partie (`MissionRun`), son journal et les limites de ses actions, son score, son rejeu |
 | `mission` | ce qu'est une mission (`Mission`) et ses règles : objectifs, flag, indices |
-| `shell` | lecture d'une ligne et mise en forme de sa sortie |
+| `shell` | lecture d'une ligne et mise en forme de sa sortie ; `session` : shells ouverts l'un dans l'autre et programmes qui lisent les lignes (`Mode`) |
 | `commands` | une commande par type : un module et une ligne dans `CommandRegistry` ; `CommandContext` est tout ce qu'elle peut lire et changer |
 | `limits` | temps d'un rejeu (`Budget`) et travail d'une ligne ; `Interruption` abandonne la ligne |
 | `services` | services simulés (`HttpService`…) et connexions vers eux |
 | `world`, `vfs` | machines, comptes et fichiers |
 | `events` | ce qui s'est passé : seule source des objectifs |
 
-Une commande vérifie le budget (`context.limits().check_budget()?`) dans toute boucle dont le joueur choisit la longueur :
+Une commande vérifie le budget (`context.check_budget()?`) dans toute boucle dont le joueur choisit la longueur :
 le serveur n'accorde que 3 secondes à un rejeu, et rien d'autre n'arrête une ligne trop longue. En jeu, il n'y a pas de
 budget.
 
