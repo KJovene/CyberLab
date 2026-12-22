@@ -232,17 +232,9 @@ impl CommandScope<'_, '_> {
         if name.is_empty() {
             return Err(refused(name, VfsError::NotFound));
         }
-        let who = self.shell.credentials();
-        let host = self.line.context.world.host(self.shell.host());
-        let checked = host.files().check_trailing_slash(name, &path, who);
-        let text = checked.and_then(|()| host.files().read(&path, who));
-        let text = text.map_err(|error| refused(name, error))?.to_owned();
-        let host = host.ip().to_owned();
-        self.line
-            .context
-            .events
-            .emit(GameEvent::FileRead { host, path });
-        Ok(text)
+        let context = &mut self.line.context;
+        let text = self.shell.read_file(name, context.world, context.events);
+        text.map_err(|error| refused(name, error))
     }
 }
 

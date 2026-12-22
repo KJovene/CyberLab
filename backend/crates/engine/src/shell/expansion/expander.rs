@@ -9,6 +9,7 @@ use super::piece::Piece;
 use super::removal::Removal;
 use super::scope::ExpansionScope;
 use super::tilde;
+use crate::shell::SharedText;
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Expansion, SyntaxError, is_name, parse_operand};
 
@@ -45,7 +46,7 @@ enum Operand {
     Message { name: String },
     /// `${X#motif}` : la valeur est lue avant que le motif soit développé.
     Pattern {
-        value: Rc<str>,
+        value: SharedText,
         removal: Removal,
         is_quoted: bool,
     },
@@ -208,9 +209,9 @@ impl<'s> Expander<'s> {
         let text = mem::replace(&mut self.fields, waiting).into_text();
         match operand {
             Operand::Assigned { name, is_quoted } => {
-                let value: Rc<str> = text.text().into();
-                self.scope.set_variable(&name, Rc::clone(&value))?;
-                self.add_value(&value, is_quoted)
+                let value = SharedText::from(text.into_text());
+                self.scope.set_variable(&name, value.clone())?;
+                self.add_shared(&value, is_quoted)
             }
             Operand::Message { name } => Err(missing(&name, &text.text())),
             Operand::Pattern {
@@ -254,7 +255,7 @@ impl<'s> Expander<'s> {
     fn add_parameter(&mut self, name: &str, is_quoted: bool) -> Result<(), Stop> {
         if !Parameter::is_all(name) {
             let value = value_of(name, self.scope)?.unwrap_or_default();
-            return self.add_value(&value, is_quoted);
+            return self.add_shared(&value, is_quoted);
         }
         let parameters = self.scope.parameters().positional().to_vec();
         if is_quoted && name == "*" {
@@ -271,6 +272,17 @@ impl<'s> Expander<'s> {
             self.add_value(parameter, is_quoted)?;
         }
         Ok(())
+    }
+
+    /// Ajoute la valeur d'un paramètre, dont la longueur est connue.
+    fn add_shared(&mut self, value: &SharedText, is_quoted: bool) -> Result<(), Stop> {
+        if !is_quoted {
+            return self.add_value(value, false);
+        }
+        let production = self.scope.production();
+        Ok(self
+            .fields
+            .add_counted(value, value.characters(), true, production)?)
     }
 
     /// Ajoute une valeur : entière entre guillemets, découpée sinon.

@@ -4,6 +4,8 @@
 //! `/usr/sbin` ou `/usr/local/bin`. `which`, `type` et un nom écrit avec son chemin (`/usr/bin/cat f`) emploient ces
 //! mêmes emplacements.
 
+use std::sync::LazyLock;
+
 use super::CommandRegistry;
 use crate::vfs::{Credentials, NodeKind, Vfs};
 
@@ -80,6 +82,8 @@ const KEYWORDS: [&str; 22] = [
     "if", "then", "else", "elif", "fi", "case", "esac", "for", "select", "while", "until", "do",
     "done", "in", "function", "time", "{", "}", "!", "[[", "]]", "coproc",
 ];
+/// Identité du système, qui voit tous les fichiers.
+static ROOT: LazyLock<Credentials> = LazyLock::new(Credentials::root);
 /// Début d'un programme compilé.
 const ELF_SIGNATURE: &str = "\u{7f}ELF";
 
@@ -125,10 +129,10 @@ pub(crate) fn program_at<'p>(
     if !is_installed_in(directory, name, registry) {
         return None;
     }
-    let root = Credentials::root();
-    let is_replaced = files.stat(path, &root).is_ok_and(|info| {
+    let root = &*ROOT;
+    let is_replaced = files.stat(path, root).is_ok_and(|info| {
         let is_program = |text: &str| text.starts_with(ELF_SIGNATURE);
-        info.kind() != NodeKind::File || !files.read(path, &root).is_ok_and(is_program)
+        info.kind() != NodeKind::File || !files.read(path, root).is_ok_and(is_program)
     });
     (!is_replaced).then_some(name)
 }

@@ -61,7 +61,7 @@ impl Command for Export {
             } else if let Some(value) = assignment.strip_prefix("+=") {
                 environment.append(name, value)?;
             }
-            environment.export(name);
+            environment.export(name)?;
         }
         Ok(CommandResult::from_errors(&errors))
     }

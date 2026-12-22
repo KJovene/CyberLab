@@ -76,7 +76,7 @@ impl Removal {
             return Ok(simple.remove(self, value).unwrap_or(value));
         }
         let is_value_too_long = value.chars().nth(MAX_VALUE_LENGTH).is_some();
-        if is_value_too_long || pattern.characters().nth(MAX_VALUE_LENGTH).is_some() {
+        if is_value_too_long || pattern.is_longer_than(MAX_VALUE_LENGTH) {
             return Err(VALUE_LIMIT.into());
         }
         let mut count = || work.spend(checkpoint);

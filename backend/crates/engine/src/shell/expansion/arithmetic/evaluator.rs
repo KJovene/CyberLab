@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use crate::shell::SharedText;
 
 use super::error::ArithmeticError;
 use super::parser::parse;
@@ -43,7 +43,7 @@ pub(crate) struct ArithmeticWork {
 
 /// Donne la valeur d'une variable, ou `None` si elle n'existe pas. L'erreur est celle d'une variable que le shell
 /// refuse de lire (`$RANDOM`).
-pub(crate) type Variables<'v, E> = dyn Fn(&str) -> Result<Option<Rc<str>>, E> + 'v;
+pub(crate) type Variables<'v, E> = dyn Fn(&str) -> Result<Option<SharedText>, E> + 'v;
 
 /// Évalue `expression`. La valeur d'une variable est elle-même une expression ; une variable absente vaut zéro.
 pub(crate) fn evaluate<'v, E: From<ArithmeticError>>(

@@ -10,8 +10,8 @@ use crate::limits::{Interruption, LimitExceeded};
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub(crate) enum Stop {
     /// Le temps du rejeu est écoulé : la partie elle-même s'arrête.
-    #[error("{0}")]
-    Interrupted(Interruption),
+    #[error("{}", Interruption::Budget)]
+    BudgetExhausted,
     /// Toute la ligne s'arrête, sous-shells compris.
     #[error(transparent)]
     Limit(LimitExceeded),
@@ -50,7 +50,7 @@ impl Stop {
 impl From<Interruption> for Stop {
     fn from(interruption: Interruption) -> Self {
         match interruption {
-            Interruption::Budget => Self::Interrupted(interruption),
+            Interruption::Budget => Self::BudgetExhausted,
             Interruption::Limit(limit) => Self::Limit(limit),
         }
     }

@@ -1,9 +1,8 @@
 //! Paramètres du shell : ce que désigne un nom, et les formes de `${…}`.
 
-use std::rc::Rc;
-
 use super::removal::Removal;
 use super::scope::ExpansionScope;
+use crate::shell::SharedText;
 use crate::shell::stop::{Stop, Unported};
 use crate::shell::syntax::{is_name_character, is_name_start};
 use crate::text::is_number;
@@ -14,9 +13,9 @@ const SPECIAL_NAMES: &str = "@*?#$!-";
 const SHELL_OPTIONS: &str = "himBHs";
 
 /// Valeur d'une variable, d'un paramètre positionnel ou d'un paramètre spécial ; `None` s'il n'est pas défini.
-pub(super) fn value_of(name: &str, scope: &dyn ExpansionScope) -> Result<Option<Rc<str>>, Stop> {
+pub(super) fn value_of(name: &str, scope: &dyn ExpansionScope) -> Result<Option<SharedText>, Stop> {
     let positional = scope.parameters().positional();
-    let value: Option<Rc<str>> = match name {
+    let value: Option<SharedText> = match name {
         "?" => Some(scope.last_status().to_string().into()),
         "#" => Some(positional.len().to_string().into()),
         "0" => Some(scope.parameters().zero().into()),

@@ -75,7 +75,7 @@ fn expand_items(word: Vec<Item>, scope: &mut dyn ExpansionScope) -> Result<Vec<V
             }
             continue;
         };
-        scope.production().add(word.len())?;
+        scope.production().add(word.len() as u64)?;
         if words.len() % 64 == 0 {
             scope.check_budget()?;
         }

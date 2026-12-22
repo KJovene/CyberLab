@@ -52,7 +52,7 @@ impl<'a> Line<'a> {
         };
         let status = match self.run_list(shell, script, streams, place) {
             Ok(status) => status,
-            Err(Stop::Interrupted(interruption)) => return Err(interruption),
+            Err(Stop::BudgetExhausted) => return Err(Interruption::Budget),
             Err(stop) => {
                 self.screen.print_error(&stop.to_string());
                 let status = match stop {

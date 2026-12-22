@@ -6,6 +6,7 @@ use std::rc::Rc;
 use super::pattern_text::PatternText;
 use super::scope::Production;
 use crate::limits::LimitExceeded;
+use crate::shell::SharedText;
 
 /// Mots d'une commande, son nom compris.
 pub(super) const MAX_WORDS: usize = 4096;
@@ -15,12 +16,12 @@ pub(super) const WORD_LIMIT: LimitExceeded =
 /// Caractères d'`IFS` : ceux qui séparent les mots.
 #[derive(Debug)]
 pub(crate) struct Separators {
-    written: Rc<str>,
+    written: SharedText,
     characters: BTreeSet<char>,
 }
 
 impl Separators {
-    pub(super) fn new(written: Rc<str>) -> Self {
+    pub(super) fn new(written: SharedText) -> Self {
         Self {
             characters: written.chars().collect(),
             written,
@@ -28,8 +29,8 @@ impl Separators {
     }
 
     /// Lus dans cette même valeur d'`IFS`.
-    pub(super) fn are_from(&self, written: &Rc<str>) -> bool {
-        Rc::ptr_eq(&self.written, written)
+    pub(super) fn are_from(&self, written: &SharedText) -> bool {
+        self.written.is_same(written)
     }
 
     fn contains(&self, character: char) -> bool {
@@ -87,12 +88,23 @@ impl Fields {
         is_protected: bool,
         production: &mut Production,
     ) -> Result<(), LimitExceeded> {
+        self.add_counted(text, text.chars().count() as u64, is_protected, production)
+    }
+
+    /// Ajoute du texte dont la longueur en caractères est déjà connue.
+    pub(super) fn add_counted(
+        &mut self,
+        text: &str,
+        characters: u64,
+        is_protected: bool,
+        production: &mut Production,
+    ) -> Result<(), LimitExceeded> {
         self.settle()?;
         self.current.is_quoted |= is_protected;
         if text.is_empty() {
             return Ok(());
         }
-        production.add(text.chars().count())?;
+        production.add(characters)?;
         self.current.text.push(text, is_protected);
         Ok(())
     }

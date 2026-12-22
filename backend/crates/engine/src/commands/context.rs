@@ -203,17 +203,8 @@ impl<'a> CommandContext<'a> {
 
     /// Lit un fichier désigné comme sur la ligne de commande, avec les droits de l'utilisateur.
     pub fn read_file(&mut self, name: &str) -> Result<String, VfsError> {
-        let path = self.resolve(name);
-        let who = self.credentials();
-        let host = self.host();
-        host.files().check_trailing_slash(name, &path, who)?;
-        let text = host.files().read(&path, who)?.to_owned();
-        let event = GameEvent::FileRead {
-            host: host.ip().to_owned(),
-            path,
-        };
-        self.emit(event);
-        Ok(text)
+        self.shell
+            .read_file(name, self.line.world, self.line.events)
     }
 
     /// Se connecte à un port d'une machine, depuis celle du shell.

@@ -28,7 +28,7 @@ pub(super) fn matching_paths(
     scope: &dyn ExpansionScope,
 ) -> Result<Vec<String>, Stop> {
     let mut stages = pattern.path_components();
-    let is_absolute = pattern.characters().next().is_some_and(|(c, _)| c == '/');
+    let is_absolute = pattern.first().is_some_and(|(c, _)| c == '/');
     let start = if is_absolute {
         stages.remove(0);
         Found {
@@ -74,7 +74,7 @@ impl WildcardStage {
     fn new(text: &PatternText, is_last: bool) -> Self {
         Self {
             pattern: Pattern::compile(text),
-            accepts_hidden: text.characters().next().is_some_and(|(c, _)| c == '.'),
+            accepts_hidden: text.first().is_some_and(|(c, _)| c == '.'),
             is_last,
         }
     }

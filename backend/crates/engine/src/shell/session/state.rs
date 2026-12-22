@@ -1,7 +1,8 @@
 use std::rc::Rc;
 
 use super::Environment;
-use crate::vfs::Credentials;
+use crate::events::{EventLog, GameEvent};
+use crate::vfs::{Credentials, Vfs, VfsError};
 use crate::world::{HostId, World};
 
 const DEFAULT_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
@@ -102,6 +103,23 @@ impl ShellState {
         self.last_status = status;
     }
 
+    /// Lit un fichier désigné comme sur la ligne de commande, avec l'identité du shell, et note la lecture.
+    pub(crate) fn read_file(
+        &self,
+        name: &str,
+        world: &World,
+        events: &mut EventLog,
+    ) -> Result<String, VfsError> {
+        let path = Vfs::resolve(self.directory(), name, self.home());
+        let who = self.credentials();
+        let host = world.host(self.host());
+        host.files().check_trailing_slash(name, &path, who)?;
+        let text = host.files().read(&path, who)?.to_owned();
+        let host = host.ip().to_owned();
+        events.emit(GameEvent::FileRead { host, path });
+        Ok(text)
+    }
+
     /// Invite : `recrue@kali:~$ `. Le dossier personnel s'abrège en `~`.
     pub(crate) fn prompt(&self, world: &World) -> String {
         let hostname = world.host(self.host()).hostname();
@@ -134,6 +152,6 @@ fn login_environment(user: &str, home: &str, hostname: &str) -> Environment {
         ("LANG", "C.UTF-8"),
     ]);
     // Exportée sans valeur, comme par bash.
-    environment.export("OLDPWD");
+    environment.export_name("OLDPWD");
     environment
 }

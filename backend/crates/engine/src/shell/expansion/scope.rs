@@ -4,6 +4,7 @@ use super::arithmetic::ArithmeticWork;
 use super::fields::Separators;
 use super::removal::PatternWork;
 use crate::limits::LimitExceeded;
+use crate::shell::SharedText;
 use crate::shell::stop::Stop;
 use crate::vfs::{Credentials, Vfs};
 
@@ -16,10 +17,10 @@ const PRODUCED_LIMIT: LimitExceeded = LimitExceeded::new(
 
 /// Ce que le développement des mots demande au shell qui les exécute.
 pub(crate) trait ExpansionScope {
-    fn variable(&self, name: &str) -> Option<&Rc<str>>;
+    fn variable(&self, name: &str) -> Option<&SharedText>;
 
     /// `${X:=valeur}`
-    fn set_variable(&mut self, name: &str, value: Rc<str>) -> Result<(), Stop>;
+    fn set_variable(&mut self, name: &str, value: SharedText) -> Result<(), Stop>;
 
     /// `$0`, `$1`…
     fn parameters(&self) -> &Parameters;
@@ -88,8 +89,8 @@ pub(crate) struct Production {
 }
 
 impl Production {
-    pub(super) fn add(&mut self, characters: usize) -> Result<(), LimitExceeded> {
-        self.characters += characters as u64;
+    pub(super) fn add(&mut self, characters: u64) -> Result<(), LimitExceeded> {
+        self.characters += characters;
         if self.characters > MAX_PRODUCED {
             return Err(PRODUCED_LIMIT);
         }

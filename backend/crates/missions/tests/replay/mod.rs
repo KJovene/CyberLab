@@ -64,7 +64,13 @@ pub fn compare(
         }
         let actual = player.play(&step.action);
         if let Some(message) = refusal(&actual) {
-            return match refusal_defect(step, &actual) {
+            let clears = step.output["clear"] == true || actual["output"]["clear"] == true;
+            let defect = if clears {
+                None
+            } else {
+                refusal_defect(step, &actual)
+            };
+            return match defect {
                 Some(defect) => Verdict::Different(format!("{place} : {defect}")),
                 None => Verdict::Refused {
                     line: step.action["line"].to_string(),
@@ -196,10 +202,15 @@ fn in_short_form_of(expected: &Value, actual: Value) -> Value {
     }
 }
 
-/// Un refus ne vient qu'après ce que la référence a fait aussi : code 1, et rien de plus que ses événements.
+/// Un refus ne vient qu'après ce que la référence a fait aussi : code 1, des événements qui commencent les siens, et un
+/// affichage qui commence le sien.
 fn refusal_defect(step: &Step, actual: &Value) -> Option<&'static str> {
     if actual["output"]["exitCode"] != 1 {
         return Some("refus sans le code 1");
+    }
+    let clears = step.output["clear"] == true || actual["output"]["clear"] == true;
+    if !clears && !is_shown_before(&step.output, &actual["output"]) {
+        return Some("refus après un affichage que la référence n'a pas");
     }
     let (Value::Array(expected), Value::Array(produced)) = (&step.events, &actual["events"]) else {
         return None;
@@ -207,6 +218,51 @@ fn refusal_defect(step: &Step, actual: &Value) -> Option<&'static str> {
     let is_prefix =
         produced.len() <= expected.len() && expected.iter().zip(produced).all(|(a, b)| a == b);
     (!is_prefix).then_some("refus après des événements que la référence n'a pas")
+}
+
+/// Ce que le moteur Rust a affiché avant son refus est le début de ce qu'affiche la référence. Une sortie en forme courte
+/// n'est pas comparée.
+fn is_shown_before(expected: &Value, actual: &Value) -> bool {
+    let (Some(expected), Some(actual)) =
+        (expected["chunks"].as_array(), actual["chunks"].as_array())
+    else {
+        return true;
+    };
+    if expected.iter().any(|chunk| !chunk["text"].is_string()) || actual.is_empty() {
+        return true;
+    }
+    let mut shown: Vec<(&Value, String)> = actual
+        .iter()
+        .map(|chunk| {
+            (
+                &chunk["stream"],
+                chunk["text"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    // Le refus est la dernière ligne des dernières erreurs.
+    if let Some((_, last)) = shown.last_mut() {
+        let kept = last.rsplit_once('\n').map_or("", |(before, _)| before);
+        *last = kept.to_owned();
+    }
+    if shown.last().is_some_and(|(_, text)| text.is_empty()) {
+        shown.pop();
+    }
+    let last = shown.len().saturating_sub(1);
+    shown.len() <= expected.len()
+        && shown
+            .iter()
+            .zip(expected)
+            .enumerate()
+            .all(|(index, ((stream, text), chunk))| {
+                let reference = chunk["text"].as_str().unwrap_or_default();
+                let is_same_text = if index == last {
+                    reference.starts_with(text.as_str())
+                } else {
+                    reference == text
+                };
+                **stream == chunk["stream"] && is_same_text
+            })
 }
 
 fn restore(

@@ -1,9 +1,8 @@
-use std::rc::Rc;
-
 use super::line::Line;
 use super::place::Place;
 use super::stream::{Capture, Destination, Streams};
 use crate::limits::MAX_OUTPUT_LENGTH;
+use crate::shell::SharedText;
 use crate::shell::expansion::{
     ExpansionScope, ExpansionWork, Parameters, Production, expand_assignment,
 };
@@ -72,7 +71,7 @@ impl<'c, 'l> CommandScope<'c, 'l> {
                 saved.0.push((name.clone(), previous));
             }
             self.set(assignment, value)?;
-            self.shell.environment_mut().export(name);
+            self.shell.environment_mut().export(name)?;
         }
         Ok(())
     }
@@ -97,11 +96,11 @@ impl SavedVariables {
 }
 
 impl ExpansionScope for CommandScope<'_, '_> {
-    fn variable(&self, name: &str) -> Option<&Rc<str>> {
+    fn variable(&self, name: &str) -> Option<&SharedText> {
         self.shell.environment().get(name)
     }
 
-    fn set_variable(&mut self, name: &str, value: Rc<str>) -> Result<(), Stop> {
+    fn set_variable(&mut self, name: &str, value: SharedText) -> Result<(), Stop> {
         Ok(self.shell.environment_mut().set(name, value)?)
     }
 

@@ -8,6 +8,7 @@ mod history;
 mod interpreter;
 mod output;
 mod session;
+mod shared_text;
 mod stop;
 mod syntax;
 #[cfg(test)]
@@ -18,4 +19,5 @@ pub(crate) use interpreter::{Input, Shell};
 pub use output::{ExecOutput, OutputChunk, Stream};
 pub use session::Environment;
 pub(crate) use session::{Session, ShellState};
+pub(crate) use shared_text::SharedText;
 pub(crate) use syntax::{EscapeStyle, is_name};

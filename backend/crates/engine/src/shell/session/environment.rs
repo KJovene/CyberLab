@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use crate::limits::LimitExceeded;
+use crate::shell::SharedText;
 
 /// Place de toutes les variables d'un shell, noms compris, en octets.
 const MAX_SIZE: usize = 16 * 1024 * 1024;
@@ -26,7 +26,7 @@ pub(crate) struct Variable {
 
 #[derive(Debug, Clone)]
 struct Value {
-    text: Rc<str>,
+    text: SharedText,
     /// Place dans la liste d'`env` : donnée à la première affectation, gardée par les suivantes.
     rank: u64,
 }
@@ -37,12 +37,12 @@ impl Environment {
         let mut environment = Self::default();
         for (name, value) in variables {
             environment.put(name, (*value).into());
-            environment.export(name);
+            environment.mark_exported(name);
         }
         environment
     }
 
-    pub(crate) fn get(&self, name: &str) -> Option<&Rc<str>> {
+    pub(crate) fn get(&self, name: &str) -> Option<&SharedText> {
         let value = self.variables.get(name)?.value.as_ref()?;
         Some(&value.text)
     }
@@ -50,27 +50,45 @@ impl Environment {
     pub(crate) fn set(
         &mut self,
         name: &str,
-        value: impl Into<Rc<str>>,
+        value: impl Into<SharedText>,
     ) -> Result<(), LimitExceeded> {
         let value = value.into();
-        let size = self.size - self.size_of(name) + name.len() + value.len();
-        if size > MAX_SIZE {
-            return Err(SIZE_LIMIT);
-        }
+        self.make_room(name, value.len())?;
         self.put(name, value);
         Ok(())
     }
 
-    /// Ajoute du texte à la fin d'une variable (`X+=…`), vide si elle n'existe pas.
+    /// Ajoute du texte à la fin d'une variable (`X+=…`), vide si elle n'existe pas, sans recopier ce qu'elle contient.
     pub(crate) fn append(&mut self, name: &str, text: &str) -> Result<(), LimitExceeded> {
-        let previous = self.get(name).cloned().unwrap_or_default();
-        if previous.len() + text.len() > MAX_SIZE {
-            return Err(SIZE_LIMIT);
-        }
-        self.set(name, format!("{previous}{text}"))
+        let previous = self.get(name).map_or(0, |value| value.len());
+        self.make_room(name, previous + text.len())?;
+        let Some(value) = self.variables.get_mut(name).and_then(|v| v.value.as_mut()) else {
+            self.put(name, text.into());
+            return Ok(());
+        };
+        value.text.push_str(text);
+        self.size += text.len();
+        Ok(())
     }
 
-    pub(crate) fn export(&mut self, name: &str) {
+    /// Un nom exporté sans valeur occupe aussi de la place.
+    pub(crate) fn export(&mut self, name: &str) -> Result<(), LimitExceeded> {
+        if !self.variables.contains_key(name) {
+            self.make_room(name, 0)?;
+        }
+        self.mark_exported(name);
+        Ok(())
+    }
+
+    /// Exporte un nom sans valeur, dans un shell qui s'ouvre.
+    pub(super) fn export_name(&mut self, name: &str) {
+        self.mark_exported(name);
+    }
+
+    fn mark_exported(&mut self, name: &str) {
+        if !self.variables.contains_key(name) {
+            self.size += name.len();
+        }
         let variable = self.variables.entry(name.to_owned()).or_default();
         variable.is_exported = true;
     }
@@ -118,13 +136,22 @@ impl Environment {
             None => self.unset(name),
         }
         if remains_exported {
-            self.export(name);
+            self.mark_exported(name);
         } else if let Some(variable) = self.variables.get_mut(name) {
             variable.is_exported = false;
         }
     }
 
-    fn put(&mut self, name: &str, text: Rc<str>) {
+    /// Vérifie que `name` peut prendre une valeur de `length` octets.
+    fn make_room(&self, name: &str, length: usize) -> Result<(), LimitExceeded> {
+        let size = self.size - self.size_of(name) + name.len() + length;
+        if size > MAX_SIZE {
+            return Err(SIZE_LIMIT);
+        }
+        Ok(())
+    }
+
+    fn put(&mut self, name: &str, text: SharedText) {
         self.size = self.size - self.size_of(name) + name.len() + text.len();
         let variable = self.variables.entry(name.to_owned()).or_default();
         let rank = variable.value.as_ref().map(|value| value.rank);
@@ -135,8 +162,12 @@ impl Environment {
         variable.value = Some(Value { text, rank });
     }
 
-    /// Place comptée pour une variable ; 0 si elle n'a pas de valeur.
+    /// Place comptée pour une variable : son nom, et sa valeur si elle en a une ; 0 si elle n'existe pas.
     fn size_of(&self, name: &str) -> usize {
-        self.get(name).map_or(0, |value| name.len() + value.len())
+        let variable = self.variables.get(name);
+        let value = variable.and_then(|variable| variable.value.as_ref());
+        variable.map_or(0, |_| {
+            name.len() + value.map_or(0, |value| value.text.len())
+        })
     }
 }

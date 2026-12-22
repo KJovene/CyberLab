@@ -19,6 +19,8 @@ mod tests;
 mod tilde;
 
 pub(crate) use arithmetic::ArithmeticError;
+#[cfg(test)]
+pub(crate) use pattern_text::scans;
 pub(crate) use scope::{ExpansionScope, ExpansionWork, Parameters, Production};
 
 use expander::Expander;
@@ -46,7 +48,7 @@ pub(crate) fn expand_words(
                 if expanded.len() % WORDS_PER_CHECK == WORDS_PER_CHECK - 1 {
                     scope.check_budget()?;
                 }
-                expand_field(&field, scope, &mut expanded)?;
+                expand_field(field, scope, &mut expanded)?;
                 if expanded.len() > MAX_WORDS {
                     return Err(WORD_LIMIT.into());
                 }
@@ -58,19 +60,18 @@ pub(crate) fn expand_words(
 
 /// Ajoute les chemins qui correspondent à un mot, ou le mot tel quel s'il n'y en a pas.
 fn expand_field(
-    field: &Field,
+    field: Field,
     scope: &dyn ExpansionScope,
     expanded: &mut Vec<String>,
 ) -> Result<(), Stop> {
-    let is_too_long = field.text.characters().nth(MAX_PATTERN_LENGTH).is_some();
-    if field.text.has_wildcard() && !is_too_long {
+    if field.text.has_wildcard() && !field.text.is_longer_than(MAX_PATTERN_LENGTH) {
         let paths = globbing::matching_paths(&field.text, scope)?;
         if !paths.is_empty() {
             expanded.extend(paths);
             return Ok(());
         }
     }
-    expanded.push(field.text.text());
+    expanded.push(field.text.into_text());
     Ok(())
 }
 

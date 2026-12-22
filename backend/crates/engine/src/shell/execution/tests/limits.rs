@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use super::{limit, shown, terminal};
+use crate::shell::expansion::scans;
 use crate::testing::on_stack;
 
 const EXPANSION_LIMIT: &str = "nombre de caractères produits par le développement d'une commande";
@@ -13,6 +14,22 @@ fn quick(terminal: &mut crate::testing::Terminal, line: &str) -> crate::shell::E
     let elapsed = start.elapsed();
     assert!(elapsed < Duration::from_secs(3), "{line} : {elapsed:?}");
     output
+}
+
+/// Un texte protégé ou déjà développé n'est jamais parcouru caractère par caractère : ni pour chercher un joker, ni
+/// pour mesurer sa longueur.
+#[test]
+fn un_long_texte_protege_n_est_pas_parcouru_caractere_par_caractere() {
+    let mut terminal = terminal();
+    terminal.run("X=$(printf '%01000000d' 0); P=\"$X\"'*'");
+    let before = scans::total();
+    let line = "for i in 1 2 3; do echo \"$X\"; echo \"${X}a\"; echo '*'\"$X\"; Y=$X; Y+=b; done > /dev/null";
+    let output = terminal.run(line);
+    assert_eq!((output.stderr(), output.exit_code()), ("", 0));
+    assert_eq!(scans::total() - before, 0);
+    // Un joker non protégé, lui, se compare : seul son motif est parcouru.
+    assert_eq!(terminal.print("echo mission.tx?"), "mission.txt\n");
+    assert!(scans::total() - before < 100);
 }
 
 #[test]
@@ -90,26 +107,38 @@ fn un_decoupage_en_tres_nombreux_mots_s_arrete_a_la_limite() {
     quick(&mut terminal, line);
 }
 
-/// 64 niveaux de boucles et de substitutions tiennent dans 512 Kio de pile, sans optimisation (il en faut environ
-/// 350).
+/// Pile du fil de ce test : sans optimisation, le cas le plus lourd en demande de 416 à 448 Kio ; 1 Mio laisse la place
+/// aux niveaux des scripts (tâche 6), qui partagent les mêmes 64 niveaux. Optimisé, il en demande bien moins : le test
+/// s'y fait avec 256 Kio (il en faut de 128 à 160), le quart de la pile du module WebAssembly.
+const TEST_STACK: usize = if cfg!(debug_assertions) {
+    1024 * 1024
+} else {
+    256 * 1024
+};
+
+/// 64 niveaux de boucles et de substitutions, et au fond une expression de `test` de 64 parenthèses, tiennent dans la
+/// pile ; un niveau de plus donne le message de la limite.
 #[test]
 fn l_imbrication_est_bornee_avant_la_pile() {
-    on_stack(512 * 1024, || {
+    on_stack(TEST_STACK, || {
         let mut terminal = terminal();
-        let loops = |n: usize| {
+        let loops = |n: usize, leaf: &str| {
             let opening = "for i in 1; do ".repeat(n);
-            format!("{opening}echo fond{}", "; done".repeat(n))
+            format!("{opening}{leaf}{}", "; done".repeat(n))
         };
-        let substitutions = format!("echo {}", "$(echo ".repeat(8)) + &loops(32) + &")".repeat(8);
+        let substitutions =
+            format!("echo {}", "$(echo ".repeat(8)) + &loops(32, "echo fond") + &")".repeat(8);
         let output = terminal.run(&substitutions);
         assert_eq!(output.exit_code(), 0, "{}", output.stderr());
-        let nested =
-            format!("echo {}", "$(".repeat(8)) + &loops(32) + "; " + &loops(32) + &")".repeat(8);
-        assert_eq!(terminal.run(&nested).exit_code(), 0);
+        // 31 boucles, une substitution, 31 boucles : 63 niveaux, et au fond le `test` le plus imbriqué.
+        let heavy_leaf = format!("[ {}a{} ]", "\\( ".repeat(64), " \\)".repeat(64));
+        let inner = format!("echo $({})", loops(31, &heavy_leaf));
+        let heaviest = loops(31, &inner);
+        let output = terminal.run(&heaviest);
+        assert_eq!((output.stderr(), output.exit_code()), ("", 0));
         // 32 boucles, une substitution, puis 32 autres boucles : un niveau de trop.
-        let inner = format!("echo $({})", loops(32));
-        let opening = "for i in 1; do ".repeat(32);
-        let too_deep = format!("{opening}{inner}{}", "; done".repeat(32));
+        let inner = format!("echo $({})", loops(32, "echo fond"));
+        let too_deep = loops(32, &inner);
         let message = limit(
             "niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec)",
             64,
