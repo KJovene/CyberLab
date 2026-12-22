@@ -358,3 +358,21 @@ fn une_commande_arretee_apres_le_mot_de_passe_rend_l_invite() {
     assert_eq!(terminal.prompt(), "recrue@kali:~$ ");
     assert_eq!(terminal.print("echo $?; whoami"), "0\nrecrue\n");
 }
+
+/// Une commande vide n'a rien à montrer en exemple.
+#[test]
+fn une_commande_vide_donne_sudo_l_en_exemple() {
+    let mut terminal = terminal();
+    for (line, example) in [
+        ("sudo ''; echo $?", "sudo -l"),
+        ("sudo '' x; echo $?", "sudo  x"),
+        ("sudo id ''; echo $?", "sudo id "),
+    ] {
+        let output = terminal.run(line);
+        assert_eq!(
+            shown(&output),
+            ("1\n", alone(example).as_str(), 0),
+            "{line}"
+        );
+    }
+}

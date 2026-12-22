@@ -16,6 +16,8 @@ pub(crate) const MAX_LINE_WORK: i64 = 100_000;
 const STEPS_PER_UNIT: u64 = 64;
 /// Caractères de texte lus ou écrits pour une unité de travail.
 pub(crate) const CHARACTERS_PER_UNIT: u64 = 256;
+/// Caractères gardés de la commande d'un processus que le joueur lance : les programmes simulés en ont bien moins.
+pub(crate) const MAX_COMMAND_TEXT: u64 = 4_096;
 /// Caractères d'une tranche de travail que le moteur TypeScript ne compte pas : voir [`LineWork::charge_uncounted`].
 const UNCOUNTED_SLICE: u64 = 8_192;
 /// Caractères que les travaux plus petits qu'une tranche peuvent faire en tout sur une ligne : bien plus que les 10 000

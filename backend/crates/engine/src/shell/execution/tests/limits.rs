@@ -2,7 +2,9 @@ use std::time::{Duration, Instant};
 
 use super::{limit, shown, terminal};
 use crate::shell::expansion::scans;
-use crate::testing::{START_MS, Terminal, administered_by_player, on_stack, web_server};
+use crate::testing::{
+    NO_PASSWORD, START_MS, Terminal, administered_by_player, on_stack, shared_machine, web_server,
+};
 use crate::vfs::{Author, Credentials, WriteMode};
 
 const EXPANSION_LIMIT: &str = "nombre de caractères produits par le développement d'une commande";
@@ -231,24 +233,48 @@ fn les_sudo_imbriques_sont_bornes_avant_la_pile() {
     });
 }
 
-/// Un long argument, que `sudo`, `kill`, `ps` et `exit` lisent ou répètent dans leurs messages, coûte du travail.
+/// Un long argument ou de nombreux mots, que ces commandes lisent ou répètent dans leurs messages, coûtent du travail.
 #[test]
 fn les_longs_arguments_repetes_sont_bornes_et_vite() {
     let mut terminal = Terminal::on(administered_by_player(), web_server());
     terminal.run("N=$(printf '%0900000d' 0)");
+    terminal.run("W=w; for i in {1..19}; do W=$W$W; done");
+    terminal.run("S=$(printf 'RTMAX-1 %.0s' {1..1000}); S=\"$S $S $S $S\"");
     let message = "bash: (CyberLab) arrêt : plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne.";
     for command in [
         "sudo x \"$N\"",
         "sudo -u \"$N\" id",
         "kill \"$N\"",
         "kill -s \"$N\" 1",
+        "kill -l $S",
         "ps -p \"$N\"",
+        "ps \"$W\"",
+        "ps \"-$W\"",
+        "su \"-$N\"",
+        "su \"$N\" x",
         ": $(exit \"$N\")",
     ] {
         let line = format!("for i in {{1..1000}}; do {command}; done 2> /dev/null");
         let output = quick(&mut terminal, &line);
         assert_eq!(output.stderr(), message, "{command}");
     }
+}
+
+/// Cent règles non simulées d'un fichier au long chemin : `sudo` cite ce chemin cent fois.
+#[test]
+fn les_messages_de_sudo_repetes_sont_bornes_et_vite() {
+    let include = format!("@include /etc/{}x\n{NO_PASSWORD}", "/".repeat(3_900));
+    let machine = shared_machine().file("/etc/sudoers", include);
+    let machine = machine.file("/etc/x", "Z = B\n".repeat(98));
+    let mut terminal = Terminal::on(machine, web_server());
+    let one = terminal.run("sudo id");
+    assert!(one.stderr().len() > 300_000, "{}", one.stderr().len());
+    let output = quick(
+        &mut terminal,
+        "for i in {1..1000}; do sudo id; done 2> /dev/null",
+    );
+    let message = "bash: (CyberLab) arrêt : plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne.";
+    assert_eq!(output.stderr(), message);
 }
 
 /// Écrit `a.sh`, exécutable, dans le dossier du joueur.

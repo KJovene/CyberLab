@@ -53,6 +53,7 @@ impl Command for Su {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        context.charge_arguments()?;
         let (is_login_shell, name) = match read_arguments(context.arguments()) {
             Ok(request) => request,
             Err(refusal) => return Ok(refusal),

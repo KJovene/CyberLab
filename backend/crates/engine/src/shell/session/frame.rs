@@ -1,5 +1,7 @@
 //! Shell ouvert dans le terminal du joueur, et les processus qui l'accompagnent dans la table de sa machine.
 
+use crate::limits::MAX_COMMAND_TEXT;
+use crate::text::cut;
 use crate::vfs::Credentials;
 use crate::world::{HostId, NewProcess, Percent, Pid, World};
 
@@ -68,7 +70,8 @@ impl Frame {
                 .on_terminal(self.terminal.as_str())
                 .with_memory(Percent::tenths(3))
         };
-        let launcher = process("root", &new.launcher, self.pid)
+        let launcher = cut(&new.launcher, MAX_COMMAND_TEXT).unwrap_or(&new.launcher);
+        let launcher = process("root", launcher, self.pid)
             .with_sizes(10_504, 4_752)
             .in_state("S+");
         let launcher = table.spawn(launcher);

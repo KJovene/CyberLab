@@ -104,12 +104,12 @@ fn bsd_time(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-/// `15:08:42`, précédé des jours s'il y en a : `2-03:10:00`.
+/// `15:08:42`, précédé des jours s'il y en a : `02-03:10:00`.
 fn unix_time(seconds: u64) -> String {
     let (minutes, hours, days) = (seconds / 60, seconds / 3_600, seconds / 86_400);
     let time = format!("{:02}:{:02}:{:02}", hours % 24, minutes % 60, seconds % 60);
     if days > 0 {
-        format!("{days}-{time}")
+        format!("{days:02}-{time}")
     } else {
         time
     }

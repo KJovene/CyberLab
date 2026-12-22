@@ -73,6 +73,7 @@ impl Command for Ps {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        context.charge_arguments()?;
         let selection = match Selection::read(context)? {
             Ok(selection) => selection,
             Err(refusal) => return Ok(refusal),

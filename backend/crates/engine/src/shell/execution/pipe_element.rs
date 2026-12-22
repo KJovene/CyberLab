@@ -1,9 +1,7 @@
+use crate::limits::MAX_COMMAND_TEXT;
 use crate::shell::session::Environment;
 use crate::shell::syntax::{Command, Expansion, QuotedPart, Segment, SimpleCommand};
 use crate::text::cut;
-
-/// Caractères gardés du texte d'une commande.
-const MAX_TEXT_LENGTH: u64 = 4_096;
 
 /// Commande d'un tube et ses voisines, qui tournent en même temps : `ps` les montre toutes.
 #[derive(Debug, Clone, Copy)]
@@ -70,7 +68,7 @@ fn text_of(command: &SimpleCommand, environment: &Environment) -> String {
     text.text
 }
 
-/// Texte coupé à [`MAX_TEXT_LENGTH`].
+/// Texte coupé à [`MAX_COMMAND_TEXT`].
 struct LimitedText {
     text: String,
     /// Caractères qui tiennent encore.
@@ -81,7 +79,7 @@ impl Default for LimitedText {
     fn default() -> Self {
         Self {
             text: String::new(),
-            left: MAX_TEXT_LENGTH,
+            left: MAX_COMMAND_TEXT,
         }
     }
 }

@@ -55,6 +55,8 @@ impl Ruling {
         let warning = messages(&sudoers.ignored(), "règle non simulée, écartée", "");
         let refusal = " : sudo refusé par prudence";
         let blockers = messages(&sudoers.blockers(), "règle non simulée", refusal);
+        // Chaque message cite le chemin de son fichier, qui peut être long.
+        context.charge_uncounted((warning.len() + blockers.len()) as u64)?;
         if !blockers.is_empty() {
             let answer = CommandResult::failure(blockers, 1);
             return Ok(Err(answer.after_error(&warning)));
@@ -78,11 +80,9 @@ impl Ruling {
 
     /// Ligne à taper seule pour refaire cette demande.
     pub(super) fn example(&self) -> String {
-        if self.argv.is_empty() {
-            "sudo -l".to_owned()
-        } else {
-            format!("sudo {}", self.argv.join(" "))
-        }
+        let command = self.argv.join(" ");
+        let shown = if command.is_empty() { "-l" } else { &command };
+        format!("sudo {shown}")
     }
 
     /// Fait ce qui est décidé, pour un utilisateur authentifié.
@@ -193,13 +193,15 @@ fn list_rule(rule: &SudoRule, text: &mut String) {
     let mut is_passwordless = false;
     for grant in rule.grants() {
         let run_as = grant.run_as_text();
+        // Le texte peut être long : il n'est comparé qu'une fois.
+        let mut is_new_line = previous.as_ref() != Some(&run_as);
         for entry in grant.entries() {
-            let is_new_line = previous.as_ref() != Some(&run_as);
             if is_new_line {
                 let end = if previous.is_some() { "\n" } else { "" };
                 text.push_str(&format!("{end}    {run_as} "));
                 previous = Some(run_as.clone());
                 is_passwordless = false;
+                is_new_line = false;
             } else {
                 text.push_str(", ");
             }

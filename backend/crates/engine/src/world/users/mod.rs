@@ -14,6 +14,8 @@ use crate::vfs::{Credentials, Vfs};
 
 /// Travail compté pour chaque utilisateur ou groupe examiné, en caractères.
 const LOOKUP_COST: u64 = 64;
+/// Travail compté pour chaque membre d'un groupe.
+const MEMBER_COST: u64 = 16;
 
 pub(super) const PASSWD_PATH: &str = "/etc/passwd";
 pub(super) const GROUP_PATH: &str = "/etc/group";
@@ -100,7 +102,9 @@ impl UserDatabase {
 
     /// Travail pour chercher un utilisateur et ses groupes, en caractères lus.
     pub(crate) fn lookup_work(&self) -> u64 {
-        (self.users.len() + self.groups.len()) as u64 * LOOKUP_COST
+        let members = self.groups.iter().map(|group| group.members.len() as u64);
+        let accounts = (self.users.len() + self.groups.len()) as u64;
+        accounts * LOOKUP_COST + members.sum::<u64>() * MEMBER_COST
     }
 
     pub(crate) fn user_names(&self) -> impl Iterator<Item = &str> {

@@ -76,20 +76,28 @@ impl Signal {
         }
         let upper = text.to_uppercase();
         let name = upper.strip_prefix("SIG").unwrap_or(&upper);
-        let alias = ALIASES.iter().find(|(alias, _)| *alias == name);
-        alias
-            .map(|(_, signal)| *signal)
-            .or_else(|| Self::all().find(|signal| signal.name() == name))
+        if let Some((_, signal)) = ALIASES.iter().find(|(alias, _)| *alias == name) {
+            return Some(*signal);
+        }
+        let numbered = (1..).zip(&STANDARD);
+        let standard = numbered.map(|(number, (known, _))| (known, Self(number)));
+        let mut standard = standard.filter(|(known, _)| **known == name);
+        standard
+            .next()
+            .map(|(_, signal)| signal)
             .or_else(|| Self::parse_real_time(name))
     }
 
-    /// `RTMIN+n` et `RTMAX-n`, où `n` a un ou deux chiffres.
+    /// `RTMIN`, `RTMAX`, `RTMIN+n` et `RTMAX-n`, où `n` a un ou deux chiffres.
     fn parse_real_time(name: &str) -> Option<Self> {
         let (start, offset) = if let Some(offset) = name.strip_prefix("RTMIN") {
             (REAL_TIME_MIN, offset)
         } else {
             (REAL_TIME_MAX, name.strip_prefix("RTMAX")?)
         };
+        if offset.is_empty() {
+            return Some(Self(start));
+        }
         let digits = offset.strip_prefix(['+', '-'])?;
         let distance = parse_digits::<u8>(digits).filter(|_| digits.len() <= 2)?;
         let number = if offset.starts_with('+') {

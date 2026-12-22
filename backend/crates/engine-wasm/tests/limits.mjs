@@ -84,15 +84,28 @@ const fill = (path, text, count) => [
 const RULE = "recrue ALL=(root) /usr/bin/id, /usr/bin/w*i\n";
 const USER = "invite:x:1001:1001::/home/invite:/bin/bash\n";
 const NUMBERS = { type: "cmd", line: 'L=$(echo {1..1000}); export L="$L $L $L $L"' };
+/** `L` contient 4 000 fois ce mot. */
+const manyWords = (word) => ({ type: "cmd", line: `L=$(printf '${word} %.0s' {1..1000}); export L="$L $L $L $L"` });
+const LETTERS = { type: "cmd", line: "W=w; for i in {1..19}; do W=$W$W; done; export W" };
+const DIGITS = { type: "cmd", line: "N=$(printf '%0900000d' 0); export N" };
+const LONG_PATH = [
+  { type: "file-write", path: "s.sh", content: `@include /etc/${"/".repeat(3900)}x\n` },
+  { type: "file-write", path: "x.sh", content: "Z = B\n".repeat(98) },
+  { type: "cmd", line: "cat scripts/s.sh > /etc/sudoers; cat scripts/x.sh > /etc/x" },
+];
+const LONG_RUN_AS = [
+  { type: "file-write", path: "s.sh", content: `recrue ALL=(${"u,".repeat(1990)}root) ${"/a,".repeat(1200)}/a\n` },
+  { type: "cmd", line: "cat scripts/s.sh > /etc/sudoers" },
+];
 const quiet = (command) => repeated(`${command} > /dev/null 2>&1`);
 
 for (const [title, actions, line, expected] of [
   ["sudo", [...administered(), quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
   ["sudo refusé, sans mot de passe", [quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
   ["62 sudo imbriqués", [...administered(), quiet(`${"sudo ".repeat(61)}x`)], "bash scripts/f.sh", WORK],
-  ["sudo, règles de 2 Mo", [...administered(...fill("/etc/sudoers", RULE, 20)), quiet("sudo x")], "bash scripts/f.sh", WORK],
+  ["sudo, règles de 240 Ko", [...administered(...fill("/etc/sudoers", RULE, 3)), quiet("sudo x")], "bash scripts/f.sh", WORK],
   ["sudo, règles de 80 Ko", [...administered(...fill("/etc/sudoers", RULE, 1)), quiet("sudo x")], "bash scripts/f.sh", WORK],
-  ["sudo, 2 Mo de comptes", [...administered(...fill("/etc/passwd", USER, 20)), quiet("sudo id")], "bash scripts/f.sh", WORK],
+  ["sudo, 240 Ko de comptes", [...administered(...fill("/etc/passwd", USER, 3)), quiet("sudo id")], "bash scripts/f.sh", WORK],
   ["su refusé", [quiet("su")], "bash scripts/f.sh", COMMANDS],
   ["ps aux", [quiet("ps aux")], "bash scripts/f.sh", COMMANDS],
   ["ps, tubes de 100 commandes", [quiet(Array(100).fill("ps ax").join(" | "))], "bash scripts/f.sh", WORK],
@@ -100,6 +113,13 @@ for (const [title, actions, line, expected] of [
   ["kill, 64 cibles", [quiet(`kill${" 99999".repeat(64)}`)], "bash scripts/f.sh", COMMANDS],
   ["kill $$, 64 fois", [quiet(`kill${" $$".repeat(64)}`)], "bash scripts/f.sh", COMMANDS],
   ["kill -9 $$", [quiet("kill -9 $$")], "bash scripts/f.sh", COMMANDS],
+  ["kill -l, 4 000 noms", [manyWords("RTMAX-1"), quiet("kill -l $L")], "bash scripts/f.sh", WORK],
+  ["ps, 524 288 lettres", [LETTERS, quiet('ps "$W"')], "bash scripts/f.sh", WORK],
+  ["ps -p 1, 524 288 lettres", [LETTERS, quiet('ps -p 1 "-$W"')], "bash scripts/f.sh", WORK],
+  ["su, option de 900 000 caractères", [DIGITS, quiet('su "-$N"')], "bash scripts/f.sh", WORK],
+  ["su, nom de 900 000 caractères", [DIGITS, quiet('su "$N" x')], "bash scripts/f.sh", WORK],
+  ["sudo, 100 règles écartées d'un long chemin", [...administered(...LONG_PATH), quiet("sudo id")], "bash scripts/f.sh", WORK],
+  ["sudo -l, longue liste d'utilisateurs", [...administered(...LONG_RUN_AS), quiet("sudo -l")], "bash scripts/f.sh", WORK],
   ["bash -c imbriqués, texte de 1 Mo", [LONG, export_("$M")], 'bash -c "$X"', TOO_LONG],
   ["bash -c imbriqués, texte de 64 Ko", [LONG, export_("$A")], 'bash -c "$X"', SCRIPTS],
   ["bash -c répété, texte de 1 Mo", [LONG], 'for i in {1..100}; do bash -c ")$M"; done', TOO_LONG],

@@ -1,5 +1,7 @@
-use crate::testing::{START_MS, Terminal, busy_machine, player_machine, web_server};
-use crate::world::{NewProcess, Pid};
+use crate::testing::{
+    START_MS, Terminal, administered_by_player, busy_machine, player_machine, web_server,
+};
+use crate::world::{NewProcess, Percent, Pid};
 
 fn terminal() -> Terminal {
     Terminal::on(busy_machine(), web_server())
@@ -202,4 +204,38 @@ fn les_formes_non_simulees_et_les_listes_fausses_sont_refusees() {
         let refused = (too_long.to_owned(), 1);
         assert_eq!(terminal.fail(&format!("ps {list}")), refused);
     }
+}
+
+/// Une tâche à 100 % du processeur pendant deux jours et demi : les jours ont deux chiffres.
+#[test]
+fn le_temps_unix_ecrit_les_jours_sur_deux_chiffres() {
+    let machine = |hours: i64| {
+        let process = NewProcess::new("recrue", "calcul", START_MS - hours * 3_600_000)
+            .with_cpu(Percent::tenths(1_000));
+        let machine = busy_machine().process(Pid::new(4400), process);
+        Terminal::on(machine, web_server()).print("ps -p 4400")
+    };
+    for (hours, time) in [
+        (23, "23:00:00"),
+        (24, "01-00:00:00"),
+        (60, "02-12:00:00"),
+        (239, "09-23:00:00"),
+        (240, "10-00:00:00"),
+    ] {
+        let shown = machine(hours);
+        assert!(shown.contains(&format!(" {time} calcul\n")), "{shown}");
+    }
+}
+
+/// Chaque shell ouvert garde la commande qui l'a ouvert : elle ne doit pas remplir la mémoire.
+#[test]
+fn la_commande_qui_ouvre_un_shell_est_coupee_dans_la_table() {
+    let mut terminal = Terminal::on(administered_by_player(), web_server());
+    terminal.run("S=$(printf 's%.0s' {1..1000}); S=$S$S$S$S$S");
+    terminal.run("sudo -$S");
+    assert_eq!(terminal.print("whoami"), "root\n");
+    let shell: u32 = terminal.print("echo $$").trim().parse().unwrap();
+    let launcher = terminal.process(shell - 1).unwrap().command();
+    assert!(launcher.starts_with("sudo -sss"), "{launcher}");
+    assert_eq!(launcher.len(), 4_096);
 }

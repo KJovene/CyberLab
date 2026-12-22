@@ -8,7 +8,7 @@ use crate::world::Process;
 
 /// Éléments de toutes les listes d'une commande.
 const MAX_LISTED: usize = 4_096;
-/// Travail compté pour chaque élément d'une liste, en caractères.
+/// Travail compté pour chaque élément d'une liste, et chaque propriétaire comparé à ceux de `-u`, en caractères.
 const ITEM_COST: u64 = 32;
 
 /// Processus à montrer, et comment.
@@ -137,7 +137,7 @@ impl Selection {
         let items = value.split(|c| c == ',' || is_white_space(c));
         let items: Vec<&str> = items.filter(|item| !item.is_empty()).collect();
         let known = self.users.len() + self.pids.len() + self.names.len();
-        context.charge_uncounted(value.len() as u64 + items.len() as u64 * ITEM_COST)?;
+        context.charge_uncounted(items.len() as u64 * ITEM_COST)?;
         if known + items.len() > MAX_LISTED {
             let message =
                 format!("ps: (CyberLab) listes de plus de {MAX_LISTED} éléments non simulées");
@@ -158,7 +158,8 @@ impl Selection {
                 let steps = context.files().steps();
                 let accounts = context.host().users();
                 context.charge_walk(steps)?;
-                context.charge_uncounted(accounts.lookup_work())?;
+                let owners = context.host().processes().list().len() as u64;
+                context.charge_uncounted(accounts.lookup_work() + owners * ITEM_COST)?;
                 let processes = context.host().processes().list().iter();
                 let known: BTreeSet<&str> = processes
                     .map(Process::user)

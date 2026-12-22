@@ -281,3 +281,14 @@ fn relire_les_comptes_parcourt_toujours_les_memes_chemins() {
         "comme dans le moteur TypeScript"
     );
 }
+
+/// Chercher un compte parcourt les membres de tous les groupes : un seul groupe peut en avoir des dizaines de milliers.
+#[test]
+fn les_membres_des_groupes_comptent_dans_la_recherche_d_un_compte() {
+    let work = |members: usize| {
+        let group = format!("equipe:x:2000:{}\n", "a,".repeat(members));
+        let world = host_with([], &[("/etc/group", &group)]);
+        web01(&world).users().lookup_work()
+    };
+    assert_eq!(work(50_000) - work(0), 50_000 * 16);
+}

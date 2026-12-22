@@ -11,6 +11,9 @@ use crate::shell::{
 use crate::vfs::{Credentials, Vfs, VfsError};
 use crate::world::{Host, HttpRequest, HttpResponse, Pid, ProcessTable, Signal, World};
 
+/// Travail compté pour chaque argument lu, en plus de ses caractères.
+const WORD_COST: u64 = 32;
+
 /// Ce que partagent toutes les commandes d'une ligne.
 pub(crate) struct LineContext<'a> {
     pub(crate) registry: &'a CommandRegistry,
@@ -255,9 +258,11 @@ impl<'a> CommandContext<'a> {
         self.line.work.charge_uncounted(characters)
     }
 
-    /// Compte la lecture des arguments, que leurs messages d'erreur citent : voir [`Self::charge_uncounted`].
+    /// Compte la lecture des arguments, que des messages d'erreur citent en entier : voir [`Self::charge_uncounted`]. À
+    /// appeler avant de les lire.
     pub(super) fn charge_arguments(&mut self) -> Result<(), Interruption> {
-        let characters = self.arguments().iter().map(|word| word.len() as u64);
+        let words = self.arguments().iter();
+        let characters = words.map(|word| WORD_COST + word.len() as u64);
         self.charge_uncounted(characters.sum())
     }
 
