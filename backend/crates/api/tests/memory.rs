@@ -25,9 +25,11 @@ impl Server {
         let file = folder.path().join("cyberlab.db");
         let legacy = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/legacy.db");
         std::fs::copy(legacy, &file).unwrap();
-        // Port libre choisi par le système, puis rendu.
-        let port = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = port.local_addr().unwrap().port();
+        // Port libre choisi par le système, puis rendu : Linux refuse un port encore écouté.
+        let port = {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
         let mut process = Command::new(env!("CARGO_BIN_EXE_cyberlab-api"))
             .env("PUBLIC_URL", "http://localhost:5180")
             .env("DATABASE_URL", &file)

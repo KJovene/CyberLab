@@ -32,8 +32,10 @@ fn un_arret_interne_ne_cite_jamais_le_joueur() {
 #[test]
 fn le_programme_masque_ses_arrets_internes_des_son_demarrage() {
     let folder = tempfile::tempdir().unwrap();
-    let port = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = port.local_addr().unwrap().port();
+    let port = {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    };
     // Sans lecteur, la première ligne écrite par le serveur provoque un arrêt interne.
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
