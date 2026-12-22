@@ -2,6 +2,7 @@ use std::ops::ControlFlow;
 
 use super::WorldError;
 use super::accounts::Account;
+use super::node_attributes::NodeAttributes;
 use super::processes::{CRONTAB_GID, CRONTABS_DIRECTORY};
 use super::shadow::shadow_file;
 use super::sudoers::SUDOERS_PATH;
@@ -18,6 +19,7 @@ pub(super) struct DiskSetup {
     files: Vfs,
     /// Le monde lui-même, à la date de début de la partie.
     author: Author<'static>,
+    created_at_ms: i64,
 }
 
 impl DiskSetup {
@@ -26,6 +28,7 @@ impl DiskSetup {
             hostname: hostname.to_owned(),
             files: Vfs::new(created_at_ms),
             author: Author::world(created_at_ms),
+            created_at_ms,
         }
     }
 
@@ -46,6 +49,32 @@ impl DiskSetup {
         })
     }
 
+    pub(super) fn add_link(&mut self, path: &str, target: &str) -> Result<(), WorldError> {
+        self.on(path, |files, world| files.symlink(target, path, world))
+    }
+
+    /// Impose propriétaire, groupe, droits et date, sans suivre un lien.
+    pub(super) fn apply(
+        &mut self,
+        path: &str,
+        attributes: NodeAttributes,
+    ) -> Result<(), WorldError> {
+        let created_at_ms = self.created_at_ms;
+        self.on(path, |files, _| {
+            let current = files.lstat(path, &Credentials::root())?.permissions();
+            let permissions = Permissions::new(
+                attributes.owner.unwrap_or(current.owner()),
+                attributes.group.unwrap_or(current.group()),
+                attributes.mode.unwrap_or(current.mode()),
+            );
+            files.set_permissions(path, permissions)?;
+            match attributes.age_ms {
+                Some(age) => files.impose_mtime(path, created_at_ms - age),
+                None => Ok(()),
+            }
+        })
+    }
+
     /// Ajoute ce que tout système Linux possède et que la mission n'a pas fourni, puis donne à chaque compte
     /// son dossier personnel.
     pub(super) fn add_system_files(&mut self, accounts: &[Account]) -> Result<(), WorldError> {
@@ -60,6 +89,12 @@ impl DiskSetup {
             self.add_private_directory("/etc/sudoers.d", of_root(0, 0o750))?;
         }
         self.add_private_directory("/root", of_root(0, 0o700))?;
+        // Des attributs de la mission ne changent pas `/tmp`.
+        if self.is_directory("/tmp") {
+            self.on("/tmp", |files, _| {
+                files.set_permissions("/tmp", of_root(0, 0o1777))
+            })?;
+        }
         for account in accounts {
             self.assign_home(account)?;
         }

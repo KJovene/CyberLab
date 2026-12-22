@@ -32,11 +32,11 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 
 | Sujet | Moteur TypeScript | Moteur Rust | Raison |
 |---|---|---|---|
-| Tri des noms de fichiers | par unité UTF-16 | par caractère Unicode | l'ordre ne change qu'entre un emoji et un caractère de U+E000 à U+FFFF ; celui de Rust est celui des octets, comme `LC_ALL=C` |
+| Tri des noms de fichiers, et comparaison `<` ou `>` de deux textes par `test` | par unité UTF-16 | par caractère Unicode | l'ordre ne change qu'entre un emoji et un caractère de U+E000 à U+FFFF ; celui de Rust est celui des octets, comme `LC_ALL=C` |
 | Écrire, créer, retirer ou renommer un nom de plus de 255 octets dans un dossier absent ou fermé | « File name too long » | l'erreur du dossier : « No such file or directory » ou « Permission denied » | le noyau suit le chemin de gauche à droite : le dossier est vu d'abord |
 | Créer un nœud dont le chemin dépasse 4 095 octets, dans un dossier dont le chemin est plus court | créé, puis illisible | « File name too long » | le noyau mesure le chemin entier |
 | Écrire à travers plus de 40 liens, dont une partie au milieu du chemin | 40 liens en fin de chemin, puis 40 à chaque reprise | 40 liens en tout | la limite du noyau vaut pour tout le chemin ; en lecture, les deux moteurs font de même |
-| Écrire à travers un lien relatif, quand le chemin réel de son dossier suivi de sa cible dépasse 4 095 octets | « File name too long » | écrit | le noyau mesure le chemin donné et la cible du lien, jamais leur assemblage ; en lecture, les deux moteurs font de même |
+| Écrire à travers un lien relatif, quand le chemin réel de son dossier suivi des dossiers de sa cible atteint 4 096 octets | « File name too long » (il écrit quand le dossier suivi de `/f` fait de 4 095 à 4 097 octets) | écrit | le noyau mesure le chemin donné et la cible du lien, jamais leur assemblage ; en lecture, les deux moteurs font de même |
 | Écrire ou toucher (`touch`) à travers un lien qui désigne `.` ou `..` | crée un fichier nommé `.` ou `..` | « Is a directory » pour une écriture, date du dossier pour `touch` | ces noms désignent toujours des dossiers |
 | Créer un lien symbolique à la place de `/` | « Is a directory » | « File exists » | `ln` et le noyau disent que le nom est pris |
 | En-tête ajouté par Apache dont le nom est un nombre (`Header set 1 x`) | affiché en premier | affiché à sa place, après les autres | JavaScript range d'abord les clés entières d'un objet ; Apache garde l'ordre |
@@ -45,6 +45,18 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Fichiers de sudoers qui s'incluent un nombre démesuré de fois, ou par des chemins démesurés (plus de 2 Mio d'octets lus et de composants de chemin parcourus) | lus sans limite, jusqu'à bloquer la page | lecture arrêtée, `sudo` refusé avec « trop de fichiers inclus » | une lecture sans borne bloquerait aussi le serveur ; ce qui n'est pas lu pouvait interdire une commande |
 | Plus de 100 règles de sudoers non simulées | toutes annoncées | lecture arrêtée, `sudo` refusé avec « trop de règles non simulées » | chaque message cite son fichier : cent mille règles illisibles en rempliraient la mémoire |
 | Retour chariot, U+2028 ou U+2029 au milieu d'une ligne de sudoers | termine un commentaire, et laisse une option `Defaults` telle quelle | simple caractère | détail des expressions régulières de JavaScript |
+| Emoji protégé par `\` dans un motif quelconque (`${V#\🔑?}`) | ne correspond pas : seule la moitié de l'emoji est protégée | correspond | un emoji est un seul caractère |
+| Moitié d'emoji écrite en `\u` (`$'\ud83d'`, `echo -e`, `printf`) | gardée ; deux moitiés de suite forment l'emoji | `�` pour chaque moitié | une chaîne Rust ne peut pas la contenir |
+| `\c` devant un emoji dans `$'…'` | agit sur la moitié de l'emoji et laisse l'autre | agit sur l'emoji entier | même raison |
+| Longueur d'une ligne de script (4 096) et longueur et travail d'un calcul `$((…))` | en unités UTF-16 | en caractères | un emoji est un seul caractère ; sans effet sans emoji |
+| Travail d'un motif `${X#…}` ou `${X%…}` | comparaisons seulement | comparaisons, et caractères lus dans la valeur et le motif | le compte suit le travail réel ; la ligne s'arrête un peu plus tôt, seulement près de la limite de 16 777 216 |
+| Numéro de descripteur démesuré cité dans une erreur (`echo > 99999999999999999999999>`) | `1e+23>` | `18446744073709551615>` | écriture des nombres propre à JavaScript |
+| Classe dont le nom est une méthode de JavaScript (`[[:constructor:]]`) | acceptée, correspond à tout ; erreur interne pour `[[:valueOf:]]` | classe inconnue | défaut du moteur TypeScript |
+| Script : nom de boucle invalide qui contient « near unexpected token » | la ligne fautive est aussi affichée | seul le message est affiché | bash ne montre la ligne que pour un jeton inattendu |
+| Variables d'un shell qui occupent plus de 16 Mio (noms et valeurs, en octets), surtout par `X+=…` répété : une affectation seule reste bornée à 1 Mio | acceptées, sans limite | la ligne s'arrête : « nombre d'octets occupés par les variables limité à 16777216 » | sans borne, une boucle remplirait la mémoire du navigateur ; `X+=$Y` échappait à la borne de 1 Mio d'un développement |
+| Nom de commande de plus de 4 096 caractères (`$X` d'une variable démesurée) | gardé entier dans l'événement `command_run` | coupé à 4 096 caractères dans l'événement | le journal garde des milliers de noms ; aucun chemin n'est plus long |
+| Entier de `printf` invalide dont le début lisible dépasse 64 bits (`printf %d 99999999999999999999x`) | tous ses chiffres | la limite de 64 bits, comme bash | `strtoimax` de bash s'arrête à la limite ; JavaScript calcule sans borne |
+| Largeur de `printf` (`%-5s`) ou découpage selon un `IFS` qui contient un emoji | l'emoji compte pour deux | pour un | un emoji est un seul caractère |
 | Texte d'un signal qui ne tue jamais (`CHLD`, `CONT`, `STOP`, `TSTP`, `TTIN`, `TTOU`, `URG`, `WINCH`) | « Real-time signal -17 » | « Child exited », « Continued »… (textes de glibc) | ces signaux ne tuent pas : leur texte n'est jamais affiché |
 | Nom court (`comm`) d'une commande dont le premier mot contient un retour à la ligne, un retour chariot, U+2028 ou U+2029 avant un `/` | tout le mot, `/` compris | ce qui suit le dernier `/` | le `.` d'une expression régulière JavaScript s'arrête à ces caractères ; seul un maillon de tube vu par `ps` peut porter un tel nom |
 
@@ -76,9 +88,8 @@ Elles disparaissent quand la partie concernée est portée.
 | Sujet | Moteur TypeScript | Moteur Rust |
 |---|---|---|
 | Actions `script`, `file-write`, `interrupt`, `fix-edit`, `fix-check`, `fix-reveal` | exécutées, ou retirées du journal si elles sont refusées | gardées à leur place dans le journal, sans effet |
-| Syntaxe et commandes pas encore portées (liste dans le [README](README.md)) | exécutées | refusées, code 1, sans événement ; la ligne est journalisée |
-| « ! » non protégé dans une ligne rejouée | simple caractère : le journal contient la ligne déjà développée | refusé comme en jeu, pour qu'un rejeu donne la même partie |
-| Forme non portée suivie d'un guillemet jamais fermé (`cat a \| "b`) | erreur de guillemet, code 2 | la première des deux erreurs, de gauche à droite |
+| Commandes pas encore portées, où qu'elles soient : dans un tube, une boucle, un `$(…)` ; scripts lancés par leur chemin et `$$` | exécutés | la ligne s'arrête là : ce qui précède reste fait et affiché, puis le refus, code 1 ; la ligne est journalisée |
+| Fichiers surveillés et relances de processus (événements `file_matched` et `process_respawned`) | émis | absents : le corpus arrête la comparaison d'une partie à l'étape qui en attend |
 | Mission dont le `/etc/passwd` ne décrit pas `recrue` | la ligne du joueur y est ajoutée au début de la partie | le fichier reste tel quel ; le joueur garde son identité habituelle |
 | Missions pas encore portées, sur le serveur | jouables | 404 « Mission introuvable. » |
 | Phase de correction, dans `GET /api/missions` | `fix` vaut `"a-faire"` ou `"validee"`, `maxXp` la compte | `fix` vaut `null` ou `"validee"`, `maxXp` ne la compte pas ; l'XP d'une correction déjà validée reste acquise, sans ses renforcements |

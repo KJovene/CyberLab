@@ -6,6 +6,7 @@ mod error;
 mod host;
 mod http;
 mod network;
+mod node_attributes;
 mod processes;
 mod service;
 mod shadow;
@@ -19,6 +20,7 @@ pub use error::WorldError;
 pub use host::{Host, HostBuilder, HostId};
 pub use http::{Headers, HttpRequest, HttpResponse};
 pub use network::{is_ipv4, latency_ms};
+pub use node_attributes::NodeAttributes;
 pub use processes::{
     Death, LoginId, LoginLog, LoginRecord, NewProcess, Percent, Pid, Process, ProcessTable,
     Reaction, Respawn, Signal, SignalEffect, SignalOutcome, StoppedUnit,

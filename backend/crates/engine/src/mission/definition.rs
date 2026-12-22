@@ -1,9 +1,12 @@
+use std::fmt;
+
 use crate::clock::SimClock;
 use crate::events::GameEvent;
 use crate::world::{World, WorldError};
 
-/// Condition vérifiée sur les événements de la partie, jamais sur l'heure ni sur le texte des commandes.
-type Condition = fn(&[GameEvent]) -> bool;
+/// Condition vérifiée sur les événements de la partie, jamais sur l'heure ni sur le texte des commandes. Une fonction
+/// écrite dans le code, ou construite une fois d'après des données (mission d'essai).
+pub type Condition = &'static (dyn Fn(&[GameEvent]) -> bool + Sync);
 
 /// Le flag de la mission a été validé.
 pub fn has_captured_flag(events: &[GameEvent]) -> bool {
@@ -30,7 +33,6 @@ pub trait Mission: Sync {
 }
 
 /// Étape d'une mission.
-#[derive(Debug)]
 pub struct Objective {
     id: &'static str,
     label: &'static str,
@@ -85,7 +87,6 @@ impl Objective {
 }
 
 /// Chemin vers le flag.
-#[derive(Debug)]
 pub struct FlagPath {
     id: &'static str,
     label: &'static str,
@@ -123,5 +124,17 @@ impl FlagPath {
 
     pub fn is_achieved(&self, events: &[GameEvent]) -> bool {
         (self.is_achieved)(events)
+    }
+}
+
+impl fmt::Debug for Objective {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Objective({})", self.id)
+    }
+}
+
+impl fmt::Debug for FlagPath {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "FlagPath({})", self.id)
     }
 }

@@ -40,6 +40,25 @@ impl Manual {
         into_text(&lines)
     }
 
+    /// Aide d'une commande interne, comme celle de `help` dans bash : synopsis, résumé et premier paragraphe.
+    pub fn builtin_help(&self, name: &str, summary: &str) -> String {
+        let mut lines = wrap(
+            &format!("{name}: {}", self.synopsis.join(" | ")),
+            "",
+            INDENT,
+        );
+        lines.extend(wrap(summary, INDENT, INDENT));
+        lines.push(String::new());
+        if let Some(first) = self.description.first() {
+            lines.extend(wrap(first, INDENT, INDENT));
+            lines.push(String::new());
+        }
+        lines.push(format!(
+            "{INDENT}Tape « man {name} » pour la page complète."
+        ));
+        into_text(&lines)
+    }
+
     /// Page complète, telle que `man` l'affiche.
     pub fn page(&self, name: &str, summary: &str) -> String {
         let mut lines = vec!["NOM".to_owned()];

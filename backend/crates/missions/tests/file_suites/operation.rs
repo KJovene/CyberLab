@@ -1,7 +1,5 @@
 //! Opérations sur un disque, au format de `backend/corpus/README.md`.
 
-use std::ops::ControlFlow;
-
 use cyberlab_engine::vfs::{
     Author, Credentials, DIRECTORY_MODE, FILE_MODE, FinalLink, NodeInfo, NodeKind, Vfs, VfsError,
     WriteMode,
@@ -9,6 +7,7 @@ use cyberlab_engine::vfs::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::nodes::{all_nodes, node_fields};
 use crate::short_form::short_text;
 
 #[derive(Deserialize)]
@@ -226,16 +225,6 @@ pub fn emojis(vfs: &Vfs) -> u64 {
     texts(vfs, &all_nodes(vfs)).map(count).sum()
 }
 
-/// Tous les nœuds d'un disque, un dossier avant son contenu.
-pub fn all_nodes(vfs: &Vfs) -> Vec<(String, NodeInfo)> {
-    let mut nodes = Vec::new();
-    let _ = vfs.visit_tree("/", |entry| {
-        nodes.push((entry.real_path(), entry.info()));
-        ControlFlow::<()>::Continue(())
-    });
-    nodes
-}
-
 /// Ce qui occupe la place du disque : le contenu de chaque fichier et la cible de chaque lien.
 pub fn texts(vfs: &Vfs, nodes: &[(String, NodeInfo)]) -> impl Iterator<Item = String> {
     let root = Credentials::root();
@@ -252,29 +241,6 @@ fn described(info: &NodeInfo) -> Value {
     node["links"] = json!(info.links());
     if let Some(device) = info.device() {
         node["device"] = json!({ "major": device.major(), "minor": device.minor() });
-    }
-    node
-}
-
-/// Ce que l'arbre final garde d'un nœud, hormis son chemin.
-pub fn node_fields(info: &NodeInfo) -> Value {
-    let kind = match info.kind() {
-        NodeKind::File => "file",
-        NodeKind::Directory => "dir",
-        NodeKind::Symlink => "symlink",
-    };
-    let permissions = info.permissions();
-    let mut node = json!({
-        "kind": kind,
-        "ino": info.ino(),
-        "owner": permissions.owner(),
-        "group": permissions.group(),
-        "mode": format!("{:o}", permissions.mode()),
-        "mtimeMs": info.mtime_ms(),
-        "size": info.size(),
-    });
-    if let Some(target) = info.target() {
-        node["target"] = json!(target);
     }
     node
 }

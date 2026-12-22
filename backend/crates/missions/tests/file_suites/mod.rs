@@ -6,7 +6,9 @@ mod operation;
 use std::collections::BTreeMap;
 
 use cyberlab_engine::vfs::{Credentials, NodeInfo, Vfs, VfsError};
-use operation::{Operation, all_nodes, emojis, node_fields, texts};
+use operation::{Operation, emojis, texts};
+
+use crate::nodes::{all_nodes, node_fields};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

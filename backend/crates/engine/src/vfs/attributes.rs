@@ -90,6 +90,13 @@ impl Vfs {
         Ok(())
     }
 
+    /// Prépare un monde : impose la date d'un nœud, sans suivre un lien final.
+    pub(crate) fn impose_mtime(&mut self, path: &str, mtime_ms: i64) -> Result<(), VfsError> {
+        let id = self.find_as_root(path)?;
+        self.nodes.get_mut(id).set_mtime_ms(mtime_ms);
+        Ok(())
+    }
+
     /// Prépare un monde : donne un nœud et tout ce qu'il contient à un propriétaire et à un groupe ; les modes ne
     /// changent pas.
     pub(crate) fn assign_tree(

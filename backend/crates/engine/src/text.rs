@@ -36,6 +36,16 @@ pub fn parse_digits<T: FromStr>(text: &str) -> Option<T> {
     is_number(text).then(|| text.parse().ok()).flatten()
 }
 
+/// Début de `text`, s'il a plus de `length` caractères.
+pub(crate) fn cut(text: &str, length: u64) -> Option<&str> {
+    // Un texte court n'a pas à être parcouru.
+    if text.len() as u64 <= length {
+        return None;
+    }
+    let (end, _) = text.char_indices().nth(usize::try_from(length).ok()?)?;
+    Some(&text[..end])
+}
+
 /// Longueur en unités UTF-16, celle que mesure JavaScript : un emoji en compte deux.
 pub fn utf16_length(text: &str) -> usize {
     text.encode_utf16().count()

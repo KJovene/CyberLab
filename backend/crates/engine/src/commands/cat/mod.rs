@@ -4,21 +4,20 @@ mod format;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::convert::Infallible;
+use std::mem;
 
 use format::{Formatter, LineStyle};
 
 use super::options::{Argument, OptionSpec, gnu_missing_value};
+use super::text_output::{TextOutput, work_notice};
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, MAX_OUTPUT_LENGTH};
 
 const NAME: &str = "cat";
 const MAX_FILES: usize = 64;
-/// Sortie au-delà de laquelle les fichiers suivants ne sont plus lus, en caractères.
-const MAX_LENGTH: usize = 1024 * 1024;
 const LENGTH_NOTICE: &str = "(CyberLab) entrée limitée à 1 Mio par commande";
-const WORK_NOTICE: &str =
-    "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).";
 
 /// Changement qu'une option apporte à la présentation.
 type StyleChange = fn(&mut LineStyle);
@@ -130,9 +129,11 @@ fn parse(arguments: &[String]) -> Result<(LineStyle, Vec<&str>), CommandResult> 
             Argument::Valued(never, _) => match never {},
         }
     }
+    if files.is_empty() {
+        files.push("-");
+    }
     if files.len() > MAX_FILES {
-        let message = "bash: /usr/bin/cat: Argument list too long";
-        return Err(CommandResult::failure(message, 126));
+        return Err(CommandResult::too_many_arguments(NAME));
     }
     Ok((style, files))
 }
@@ -142,39 +143,39 @@ fn concatenate(
     files: &[&str],
     context: &mut CommandContext<'_>,
 ) -> Result<CommandResult, Interruption> {
-    let limits = context.limits();
     let mut formatter = Formatter::new(style);
-    let mut length = 0;
+    let mut output = TextOutput::new(NAME);
+    let mut stdin = context.stdin();
     let mut errors = Vec::new();
     let mut exit_code = 0;
     for file in files {
-        limits.check_budget()?;
-        if length >= MAX_LENGTH {
+        context.check_budget()?;
+        if output.length() >= MAX_OUTPUT_LENGTH {
             errors.push(LENGTH_NOTICE.to_owned());
             break;
         }
-        // Entrée standard : vide tant que les tubes et les redirections ne sont pas portés.
-        if *file == "-" {
-            continue;
-        }
-        let text = match context.read_file(file) {
-            Ok(text) => text,
-            Err(error) => {
-                errors.push(format!("{NAME}: {file}: {error}"));
-                exit_code = 1;
-                continue;
+        let text = if *file == "-" {
+            // Une deuxième lecture de l'entrée standard n'y trouve plus rien.
+            Cow::Borrowed(mem::take(&mut stdin))
+        } else {
+            match context.read_file(file) {
+                Ok(text) => Cow::Owned(text),
+                Err(error) => {
+                    errors.push(format!("{NAME}: {file}: {error}"));
+                    exit_code = 1;
+                    continue;
+                }
             }
         };
-        formatter.append(&text, limits)?;
-        let previous_length = length;
-        length = formatter.output().chars().count();
-        let processed = text.chars().count() + length - previous_length;
-        if !limits.spend_text_work(processed as u64) {
-            errors.push(WORK_NOTICE.to_owned());
+        if !context.spend_text_work(text.chars().count() as u64) {
+            errors.push(work_notice(NAME));
             exit_code = 1;
             break;
         }
+        formatter.format(&text, &mut output, context)?;
+        if output.is_exhausted() {
+            break;
+        }
     }
-    let output = formatter.into_output();
-    Ok(CommandResult::new(output, errors.join("\n"), exit_code))
+    Ok(output.into_result(errors, exit_code))
 }

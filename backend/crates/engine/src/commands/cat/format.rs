@@ -1,4 +1,6 @@
-use crate::limits::{Interruption, LineLimits};
+use crate::commands::CommandContext;
+use crate::commands::text_output::TextOutput;
+use crate::limits::Interruption;
 
 /// Lignes mises en forme entre deux vérifications du budget.
 const LINES_PER_CHECK: usize = 1024;
@@ -22,7 +24,6 @@ pub(super) struct LineStyle {
 /// Met des textes en forme à la suite ; la numérotation continue d'un texte à l'autre.
 pub(super) struct Formatter {
     style: LineStyle,
-    output: String,
     numbered_lines: u64,
     after_blank_line: bool,
 }
@@ -31,46 +32,43 @@ impl Formatter {
     pub(super) fn new(style: LineStyle) -> Self {
         Self {
             style,
-            output: String::new(),
             numbered_lines: 0,
             after_blank_line: false,
         }
     }
 
-    pub(super) fn output(&self) -> &str {
-        &self.output
-    }
-
-    pub(super) fn into_output(self) -> String {
-        self.output
-    }
-
-    pub(super) fn append(
+    /// Ajoute un texte à la sortie, jusqu'à ce qu'elle soit pleine.
+    pub(super) fn format(
         &mut self,
         text: &str,
-        limits: &LineLimits<'_>,
+        output: &mut TextOutput,
+        context: &mut CommandContext<'_>,
     ) -> Result<(), Interruption> {
         if self.style == LineStyle::default() {
-            self.output.push_str(text);
+            output.add(text, context);
             return Ok(());
         }
         for (position, line) in text.split_inclusive('\n').enumerate() {
             if position % LINES_PER_CHECK == 0 {
-                limits.check_budget()?;
+                context.check_budget()?;
             }
-            match line.strip_suffix('\n') {
-                Some(line) => self.append_line(line, true),
-                None => self.append_line(line, false),
+            let shown = match line.strip_suffix('\n') {
+                Some(line) => self.line(line, true),
+                None => self.line(line, false),
+            };
+            if !shown.iter().all(|part| output.add(part, context)) {
+                break;
             }
         }
         Ok(())
     }
 
-    /// `is_ended` : la ligne finit par un retour à la ligne (la dernière d'un texte peut ne pas en avoir).
-    fn append_line(&mut self, line: &str, is_ended: bool) {
+    /// Une ligne telle qu'affichée : son numéro, son contenu et sa fin. `is_ended` : elle finit par un retour à la ligne
+    /// (la dernière d'un texte peut ne pas en avoir).
+    fn line(&mut self, line: &str, is_ended: bool) -> [String; 3] {
         let is_blank = line.is_empty();
         if self.style.squeezes_blank_lines && is_blank && self.after_blank_line {
-            return;
+            return Default::default();
         }
         self.after_blank_line = is_blank;
         let is_numbered = if self.style.numbers_filled_lines {
@@ -78,42 +76,48 @@ impl Formatter {
         } else {
             self.style.numbers_lines
         };
-        if is_numbered {
+        let number = if is_numbered {
             self.numbered_lines += 1;
-            let number = format!("{:>6}\t", self.numbered_lines);
-            self.output.push_str(&number);
-        }
-        self.append_content(line);
-        if is_ended {
-            self.output
-                .push_str(if self.style.shows_ends { "$\n" } else { "\n" });
-        }
+            format!("{:>6}\t", self.numbered_lines)
+        } else {
+            String::new()
+        };
+        let end = match (is_ended, self.style.shows_ends) {
+            (true, true) => "$\n",
+            (true, false) => "\n",
+            (false, _) => "",
+        };
+        [number, self.style.content(line), end.to_owned()]
     }
+}
 
-    fn append_content(&mut self, line: &str) {
-        let tab = if self.style.shows_tabs { "^I" } else { "\t" };
-        if !self.style.shows_invisible {
-            self.output.push_str(&line.replace('\t', tab));
-            return;
+impl LineStyle {
+    /// Contenu d'une ligne, sans sa fin.
+    fn content(self, line: &str) -> String {
+        let tab = if self.shows_tabs { "^I" } else { "\t" };
+        if !self.shows_invisible {
+            return line.replace('\t', tab);
         }
+        let mut shown = String::with_capacity(line.len());
         for byte in line.bytes() {
             match byte {
-                b'\t' => self.output.push_str(tab),
+                b'\t' => shown.push_str(tab),
                 0x80.. => {
-                    self.output.push_str("M-");
-                    self.append_visible(byte - 0x80);
+                    shown.push_str("M-");
+                    push_visible(byte - 0x80, &mut shown);
                 }
-                _ => self.append_visible(byte),
+                _ => push_visible(byte, &mut shown),
             }
         }
+        shown
     }
+}
 
-    /// Octet de 0 à 127 : `^X` pour un caractère de contrôle, `^?` pour DEL.
-    fn append_visible(&mut self, byte: u8) {
-        match byte {
-            0..0x20 => self.output.extend(['^', char::from(byte + 0x40)]),
-            0x7f => self.output.push_str("^?"),
-            _ => self.output.push(char::from(byte)),
-        }
+/// Octet de 0 à 127 : `^X` pour un caractère de contrôle, `^?` pour DEL.
+fn push_visible(byte: u8, shown: &mut String) {
+    match byte {
+        0..0x20 => shown.extend(['^', char::from(byte + 0x40)]),
+        0x7f => shown.push_str("^?"),
+        _ => shown.push(char::from(byte)),
     }
 }

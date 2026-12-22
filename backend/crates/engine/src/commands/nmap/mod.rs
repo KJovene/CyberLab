@@ -76,22 +76,21 @@ impl Command for Nmap {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
-        let limits = context.limits();
         let options = match Options::parse(context.arguments()) {
             Ok(options) => options,
             Err(refusal) => return Ok(refusal),
         };
         let mut scan = Scan::new(&options);
         for target in &options.targets {
-            limits.check_budget()?;
+            context.check_budget()?;
             if let Err(refusal) = scan.add_target(target, context.world()) {
                 return Ok(refusal);
             }
         }
         let events = scan.events();
-        let result = scan.report(context.world().clock().now_ms(), limits)?;
+        let result = scan.report(context.world().clock().now_ms(), context)?;
         for event in events {
-            limits.check_budget()?;
+            context.check_budget()?;
             context.emit(event);
         }
         Ok(result)

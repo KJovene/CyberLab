@@ -7,7 +7,7 @@ use super::processes::{
     LoginLog, NewProcess, PLAYER_UPTIME_S, Pid, Process, ProcessTable, server_uptime_s, unit_of,
 };
 use super::users::UserCache;
-use super::{Account, Service, UserDatabase, WorldError};
+use super::{Account, NodeAttributes, Service, UserDatabase, WorldError};
 use crate::events::GameEvent;
 use crate::vfs::Vfs;
 
@@ -139,6 +139,8 @@ pub struct HostBuilder {
     files: Vec<(String, String)>,
     services: Vec<Rc<dyn Service>>,
     accounts: Vec<Account>,
+    links: Vec<(String, String)>,
+    attributes: Vec<(String, NodeAttributes)>,
     processes: Vec<Process>,
     /// Absent : la machine n'a même pas le dossier des crontabs.
     crontabs: Option<Vec<(String, String)>>,
@@ -159,6 +161,8 @@ impl HostBuilder {
             files: Vec::new(),
             services: Vec::new(),
             accounts: Vec::new(),
+            links: Vec::new(),
+            attributes: Vec::new(),
             processes: Vec::new(),
             crontabs: None,
         }
@@ -179,6 +183,18 @@ impl HostBuilder {
     /// Fichier créé avec les dossiers qui y mènent.
     pub fn file(mut self, path: impl Into<String>, content: impl Into<String>) -> Self {
         self.files.push((path.into(), content.into()));
+        self
+    }
+
+    /// Lien symbolique, créé après les fichiers.
+    pub fn link(mut self, path: impl Into<String>, target: impl Into<String>) -> Self {
+        self.links.push((path.into(), target.into()));
+        self
+    }
+
+    /// Imposés après les fichiers et les liens, sans suivre un lien.
+    pub fn attributes(mut self, path: impl Into<String>, attributes: NodeAttributes) -> Self {
+        self.attributes.push((path.into(), attributes));
         self
     }
 
@@ -235,6 +251,12 @@ impl HostBuilder {
         }
         for (path, content) in &self.files {
             disk.add_file(path, content)?;
+        }
+        for (path, target) in &self.links {
+            disk.add_link(path, target)?;
+        }
+        for (path, attributes) in &self.attributes {
+            disk.apply(path, *attributes)?;
         }
         disk.add_system_files(&self.accounts)?;
         if let Some(crontabs) = &self.crontabs {

@@ -41,14 +41,23 @@ impl Transcript {
         if !self.is_recording {
             return;
         }
-        if self.entries.len() == MAX_ENTRIES {
-            self.entries.remove(0);
-        }
-        self.entries.push(TranscriptEntry {
+        let entry = TranscriptEntry {
             prompt,
             line: line.to_owned(),
             output: output.clone(),
-        });
+        };
+        // Écran effacé : ne reste que ce que la ligne affiche après `clear`.
+        if output.clears_screen() {
+            self.entries.clear();
+            if !output.is_empty() {
+                self.entries.push(entry);
+            }
+            return;
+        }
+        if self.entries.len() == MAX_ENTRIES {
+            self.entries.remove(0);
+        }
+        self.entries.push(entry);
     }
 
     pub(super) fn entries(&self) -> &[TranscriptEntry] {

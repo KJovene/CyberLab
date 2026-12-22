@@ -2,9 +2,10 @@ use super::options::Options;
 use super::report;
 use super::target::{Target, live_hosts};
 use crate::calendar::UtcDate;
+use crate::commands::CommandContext;
 use crate::commands::CommandResult;
 use crate::events::GameEvent;
-use crate::limits::{Interruption, LineLimits};
+use crate::limits::Interruption;
 use crate::world::{Host, Service, World, latency_ms};
 
 /// Ports testés sans `-p`.
@@ -100,7 +101,7 @@ impl<'w> Scan<'w> {
     pub(super) fn report(
         &self,
         now_ms: i64,
-        limits: &LineLimits<'_>,
+        context: &CommandContext<'_>,
     ) -> Result<CommandResult, Interruption> {
         let mut output = format!(
             "Starting Nmap 7.94SVN ( https://nmap.org ) at {} UTC\n",
@@ -116,7 +117,7 @@ impl<'w> Scan<'w> {
             return Ok(CommandResult::new(output, errors.join("\n"), 0));
         }
         for scanned in &self.hosts {
-            limits.check_budget()?;
+            context.check_budget()?;
             output.push_str(&report::host_report(scanned, self.options));
         }
         if self.has_silent_addresses && self.target_count == 1 {

@@ -10,12 +10,21 @@ const MANUAL_PAGES: &str = include_str!("testdata/manual_pages.txt");
 fn les_pages_de_manuel_sont_celles_du_moteur_typescript() {
     let registry = CommandRegistry::with_defaults();
     let mut pages = String::new();
-    for name in ["cat", "curl", "hint", "nmap", "submit"] {
+    for name in [
+        "cat", "cd", "clear", "curl", "echo", "env", "export", "false", "hint", "history", "id",
+        "nmap", "printf", "pwd", "set", "submit", "test", "true", "type", "umask", "unset",
+        "which", "whoami", ":", "[",
+    ] {
         let command = registry.get(name).unwrap();
         assert_eq!(command.name(), name);
         let (manual, summary) = (command.manual(), command.summary());
         pages += &format!("=== {name}\n{}", manual.page(name, summary));
-        pages += &format!("=== {name} --help\n{}", manual.short_help(name, summary));
+        let help = if super::programs::is_builtin(name) {
+            manual.builtin_help(name, summary)
+        } else {
+            manual.short_help(name, summary)
+        };
+        pages += &format!("=== {name} --help\n{help}");
     }
     assert_eq!(pages, MANUAL_PAGES);
 }
@@ -23,20 +32,20 @@ fn les_pages_de_manuel_sont_celles_du_moteur_typescript() {
 #[test]
 fn une_commande_existante_mais_pas_portee_se_distingue_d_une_inconnue() {
     let mut registry = CommandRegistry::with_defaults();
-    assert!(registry.is_unported("ls") && registry.is_unported("pwd"));
+    assert!(registry.is_unported("ls") && registry.is_unported("sort"));
     assert!(!registry.is_unported("cat") && !registry.is_unported("nmpa"));
     registry.register(Box::new(FakeCommand {
-        name: "pwd",
+        name: "sort",
         run: |_| Ok(CommandResult::success("")),
     }));
-    assert!(!registry.is_unported("pwd") && registry.get("pwd").is_some());
+    assert!(!registry.is_unported("sort") && registry.get("sort").is_some());
 }
 
 /// `cd dossier` : le dossier est donné par son chemin absolu.
 const CD: FakeCommand = FakeCommand {
     name: "cd",
     run: |context| {
-        context.change_directory(context.arguments()[0].clone());
+        context.change_directory(context.arguments()[0].clone(), 0);
         Ok(CommandResult::success(""))
     },
 };

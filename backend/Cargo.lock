@@ -330,6 +330,7 @@ name = "cyberlab-missions"
 version = "0.1.0"
 dependencies = [
  "cyberlab-engine",
+ "cyberlab-missions",
  "serde",
  "serde_json",
  "ts-rs",

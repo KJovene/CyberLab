@@ -1,0 +1,150 @@
+use std::time::{Duration, Instant};
+
+use super::{limit, shown, terminal};
+use crate::shell::expansion::scans;
+use crate::testing::on_stack;
+
+const EXPANSION_LIMIT: &str = "nombre de caractères produits par le développement d'une commande";
+
+/// Exécute une ligne et vérifie qu'elle finit vite, même sans optimisation.
+#[allow(clippy::disallowed_types, reason = "mesure le temps d'une ligne")]
+fn quick(terminal: &mut crate::testing::Terminal, line: &str) -> crate::shell::ExecOutput {
+    let start = Instant::now();
+    let output = terminal.run(line);
+    let elapsed = start.elapsed();
+    assert!(elapsed < Duration::from_secs(3), "{line} : {elapsed:?}");
+    output
+}
+
+/// Un texte protégé ou déjà développé n'est jamais parcouru caractère par caractère : ni pour chercher un joker, ni
+/// pour mesurer sa longueur.
+#[test]
+fn un_long_texte_protege_n_est_pas_parcouru_caractere_par_caractere() {
+    let mut terminal = terminal();
+    terminal.run("X=$(printf '%01000000d' 0); P=\"$X\"'*'");
+    let before = scans::total();
+    let line = "for i in 1 2 3; do echo \"$X\"; echo \"${X}a\"; echo '*'\"$X\"; Y=$X; Y+=b; done > /dev/null";
+    let output = terminal.run(line);
+    assert_eq!((output.stderr(), output.exit_code()), ("", 0));
+    assert_eq!(scans::total() - before, 0);
+    // Un joker non protégé, lui, se compare : seul son motif est parcouru.
+    assert_eq!(terminal.print("echo mission.tx?"), "mission.txt\n");
+    assert!(scans::total() - before < 100);
+}
+
+#[test]
+fn les_iterations_sont_comptees_pour_toute_la_ligne() {
+    let mut terminal = terminal();
+    let message = limit("nombre d'itérations de boucle", 1000);
+    let output = terminal.run("for i in {1..100}; do for j in {1..100}; do :; done; done");
+    assert_eq!(shown(&output), ("", message.as_str(), 1));
+    assert_eq!(
+        terminal.run("for i in {1..1000}; do :; done").exit_code(),
+        0
+    );
+}
+
+#[test]
+fn une_variable_qui_double_est_bornee_et_vite() {
+    let mut terminal = terminal();
+    let output = quick(&mut terminal, "X=a; for i in {1..30}; do X=$X$X; done");
+    assert_eq!(output.stderr(), limit(EXPANSION_LIMIT, 1024 * 1024));
+    let output = quick(
+        &mut terminal,
+        "X=$(printf '%01000000d' 0); echo {1..100}$X > /dev/null",
+    );
+    assert_eq!(output.stderr(), limit(EXPANSION_LIMIT, 1024 * 1024));
+    let output = quick(
+        &mut terminal,
+        "X=$(printf '%01000000d' 0); for i in {1..40}; do Y+=$X; done",
+    );
+    let message = limit(
+        "nombre d'octets occupés par les variables",
+        16 * 1024 * 1024,
+    );
+    assert_eq!(output.stderr(), message);
+}
+
+#[test]
+fn motifs_et_calculs_sont_bornes_et_vite() {
+    let mut terminal = terminal();
+    terminal.run("Y=$(printf '%02000d' 0)");
+    let output = quick(
+        &mut terminal,
+        "for i in {1..1000}; do : ${Y##*[z]}; done; echo jamais",
+    );
+    let message = limit(
+        "nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne",
+        16 * 1024 * 1024,
+    );
+    assert_eq!(shown(&output), ("", message.as_str(), 1));
+    terminal.run("A=1; B=A; for i in {1..10}; do B=$B+$B; done");
+    let output = quick(
+        &mut terminal,
+        "for i in {1..1000}; do : $((B+B+B+B+B+B+B+B+B+B)); done",
+    );
+    let message = limit(
+        "travail d'évaluation des expressions $((…)) d'une ligne",
+        1024 * 1024,
+    );
+    assert_eq!(output.stderr(), message);
+    let line = "n=0; for i in {1..1000}; do n=$((n + i * 2 % 7)); done; echo $n";
+    let expected: u64 = (1..=1000).map(|k| k * 2 % 7).sum();
+    assert_eq!(quick(&mut terminal, line).stdout(), format!("{expected}\n"));
+}
+
+#[test]
+fn un_decoupage_en_tres_nombreux_mots_s_arrete_a_la_limite() {
+    let mut terminal = terminal();
+    terminal.run("Y='a '; for i in {1..19}; do Y=$Y$Y; done");
+    let output = quick(&mut terminal, "echo $Y > /dev/null");
+    assert_eq!(
+        output.stderr(),
+        limit("nombre de mots d'une commande", 4096)
+    );
+    let line =
+        "IFS=$(printf '%0100000d' 1); Z=$(printf '%0500000d' 0); for i in {1..20}; do : $Z; done";
+    quick(&mut terminal, line);
+}
+
+/// Pile du fil de ce test : sans optimisation, le cas le plus lourd en demande de 416 à 448 Kio ; 1 Mio laisse la place
+/// aux niveaux des scripts (tâche 6), qui partagent les mêmes 64 niveaux. Optimisé, il en demande bien moins : le test
+/// s'y fait avec 256 Kio (il en faut de 128 à 160), le quart de la pile du module WebAssembly.
+const TEST_STACK: usize = if cfg!(debug_assertions) {
+    1024 * 1024
+} else {
+    256 * 1024
+};
+
+/// 64 niveaux de boucles et de substitutions, et au fond une expression de `test` de 64 parenthèses, tiennent dans la
+/// pile ; un niveau de plus donne le message de la limite.
+#[test]
+fn l_imbrication_est_bornee_avant_la_pile() {
+    on_stack(TEST_STACK, || {
+        let mut terminal = terminal();
+        let loops = |n: usize, leaf: &str| {
+            let opening = "for i in 1; do ".repeat(n);
+            format!("{opening}{leaf}{}", "; done".repeat(n))
+        };
+        let substitutions =
+            format!("echo {}", "$(echo ".repeat(8)) + &loops(32, "echo fond") + &")".repeat(8);
+        let output = terminal.run(&substitutions);
+        assert_eq!(output.exit_code(), 0, "{}", output.stderr());
+        // 31 boucles, une substitution, 31 boucles : 63 niveaux, et au fond le `test` le plus imbriqué.
+        let heavy_leaf = format!("[ {}a{} ]", "\\( ".repeat(64), " \\)".repeat(64));
+        let inner = format!("echo $({})", loops(31, &heavy_leaf));
+        let heaviest = loops(31, &inner);
+        let output = terminal.run(&heaviest);
+        assert_eq!((output.stderr(), output.exit_code()), ("", 0));
+        // 32 boucles, une substitution, puis 32 autres boucles : un niveau de trop.
+        let inner = format!("echo $({})", loops(32, "echo fond"));
+        let too_deep = loops(32, &inner);
+        let message = limit(
+            "niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec)",
+            64,
+        );
+        assert_eq!(terminal.run(&too_deep).stderr(), message);
+        let parameters = format!("echo {}x{}", "${X:-".repeat(60), "}".repeat(60));
+        assert_eq!(terminal.print(&parameters), "x\n");
+    });
+}
