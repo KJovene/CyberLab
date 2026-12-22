@@ -155,6 +155,49 @@ fn la_lecture_repetee_d_un_script_dense_s_arrete_a_sa_limite() {
     }
 }
 
+/// Mesurer la longueur d'un texte le parcourt : refusé, il compte aussi, d'où qu'il vienne, et accepté de même s'il a
+/// beaucoup d'octets.
+#[test]
+fn les_longs_textes_repetes_s_arretent_a_la_limite_de_lecture() {
+    let mut terminal = with_long_text();
+    terminal.run("export M; E=é; for i in {1..15}; do E=$E$E; done");
+    terminal.run("export E=$E$E$E$E$E$E$E$E$E$E$E$E$E$E$E F=$E$E$E");
+    write(&mut terminal, "gros", &dense("", ":\n", "").repeat(2));
+    write(
+        &mut terminal,
+        "binaire",
+        &format!("{}\0", "a".repeat(250_000)),
+    );
+    // Unités de chaque texte : au plus 100 000 caractères, d'un ou deux octets, par 64 octets.
+    let commands = [
+        ("bash -c \")$M\"", 1_563),
+        ("bash -c \"$E\"", 3_125),
+        ("bash -c \"$F\"", 3_072),
+        ("echo \"$M\" | bash", 1_563),
+        ("bash gros", 1_563),
+        ("bash binaire", 3_907),
+    ];
+    let body: String = commands.map(|(command, _)| format!("{command}\n")).concat();
+    write(
+        &mut terminal,
+        "f.sh",
+        &format!("for i in {{1..1000}}; do\n{body}done\n"),
+    );
+    let output = quick(&mut terminal, "bash f.sh 2> erreurs");
+    assert!(
+        output.stderr().ends_with(&reading_limit()[6..]),
+        "{}",
+        output.stderr()
+    );
+    // Un seul texte oublié ajouterait plus de 10 % de tours. Lire `f.sh` et développer ses mots coûte aussi un peu.
+    let turns = 4_194_304 / commands.iter().map(|(_, units)| units).sum::<usize>();
+    let shown = terminal.print("cat erreurs").lines().count() / commands.len();
+    assert!(
+        (turns * 95 / 100..=turns).contains(&shown),
+        "{shown} tours au lieu de {turns}"
+    );
+}
+
 /// Le texte d'un `$(…)` est analysé à chaque fois qu'il est exécuté.
 #[test]
 fn les_substitutions_d_un_script_comptent_aussi() {

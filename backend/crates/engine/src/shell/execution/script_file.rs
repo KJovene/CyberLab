@@ -3,6 +3,8 @@ use std::fmt;
 use super::line::Line;
 use crate::commands::CHARACTERS_PER_UNIT;
 use crate::events::GameEvent;
+use crate::limits::LimitExceeded;
+use crate::shell::reading_work::{ReadingWork, cost_of_text};
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
 use crate::text::{cut, is_white_space};
@@ -99,7 +101,8 @@ impl ScriptFile {
 impl Line<'_> {
     /// Lit un script avec l'identité du shell. `is_executed` : il est lancé par son chemin, et doit être exécutable.
     ///
-    /// Le lire coûte au travail de la ligne : épuisé, toute la ligne s'arrête.
+    /// Le lire coûte au travail de la ligne : épuisé, toute la ligne s'arrête. Le parcourir pour le
+    /// refuser coûte au travail de lecture.
     pub(super) fn read_script(
         &mut self,
         name: &str,
@@ -116,10 +119,12 @@ impl Line<'_> {
             host: host.ip().to_owned(),
             path: path.clone(),
         });
+        let reading = &mut self.expansion_work.reading;
         if text.contains('\0') || text.starts_with(ELF_SIGNATURE) {
+            reading.add(cost_of_text(text))?;
             return Ok(Err(Unreadable::Binary { is_executed }));
         }
-        if let Err(error) = check_length(text) {
+        if let Err(error) = check_length(text, reading)? {
             return Ok(Err(error));
         }
         let text = text.to_owned();
@@ -137,11 +142,22 @@ impl Line<'_> {
 }
 
 /// Refuse un texte trop long pour être un script.
-pub(super) fn check_length(text: &str) -> Result<(), Unreadable> {
-    match cut(text, MAX_LENGTH) {
+///
+/// Compter ses caractères coûte au travail de lecture, que le texte soit refusé ou non. Un script ordinaire, plus court
+/// que la limite en octets, n'est pas parcouru et ne coûte rien ici.
+pub(super) fn check_length(
+    text: &str,
+    reading: &mut ReadingWork,
+) -> Result<Result<(), Unreadable>, LimitExceeded> {
+    if text.len() as u64 <= MAX_LENGTH {
+        return Ok(Ok(()));
+    }
+    let start = cut(text, MAX_LENGTH);
+    reading.add(cost_of_text(start.unwrap_or(text)))?;
+    Ok(match start {
         Some(_) => Err(Unreadable::TooLong),
         None => Ok(()),
-    }
+    })
 }
 
 fn read<'f>(

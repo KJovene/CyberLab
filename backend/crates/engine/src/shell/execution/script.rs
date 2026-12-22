@@ -92,7 +92,7 @@ impl Line<'_> {
                     return Ok(self.refuse(&interactive_shell(program), 2, launch));
                 }
                 let text = launch.stdin;
-                if let Err(error) = check_length(text) {
+                if let Err(error) = check_length(text, &mut self.expansion_work.reading)? {
                     let source = format!("{program}: entrée standard");
                     return Ok(self.refuse_text(&source, error, launch));
                 }
@@ -110,7 +110,7 @@ impl Line<'_> {
                 zero,
                 arguments,
             } => {
-                if let Err(error) = check_length(text) {
+                if let Err(error) = check_length(text, &mut self.expansion_work.reading)? {
                     return Ok(self.refuse_text(&format!("{program}: -c"), error, launch));
                 }
                 launch.place.check_script_depth()?;

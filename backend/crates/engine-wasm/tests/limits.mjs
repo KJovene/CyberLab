@@ -51,6 +51,10 @@ const TOO_LONG = "(CyberLab) script trop long (100000 caractères au plus)";
 const LONG = { type: "cmd", line: `A=$'\\n:'; for i in {1..15}; do A=$A$A; done; M=${"$A".repeat(15)}` };
 const file = (content) => ({ type: "file-write", path: "f.sh", content });
 const export_ = (value) => ({ type: "cmd", line: `export X='bash -c "$X"'"${value}"` });
+/** Script qui répète 15 000 fois la même commande. */
+const repeated = (command) => file(`for i in {1..1000}; do\n${`${command}\n`.repeat(15)}done\n`);
+const EXPORT = { type: "cmd", line: "export M" };
+const twoBytes = (count) => ({ type: "cmd", line: `E=é; for i in {1..15}; do E=$E$E; done; export E=${"$E".repeat(count)}` });
 const FROM_FILE = { type: "cmd", line: "X=$(cat scripts/f.sh)" };
 
 for (const [title, actions, line, expected] of [
@@ -61,6 +65,10 @@ for (const [title, actions, line, expected] of [
   ["bash -c répété, texte dense", [file(EMPTY_LOOP), FROM_FILE], 'for i in {1..1000}; do bash -c "$X"; done', READING],
   ["fichier dense de 100 Ko, 1 000 tours", [file(EMPTY_LOOP)], "for i in {1..1000}; do bash scripts/f.sh; done", READING],
   ["$(…) dense, 1 000 tours", [file(`for i in {1..1000}; do : $(${EMPTY_LOOP.slice(0, -300)}\ndone); done`)], "bash scripts/f.sh", READING],
+  ["refus de -c répétés", [LONG, EXPORT, repeated('bash -c ")$M"')], "bash scripts/f.sh 2> /dev/null", READING],
+  ["refus de -c répétés, é", [twoBytes(15), repeated('bash -c "$E"')], "bash scripts/f.sh 2> /dev/null", READING],
+  ["-c répétés, 98 304 é", [twoBytes(3), repeated('bash -c "$E"')], "bash scripts/f.sh 2> /dev/null", READING],
+  ["refus de … | bash répétés", [LONG, EXPORT, repeated('echo "$M" | bash')], "bash scripts/f.sh 2> /dev/null", READING],
   ["mots denses, 1 000 tours", [file(`for i in {1..1000}; do\n${`: ${"a ".repeat(2000)}\n`.repeat(20)}done`)], "bash scripts/f.sh", READING],
 ]) {
   test(`un long script finit en moins de 3 secondes : ${title}`, () => {
