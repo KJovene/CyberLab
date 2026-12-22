@@ -1,11 +1,10 @@
-use std::vec::IntoIter;
-
 use super::ast::{
     Assignment, Command, Connector, Descriptor, ForLoop, ListItem, Pipeline, Redirect,
     RedirectKind, Script, SimpleCommand, Word, is_name,
 };
 use super::error::SyntaxError;
-use super::lexer::{Operator, RedirectOperator, Token, TokenKind};
+use super::lexer::{Operator, RedirectOperator, TokenKind};
+use super::tokens::Tokens;
 
 /// Boucles `for` ouvertes les unes dans les autres : leur analyse et leur exécution sont récursives.
 pub(super) const MAX_LOOP_NESTING: usize = 32;
@@ -18,8 +17,8 @@ const UNSUPPORTED_KEYWORDS: [&str; 18] = [
 
 /// Construit l'arbre d'une suite de jetons, lus de gauche à droite.
 #[derive(Debug)]
-pub(super) struct Parser {
-    tokens: IntoIter<Token>,
+pub(super) struct Parser<'t> {
+    tokens: Tokens<'t>,
     /// Boucles `for` ouvertes autour de la position courante.
     open_loops: usize,
     /// Ligne d'une erreur à la fin du texte.
@@ -36,10 +35,10 @@ pub(super) struct ScriptLine {
     pub(super) is_terminated: bool,
 }
 
-impl Parser {
-    pub(super) fn new(tokens: Vec<Token>, end_line: u64) -> Self {
+impl<'t> Parser<'t> {
+    pub(super) fn new(tokens: Tokens<'t>, end_line: u64) -> Self {
         Self {
-            tokens: tokens.into_iter(),
+            tokens,
             open_loops: 0,
             end_line,
             refused_keyword: None,
@@ -48,8 +47,13 @@ impl Parser {
 
     /// Ligne du jeton courant, ou de la fin du texte. Après une erreur : celle que bash affiche.
     pub(super) fn line(&self) -> u64 {
-        let current = self.tokens.as_slice().first().map(|token| token.line);
+        let current = self.tokens.first().map(|token| token.line);
         self.refused_keyword.or(current).unwrap_or(self.end_line)
+    }
+
+    /// Jetons qui restent à analyser.
+    pub(super) fn tokens(&mut self) -> &mut Tokens<'t> {
+        &mut self.tokens
     }
 
     pub(super) fn is_at_end(&self) -> bool {
@@ -152,7 +156,7 @@ impl Parser {
                 Some(keyword) if UNSUPPORTED_KEYWORDS.contains(&keyword) => {
                     let error = SyntaxError::UnsupportedKeyword(word.raw().to_owned());
                     self.refused_keyword = Some(self.line());
-                    self.tokens.next();
+                    self.tokens.take();
                     Err(error)
                 }
                 _ => self.simple_command().map(Command::Simple),
@@ -193,7 +197,7 @@ impl Parser {
         let is_name_alone = command.words.len() == 1
             && command.assignments.is_empty()
             && command.redirects.is_empty();
-        let next = self.tokens.as_slice().get(1).map(|token| &token.kind);
+        let next = self.tokens.second().map(|token| &token.kind);
         if is_name_alone && next == Some(&TokenKind::Operator(Operator::CloseParenthesis)) {
             SyntaxError::Function
         } else {
@@ -207,7 +211,7 @@ impl Parser {
             return Err(SyntaxError::TooManyLoops(MAX_LOOP_NESTING));
         }
         let line = self.line();
-        self.tokens.next();
+        self.tokens.take();
         let name = self.loop_name()?;
         self.skip_new_lines();
         let items = self.loop_items()?;
@@ -244,7 +248,7 @@ impl Parser {
         };
         let name = word.literal_text().filter(|name| is_name(name));
         let name = name.ok_or_else(|| SyntaxError::InvalidIdentifier(word.raw().to_owned()))?;
-        self.tokens.next();
+        self.tokens.take();
         Ok(name)
     }
 
@@ -254,7 +258,7 @@ impl Parser {
             self.take_operator(Operator::Semicolon);
             return Ok(None);
         }
-        self.tokens.next();
+        self.tokens.take();
         let items = std::iter::from_fn(|| self.take_word()).collect();
         if self.take_operator(Operator::Semicolon) || self.take_operator(Operator::NewLine) {
             Ok(Some(items))
@@ -271,21 +275,21 @@ impl Parser {
         else {
             return Ok(None);
         };
-        self.tokens.next();
+        self.tokens.take();
         let target = self.take_word().ok_or_else(|| self.word_expected())?;
         let kind = redirect_kind(operator, descriptor)?;
         Ok(Some(Redirect { kind, target }))
     }
 
     fn peek(&self) -> Option<&TokenKind> {
-        self.tokens.as_slice().first().map(|token| &token.kind)
+        self.tokens.first().map(|token| &token.kind)
     }
 
     fn take_word(&mut self) -> Option<Word> {
         if !matches!(self.peek(), Some(TokenKind::Word(_))) {
             return None;
         }
-        match self.tokens.next()?.kind {
+        match self.tokens.take()?.kind {
             TokenKind::Word(word) => Some(word),
             _ => None,
         }
@@ -298,7 +302,7 @@ impl Parser {
     fn take_operator(&mut self, operator: Operator) -> bool {
         let is_next = self.is_at_operator(operator);
         if is_next {
-            self.tokens.next();
+            self.tokens.take();
         }
         is_next
     }
@@ -321,7 +325,7 @@ impl Parser {
         if !self.is_at_keyword(keyword) {
             return Err(self.unexpected());
         }
-        self.tokens.next();
+        self.tokens.take();
         Ok(())
     }
 

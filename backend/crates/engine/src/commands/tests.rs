@@ -121,6 +121,25 @@ mod launching {
         assert_eq!(terminal().print("lance cat --help"), format!("[{help}]"));
     }
 
+    /// `--` compte comme un argument : le texte de `-c` n'est réclamé que s'il est seul.
+    #[test]
+    fn un_script_lance_par_une_autre_commande_n_est_pas_simule() {
+        let indirect = |example: &str| {
+            format!(
+                "(CyberLab) un script lancé par un autre programme (sudo, xargs, find -exec, env) n'est pas simulé : tape « {example} » directement."
+            )
+        };
+        let no_text = "bash: -c: option requires an argument".to_owned();
+        for (line, expected) in [
+            ("lance bash -c", (no_text, 2)),
+            ("lance bash -- -c", (indirect("bash -c …"), 126)),
+            ("lance bash -c :", (indirect("bash -c …"), 126)),
+            ("lance sh -- f", (indirect("sh fichier"), 126)),
+        ] {
+            assert_eq!(terminal().fail(line), expected, "{line}");
+        }
+    }
+
     #[test]
     fn une_commande_inconnue_est_signalee_a_celle_qui_la_lance() {
         let mut terminal = terminal();

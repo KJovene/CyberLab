@@ -5,6 +5,7 @@ use super::fields::Separators;
 use super::removal::PatternWork;
 use crate::limits::LimitExceeded;
 use crate::shell::SharedText;
+use crate::shell::reading_work::ReadingWork;
 use crate::shell::stop::Stop;
 use crate::vfs::{Credentials, Vfs};
 
@@ -98,11 +99,12 @@ impl Production {
     }
 }
 
-/// Ce qu'une ligne tapée a déjà coûté en calculs et en motifs, toutes commandes comprises.
+/// Ce qu'une ligne tapée a déjà coûté en calculs, en motifs et en lecture, toutes commandes comprises.
 #[derive(Debug, Default)]
 pub(crate) struct ExpansionWork {
     pub(super) arithmetic: ArithmeticWork,
     pub(super) patterns: PatternWork,
+    pub(in crate::shell) reading: ReadingWork,
     /// Derniers séparateurs lus dans `IFS` : une boucle ne les relit pas à chaque mot.
     pub(super) separators: Option<Rc<Separators>>,
 }

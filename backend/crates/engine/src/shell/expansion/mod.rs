@@ -42,7 +42,8 @@ pub(crate) fn expand_words(
 ) -> Result<Vec<String>, Stop> {
     let mut expanded = Vec::new();
     for word in words {
-        for pieces in braces::expand(Piece::read_all(word.segments()), scope)? {
+        let pieces = Piece::read_all(word.segments(), &mut scope.work().reading)?;
+        for pieces in braces::expand(pieces, scope)? {
             let pieces = tilde::expand(pieces, scope);
             for field in Expander::new(scope).split(pieces)? {
                 if expanded.len() % WORDS_PER_CHECK == WORDS_PER_CHECK - 1 {
@@ -80,7 +81,7 @@ pub(crate) fn expand_assignment(
     assignment: &Assignment,
     scope: &mut dyn ExpansionScope,
 ) -> Result<String, Stop> {
-    let pieces = Piece::read_all(&assignment.value);
+    let pieces = Piece::read_all(&assignment.value, &mut scope.work().reading)?;
     let pieces = tilde::expand_assignment(pieces, scope);
     Expander::new(scope).join(pieces)
 }

@@ -11,6 +11,7 @@ mod script_reader;
 mod segments;
 #[cfg(test)]
 mod tests;
+mod tokens;
 
 pub(crate) use ast::{
     Assignment, Command, Connector, Descriptor, Expansion, ForLoop, Pipeline, QuotedPart, Redirect,
@@ -21,27 +22,35 @@ pub(crate) use escapes::EscapeStyle;
 pub(crate) use script_reader::{ScriptError, ScriptReader};
 pub(crate) use segments::parse_operand;
 
-use lexer::{Lexed, Operator, TokenKind};
+use lexer::{Operator, TokenKind};
 use parser::Parser;
+use tokens::Tokens;
 
 /// Analyse une ligne tapée, ou le texte d'un `$(…)`, en entier avant toute exécution.
 pub(crate) fn parse(text: &str) -> Result<Script, SyntaxError> {
-    let lexed = Lexed::read(text);
-    if let Some((error, _)) = lexed.failure {
-        return Err(error);
+    let mut work = 0;
+    parse_counting(text, &mut work)
+}
+
+/// Comme `parse`, en ajoutant à `work` le travail de lecture : un script peut répéter un très long `$(…)`.
+pub(crate) fn parse_counting(text: &str, work: &mut u64) -> Result<Script, SyntaxError> {
+    let mut tokens = Tokens::read_all(text);
+    *work += tokens.take_work();
+    if let Some((error, _)) = tokens.failure() {
+        return Err(error.clone());
     }
     // Les erreurs d'une ligne tapée ne sont pas numérotées.
-    Parser::new(lexed.tokens, 1).script()
+    Parser::new(tokens, 1).script()
 }
 
 /// Dernier mot ou opérateur d'une ligne, tel qu'écrit : `!$` de l'historique. `None` pour un texte illisible ou
 /// sans aucun mot.
 pub(crate) fn last_token(text: &str) -> Option<String> {
-    let lexed = Lexed::read(text);
-    if lexed.failure.is_some() {
+    let tokens = Tokens::read_all(text);
+    if tokens.failure().is_some() {
         return None;
     }
-    match &lexed.tokens.last()?.kind {
+    match &tokens.last()?.kind {
         TokenKind::Operator(Operator::NewLine) => Some(String::new()),
         kind => Some(kind.to_string()),
     }

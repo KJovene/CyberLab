@@ -10,8 +10,9 @@ use super::removal::Removal;
 use super::scope::ExpansionScope;
 use super::tilde;
 use crate::shell::SharedText;
+use crate::shell::reading_work::cost_of_text;
 use crate::shell::stop::Stop;
-use crate::shell::syntax::{Expansion, SyntaxError, is_name, parse_operand};
+use crate::shell::syntax::{Expansion, is_name, parse_operand};
 
 /// Séparateurs quand `IFS` n'est pas définie.
 const DEFAULT_SEPARATORS: &str = " \t\n";
@@ -120,7 +121,7 @@ impl<'s> Expander<'s> {
                 self.add_value(&output, is_quoted)
             }
             Expansion::Arithmetic(text) => {
-                let pieces = operand(&text, true)?;
+                let pieces = self.operand(&text, true)?;
                 self.expand_apart(pieces, Operand::Expression { is_quoted });
                 Ok(())
             }
@@ -150,7 +151,7 @@ impl<'s> Expander<'s> {
                 match (test, is_missing) {
                     (Test::Alternative, true) => Ok(()),
                     (Test::Default, true) | (Test::Alternative, false) => {
-                        let pieces = tilde::expand(operand(word, is_quoted)?, self.scope);
+                        let pieces = tilde::expand(self.operand(word, is_quoted)?, self.scope);
                         self.schedule(pieces, true);
                         Ok(())
                     }
@@ -161,7 +162,7 @@ impl<'s> Expander<'s> {
             }
             Operation::Remove { removal, pattern } => {
                 let value = value_of(name, self.scope)?.unwrap_or_default();
-                let pieces = operand(pattern, false)?;
+                let pieces = self.operand(pattern, false)?;
                 self.expand_apart(
                     pieces,
                     Operand::Pattern {
@@ -180,7 +181,7 @@ impl<'s> Expander<'s> {
             let message = format!("bash: ${name}: cannot assign in this way");
             return Err(Stop::expansion(message));
         }
-        let pieces = tilde::expand(operand(word, is_quoted)?, self.scope);
+        let pieces = tilde::expand(self.operand(word, is_quoted)?, self.scope);
         let name = name.to_owned();
         self.expand_apart(pieces, Operand::Assigned { name, is_quoted });
         Ok(())
@@ -190,10 +191,17 @@ impl<'s> Expander<'s> {
         if word.is_empty() {
             return Err(missing(name, "parameter null or not set"));
         }
-        let pieces = tilde::expand(operand(word, is_quoted)?, self.scope);
+        let pieces = tilde::expand(self.operand(word, is_quoted)?, self.scope);
         let name = name.to_owned();
         self.expand_apart(pieces, Operand::Message { name });
         Ok(())
+    }
+
+    /// Morceaux de l'opérande d'un `${…}` ou d'un `$((…))`.
+    fn operand(&mut self, text: &str, is_quoted: bool) -> Result<Vec<Piece>, Stop> {
+        let work = &mut self.scope.work().reading;
+        work.add(cost_of_text(text))?;
+        Ok(Piece::read_all(&parse_operand(text, is_quoted)?, work)?)
     }
 
     /// Développe des morceaux hors du mot en cours, puis `then` en fait une valeur.
@@ -308,11 +316,6 @@ impl<'s> Expander<'s> {
             _ => Rc::clone(known.insert(Rc::new(Separators::new(written)))),
         }
     }
-}
-
-/// Morceaux de l'opérande d'un `${…}` ou d'un `$((…))`.
-fn operand(text: &str, is_quoted: bool) -> Result<Vec<Piece>, SyntaxError> {
-    parse_operand(text, is_quoted).map(|segments| Piece::read_all(&segments))
 }
 
 fn missing(name: &str, message: &str) -> Stop {

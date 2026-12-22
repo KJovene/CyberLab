@@ -166,7 +166,8 @@ impl Command for Bash {
         };
         Ok(match arguments {
             [] => CommandResult::failure(interactive_shell(name), 2),
-            [first] if first == "-c" => {
+            // Le compte des arguments comprend le `--`.
+            [first] if is_option && first == "-c" => {
                 CommandResult::failure(format!("{name}: -c: option requires an argument"), 2)
             }
             [first, ..] if first == "-c" => indirect_script(&format!("{name} -c …")),

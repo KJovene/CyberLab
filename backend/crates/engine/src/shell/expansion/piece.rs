@@ -1,3 +1,5 @@
+use crate::limits::LimitExceeded;
+use crate::shell::reading_work::ReadingWork;
 use crate::shell::syntax::{Expansion, QuotedPart, Segment};
 
 /// Morceau d'un mot, guillemets retirés.
@@ -14,7 +16,11 @@ pub(super) enum Piece {
 }
 
 impl Piece {
-    pub(super) fn read_all(segments: &[Segment]) -> Vec<Self> {
+    /// Morceaux d'un mot, relus à chaque fois qu'il est développé.
+    pub(super) fn read_all(
+        segments: &[Segment],
+        work: &mut ReadingWork,
+    ) -> Result<Vec<Self>, LimitExceeded> {
         let mut pieces = Vec::with_capacity(segments.len());
         for segment in segments {
             match segment {
@@ -30,7 +36,8 @@ impl Piece {
                 }),
             }
         }
-        pieces
+        work.add(1 + pieces.len() as u64)?;
+        Ok(pieces)
     }
 
     fn quoted(part: &QuotedPart) -> Self {

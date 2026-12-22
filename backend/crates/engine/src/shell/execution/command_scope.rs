@@ -8,7 +8,7 @@ use crate::shell::expansion::{
 };
 use crate::shell::session::{SavedVariable, ShellState};
 use crate::shell::stop::Stop;
-use crate::shell::syntax::{Assignment, parse};
+use crate::shell::syntax::{Assignment, parse_counting};
 use crate::text::cut;
 use crate::vfs::{Credentials, Vfs};
 
@@ -129,7 +129,10 @@ impl ExpansionScope for CommandScope<'_, '_> {
 
     fn substitute(&mut self, source: &str) -> Result<String, Stop> {
         let place = self.place.in_substitution()?;
-        let script = parse(source)?;
+        let mut work = 0;
+        let script = parse_counting(source, &mut work);
+        self.line.expansion_work.reading.add(work)?;
+        let script = script?;
         let place = place.nested()?;
         let capture = Capture::default();
         let streams = Streams {

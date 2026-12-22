@@ -164,6 +164,15 @@ impl Word {
         &self.segments
     }
 
+    /// Morceaux du mot, ceux des guillemets doubles compris.
+    pub(super) fn piece_count(&self) -> u64 {
+        let count = |segment: &Segment| match segment {
+            Segment::DoubleQuoted(parts) => 1 + parts.len() as u64,
+            Segment::Literal(_) | Segment::Protected(_) | Segment::Expansion(_) => 1,
+        };
+        self.segments.iter().map(count).sum()
+    }
+
     /// Texte sans ses guillemets, ou `None` s'il dépend d'un développement `$…`.
     pub(crate) fn literal_text(&self) -> Option<String> {
         let mut text = String::new();

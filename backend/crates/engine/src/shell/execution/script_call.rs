@@ -10,6 +10,7 @@ pub(super) enum ScriptCall<'c> {
     },
     /// `bash -c texte nom argument…`
     Text {
+        program: &'c str,
         text: &'c str,
         zero: &'c str,
         arguments: &'c [String],
@@ -57,11 +58,13 @@ impl<'c> ScriptCall<'c> {
                     arguments: rest,
                 }),
                 ("-c", [text]) => Some(Self::Text {
+                    program: name,
                     text,
                     zero: name,
                     arguments: &[],
                 }),
                 ("-c", [text, zero, arguments @ ..]) => Some(Self::Text {
+                    program: name,
                     text,
                     zero,
                     arguments,

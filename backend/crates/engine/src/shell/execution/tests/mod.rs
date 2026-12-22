@@ -5,6 +5,7 @@ mod expansion;
 mod limits;
 mod lists;
 mod redirections;
+mod script_reading;
 mod scripts;
 
 use crate::shell::ExecOutput;

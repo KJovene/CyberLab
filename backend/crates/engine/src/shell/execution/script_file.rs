@@ -8,6 +8,7 @@ use crate::shell::stop::Stop;
 use crate::text::{cut, is_white_space};
 use crate::vfs::{NodeKind, Vfs, VfsError};
 
+/// Caractères d'un script, qu'il vienne d'un fichier, de `-c` ou de l'entrée standard.
 const MAX_LENGTH: u64 = 100_000;
 /// Début d'un programme compilé.
 const ELF_SIGNATURE: &str = "\u{7f}ELF";
@@ -118,8 +119,8 @@ impl Line<'_> {
         if text.contains('\0') || text.starts_with(ELF_SIGNATURE) {
             return Ok(Err(Unreadable::Binary { is_executed }));
         }
-        if cut(text, MAX_LENGTH).is_some() {
-            return Ok(Err(Unreadable::TooLong));
+        if let Err(error) = check_length(text) {
+            return Ok(Err(error));
         }
         let text = text.to_owned();
         let units = 1 + text.chars().count() as u64 / CHARACTERS_PER_UNIT;
@@ -132,6 +133,14 @@ impl Line<'_> {
             return Err(Stop::WorkExhausted);
         }
         Ok(Ok(ScriptFile { path, text }))
+    }
+}
+
+/// Refuse un texte trop long pour être un script.
+pub(super) fn check_length(text: &str) -> Result<(), Unreadable> {
+    match cut(text, MAX_LENGTH) {
+        Some(_) => Err(Unreadable::TooLong),
+        None => Ok(()),
     }
 }
 

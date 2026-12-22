@@ -5,7 +5,7 @@ use super::line::Line;
 use super::place::Place;
 use super::redirection::Redirected;
 use super::script_call::ScriptCall;
-use super::script_file::{ScriptFile, Unreadable};
+use super::script_file::{ScriptFile, Unreadable, check_length};
 use super::script_frame::{ScriptFrame, short_name};
 use super::stream::Streams;
 use crate::commands::{CHARACTERS_PER_UNIT, interactive_shell, missing_file};
@@ -57,7 +57,7 @@ pub(super) struct Launch<'c> {
 
 /// Texte d'un script, prêt à être exécuté.
 struct ScriptText<'c> {
-    text: String,
+    text: &'c str,
     /// Nom dans ses messages, s'ils en ont un.
     name: Option<&'c str>,
     /// Début de ses erreurs de syntaxe.
@@ -91,7 +91,11 @@ impl Line<'_> {
                 if launch.is_stdin_terminal {
                     return Ok(self.refuse(&interactive_shell(program), 2, launch));
                 }
-                let text = launch.stdin.to_owned();
+                let text = launch.stdin;
+                if let Err(error) = check_length(text) {
+                    let source = format!("{program}: entrée standard");
+                    return Ok(self.refuse_text(&source, error, launch));
+                }
                 // Le script lui-même a tout lu : ses commandes n'ont plus d'entrée.
                 let launch = Launch {
                     stdin: "",
@@ -101,12 +105,16 @@ impl Line<'_> {
                 self.run_child(text, program, arguments, shell, launch)
             }
             ScriptCall::Text {
+                program,
                 text,
                 zero,
                 arguments,
             } => {
+                if let Err(error) = check_length(text) {
+                    return Ok(self.refuse_text(&format!("{program}: -c"), error, launch));
+                }
                 launch.place.check_script_depth()?;
-                self.run_child(text.to_owned(), zero, arguments, shell, launch)
+                self.run_child(text, zero, arguments, shell, launch)
             }
             ScriptCall::File {
                 program,
@@ -117,13 +125,11 @@ impl Line<'_> {
                 let script = match self.read_script(file, is_executed, shell)? {
                     Ok(script) => script,
                     Err(error) => {
-                        let message = format!("{}: {file}: {error}", program.unwrap_or("bash"));
-                        // `bash f` : le message vient du nouveau bash, pas du script qui le lance.
-                        if !is_executed {
-                            self.report_as_is(&message, &launch.redirected.stderr);
-                            return Ok(error.status());
-                        }
-                        return Ok(self.refuse(&message, error.status(), launch));
+                        return Ok(if let Some(program) = program {
+                            self.refuse_text(&format!("{program}: {file}"), error, launch)
+                        } else {
+                            self.refuse(&format!("bash: {file}: {error}"), error.status(), launch)
+                        });
                     }
                 };
                 if is_executed && let Err(message) = script.check_interpreter(file) {
@@ -132,7 +138,7 @@ impl Line<'_> {
                 launch.place.check_script_depth()?;
                 let ScriptFile { path, text } = script;
                 self.between_marks(path, shell, launch.place, |line, shell| {
-                    line.run_child(text, file, arguments, shell, launch)
+                    line.run_child(&text, file, arguments, shell, launch)
                 })
             }
             ScriptCall::Source { command, arguments } => {
@@ -172,7 +178,7 @@ impl Line<'_> {
         let name = place.is_in_script().then_some(file.as_str());
         let prompt_name = format!("bash: {}", short_name(file));
         let script_text = ScriptText {
-            text: script.text,
+            text: &script.text,
             name,
             syntax_name: name.unwrap_or(&prompt_name),
             parameters: own_parameters.as_ref().unwrap_or(place.parameters()),
@@ -186,7 +192,7 @@ impl Line<'_> {
     /// Exécute un script dans un shell fils, dont rien ne ressort que sa sortie et son code.
     fn run_child(
         &mut self,
-        text: String,
+        text: &str,
         name: &str,
         arguments: &[String],
         shell: &ShellState,
@@ -268,7 +274,13 @@ impl Line<'_> {
             stderr: stderr.clone(),
         };
         let mut status = 0;
-        for line in ScriptReader::new(script.text) {
+        let mut reader = ScriptReader::new(script.text);
+        loop {
+            let line = reader.next();
+            self.expansion_work.reading.add(reader.take_work())?;
+            let Some(line) = line else {
+                return Ok(status);
+            };
             let line = match line {
                 Ok(line) => line,
                 Err(error) => {
@@ -291,7 +303,13 @@ impl Line<'_> {
             streams = streams.after_reading();
             self.check_progress()?;
         }
-        Ok(status)
+    }
+
+    /// Refus du nouveau bash lui-même, et non du script qui le lance. `source` : ce qu'il devait lire.
+    fn refuse_text(&mut self, source: &str, error: Unreadable, launch: Launch<'_>) -> u8 {
+        let message = format!("{source}: {error}");
+        self.report_as_is(&message, &launch.redirected.stderr);
+        error.status()
     }
 
     /// Affiche pourquoi un script n'est pas lancé, et rend son code.

@@ -7,6 +7,7 @@ mod expansion;
 mod history;
 mod interpreter;
 mod output;
+mod reading_work;
 mod session;
 mod shared_text;
 mod stop;

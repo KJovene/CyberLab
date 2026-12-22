@@ -5,9 +5,10 @@ use super::ast::{
     SimpleCommand, Word, is_name,
 };
 use super::error::SyntaxError;
-use super::lexer::{Lexed, Operator, TokenKind};
+use super::lexer::{Operator, TokenKind};
 use super::nesting::MAX_NESTING;
 use super::parser::MAX_LOOP_NESTING;
+use super::tokens::Tokens;
 use super::{ScriptReader, last_token, parse, parse_operand};
 use crate::testing::on_small_stack;
 
@@ -72,9 +73,9 @@ mod tokens {
 
     /// Forme courte : les opérateurs sont précédés de `op:`, les redirections de `r:`.
     fn shape(text: &str) -> Vec<String> {
-        let lexed = Lexed::read(text);
-        assert_eq!(lexed.failure, None, "{text}");
-        let kinds = lexed.tokens.iter().map(|token| &token.kind);
+        let tokens = Tokens::read_all(text);
+        assert_eq!(tokens.failure(), None, "{text}");
+        let kinds = tokens.into_iter().map(|token| &token.kind);
         kinds
             .map(|kind| match kind {
                 TokenKind::Word(word) => word.raw().to_owned(),
@@ -243,10 +244,9 @@ mod tokens {
 
     #[test]
     fn lignes_des_jetons_et_du_mot_illisible() {
-        let lexed = Lexed::read("a b\n# commentaire\nc \\\n d; e\n\"x");
-        let lines: Vec<String> = lexed
-            .tokens
-            .iter()
+        let tokens = Tokens::read_all("a b\n# commentaire\nc \\\n d; e\n\"x");
+        let lines: Vec<String> = tokens
+            .into_iter()
             .map(|token| format!("{}@{}", token.kind, token.line))
             .collect();
         assert_eq!(
@@ -263,7 +263,7 @@ mod tokens {
                 "newline@4"
             ]
         );
-        assert_eq!(lexed.failure, Some((SyntaxError::Unclosed('"'), 5)));
+        assert_eq!(tokens.failure(), Some(&(SyntaxError::Unclosed('"'), 5)));
     }
 
     #[test]
@@ -273,8 +273,9 @@ mod tokens {
         assert_eq!(last_token("ls\n").as_deref(), Some(""));
         assert_eq!(last_token("ls 'a"), None);
         assert_eq!(last_token("# rien"), None);
-        let kind = &Lexed::read(";").tokens[0].kind;
-        assert_eq!(kind, &TokenKind::Operator(Operator::Semicolon));
+        let tokens = Tokens::read_all(";");
+        let kind = tokens.first().map(|token| &token.kind);
+        assert_eq!(kind, Some(&TokenKind::Operator(Operator::Semicolon)));
     }
 }
 
@@ -657,7 +658,7 @@ mod script_reading {
                 format!("line {line}: {error}{near}")
             }
         };
-        ScriptReader::new(text.to_owned()).map(describe).collect()
+        ScriptReader::new(text).map(describe).collect()
     }
 
     #[test]
@@ -668,6 +669,32 @@ mod script_reading {
         );
         assert_eq!(steps(""), [""; 0]);
         assert_eq!(steps("a;"), ["1 a"]);
+    }
+
+    /// Travail de chaque étape : tout le texte est parcouru une fois, ses jetons seulement quand leur ligne vient.
+    #[test]
+    fn le_texte_est_decoupe_au_fur_et_a_mesure() {
+        let costs = |text: &str| {
+            let mut reader = ScriptReader::new(text);
+            let mut costs = Vec::new();
+            while reader.next().is_some() {
+                costs.push(reader.take_work());
+            }
+            costs
+        };
+        let dense = ":\n".repeat(32_000);
+        // Une ligne : un mot (2 unités) et son retour (1).
+        let steps = costs(&dense);
+        assert_eq!(steps.len(), 32_000);
+        assert!(steps[1..].iter().all(|work| *work <= 3));
+        assert_eq!(steps.iter().sum::<u64>(), 1_000 + 32_000 * 3);
+        // Une erreur ne fait pas lire la suite : le parcours du texte, et trois jetons.
+        assert_eq!(costs(&format!(")\n{dense}")), [1_001 + 2]);
+        // Un mot jamais fermé coûte les morceaux qu'il a pu donner.
+        let text = format!("\"{}", "$a\n$".repeat(1_600));
+        assert_eq!(costs(&text), [101 + 3_200]);
+        // Les morceaux d'un mot comptent, ceux des guillemets doubles compris.
+        assert_eq!(costs("$a'b'\"$c d\""), [1 + 1 + 5]);
     }
 
     #[test]
@@ -829,7 +856,7 @@ mod limits {
         let _ = parse(text);
         let _ = parse_operand(text, true);
         let _ = parse_operand(text, false);
-        let _ = ScriptReader::new(text.to_owned()).count();
+        let _ = ScriptReader::new(text).count();
     }
 
     /// Un script de la taille maximale est accepté ou refusé, jamais fatal.

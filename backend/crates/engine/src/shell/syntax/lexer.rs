@@ -51,6 +51,8 @@ const OPERATORS: [(&str, Operator); 10] = [
     (")", Operator::CloseParenthesis),
     ("\n", Operator::NewLine),
 ];
+/// Premiers caractères des opérateurs et des redirections.
+const SYMBOL_STARTS: [char; 8] = [';', '&', '|', '(', ')', '\n', '<', '>'];
 const REDIRECT_OPERATORS: [(&str, RedirectOperator); 11] = [
     ("&>>", RedirectOperator::AppendOutputAndErrors),
     ("&>", RedirectOperator::OutputAndErrors),
@@ -119,34 +121,19 @@ pub(super) struct Token {
     pub(super) line: u64,
 }
 
-/// Jetons d'un texte, jusqu'à sa fin ou jusqu'au premier mot illisible.
-#[derive(Debug)]
-pub(super) struct Lexed {
-    pub(super) tokens: Vec<Token>,
-    /// Ce qui a arrêté la lecture, et la ligne où commence le mot fautif.
-    pub(super) failure: Option<(SyntaxError, u64)>,
-}
-
-impl Lexed {
-    pub(super) fn read(text: &str) -> Self {
-        let mut lexer = Lexer {
-            cursor: Cursor::new(text),
-            line: 1,
-            counted: 0,
-        };
-        let mut tokens = Vec::new();
-        let failure = loop {
-            match lexer.next_token() {
-                Ok(Some(token)) => tokens.push(token),
-                Ok(None) => break None,
-                Err(error) => break Some((error, lexer.line)),
-            }
-        };
-        Self { tokens, failure }
+impl Token {
+    /// Travail de sa lecture et de son analyse : une unité, et une par morceau de mot.
+    pub(super) fn work(&self) -> u64 {
+        match &self.kind {
+            TokenKind::Word(word) => 1 + word.piece_count(),
+            TokenKind::Operator(_) | TokenKind::Redirect { .. } => 1,
+        }
     }
 }
 
-struct Lexer<'a> {
+/// Lit les jetons d'un texte, de gauche à droite.
+#[derive(Debug)]
+pub(super) struct Lexer<'a> {
     cursor: Cursor<'a>,
     /// Ligne du dernier jeton commencé.
     line: u64,
@@ -154,8 +141,27 @@ struct Lexer<'a> {
     counted: usize,
 }
 
-impl Lexer<'_> {
-    fn next_token(&mut self) -> Result<Option<Token>, SyntaxError> {
+impl<'a> Lexer<'a> {
+    pub(super) fn new(text: &'a str) -> Self {
+        Self {
+            cursor: Cursor::new(text),
+            line: 1,
+            counted: 0,
+        }
+    }
+
+    /// Position en octets.
+    pub(super) fn position(&self) -> usize {
+        self.cursor.position()
+    }
+
+    /// Ligne du dernier jeton commencé, illisible ou non.
+    pub(super) fn line(&self) -> u64 {
+        self.line
+    }
+
+    /// Jeton suivant ; `None` à la fin du texte. Rien ne se lit après un mot illisible.
+    pub(super) fn next_token(&mut self) -> Result<Option<Token>, SyntaxError> {
         self.skip_blanks();
         if self.cursor.peek().is_none() {
             return Ok(None);
@@ -178,6 +184,10 @@ impl Lexer<'_> {
     }
 
     fn take_symbol(&mut self) -> Option<Token> {
+        // La plupart des jetons sont des mots : les tables ne sont lues que pour les autres.
+        if !self.cursor.rest().starts_with(SYMBOL_STARTS) {
+            return None;
+        }
         self.take_redirect(None).or_else(|| {
             let operator = take_operator(&mut self.cursor, &OPERATORS)?;
             Some(self.token(TokenKind::Operator(operator)))

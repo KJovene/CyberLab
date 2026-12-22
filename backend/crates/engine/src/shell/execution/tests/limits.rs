@@ -127,9 +127,9 @@ fn un_decoupage_en_tres_nombreux_mots_s_arrete_a_la_limite() {
     quick(&mut terminal, line);
 }
 
-/// Pile du fil de ce test : sans optimisation, le cas le plus lourd en demande de 416 à 448 Kio ; celle
-/// du module WebAssembly est de 1 Mio, celle du fil où le serveur rejoue une partie de 2 Mio. Optimisé, il en demande bien moins : le test
-/// s'y fait avec 256 Kio (il en faut de 128 à 160), le quart de la pile du module WebAssembly.
+/// Pile du fil de ce test. Celle du module WebAssembly est de 1 Mio, celle du fil où le serveur rejoue une partie de
+/// 2 Mio. Sans optimisation, le cas le plus lourd en demande de 416 à 448 Kio. Optimisé, il en demande de 128 à 160 : le
+/// test s'y fait avec 256 Kio, le quart de la pile du module WebAssembly.
 const TEST_STACK: usize = if cfg!(debug_assertions) {
     1024 * 1024
 } else {

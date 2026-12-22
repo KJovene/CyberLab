@@ -41,6 +41,39 @@ test("des bash -c imbriqués s'arrêtent", () => {
   assert.ok(play([nested], 'bash -c "$X"').stderr.includes(SCRIPTS));
 });
 
+/** Une commande très courte par ligne, sur `length` caractères au plus. */
+const dense = (length) => "\n:".repeat(length / 2);
+/** Boucle qui n'exécute rien : seule sa lecture coûte. */
+const EMPTY_LOOP = `for i in; do${dense(99_970)}\ndone\n`;
+const READING = "travail de lecture des scripts d'une ligne limité à 4194304";
+const TOO_LONG = "(CyberLab) script trop long (100000 caractères au plus)";
+/** `M` vaut 983 040 caractères, `A` 65 536. */
+const LONG = { type: "cmd", line: `A=$'\\n:'; for i in {1..15}; do A=$A$A; done; M=${"$A".repeat(15)}` };
+const file = (content) => ({ type: "file-write", path: "f.sh", content });
+const export_ = (value) => ({ type: "cmd", line: `export X='bash -c "$X"'"${value}"` });
+const FROM_FILE = { type: "cmd", line: "X=$(cat scripts/f.sh)" };
+
+for (const [title, actions, line, expected] of [
+  ["bash -c imbriqués, texte de 1 Mo", [LONG, export_("$M")], 'bash -c "$X"', TOO_LONG],
+  ["bash -c imbriqués, texte de 64 Ko", [LONG, export_("$A")], 'bash -c "$X"', SCRIPTS],
+  ["bash -c répété, texte de 1 Mo", [LONG], 'for i in {1..100}; do bash -c ")$M"; done', TOO_LONG],
+  ["… | bash répété, texte de 1 Mo", [LONG], 'for i in {1..5}; do echo ")$M" | bash; done', TOO_LONG],
+  ["bash -c répété, texte dense", [file(EMPTY_LOOP), FROM_FILE], 'for i in {1..1000}; do bash -c "$X"; done', READING],
+  ["fichier dense de 100 Ko, 1 000 tours", [file(EMPTY_LOOP)], "for i in {1..1000}; do bash scripts/f.sh; done", READING],
+  ["$(…) dense, 1 000 tours", [file(`for i in {1..1000}; do : $(${EMPTY_LOOP.slice(0, -300)}\ndone); done`)], "bash scripts/f.sh", READING],
+  ["mots denses, 1 000 tours", [file(`for i in {1..1000}; do\n${`: ${"a ".repeat(2000)}\n`.repeat(20)}done`)], "bash scripts/f.sh", READING],
+]) {
+  test(`un long script finit en moins de 3 secondes : ${title}`, () => {
+    const session = GameSession.restore("initiation", "2026-12-08T13:32:00.000Z", actions);
+    const start = performance.now();
+    const { stderr } = session.execute(line);
+    const elapsed = performance.now() - start;
+    session.free();
+    assert.ok(stderr.includes(expected), stderr.slice(-300));
+    assert.ok(elapsed < 3000, `${Math.round(elapsed)} ms`);
+  });
+}
+
 test("des substitutions imbriquées s'arrêtent, sous 64 niveaux de boucles aussi", () => {
   const substitutions = (depth) => "$(echo ".repeat(depth) + "fond" + ")".repeat(depth);
   assert.equal(play([], `echo ${substitutions(8)}`).stdout, "fond\n");
