@@ -1,6 +1,6 @@
 use super::{CommandRegistry, CommandResult, launch};
 use crate::events::{EventLog, GameEvent};
-use crate::limits::{Budget, Interruption, LineWork};
+use crate::limits::{Budget, Interruption, LimitExceeded, LineWork};
 use crate::mission::{Game, Hint};
 use crate::services::{ConnectError, Connection};
 use crate::shell::{Environment, History, ShellState};
@@ -110,7 +110,7 @@ impl<'a> CommandContext<'a> {
         self.shell.environment()
     }
 
-    pub fn environment_mut(&mut self) -> &mut Environment {
+    pub fn environment_mut(&mut self) -> Result<&mut Environment, LimitExceeded> {
         self.shell.environment_mut()
     }
 

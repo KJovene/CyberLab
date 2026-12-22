@@ -55,7 +55,7 @@ impl Command for Export {
                 ));
                 continue;
             }
-            let environment = context.environment_mut();
+            let environment = context.environment_mut()?;
             if let Some(value) = assignment.strip_prefix('=') {
                 environment.set(name, value)?;
             } else if let Some(value) = assignment.strip_prefix("+=") {

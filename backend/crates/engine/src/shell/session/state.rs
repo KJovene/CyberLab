@@ -1,7 +1,8 @@
 use std::rc::Rc;
 
-use super::Environment;
+use super::{Environment, SavedVariable};
 use crate::events::{EventLog, GameEvent};
+use crate::limits::LimitExceeded;
 use crate::vfs::{Credentials, Vfs, VfsError};
 use crate::world::{HostId, World};
 
@@ -89,9 +90,17 @@ impl ShellState {
         &self.environment
     }
 
-    /// Les variables, recopiées d'abord si un autre shell les partage.
-    pub(crate) fn environment_mut(&mut self) -> &mut Environment {
-        Rc::make_mut(&mut self.environment)
+    /// Les variables, copiées d'abord si un shell qui attend les partage : c'est cette copie que la place peut refuser.
+    pub(crate) fn environment_mut(&mut self) -> Result<&mut Environment, LimitExceeded> {
+        if Rc::strong_count(&self.environment) > 1 {
+            self.environment.check_copy()?;
+        }
+        Ok(Rc::make_mut(&mut self.environment))
+    }
+
+    /// Remet une variable mise de côté dans les variables de ce shell.
+    pub(crate) fn restore(&mut self, saved: SavedVariable) {
+        Rc::make_mut(&mut self.environment).restore(saved);
     }
 
     /// `$?`

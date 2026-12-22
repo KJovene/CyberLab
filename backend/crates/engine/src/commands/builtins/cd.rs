@@ -49,7 +49,7 @@ impl Command for Cd {
             Err(error) => return Ok(refuse(&format!("{target}: {error}"))),
         };
         let previous = context.directory().to_owned();
-        let environment = context.environment_mut();
+        let environment = context.environment_mut()?;
         environment.set("OLDPWD", previous)?;
         environment.set("PWD", directory.as_str())?;
         let shown = if is_shown {

@@ -41,7 +41,7 @@ impl Command for Unset {
         let mut errors = Vec::new();
         for name in names {
             if is_name(name) {
-                context.environment_mut().unset(name);
+                context.environment_mut()?.unset(name);
             } else {
                 errors.push(format!("bash: unset: `{name}': not a valid identifier"));
             }

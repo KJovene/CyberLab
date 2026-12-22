@@ -43,7 +43,7 @@ impl Line<'_> {
         let mut status = 0;
         for item in items {
             self.count_iteration()?;
-            shell.environment_mut().set(&for_loop.name, item)?;
+            shell.environment_mut()?.set(&for_loop.name, item)?;
             status = self.run_list(shell, &for_loop.body, streams.clone(), place)?;
             streams = streams.after_reading();
             self.check_progress()?;

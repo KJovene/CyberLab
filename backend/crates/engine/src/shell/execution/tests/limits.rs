@@ -65,6 +65,25 @@ fn une_variable_qui_double_est_bornee_et_vite() {
     assert_eq!(output.stderr(), message);
 }
 
+/// Chaque maillon d'un tube garde ses variables tant que ce qu'il contient s'exécute.
+#[test]
+fn les_variables_des_sous_shells_imbriques_partagent_une_seule_place() {
+    let mut terminal = terminal();
+    terminal.run("Y=$(printf '%01000000d' 0)");
+    let nested = |levels: usize| {
+        let opening = "for i in 1; do X=$Y$i; ".repeat(levels);
+        format!("{opening}echo fond{}", "; done | cat".repeat(levels))
+    };
+    assert_eq!(terminal.print(&nested(12)), "fond\n");
+    let message = limit(
+        "nombre d'octets occupés par les variables",
+        16 * 1024 * 1024,
+    );
+    assert_eq!(terminal.run(&nested(20)).stderr(), message);
+    // L'une après l'autre, les mêmes copies tiennent.
+    assert_eq!(terminal.print(&nested(12)), "fond\n");
+}
+
 #[test]
 fn motifs_et_calculs_sont_bornes_et_vite() {
     let mut terminal = terminal();

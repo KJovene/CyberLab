@@ -6,7 +6,7 @@ mod state;
 mod tests;
 
 pub use environment::Environment;
-pub(crate) use environment::Variable;
+pub(crate) use environment::SavedVariable;
 pub(crate) use state::ShellState;
 
 use super::History;

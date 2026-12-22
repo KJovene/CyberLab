@@ -6,7 +6,7 @@ use crate::shell::SharedText;
 use crate::shell::expansion::{
     ExpansionScope, ExpansionWork, Parameters, Production, expand_assignment,
 };
-use crate::shell::session::{ShellState, Variable};
+use crate::shell::session::{SavedVariable, ShellState};
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Assignment, parse};
 use crate::text::cut;
@@ -26,7 +26,7 @@ pub(super) struct CommandScope<'c, 'l> {
 
 /// Variables à remettre après une commande précédée d'affectations.
 #[derive(Default)]
-pub(super) struct SavedVariables(Vec<(String, Variable)>);
+pub(super) struct SavedVariables(Vec<SavedVariable>);
 
 impl<'c, 'l> CommandScope<'c, 'l> {
     pub(super) fn new(
@@ -66,18 +66,17 @@ impl<'c, 'l> CommandScope<'c, 'l> {
             let name = &assignment.name;
             // `X=${X:=a} commande` : ce que le développement a affecté reste après la commande.
             let value = expand_assignment(assignment, self)?;
-            if !saved.0.iter().any(|(known, _)| known == name) {
-                let previous = self.shell.environment().variable(name);
-                saved.0.push((name.clone(), previous));
+            if !saved.0.iter().any(|known| known.name() == name) {
+                saved.0.push(self.shell.environment_mut()?.save(name)?);
             }
             self.set(assignment, value)?;
-            self.shell.environment_mut().export(name)?;
+            self.shell.environment_mut()?.export(name)?;
         }
         Ok(())
     }
 
     fn set(&mut self, assignment: &Assignment, value: String) -> Result<(), Stop> {
-        let environment = self.shell.environment_mut();
+        let environment = self.shell.environment_mut()?;
         if assignment.appends {
             environment.append(&assignment.name, &value)?;
         } else {
@@ -89,8 +88,8 @@ impl<'c, 'l> CommandScope<'c, 'l> {
 
 impl SavedVariables {
     pub(super) fn restore(self, shell: &mut ShellState) {
-        for (name, previous) in self.0 {
-            shell.environment_mut().restore(&name, previous);
+        for saved in self.0 {
+            shell.restore(saved);
         }
     }
 }
@@ -101,7 +100,7 @@ impl ExpansionScope for CommandScope<'_, '_> {
     }
 
     fn set_variable(&mut self, name: &str, value: SharedText) -> Result<(), Stop> {
-        Ok(self.shell.environment_mut().set(name, value)?)
+        Ok(self.shell.environment_mut()?.set(name, value)?)
     }
 
     fn parameters(&self) -> &Parameters {
