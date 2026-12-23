@@ -12,7 +12,10 @@ use crate::world::{Headers, HttpRequest, HttpResponse};
 
 const MAX_REDIRECTS: u32 = 50;
 /// Travail de décoder un champ d'un formulaire ou des paramètres d'une adresse, puis de le ranger.
-const FIELD_COST: u64 = 12;
+const FIELD_COST: u64 = 11;
+const UNNAMED_COST: u64 = 7;
+const SEPARATOR_COST: u64 = 1;
+const DECODED_COST: u64 = 2;
 const USER_AGENT: &str = "curl/7.88.1";
 
 /// Échange avec un serveur, redirections comprises.
@@ -213,22 +216,42 @@ fn query_of<'a>(address: &'a str, url: &Url) -> &'a str {
 fn cost_of_form(text: &str) -> u64 {
     let count = |wanted| cost::count(text, wanted);
     let decoded = if count(b'%') > 0 {
-        cost::read(decoded_length(text)) / 2
+        cost_of_decoding(text)
     } else {
         0
     };
-    9 * cost::scanned(text.len()) / 2 + count(b'&') * FIELD_COST + count(b'+') / 4 + decoded
+    9 * cost::scanned(text.len()) / 2 + cost_of_fields(text) + count(b'+') / 4 + decoded
 }
 
-/// Octets lus un à un pour décoder les `%XX` : un champ dont la première est fausse n'est pas décodé.
-fn decoded_length(text: &str) -> usize {
+/// Travail de garder les champs d'un formulaire. Rien n'est gardé d'un champ vide, et peu d'un champ sans nom.
+fn cost_of_fields(text: &str) -> u64 {
+    let (mut cost, mut is_start) = (0, true);
+    for byte in text.bytes() {
+        cost += match (byte, is_start) {
+            (b'&', _) => SEPARATOR_COST,
+            (b'=', true) => UNNAMED_COST,
+            (_, true) => FIELD_COST,
+            _ => 0,
+        };
+        is_start = byte == b'&';
+    }
+    cost
+}
+
+/// Travail de décoder les `%XX`, octet par octet : un champ dont la première est fausse n'est pas décodé.
+fn cost_of_decoding(text: &str) -> u64 {
     let is_decoded = |field: &&str| {
         field.split_once('%').is_some_and(|(_, after)| {
             let digits = after.as_bytes().first_chunk::<2>();
             digits.is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
         })
     };
-    text.split('&').filter(is_decoded).map(str::len).sum()
+    let (mut fields, mut length) = (0, 0);
+    for field in text.split('&').filter(is_decoded) {
+        fields += 1;
+        length += field.len();
+    }
+    cost::read(length) / 2 + fields * DECODED_COST
 }
 
 fn parse_url(address: &str, context: &mut CommandContext<'_>) -> Result<Url, TransferError> {
@@ -246,4 +269,25 @@ fn parse_url(address: &str, context: &mut CommandContext<'_>) -> Result<Url, Tra
         context.note_uncounted(cost::scanned(read));
         TransferError::BadUrl
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_champ_vide_ne_coute_pas_un_champ() {
+        assert_eq!(cost_of_fields(""), 0);
+        assert_eq!(cost_of_fields("a"), FIELD_COST);
+        assert_eq!(cost_of_fields("&&&&"), 4 * SEPARATOR_COST);
+        assert_eq!(
+            cost_of_fields("a=1&=2&&b"),
+            2 * FIELD_COST + UNNAMED_COST + 3 * SEPARATOR_COST
+        );
+        // Seul un champ dont le premier `%` est juste est décodé.
+        let undecoded = cost_of_decoding("a=%zz&b&%4");
+        let decoded = cost_of_decoding("a=%41&b&%4");
+        assert_eq!(undecoded, 0);
+        assert_eq!(decoded, cost::read(5) / 2 + DECODED_COST);
+    }
 }

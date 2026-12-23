@@ -64,12 +64,104 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Largeur de `printf` (`%-5s`) ou découpage selon un `IFS` qui contient un emoji | l'emoji compte pour deux | pour un | un emoji est un seul caractère |
 | Texte d'un signal qui ne tue jamais (`CHLD`, `CONT`, `STOP`, `TSTP`, `TTIN`, `TTOU`, `URG`, `WINCH`) | « Real-time signal -17 » | « Child exited », « Continued »… (textes de glibc) | ces signaux ne tuent pas : leur texte n'est jamais affiché |
 | Nom court (`comm`) d'une commande dont le premier mot contient un retour à la ligne, un retour chariot, U+2028 ou U+2029 avant un `/` | tout le mot, `/` compris | ce qui suit le dernier `/` | le `.` d'une expression régulière JavaScript s'arrête à ces caractères ; seul un maillon de tube vu par `ps` peut porter un tel nom |
-| `sudo`, `su`, `id`, `ps`, `kill` et `exit` répétés dans une ligne qui les fait lire plus de 128 Mi caractères : comptes, règles de sudo, processus et arguments. C'est environ 13 400 caractères pour chacune des 10 000 commandes d'un script | ce travail n'est pas compté : jusqu'à plusieurs minutes | la ligne s'arrête : « plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne ». Ce compte est à part : la limite de 100 000 de la référence n'avance pas, et une ligne qui l'a épuisée continue comme chez elle | moins de 3 secondes, au navigateur comme sur le serveur. Les comptes et les règles ne sont lus, et comptés, que s'ils ont changé : `sudo id`, `sudo -l` et `ps -u root` vont jusqu'aux 10 000 commandes même avec 1 000 comptes ou règles de plus, et jusqu'à 20 `sudo` imbriqués ; quarante s'arrêtent après environ 4 700 commandes. Dans la mission d'initiation, s'arrêtent avant : `ps aux` à partir de 50 shells ouverts, `ps -ef` de 61, `ps -u root` de 93, `ps` de 100 ; `sudo id` et `id root` si root est dans environ 460 groupes ; `sudo echo {1..218}` ; `sudo` ou `kill` avec un argument de 3 300 ou de 6 700 caractères ; une ligne qui réécrit à chaque tour, avant `sudo id`, `/etc/passwd` quand il y a 55 comptes et 55 groupes de plus (jusqu'à 1 000 comptes de plus sans leurs groupes, elle va jusqu'au bout), ou `/etc/sudoers` avec 65 règles de 47 caractères de plus |
-| Longs textes, nombreux mots et chemins démesurés traités encore et encore dans une ligne : développement, découpage, accolades, motifs, messages qui citent un argument, et arguments des commandes. Ce travail partage les 128 Mi caractères de la ligne précédente | ce travail n'est pas compté : jusqu'à 46 secondes | même arrêt, « plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne » ; la limite de 100 000 de la référence n'avance toujours pas | moins de 3 secondes, au navigateur comme sur le serveur. Le compte suit le temps que prend chaque travail, et un texte court ne coûte presque rien. Un script de 10 000 commandes va jusqu'au bout avec : une variable de 900 000 caractères, hors guillemets (`: $N`), affectée ou exportée ; sept groupes `{a,b}` collés, soit 128 mots par commande ; 1 400 mots tirés d'une variable (`: $L`) ; 100 000 décimales pour `printf %f`. Il s'arrête avant quand chaque commande a : plus de 1 448 mots tirés d'une variable (4 000 mots : 3 600 commandes), 300 mots d'une suite `{1..300}` (1 000 mots : 3 000 commandes) ou huit groupes `{a,b}` (7 700 commandes ; neuf : 3 800) ; un message d'erreur qui cite 450 000 caractères, ou 200 000 s'il est écrit dans un fichier (900 000 caractères : 5 000 et 2 300 commandes) ; un nom de commande de 490 000 caractères ; `${N%1*}` sur 490 000 caractères ; `type` d'un nom de 240 000 ; `echo -e` de 200 000 ; `export` seul avec 106 000 caractères exportés ; `test`, `umask` ou `printf %d` sur un nombre de 103 000 chiffres ; une adresse de `curl` de 39 000 caractères, ou de 330 champs `a&` ; une suite `{1..195}` donnée à `nmap`, `{1..250}` à `unset` ou `{1..175}` à `printf %s` |
-| Lecture de scripts et travail non compté des deux lignes précédentes, l'un et l'autre dans une même ligne | sans limite | la ligne s'arrête aussi quand la part dépensée de l'un, ajoutée à celle de l'autre, dépasse 125 % : même message | chacun dure déjà plus d'une seconde ; l'un après l'autre, ils dépasseraient trois secondes |
+| Travail que la référence ne compte pas : textes, mots, chemins, variables, messages, motifs, comptes, règles de sudo, processus… au-delà de 134 217 728 unités (128 Mi) pour une ligne tapée | sans limite : jusqu'à plusieurs minutes | la ligne s'arrête : « plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne ». Ce compte est à part : la limite de 100 000 de la référence n'avance pas, et une ligne qui l'a épuisée continue comme chez elle. Les formes concernées sont dans « Seuils du travail non compté » | aucune ligne ne doit bloquer la page 3 secondes |
+| Lecture de scripts et travail non compté des deux lignes précédentes, l'un et l'autre dans une même ligne | sans limite | la ligne s'arrête aussi quand la part dépensée de l'un, ajoutée à celle de l'autre, dépasse 125 % : même message | l'un après l'autre, ils dépasseraient 3 secondes |
 | Maillon de tube (`echo $X \| ps -ef`) ou commande qui ouvre un shell (`sudo -ssss…`), de plus de 4 096 caractères, dans la table des processus | gardé en entier | coupé à 4 096 caractères | dix mille `ps` pourraient le recopier ; chaque shell ouvert garde sa commande |
 | Numéro démesuré donné à `kill` (`kill 99999999999999999999999`) | `(1e+23)`, ou arrondi au-delà de 2^53 | les chiffres tapés, sans zéros en tête | écriture des nombres propre à JavaScript |
 | Variables des shells qui attendent la fin d'un `su` ou d'un `sudo -s` | sans limite | elles partagent les 16 Mio des variables du shell courant | cent shells ouverts l'un dans l'autre garderaient autant de copies |
+
+### Seuils du travail non compté
+
+Un script lancé par une ligne peut exécuter 10 000 commandes. Le tableau donne, pour une même commande répétée jusque-là,
+la première taille qui arrête la ligne plus tôt, puis le nombre de commandes faites à la plus grande taille essayée. La
+référence, elle, va jusqu'aux 10 000 commandes. En dessous de ces tailles, rien ne change ; un texte court ne coûte
+presque rien. Chaque travail est compté d'après la durée mesurée dans le navigateur, et une ligne arrêtée l'est après 1 à
+2,5 secondes environ. `N` contient des zéros, sauf mention contraire.
+
+Le compte suit la durée, pas la longueur : d'après les mesures faites à la livraison, les formes arrêtées plus tôt duraient
+environ 2 secondes ou plus avec le moteur d'avant ce compte. Une exception connue : des milliers de champs `a%41&` dans une
+adresse de `curl` s'arrêtent après 1,7 seconde de ce moteur, pour rester sous 3 secondes dans celui-ci.
+
+| Commande répétée | S'arrête avant la fin à partir de | À la plus grande taille essayée |
+|---|---|---|
+| **Mots** | | |
+| `: $L`, des mots tirés d'une variable | 1 448 mots | 4 000 mots : 3 600 commandes |
+| `:`, `echo`, `cat`, `cd`, `id`, `type`, `which` ou `curl`, suivis de `{1..n}` | n = 300 | n = 1 000 : 3 000 |
+| `ps`, `kill` ou `kill -l`, puis `{1..n}` | n = 283 | n = 1 000 : 2 800 |
+| `[ {1..n} ]` | n = 279 | n = 1 000 : 2 800 |
+| `sudo echo {1..n}`, `unset {1..n}` | n = 258 | n = 1 000 : 2 600 |
+| `export {1..n}`, `export a{1..n}` | n = 216 | n = 1 000 : 2 100 |
+| `nmap {1..n}` | n = 196 | n = 1 000 : 1 900 |
+| `curl -H{1..n}:1`, `ps -p{1..n}` | n = 157 | n = 1 000 : 700 et 1 700 |
+| `bash -c : {1..n}` | n = 548 | n = 1 000 : 5 500 |
+| des groupes `{a,b}` collés | 8 groupes, soit 256 mots | 9 groupes : 3 800 |
+| **Longs textes** | | |
+| `: $N`, `N=$N`, `X=$N; : $X`, `X=$(echo "$N")`, `echo "$N" \| cat`, `${N#0}`, `${N%0}` | jamais | 900 000 caractères : 10 000 |
+| `: $N`, un texte fait d'espaces | 189 000 caractères | 250 000 : 7 600 |
+| `${N%1*}`, `${N#*1}` : un motif qui ne correspond à rien | 893 000 | 900 000 : 9 900 |
+| `printf %s "$N"` | 619 000 | 900 000 : 6 900 |
+| `printf "$N"` | 199 000 | 900 000 : 2 200 |
+| `echo -e "$N"` | 765 000 | 900 000 : 8 500 |
+| `echo -e "$N"`, un texte fait de `\n` | 61 000 | 250 000 : 2 500 |
+| `submit "x$N"`, un texte fini par des espaces | 52 000 | 250 000 : 2 100 |
+| **Longs arguments** | | |
+| `su "$N"`, `su "-$N"`, `sudo -u "$N" id`, `sudo echo "$N"`, `id "$N"`, `ps "$N"`, `env "$N"`, `unset "$N"` | jamais | 900 000 caractères : 10 000 |
+| `sudo "$N"` | 589 000 | 900 000 : 6 700 |
+| `kill "$N"`, `kill -l "$N"` | 382 000 | 900 000 : 4 300 |
+| `type "$N"`, `which "$N"` | 380 000 | 900 000 : 4 200 |
+| `[ -f "$N" ]` | 693 000 | 900 000 : 7 700 |
+| `nmap "$N"` | 297 000 | 900 000 : 3 300 |
+| `unset "$N"`, `export "$N"` : un long nom de variable permis | 52 000 | 250 000 : 2 100 |
+| `export` seul | 107 000 caractères exportés | 900 000 : 1 200 |
+| **Messages qui citent un argument** | | |
+| `cat "$N"`, `cd "$N"`, `"$N"`, l'erreur jetée | 487 000 caractères | 900 000 : 5 400 |
+| `cat "$N" 2> e` | 301 000 | 900 000 : 3 400 |
+| `bash -c 'cat "$N"' 2> e` | 283 000 | 900 000 : 3 200 |
+| **Nombres** | | |
+| `umask "$N"`, `printf %d "$N"`, `printf "%*d" "$N" 1`, `history "$N"` | 444 000 zéros | 900 000 : 5 000 |
+| `[ "$N" -eq 1 ]` | 332 000 zéros | 900 000 : 3 700 |
+| `printf %f "$N"` | 99 000 zéros | 900 000 : 1 100 |
+| `printf %f "1e$N"`, un exposant fait de 1 | 122 000 chiffres | 250 000 : 4 900 |
+| `printf "%${N}d" 1`, des zéros avant la largeur | 151 000 | 900 000 : 1 700 |
+| `umask "$N"`, un texte fait de `+,` | 10 700 caractères | 250 000 : 430 |
+| `printf %s {1..n}` | n = 254 | n = 1 000 : 2 500 |
+| `printf %d {1..n}`, puis `%b` | n = 190, puis 229 | n = 1 000 : 1 900 et 2 300 |
+| `printf %5.3d {1..n}`, `%f`, puis `%g` | n = 180, 157, puis 107 | n = 1 000 : 1 800, 1 600 et 1 100 |
+| **Lettres d'option répétées** (`cat -nnn…`) | | |
+| `curl -s…`, `cat -n…` | 18 600 et 20 700 lettres | 250 000 : 760 et 840 |
+| `ps a…`, `ps -e…`, `ps w…` | 24 500, 45 700 et 48 600 | 250 000 : 1 100, 2 000 et 2 000 |
+| `sudo -k…`, `type -a…` | 51 500 et 52 500 | 250 000 : 2 100 |
+| `which -a…`, `id -g…`, `echo -e…` | 83 000, 86 000 et 103 000 | 250 000 : 3 300, 3 500 et 4 100 |
+| `nmap -v…` | 199 000 | 250 000 : 7 900 |
+| **Chemins faits d'un même morceau** | | |
+| `cat`, `cd`, `type` ou `[ -f ]`, chemin fait de `a/` | 18 400 caractères | 200 000 : 920 |
+| `cat`, chemin fait de `./`, de `../`, puis de `/` | 28 700, 35 300, puis 86 500 | 200 000 : 1 400, 1 800 et 4 300 |
+| chemin d'un programme fait de `a/`, de `../`, de `./`, puis de `/` | 14 500, 19 400, 27 000, puis 75 600 | 200 000 : 900, 860, 1 400 et 3 800 |
+| **`curl`** | | |
+| adresse suivie de `$N` | 112 000 caractères | 900 000 : 1 200 |
+| adresse faite de `a/`, de `./`, de `/`, puis de `../` | 9 960, 15 100, 39 600, puis 177 000 | 200 000 : 500, 770, 2 000 et 8 800 |
+| paramètres ou `-d` faits de champs `a&` | 1 100 champs | 125 000 champs : 100 |
+| `-d` fait de `a=1` répété, sans `&` | 172 000 caractères | 250 000 : 6 900 |
+| `-X "$N"` | jamais | 250 000 : 10 000 |
+| **Variables et affectations** | | |
+| `env`, puis `export` | 1 470, puis 1 900 variables | 20 000 : 740, puis 960 |
+| `: $(X=1)`, `bash -c :` | 5 350 | 20 000 : 2 700 |
+| `X=1 \| X=1 \| X=1` | 2 680 | 20 000 : 1 400 |
+| des affectations différentes devant une commande | 117 | 500 : 2 400 |
+| des affectations différentes, seules | 260 | 500 : 5 200 |
+| `X=` suivi de `~:` répété | 812 fois | 1 900 fois : 4 300 |
+| **Fichiers et motifs** | | |
+| `: /tmp/*` | 628 fichiers | 1 000 : 6 300 |
+| `: /tmp/*z`, qui n'en trouve aucun | 1 620 | 9 000 : 1 800 |
+| `: /tmp/*`, des fichiers cachés | 7 590 | 9 000 : 8 400 |
+| `:` et un motif fait de `[`, puis de `./` | 3 080 `[`, puis 259 `./` | 3 900 : 7 900, puis 1 900 : 1 100 |
+| **Comptes, règles et processus** (mission d'initiation) | | |
+| `sudo id`, `sudo -l`, `ps -u root`, avec des comptes, des groupes ou des règles de plus ; 40 `sudo` imbriqués | jamais | 1 000 de plus : 10 000 |
+| `ps aux`, `ps -ef`, `ps -u root`, puis `ps` | 51, 61, 94, puis 100 shells ouverts | |
+| `sudo id`, `id root`, si root est dans de nombreux groupes | 459 groupes | |
+| `/etc/passwd` réécrit à chaque tour, puis `sudo id` | 55 comptes et 55 groupes de plus | 100 : 5 900 commandes |
+| la même ligne, sans les groupes de ces comptes | jamais | 1 000 comptes : 10 000 |
+| `/etc/sudoers` réécrit à chaque tour, puis `sudo id` | 65 règles de 47 caractères de plus | 100 : 3 800 |
 
 ## Serveur
 
