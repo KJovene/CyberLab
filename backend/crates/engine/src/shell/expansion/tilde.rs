@@ -2,6 +2,7 @@
 
 use super::piece::Piece;
 use super::scope::ExpansionScope;
+use crate::shell::SharedText;
 
 /// Remplace le tilde qui commence un mot. Le nom qui le suit s'arrête au premier `/` et ne contient ni guillemet ni `$`.
 pub(super) fn expand(pieces: Vec<Piece>, scope: &dyn ExpansionScope) -> Vec<Piece> {
@@ -12,7 +13,7 @@ pub(super) fn expand(pieces: Vec<Piece>, scope: &dyn ExpansionScope) -> Vec<Piec
     let Some((directory, rest)) = split(text, has_more, scope) else {
         return pieces;
     };
-    let mut expanded = vec![Piece::Protected(directory)];
+    let mut expanded = vec![Piece::Directory(directory)];
     if !rest.is_empty() {
         expanded.push(Piece::Literal(rest.to_owned()));
     }
@@ -38,7 +39,7 @@ pub(super) fn expand_assignment(pieces: Vec<Piece>, scope: &dyn ExpansionScope) 
             let has_more = parts.peek().is_none() && index != last;
             match split(part, has_more, scope).filter(|_| is_start) {
                 Some((directory, rest)) => {
-                    expanded.push(Piece::Protected(directory));
+                    expanded.push(Piece::Directory(directory));
                     expanded.push(Piece::Literal(rest.to_owned()));
                 }
                 None => expanded.push(Piece::Literal(part.to_owned())),
@@ -53,7 +54,7 @@ fn split<'t>(
     text: &'t str,
     has_more: bool,
     scope: &dyn ExpansionScope,
-) -> Option<(String, &'t str)> {
+) -> Option<(SharedText, &'t str)> {
     let named = text.strip_prefix('~')?;
     let (name, rest) = match named.find('/') {
         Some(end) => named.split_at(end),
@@ -63,13 +64,13 @@ fn split<'t>(
     Some((directory(name, scope)?, rest))
 }
 
-fn directory(name: &str, scope: &dyn ExpansionScope) -> Option<String> {
-    let variable = |name: &str| scope.variable(name).map(|value| value.to_string());
+fn directory(name: &str, scope: &dyn ExpansionScope) -> Option<SharedText> {
+    let variable = |name: &str| scope.variable(name).cloned();
     match name {
-        "" => Some(variable("HOME").unwrap_or_else(|| scope.home().to_owned())),
-        _ if name == scope.credentials().user() => Some(scope.home().to_owned()),
-        "root" => Some("/root".to_owned()),
-        "+" => Some(variable("PWD").unwrap_or_else(|| scope.directory().to_owned())),
+        "" => Some(variable("HOME").unwrap_or_else(|| scope.home().into())),
+        _ if name == scope.credentials().user() => Some(scope.home().into()),
+        "root" => Some("/root".into()),
+        "+" => Some(variable("PWD").unwrap_or_else(|| scope.directory().into())),
         "-" => variable("OLDPWD"),
         _ => None,
     }

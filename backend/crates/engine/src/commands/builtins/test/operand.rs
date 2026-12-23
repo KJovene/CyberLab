@@ -1,6 +1,7 @@
 //! Opérateurs de `test` : ce que vérifie chacun.
 
 use super::expression::{Evaluation, TestError};
+use crate::text::{is_number, trim, without_leading_zeros};
 use crate::vfs::{NodeInfo, NodeKind};
 
 const SETUID: u32 = 0o4000;
@@ -41,11 +42,13 @@ impl Evaluation<'_, '_> {
         let who = self.context.credentials();
         let path = self.context.resolve(operand);
         let files = self.context.files();
+        let info = files.stat(&path, who);
         if matches!(operator, "-L" | "-h") {
-            let info = files.lstat(&path, who);
-            return Ok(info.is_ok_and(|info| info.kind() == NodeKind::Symlink));
+            // La référence a regardé ce que le lien désigne avant lui : ce chemin compte dans le travail de la ligne.
+            let link = files.lstat(&path, who);
+            return Ok(link.is_ok_and(|link| link.kind() == NodeKind::Symlink));
         }
-        let Ok(info) = files.stat(&path, who) else {
+        let Ok(info) = info else {
             return Ok(false);
         };
         let permissions = info.permissions();
@@ -123,11 +126,17 @@ impl Evaluation<'_, '_> {
 
     /// Entier de 64 bits, blancs autour permis.
     fn integer(&self, operand: &str) -> Result<i64, TestError> {
-        let text = crate::text::trim(operand);
+        let text = trim(operand);
         let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-        let value = crate::text::is_number(digits).then(|| text.parse::<i64>().ok());
-        value
-            .flatten()
-            .ok_or_else(|| self.error(&format!("{operand}: integer expression expected")))
+        let value = if is_number(digits) {
+            let sign = &text[..text.len() - digits.len()];
+            // Des zéros sans fin ne se calculent pas ; il reste toujours un chiffre à lire.
+            format!("{sign}0{}", without_leading_zeros(digits))
+                .parse()
+                .ok()
+        } else {
+            None
+        };
+        value.ok_or_else(|| self.error(&format!("{operand}: integer expression expected")))
     }
 }

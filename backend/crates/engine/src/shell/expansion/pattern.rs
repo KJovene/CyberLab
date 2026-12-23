@@ -25,13 +25,6 @@ impl Pattern {
         pattern
     }
 
-    /// Vrai si le motif correspond à tout `text`.
-    pub(crate) fn matches(&self, text: &str) -> bool {
-        let characters: Vec<char> = text.chars().collect();
-        let Ok(is_match) = self.matches_within(&characters, &mut uncounted);
-        is_match
-    }
-
     /// Comme `compile`, en appelant `count` à chaque caractère examiné ; son erreur arrête tout.
     pub(super) fn compile_within<E>(
         text: &PatternText,
@@ -63,7 +56,7 @@ impl Pattern {
         Ok(Self { elements })
     }
 
-    /// Comme `matches`, en appelant `count` avant chaque comparaison ; son erreur arrête tout.
+    /// Vrai si le motif correspond à tout `text`. `count` est appelé avant chaque comparaison ; son erreur arrête tout.
     ///
     /// Après un échec, seule la dernière `*` rencontrée est allongée : aucune explosion possible.
     pub(super) fn matches_within<E>(

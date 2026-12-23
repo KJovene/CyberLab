@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use super::arithmetic::{ArithmeticError, ArithmeticWork, evaluate};
 use super::pattern::Pattern;
-use super::pattern_text::PatternText;
+use super::pattern_text::{Nature, PatternText};
 use super::removal::{PatternWork, Removal};
 use crate::limits::LimitExceeded;
 use crate::shell::SharedText;
@@ -281,7 +281,12 @@ mod arithmetic {
 fn pattern(text: &str) -> PatternText {
     let mut pattern = PatternText::default();
     for (index, part) in text.split('\'').enumerate() {
-        pattern.push(part, index % 2 == 1);
+        let nature = if index % 2 == 1 {
+            Nature::Protected
+        } else {
+            Nature::Open
+        };
+        pattern.push(part, nature);
     }
     pattern
 }
@@ -290,7 +295,10 @@ mod patterns {
     use super::*;
 
     fn matches(text: &str, candidate: &str) -> bool {
-        Pattern::compile(&pattern(text)).matches(candidate)
+        let characters: Vec<char> = candidate.chars().collect();
+        let mut uncounted = || Ok::<(), LimitExceeded>(());
+        let pattern = Pattern::compile(&pattern(text));
+        pattern.matches_within(&characters, &mut uncounted).unwrap()
     }
 
     #[test]

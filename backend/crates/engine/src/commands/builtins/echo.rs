@@ -71,6 +71,7 @@ impl Command for Echo {
         }
         let mut text = words.join(" ");
         if decodes {
+            context.charge_uncounted(EscapeStyle::cost_of_decoding(&text))?;
             let decoded = EscapeStyle::Echo.decode(&text);
             text = decoded.text;
             ends_line &= !decoded.stops_output;

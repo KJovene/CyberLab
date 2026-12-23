@@ -1,7 +1,7 @@
 //! `history` : lignes déjà tapées.
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 use crate::text::is_number;
 
 static MANUAL: Manual = Manual {
@@ -43,6 +43,8 @@ impl Command for HistoryCommand {
             }
             arguments => arguments,
         };
+        let numbers = arguments.iter().map(|argument| cost::number(argument));
+        context.charge_uncounted(numbers.sum())?;
         let lines = context.history();
         let shown = match arguments {
             [] => lines.len(),

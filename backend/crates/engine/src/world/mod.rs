@@ -149,9 +149,8 @@ impl World {
         if from.is_some() && network::is_loopback(target) {
             return from;
         }
-        let name = target.to_lowercase();
         self.hosts()
-            .find(|(_, host)| host.ip() == target || host.hostname().to_lowercase() == name)
+            .find(|(_, host)| host.ip() == target || network::is_same_name(host.hostname(), target))
             .map(|(id, _)| id)
     }
 }

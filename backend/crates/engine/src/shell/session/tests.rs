@@ -88,7 +88,7 @@ fn les_variables_ont_une_place_bornee() {
     }
     environment.set("A", big.as_str()).unwrap();
     let message = "bash: (CyberLab) nombre d'octets occupés par les variables limité à 16777216";
-    let refused = environment.append("A", &big).unwrap_err();
+    let refused = environment.append("A", &big.as_str().into()).unwrap_err();
     assert_eq!(refused.to_string(), message);
     assert!(environment.set("D", format!("{big}{big}")).is_err());
     environment.unset("B");
@@ -119,12 +119,12 @@ fn ajouter_a_une_variable_ne_recopie_pas_sa_valeur() {
     environment.set("Y", big).unwrap();
     let address = environment.get("Y").map(|value| value.as_ptr());
     for _ in 0..1000 {
-        environment.append("Y", "a").unwrap();
+        environment.append("Y", &"a".into()).unwrap();
     }
     assert_eq!(environment.get("Y").map(|value| value.as_ptr()), address);
     let shared = environment;
     let mut environment = subshell_of(&shared).unwrap();
-    environment.append("Y", "b").unwrap();
+    environment.append("Y", &"b".into()).unwrap();
     assert_eq!(
         shared.get("Y").map(|value| value.len()),
         Some(1024 * 1024 + 1000)
@@ -144,7 +144,7 @@ fn les_copies_des_sous_shells_imbriques_partagent_la_place() {
     let mut open = vec![first];
     let refused = (0..63).find_map(|_| {
         let mut inner = subshell_of(open.last()?).unwrap();
-        let refused = inner.append("X", "a").err();
+        let refused = inner.append("X", &"a".into()).err();
         open.push(inner);
         refused
     });
@@ -214,7 +214,7 @@ fn la_place_ne_derive_pas_au_fil_des_commandes() {
         );
         environment.set("X", text(MEBIBYTE)).unwrap();
         environment.export("N").unwrap();
-        environment.append("X", "b").unwrap();
+        environment.append("X", &"b".into()).unwrap();
         environment.restore(new);
         environment.restore(big);
         environment.set("X", text(MEBIBYTE)).unwrap();

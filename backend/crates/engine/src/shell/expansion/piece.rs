@@ -1,4 +1,5 @@
 use crate::limits::LimitExceeded;
+use crate::shell::SharedText;
 use crate::shell::reading_work::ReadingWork;
 use crate::shell::syntax::{Expansion, QuotedPart, Segment};
 
@@ -9,6 +10,9 @@ pub(super) enum Piece {
     Literal(String),
     /// Entre guillemets, ou après `\`. Vide, il garde tout de même son mot.
     Protected(String),
+    /// Dossier mis à la place d'un tilde, protégé lui aussi. Partagé avec sa variable : une affectation peut contenir des
+    /// milliers de tildes.
+    Directory(SharedText),
     Expansion {
         expansion: Expansion,
         is_quoted: bool,

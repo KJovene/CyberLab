@@ -10,7 +10,7 @@ use super::script_frame::{ScriptFrame, short_name};
 use super::stream::Streams;
 use crate::commands::{interactive_shell, missing_file};
 use crate::events::GameEvent;
-use crate::limits::LimitExceeded;
+use crate::limits::{Interruption, LimitExceeded, cost};
 use crate::shell::expansion::Parameters;
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
@@ -172,8 +172,9 @@ impl Line<'_> {
         let place = launch.place;
         place.check_script_depth()?;
         // Sans argument, `$1` reste celui de l'appelant.
+        self.charge_parameters(arguments)?;
         let own_parameters = (!arguments.is_empty())
-            .then(|| Parameters::new(place.parameters().zero(), arguments.to_vec()));
+            .then(|| Parameters::of_script(place.parameters().zero().clone(), arguments));
         // Lu à l'invite, le fichier garde les messages de bash.
         let name = place.is_in_script().then_some(file.as_str());
         let prompt_name = format!("bash: {}", short_name(file));
@@ -198,7 +199,8 @@ impl Line<'_> {
         shell: &ShellState,
         launch: Launch<'_>,
     ) -> Result<u8, Stop> {
-        let parameters = Parameters::new(name, arguments.to_vec());
+        self.charge_parameters(arguments)?;
+        let parameters = Parameters::of_script(name, arguments);
         let script = ScriptText {
             text,
             name: Some(name),
@@ -210,6 +212,14 @@ impl Line<'_> {
             Err(Stop::Exit(status)) => Ok(status),
             other => other,
         }
+    }
+
+    /// Compte la copie des arguments d'un script.
+    fn charge_parameters(&mut self, arguments: &[String]) -> Result<(), Interruption> {
+        let costs = arguments
+            .iter()
+            .map(|argument| 1 + cost::measured(argument.len()));
+        self.context.work.charge_uncounted(costs.sum())
     }
 
     /// Note le début et la fin d'un script lu dans un fichier : ce qui se passe entre les deux vient de lui.

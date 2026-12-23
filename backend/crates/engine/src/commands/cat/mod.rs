@@ -13,7 +13,7 @@ use format::{Formatter, LineStyle};
 use super::options::{Argument, OptionSpec, gnu_missing_value};
 use super::text_output::{TextOutput, work_notice};
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::{Interruption, MAX_OUTPUT_LENGTH};
+use crate::limits::{Interruption, MAX_OUTPUT_LENGTH, cost};
 
 const NAME: &str = "cat";
 const MAX_FILES: usize = 64;
@@ -156,7 +156,10 @@ fn concatenate(
         }
         let text = if *file == "-" {
             // Une deuxième lecture de l'entrée standard n'y trouve plus rien.
-            Cow::Borrowed(mem::take(&mut stdin))
+            let text = mem::take(&mut stdin);
+            // Ses caractères sont comptés même quand la ligne ne peut plus en lire.
+            context.charge_uncounted(cost::measured(text.len()))?;
+            Cow::Borrowed(text)
         } else {
             match context.read_file(file) {
                 Ok(text) => Cow::Owned(text),

@@ -13,24 +13,27 @@ pub(super) fn components(path: &str) -> impl DoubleEndedIterator<Item = &str> {
 /// Chemin absolu et simplifié (`.`, `..`, `~`) d'un chemin écrit depuis le dossier `cwd`. `home` peut être vide :
 /// `~` désigne alors le dossier `cwd`.
 pub(super) fn resolve(cwd: &str, path: &str, home: &str) -> String {
-    let mut full = match path.strip_prefix('~') {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{home}{rest}"),
-        _ => path.to_owned(),
+    let (home, rest) = match path.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => (home, rest),
+        _ => ("", path),
     };
-    if !full.starts_with('/') {
-        full = format!("{cwd}/{full}");
-    }
-    let mut names = Vec::new();
-    for name in components(&full) {
+    let written = if home.is_empty() { rest } else { home };
+    let start = if written.starts_with('/') { "" } else { cwd };
+    let mut resolved = String::with_capacity(start.len() + home.len() + rest.len() + 1);
+    for name in [start, home, rest].into_iter().flat_map(components) {
         match name {
             "." => {}
-            ".." => {
-                names.pop();
+            ".." => resolved.truncate(resolved.rfind('/').unwrap_or(0)),
+            _ => {
+                resolved.push('/');
+                resolved.push_str(name);
             }
-            _ => names.push(name),
         }
     }
-    format!("/{}", names.join("/"))
+    if resolved.is_empty() {
+        resolved.push('/');
+    }
+    resolved
 }
 
 pub(super) fn check_path_length(path: &str) -> Result<(), VfsError> {

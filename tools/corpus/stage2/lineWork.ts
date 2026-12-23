@@ -66,6 +66,11 @@ const CUT: Scenario[] = [
     ...SEARCHED_RULES,
     ...["sudo ps aux", "sudo cat /etc/passwd"].flatMap(cut),
   ]),
+  trial("limite-texte-entree", "commandes coupées faute de travail : le chemin d'un fichier lu par `<` est parcouru une fois de plus que celui d'un argument", [
+    ...CROWDED,
+    "cat /etc/passwd /etc/passwd /etc/passwd > gros; echo ./gros > nom",
+    ...["cat < /etc/passwd", "cat < gros", "cat gros", "cat < gros < /etc/passwd", "sudo cat < /etc/passwd", "bash -c 'cat' < gros"].flatMap(cut),
+  ]),
 ];
 
 const LISTS = "sudo -u admin sudo -l";
@@ -79,6 +84,17 @@ const CHANGES: Scenario[] = [
     "id zed; ps -u zed; echo 'zed:x:4000:4100::/:/bin/sh' >> /etc/passwd; id zed; ps -u zed; X=$(echo 'zg2:x:4200:zed' >> /etc/group); id zed; sudo -u zed id",
     `for r in ALL /usr/bin/id '!/usr/bin/id'; do echo "admin ALL=(ALL) NOPASSWD: $r" >> /etc/sudoers; ${LISTS}; sudo -u admin sudo id; done`,
     "exit",
+  ]),
+  trial("sudo-groupes-du-shell", "les règles de sudo gardées sont celles d'une identité entière : un shell ouvert avant l'ajout d'un groupe ne profite pas de celles d'un shell qui a ce groupe", [
+    ...TO_ROOT,
+    "echo 'zg:x:4100:recrue' >> /etc/group",
+    "echo '%zg ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers; echo 'root ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers",
+    "sudo -u recrue sudo id",
+    "exit",
+    "sudo -k",
+    "sudo id | cat",
+    "sudo -l",
+    "mauvais",
   ]),
 ];
 

@@ -49,6 +49,9 @@ impl Command for Submit {
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         let flag = context.arguments().join(" ");
+        // Il n'est lu que jusqu'au premier caractère visible.
+        let blanks = flag.len() - flag.trim_start().len();
+        context.charge_uncounted(blanks as u64)?;
         Ok(if is_blank(&flag) {
             CommandResult::failure("usage: submit <flag>", 1)
         } else if context.submit_flag(&flag) {

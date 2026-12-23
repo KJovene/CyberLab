@@ -16,6 +16,7 @@ mod tokens;
 pub(crate) use ast::{
     Assignment, Command, Connector, Descriptor, Expansion, ForLoop, Pipeline, QuotedPart, Redirect,
     RedirectKind, Script, Segment, SimpleCommand, Word, is_name, is_name_character, is_name_start,
+    name_length,
 };
 pub(crate) use error::SyntaxError;
 pub(crate) use escapes::EscapeStyle;

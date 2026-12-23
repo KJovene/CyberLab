@@ -40,15 +40,19 @@ impl<'n> ScriptFrame<'n> {
         } else {
             String::new()
         };
-        for line in message.split_inclusive(is_line_end) {
-            match line.strip_prefix("bash: ") {
-                Some(rest) => {
-                    situated.push_str(&place);
-                    situated.push_str(rest);
-                }
-                None => situated.push_str(line),
+        let mut copied = 0;
+        for (start, prefix) in message.match_indices("bash: ") {
+            if !message[..start].chars().next_back().is_none_or(is_line_end) {
+                continue;
             }
+            situated.push_str(&message[copied..start]);
+            situated.push_str(&place);
+            copied = start + prefix.len();
         }
+        if situated.is_empty() {
+            return Cow::Borrowed(message);
+        }
+        situated.push_str(&message[copied..]);
         Cow::Owned(situated)
     }
 }
@@ -77,6 +81,10 @@ mod tests {
             ),
             ("(CyberLab) a\nb", "./x.sh: line 3: (CyberLab) a\nb"),
             ("cat: bash: a\n", "cat: bash: a\n"),
+            (
+                "bash: bash: a\rbash: \u{2028}bash: \u{2029}bash: b\n",
+                "./x.sh: line 3: bash: a\r./x.sh: line 3: \u{2028}./x.sh: line 3: \u{2029}./x.sh: line 3: b\n",
+            ),
             ("", ""),
         ] {
             assert_eq!(frame.situate(message), expected);

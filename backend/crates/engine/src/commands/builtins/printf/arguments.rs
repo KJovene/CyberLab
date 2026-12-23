@@ -1,6 +1,6 @@
 //! Arguments numériques de `printf`, lus comme le fait bash.
 
-use crate::text::trim;
+use crate::text::{trim, without_leading_zeros};
 
 /// Entier lu dans un argument, et le message de bash s'il en faut un.
 pub(super) struct ReadInteger {
@@ -70,6 +70,8 @@ fn digits(text: &str, radix: u32) -> Option<i128> {
     if text.is_empty() {
         return None;
     }
+    // Des zéros sans fin ne se calculent pas.
+    let text = without_leading_zeros(text);
     text.chars().try_fold(0_i128, |value, character| {
         let digit = character.to_digit(radix)?;
         let value = value.saturating_mul(i128::from(radix));

@@ -236,6 +236,30 @@ mod limits {
     }
 }
 
+/// Chaque groupe montré coûte un travail que la référence ne compte pas : le chercher, en plus d'écrire son nom.
+#[test]
+fn id_compte_le_travail_de_chaque_groupe_montre() {
+    let work_left = |context: &mut CommandContext<'_>| {
+        let left = context.uncounted_left();
+        Ok(CommandResult::success(left.to_string()))
+    };
+    let left_after_id = |groups: usize| -> u64 {
+        let lines = (0..groups).map(|k| format!("g{k:03}:x:{}:admin\n", 5000 + k));
+        let machine = shared_machine().file("/etc/group", lines.collect::<String>());
+        let left = FakeCommand {
+            name: "reste",
+            run: work_left,
+        };
+        let mut terminal = Terminal::on(machine, web_server()).with_commands([left]);
+        terminal.run("id admin > /dev/null");
+        let output = terminal.print("id admin > /dev/null; reste");
+        output.parse().unwrap()
+    };
+    let written = ",5000(g000)".len() as u64;
+    let work = left_after_id(100) - left_after_id(500);
+    assert!(work >= 400 * (16 + written), "{work}");
+}
+
 /// Le moteur TypeScript relit `/etc/passwd` et `/etc/group` à chaque nom cherché : 4 composants de chemin, qui entament le
 /// travail de la ligne.
 #[test]

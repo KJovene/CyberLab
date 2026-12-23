@@ -1,0 +1,827 @@
+{
+  "version": 1,
+  "name": "limite-texte-entree",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "file-write",
+        "path": "comptes.sh",
+        "content": "u0:x:3000:3000:u0,,,:/home/u0:/bin/bash\nu1:x:3001:3001:u1,,,:/home/u1:/bin/bash\nu2:x:3002:3002:u2,,,:/home/u2:/bin/bash\nu3:x:3003:3003:u3,,,:/home/u3:/bin/bash\nu4:x:3004:3004:u4,,,:/home/u4:/bin/bash\nu5:x:3005:3005:u5,,,:/home/u5:/bin/bash\nu6:x:3006:3006:u6,,,:/home/u6:/bin/bash\nu7:x:3007:3007:u7,,,:/home/u7:/bin/bash\nu8:x:3008:3008:u8,,,:/home/u8:/bin/bash\nu9:x:3009:3009:u9,,,:/home/u9:/bin/bash\nu10:x:3010:3010:u10,,,:/home/u10:/bin/bash\nu11:x:3011:3011:u11,,,:/home/u11:/bin/bash\nu12:x:3012:3012:u12,,,:/home/u12:/bin/bash\nu13:x:3013:3013:u13,,,:/home/u13:/bin/bash\nu14:x:3014:3014:u14,,,:/home/u14:/bin/bash\nu15:x:3015:3015:u15,,,:/home/u15:/bin/bash\nu16:x:3016:3016:u16,,,:/home/u16:/bin/bash\nu17:x:3017:3017:u17,,,:/home/u17:/bin/bash\nu18:x:3018:3018:u18,,,:/home/u18:/bin/bash\nu19:x:3019:3019:u19,,,:/home/u19:/bin/bash\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/comptes.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "groupes.sh",
+        "content": "u0:x:3000:recrue,admin\nu1:x:3001:\nu2:x:3002:\nu3:x:3003:\nu4:x:3004:recrue,admin\nu5:x:3005:\nu6:x:3006:\nu7:x:3007:\nu8:x:3008:recrue,admin\nu9:x:3009:\nu10:x:3010:\nu11:x:3011:\nu12:x:3012:recrue,admin\nu13:x:3013:\nu14:x:3014:\nu15:x:3015:\nu16:x:3016:recrue,admin\nu17:x:3017:\nu18:x:3018:\nu19:x:3019:\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/groupes.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat scripts/comptes.sh >> /etc/passwd; cat scripts/groupes.sh >> /etc/group; echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/comptes.sh"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/groupes.sh"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "cat /etc/passwd /etc/passwd /etc/passwd > gros; echo ./gros > nom"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": []
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/nom"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 87441,
+          "fnv1a32": "2e1a4354",
+          "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+          "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+        },
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 87441,
+              "fnv1a32": "2e1a4354",
+              "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+              "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 635079,
+          "fnv1a32": "f3b2ecbc",
+          "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+          "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+        },
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 635079,
+              "fnv1a32": "f3b2ecbc",
+              "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+              "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 634715,
+          "fnv1a32": "a0c848ac",
+          "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+          "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+        },
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 634715,
+              "fnv1a32": "a0c848ac",
+              "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+              "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "source"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "command_run",
+          "name": "cat"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 267257,
+          "fnv1a32": "786ec334",
+          "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+          "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+        },
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 267257,
+              "fnv1a32": "786ec334",
+              "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+              "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 29987,
+        "fnv1a32": "817abb3c",
+        "first": [
+          {
+            "type": "command_run",
+            "name": "source"
+          },
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh"
+          },
+          {
+            "type": "script_run",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          }
+        ],
+        "last": [
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/gros"
+          },
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/etc/passwd"
+          },
+          {
+            "type": "script_ended",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 1110369,
+          "fnv1a32": "4813d09e",
+          "start": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chem",
+          "end": "é sur cette ligne (boucle ou tube trop gros).\nsudo: (CyberLab) rè\n(CyberLab) sortie tronquée à 1 Mio"
+        },
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 1110369,
+              "fnv1a32": "4813d09e",
+              "start": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chem",
+              "end": "é sur cette ligne (boucle ou tube trop gros).\nsudo: (CyberLab) rè\n(CyberLab) sortie tronquée à 1 Mio"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": {
+        "count": 20001,
+        "fnv1a32": "b54f5b81",
+        "first": [
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh"
+          },
+          {
+            "type": "script_run",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          },
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/etc/passwd"
+          }
+        ],
+        "last": [
+          {
+            "type": "file_read",
+            "host": "10.10.0.2",
+            "path": "/etc/passwd"
+          },
+          {
+            "type": "user_switched",
+            "host": "10.10.0.2",
+            "from": "recrue",
+            "to": "root",
+            "via": "sudo"
+          },
+          {
+            "type": "script_ended",
+            "host": "10.10.0.2",
+            "path": "/home/recrue/scripts/f.sh",
+            "user": "recrue"
+          }
+        ]
+      }
+    },
+    {
+      "action": {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\ndone\n"
+      },
+      "output": {
+        "ok": true,
+        "changed": true
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": {
+          "bytes": 180079,
+          "fnv1a32": "2454319c",
+          "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+          "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+        },
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": {
+              "bytes": 180079,
+              "fnv1a32": "2454319c",
+              "start": "cat: (CyberLab) arrêt : trop de texte traité sur cette ligne (boucle ou tube trop gros).\ncat: (Cyber",
+              "end": "le ou tube trop gros).\nbash: (CyberLab) nombre de commandes exécutées par les scripts limité à 10000"
+            }
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh"
+        },
+        {
+          "type": "script_run",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        },
+        {
+          "type": "file_read",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/gros"
+        },
+        {
+          "type": "script_ended",
+          "host": "10.10.0.2",
+          "path": "/home/recrue/scripts/f.sh",
+          "user": "recrue"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo",
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "file-write",
+        "path": "comptes.sh",
+        "content": "u0:x:3000:3000:u0,,,:/home/u0:/bin/bash\nu1:x:3001:3001:u1,,,:/home/u1:/bin/bash\nu2:x:3002:3002:u2,,,:/home/u2:/bin/bash\nu3:x:3003:3003:u3,,,:/home/u3:/bin/bash\nu4:x:3004:3004:u4,,,:/home/u4:/bin/bash\nu5:x:3005:3005:u5,,,:/home/u5:/bin/bash\nu6:x:3006:3006:u6,,,:/home/u6:/bin/bash\nu7:x:3007:3007:u7,,,:/home/u7:/bin/bash\nu8:x:3008:3008:u8,,,:/home/u8:/bin/bash\nu9:x:3009:3009:u9,,,:/home/u9:/bin/bash\nu10:x:3010:3010:u10,,,:/home/u10:/bin/bash\nu11:x:3011:3011:u11,,,:/home/u11:/bin/bash\nu12:x:3012:3012:u12,,,:/home/u12:/bin/bash\nu13:x:3013:3013:u13,,,:/home/u13:/bin/bash\nu14:x:3014:3014:u14,,,:/home/u14:/bin/bash\nu15:x:3015:3015:u15,,,:/home/u15:/bin/bash\nu16:x:3016:3016:u16,,,:/home/u16:/bin/bash\nu17:x:3017:3017:u17,,,:/home/u17:/bin/bash\nu18:x:3018:3018:u18,,,:/home/u18:/bin/bash\nu19:x:3019:3019:u19,,,:/home/u19:/bin/bash\n"
+      },
+      {
+        "type": "file-write",
+        "path": "groupes.sh",
+        "content": "u0:x:3000:recrue,admin\nu1:x:3001:\nu2:x:3002:\nu3:x:3003:\nu4:x:3004:recrue,admin\nu5:x:3005:\nu6:x:3006:\nu7:x:3007:\nu8:x:3008:recrue,admin\nu9:x:3009:\nu10:x:3010:\nu11:x:3011:\nu12:x:3012:recrue,admin\nu13:x:3013:\nu14:x:3014:\nu15:x:3015:\nu16:x:3016:recrue,admin\nu17:x:3017:\nu18:x:3018:\nu19:x:3019:\n"
+      },
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "cat scripts/comptes.sh >> /etc/passwd; cat scripts/groupes.sh >> /etc/group; echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      },
+      {
+        "type": "cmd",
+        "line": "cat /etc/passwd /etc/passwd /etc/passwd > gros; echo ./gros > nom"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ncat < /etc/passwd > /dev/null\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ncat < gros > /dev/null\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ncat gros > /dev/null\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ncat < gros < /etc/passwd > /dev/null\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\nsudo cat < /etc/passwd > /dev/null\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      },
+      {
+        "type": "file-write",
+        "path": "f.sh",
+        "content": "for i in {1..1000}; do\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\nbash -c 'cat' < gros > /dev/null\ndone\n"
+      },
+      {
+        "type": "cmd",
+        "line": "source scripts/f.sh"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "cb1f5dd3",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

@@ -1,8 +1,10 @@
+use std::borrow::Cow;
+
 use super::line::Line;
 use super::pipe_element::PipeElement;
 use super::place::Place;
 use super::stream::{Capture, Destination, Streams};
-use crate::shell::output::truncated;
+use crate::shell::output::{cost_of_truncation, truncate};
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Command, Pipeline};
@@ -26,7 +28,7 @@ impl Line<'_> {
         }
         let last = pipeline.commands.len().saturating_sub(1);
         let mut status = 0;
-        let mut input = streams.stdin.to_owned();
+        let mut input = Cow::Borrowed(streams.stdin);
         for (index, command) in pipeline.commands.iter().enumerate() {
             let capture = Capture::default();
             let element_streams = Streams {
@@ -43,7 +45,11 @@ impl Line<'_> {
             status = self.in_subshell(&streams.stderr, place, |line| {
                 line.run_element(&mut subshell, command, element_streams, place)
             })?;
-            input = truncated(&capture.into_text()).into_owned();
+            let output = capture.into_text();
+            self.context
+                .work
+                .note_uncounted(cost_of_truncation(&output));
+            input = Cow::Owned(truncate(output));
             self.check_progress()?;
         }
         Ok(status)

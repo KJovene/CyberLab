@@ -18,8 +18,11 @@ pub(super) fn value_of(name: &str, scope: &dyn ExpansionScope) -> Result<Option<
     let value: Option<SharedText> = match name {
         "?" => Some(scope.last_status().to_string().into()),
         "#" => Some(positional.len().to_string().into()),
-        "0" => Some(scope.parameters().zero().into()),
-        "@" | "*" => (!positional.is_empty()).then(|| positional.join(" ").into()),
+        "0" => Some(scope.parameters().zero().clone()),
+        "@" | "*" => (!positional.is_empty()).then(|| {
+            let words: Vec<&str> = positional.iter().map(SharedText::as_str).collect();
+            words.join(" ").into()
+        }),
         "$" => {
             let pid = scope.shell_pid().ok_or_else(without_number)?;
             Some(pid.to_string().into())
@@ -30,8 +33,7 @@ pub(super) fn value_of(name: &str, scope: &dyn ExpansionScope) -> Result<Option<
         "RANDOM" | "SRANDOM" => return Err(random_refused(name)),
         _ if is_number(name) => {
             let index = name.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
-            let parameter = index.and_then(|index| positional.get(index));
-            parameter.map(|value| value.as_str().into())
+            index.and_then(|index| positional.get(index)).cloned()
         }
         _ => scope.variable(name).cloned(),
     };

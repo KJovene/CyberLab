@@ -45,6 +45,8 @@ describe("suites d'opérations de fichiers", () => {
     // Composants parcourus : demandés souvent, jamais après une opération dont le compte peut différer.
     const counted = drawn.flatMap((o, k) => (o.name === "walkSteps" ? [drawn[k - 1]] : []));
     expect(counted.length).toBeGreaterThan(100);
-    expect(counted.filter((o) => "error" in o && ["ELOOP", "ENAMETOOLONG"].includes(o.error))).toEqual([]);
+    const errors = new Set(counted.map((o) => ("error" in o ? o.error : null)));
+    expect(errors).not.toContain("ELOOP");
+    expect(errors).toContain("ENAMETOOLONG");
   });
 });

@@ -1,5 +1,6 @@
 use super::{shown, terminal};
 use crate::events::GameEvent;
+use crate::testing::Terminal;
 
 fn file_event(kind: fn(String, String) -> GameEvent, path: &str) -> GameEvent {
     kind("10.10.0.2".into(), path.into())
@@ -143,4 +144,59 @@ fn le_masque_retire_des_droits_aux_fichiers_crees() {
         .files()
         .stat("/home/recrue/secret", &crate::vfs::Credentials::root());
     assert_eq!(info.unwrap().permissions().mode(), 0o600);
+}
+
+/// Composants de chemin parcourus par une ligne.
+fn steps(terminal: &mut Terminal, line: &str) -> u64 {
+    let before = terminal.files().steps();
+    terminal.run(line);
+    terminal.files().steps() - before
+}
+
+/// La référence regarde un fichier après l'avoir lu : son chemin compte deux fois dans le travail de la ligne.
+#[test]
+fn un_fichier_lu_par_une_redirection_compte_deux_fois_son_chemin() {
+    let mut terminal = terminal();
+    // `/home/recrue/notes/todo.txt` : quatre composants.
+    for (line, expected) in [
+        (": < notes/todo.txt", 8),
+        (": < notes/todo.txt < mission.txt", 14),
+        (": < /dev/null", 0),
+        (": < /dev/stdin", 0),
+        // Le chemin d'un fichier refusé n'est parcouru qu'une fois.
+        (": < notes/absent", 4),
+        (": < notes", 3),
+    ] {
+        assert_eq!(steps(&mut terminal, line), expected, "{line}");
+    }
+}
+
+/// La référence refuse un nom trop long avant de parcourir le dossier où créer le fichier : seul le regard d'avant
+/// l'ouverture, qui s'arrête au nom, compte.
+#[test]
+fn le_dossier_d_un_nom_trop_long_a_creer_ne_compte_pas() {
+    let mut terminal = terminal();
+    let name = "x".repeat(256);
+    for (line, expected) in [
+        (format!(": > {name}"), 3),
+        (format!(": >> notes/{name}"), 4),
+        (format!(": < {name}"), 3),
+        (format!(": > absent/{name}"), 3),
+    ] {
+        assert_eq!(steps(&mut terminal, &line), expected, "{line}");
+    }
+}
+
+/// `test` regarde toujours ce que le chemin désigne ; `-L` regarde ensuite le lien lui-même.
+#[test]
+fn chercher_un_lien_parcourt_deux_fois_son_chemin() {
+    let mut terminal = terminal();
+    for (line, expected) in [
+        ("test -f mission.txt", 3),
+        ("test -L mission.txt", 6),
+        ("test -h /absent", 2),
+        ("test -L ''", 0),
+    ] {
+        assert_eq!(steps(&mut terminal, line), expected, "{line}");
+    }
 }

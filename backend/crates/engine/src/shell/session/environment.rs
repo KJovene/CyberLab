@@ -153,16 +153,16 @@ impl Environment {
 
     /// Ajoute du texte à la fin d'une variable (`X+=…`), vide si elle n'existe pas. Ce qu'elle contient n'est recopié que
     /// si un autre shell le garde.
-    pub(crate) fn append(&mut self, name: &str, text: &str) -> Result<(), LimitExceeded> {
+    pub(crate) fn append(&mut self, name: &str, text: &SharedText) -> Result<(), LimitExceeded> {
         let variable = self.variables.get(name);
         let Some(value) = variable.and_then(|variable| variable.value.as_ref()) else {
-            return self.set(name, text);
+            return self.set(name, text.clone());
         };
         let recopied = if value.is_shared { value.text.len() } else { 0 };
         let added = recopied + text.len();
         self.check_room(added)?;
         if let Some(value) = self.variables.get_mut(name).and_then(|v| v.value.as_mut()) {
-            value.text.push_str(text);
+            value.text.push(text);
             value.is_shared = false;
             self.size += added;
         }

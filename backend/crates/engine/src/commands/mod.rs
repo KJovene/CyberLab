@@ -36,7 +36,7 @@ pub(crate) use programs::program_at;
 pub use registry::CommandRegistry;
 pub use result::CommandResult;
 
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 
 /// Commande du terminal.
 pub trait Command {
@@ -63,6 +63,12 @@ pub trait Command {
         true
     }
 
+    /// Travail de lire `bytes` octets d'arguments, en caractères : la référence ne le compte pas. Le plus souvent, ils ne
+    /// sont que comparés à des options, ou cités dans un message.
+    fn cost_of_reading(&self, bytes: usize) -> u64 {
+        cost::copied(bytes)
+    }
+
     /// Une erreur est une réponse comme une autre ; seule une interruption abandonne la ligne entière.
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption>;
 }
@@ -86,5 +92,8 @@ pub(crate) fn launch(
         };
         return Ok(CommandResult::success(help));
     }
+    let bytes = context.arguments().iter().map(String::len).sum();
+    let words = context.arguments().len() as u64;
+    context.charge_uncounted(words + command.cost_of_reading(bytes))?;
     command.run(context)
 }

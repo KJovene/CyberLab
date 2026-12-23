@@ -65,6 +65,10 @@ impl Command for True {
         false
     }
 
+    fn cost_of_reading(&self, _bytes: usize) -> u64 {
+        0
+    }
+
     fn run(&self, _context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         Ok(CommandResult::success(""))
     }
@@ -90,6 +94,10 @@ impl Command for False {
         false
     }
 
+    fn cost_of_reading(&self, _bytes: usize) -> u64 {
+        0
+    }
+
     fn run(&self, _context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         Ok(CommandResult::failure("", 1))
     }
@@ -113,6 +121,10 @@ impl Command for Colon {
     /// Son premier argument est une donnée, jamais une option.
     fn has_help_option(&self) -> bool {
         false
+    }
+
+    fn cost_of_reading(&self, _bytes: usize) -> u64 {
+        0
     }
 
     fn run(&self, _context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {

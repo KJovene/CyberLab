@@ -12,11 +12,14 @@ pub(super) struct SitePath {
 impl SitePath {
     /// `None` si le chemin remonte (`..`) : il pourrait sortir du site.
     pub(super) fn parse(path: &str) -> Option<Self> {
-        let names: Vec<&str> = components(path).collect();
-        if names.contains(&"..") {
-            return None;
+        let mut url = String::with_capacity(path.len());
+        for name in components(path) {
+            if name == ".." {
+                return None;
+            }
+            url.push('/');
+            url.push_str(name);
         }
-        let url = names.iter().map(|name| format!("/{name}")).collect();
         Some(Self { url })
     }
 

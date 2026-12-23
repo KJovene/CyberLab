@@ -1,8 +1,11 @@
 //! `unset` : supprime des variables.
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
-use crate::shell::is_name;
+use crate::limits::{Interruption, cost};
+use crate::shell::{is_name, name_length};
+
+/// Travail de chercher ou de refuser un nom, en caractères, en plus de le lire.
+const NAME_COST: u64 = 8;
 
 static MANUAL: Manual = Manual {
     synopsis: &["unset [-v] nom..."],
@@ -39,6 +42,8 @@ impl Command for Unset {
             names => names,
         };
         let mut errors = Vec::new();
+        let work = names.iter().map(|name| cost_of(name));
+        context.charge_uncounted(work.sum())?;
         for name in names {
             if is_name(name) {
                 context.environment_mut()?.unset(name);
@@ -48,4 +53,9 @@ impl Command for Unset {
         }
         Ok(CommandResult::from_errors(&errors))
     }
+}
+
+/// Travail de supprimer la variable `name` ; un texte qui n'est pas un nom n'est lu que jusqu'au caractère interdit.
+fn cost_of(name: &str) -> u64 {
+    NAME_COST + cost::examined(name_length(name))
 }

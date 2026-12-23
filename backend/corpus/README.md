@@ -172,8 +172,8 @@ Un fichier de `etape-2-fichiers/` part d'un disque neuf, avec `/tmp` (1777) et `
 - un texte démesuré s'écrit `{ "prefix", "repeat", "times" }` ;
 - `mkdirp` crée tout un chemin : `mode` pour le dernier dossier, `parentMode` pour les autres ;
 - `walkSteps` donne le nombre de composants de chemin parcourus par l'opération précédente, pour le travail d'une ligne.
-  Les suites tirées au sort ne le demandent pas après `ELOOP` (plus de 40 liens) ni `ENAMETOOLONG`, où les moteurs peuvent
-  compter autrement. Il en va de même à travers un lien vers `.` ou `..`, une différence déjà acceptée.
+  Les suites tirées au sort ne le demandent pas après `ELOOP` (plus de 40 liens), où les moteurs peuvent compter
+  autrement. Il en va de même à travers un lien vers `.` ou `..`, une différence déjà acceptée.
 
 ## Comparaison
 
@@ -237,7 +237,10 @@ Les scénarios de `tools/corpus/stage2/lineWork.ts` font de même pour `su`, `su
 10 000 fois avec vingt comptes de plus, et `limite-travail-epuise` pour ce qu'ils font une fois le travail épuisé.
 `limite-texte-sudo` atteint à travers `sudo` l'autre arrêt, « trop de texte traité sur cette ligne » : il dépend du nombre
 de fois où la référence relit `/etc/passwd`, `/etc/group` et les règles. Le moteur Rust ne les relit que s'ils ont changé,
-mais compte les mêmes chemins. `sudo-regles-changees-en-ligne` vérifie qu'un changement au milieu d'une ligne est vu aussitôt.
+mais compte les mêmes chemins. `limite-texte-entree` atteint ce même arrêt avec `< fichier`, dont la référence parcourt le
+chemin une fois de plus que celui d'un argument. `sudo-regles-changees-en-ligne` vérifie qu'un changement au milieu d'une
+ligne est vu aussitôt, et `sudo-groupes-du-shell` que les règles gardées pour un shell ne servent pas à un autre du même
+utilisateur, ouvert avec d'autres groupes.
 
 `tools/corpus/stage2/stage2.test.ts` refuse un scénario où le nom d'une autre commande apparaît, même comme simple
 argument, dans une ligne, un script ou une règle de sudo. Deux limites n'ont pas de scénario, faute de place :

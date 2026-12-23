@@ -1,3 +1,5 @@
+use crate::shell::shared_text::is_wildcard;
+
 /// Texte dont certaines parties sont protégées (guillemets, `\`) : `*`, `?` et `[` n'y sont jokers qu'ailleurs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct PatternText {
@@ -9,18 +11,43 @@ pub(crate) struct PatternText {
 struct Run {
     text: String,
     is_protected: bool,
+    /// Il contient un joker qui n'est pas protégé.
+    has_wildcard: bool,
+}
+
+/// Ce qu'on sait d'un texte ajouté.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Nature {
+    /// Entre guillemets, ou après `\`.
+    Protected,
+    /// Il peut contenir des jokers.
+    Open,
+    /// Il contient un joker, déjà trouvé.
+    Wild,
+    /// Ni protégé, ni joker : il n'est pas parcouru pour en chercher.
+    Plain,
 }
 
 impl PatternText {
-    pub(crate) fn push(&mut self, text: &str, is_protected: bool) {
+    pub(crate) fn push(&mut self, text: &str, nature: Nature) {
+        let is_protected = nature == Nature::Protected;
+        let has_wildcard = match nature {
+            Nature::Open => text.bytes().any(is_wildcard),
+            Nature::Wild => true,
+            Nature::Protected | Nature::Plain => false,
+        };
         if text.is_empty() {
             return;
         }
         match self.runs.last_mut() {
-            Some(last) if last.is_protected == is_protected => last.text.push_str(text),
+            Some(last) if last.is_protected == is_protected => {
+                last.text.push_str(text);
+                last.has_wildcard |= has_wildcard;
+            }
             _ => self.runs.push(Run {
                 text: text.to_owned(),
                 is_protected,
+                has_wildcard,
             }),
         }
     }
@@ -55,11 +82,15 @@ impl PatternText {
         Some((run.text.chars().next()?, run.is_protected))
     }
 
+    /// Taille en octets.
+    pub(crate) fn size(&self) -> usize {
+        self.runs.iter().map(|run| run.text.len()).sum()
+    }
+
     /// Vrai s'il a plus de `length` caractères. Un texte n'est parcouru que si sa taille en octets ne suffit pas à
     /// répondre.
     pub(crate) fn is_longer_than(&self, length: usize) -> bool {
-        let bytes: usize = self.runs.iter().map(|run| run.text.len()).sum();
-        if bytes <= length {
+        if self.size() <= length {
             return false;
         }
         let mut left = length;
@@ -73,9 +104,9 @@ impl PatternText {
         false
     }
 
-    /// Un joker hors des parties protégées : celles-ci ne sont jamais parcourues.
+    /// Un joker hors des parties protégées.
     pub(crate) fn has_wildcard(&self) -> bool {
-        self.wildcards().next().is_some()
+        self.runs.iter().any(|run| run.has_wildcard)
     }
 
     /// Jokers et leur position en octets dans `text()`.
@@ -85,7 +116,7 @@ impl PatternText {
             *next += run.text.len();
             Some((start, run))
         });
-        let open = starts.filter(|(_, run)| !run.is_protected);
+        let open = starts.filter(|(_, run)| run.has_wildcard);
         open.flat_map(|(start, run)| {
             let found = run.text.match_indices(['*', '?', '[']);
             found.map(move |(position, found)| {
@@ -103,7 +134,12 @@ impl PatternText {
                     components.push(Self::default());
                 }
                 if let Some(component) = components.last_mut() {
-                    component.push(part, run.is_protected);
+                    let nature = if run.is_protected {
+                        Nature::Protected
+                    } else {
+                        Nature::Open
+                    };
+                    component.push(part, nature);
                 }
             }
         }

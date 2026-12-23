@@ -7,8 +7,9 @@ use super::script_call::ScriptCall;
 use super::stream::{Destination, Streams};
 use crate::commands::{Command, CommandCall, CommandContext, CommandResult, launch, program_at};
 use crate::events::GameEvent;
+use crate::limits::cost;
 use crate::shell::expansion::expand_words;
-use crate::shell::output::truncated;
+use crate::shell::output::{cost_of_truncation, truncated};
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
 use crate::shell::syntax::SimpleCommand;
@@ -95,6 +96,7 @@ impl<'a> Line<'a> {
         redirected: &Redirected,
         place: Place<'_>,
     ) -> Result<Launched, Stop> {
+        self.context.work.note_uncounted(cost::path(name));
         let program = self.find_program(name, call.arguments, shell)?;
         let shown = cut(name, MAX_NAME_LENGTH).unwrap_or(name).to_owned();
         self.context
@@ -150,7 +152,13 @@ impl<'a> Line<'a> {
         redirected: &Redirected,
         place: Place<'_>,
     ) -> Result<(), VfsError> {
-        let written = self.write(&truncated(result.stdout()), &redirected.stdout);
+        let stdout = &redirected.stdout;
+        if self.loses(stdout) {
+            return Ok(());
+        }
+        let work = cost_of_truncation(result.stdout());
+        self.context.work.note_uncounted(work);
+        let written = self.write(&truncated(result.stdout()), stdout);
         if let Err(error) = written {
             let command = if name == "echo" { "bash: echo" } else { name };
             let message = format!("{command}: write error: {}", reason(error));
@@ -168,7 +176,7 @@ impl<'a> Line<'a> {
         if result.stderr().is_empty() {
             return Ok(());
         }
-        self.write_message(&place.situate(result.stderr()), &redirected.stderr)
+        self.write_situated(result.stderr(), &redirected.stderr, place)
     }
 
     /// Ce que désigne un nom : une commande, ou le chemin d'un programme ou d'un script.

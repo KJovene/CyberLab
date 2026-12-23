@@ -2,7 +2,9 @@ use std::rc::Rc;
 
 use super::{CommandRegistry, CommandResult, launch};
 use crate::events::{EventLog, GameEvent};
-use crate::limits::{Budget, CHARACTERS_PER_UNIT, Interruption, LimitExceeded, LineWork, Nesting};
+use crate::limits::{
+    Budget, CHARACTERS_PER_UNIT, Interruption, LimitExceeded, LineWork, Nesting, cost,
+};
 use crate::mission::{Game, Hint};
 use crate::services::{ConnectError, Connection};
 use crate::shell::{
@@ -12,9 +14,9 @@ use crate::vfs::{Credentials, Vfs, VfsError};
 use crate::world::{Host, HttpRequest, HttpResponse, Pid, ProcessTable, Signal, World};
 
 /// Travail compté pour chaque argument lu, en plus de ses caractères.
-const WORD_COST: u64 = 32;
-/// Travail compté pour chaque caractère d'un argument : il est lu, copié, puis cité dans un message.
-const ARGUMENT_COST: u64 = 4;
+const WORD_COST: u64 = 4;
+/// Travail compté pour chaque octet d'un argument : il est lu, copié, puis cité dans un message.
+const ARGUMENT_COST: u64 = 2;
 
 /// Ce que partagent toutes les commandes d'une ligne.
 pub(crate) struct LineContext<'a> {
@@ -260,12 +262,18 @@ impl<'a> CommandContext<'a> {
         self.line.work.charge_uncounted(characters)
     }
 
+    /// Travail que la référence ne compte pas et que la ligne peut encore faire.
+    #[cfg(test)]
+    pub(crate) fn uncounted_left(&self) -> u64 {
+        self.line.work.uncounted_left()
+    }
+
     /// Compte la lecture des arguments, que des messages d'erreur citent en entier : voir [`Self::charge_uncounted`]. À
     /// appeler avant de les lire.
     pub(super) fn charge_arguments(&mut self) -> Result<(), Interruption> {
         let words = self.arguments().iter();
-        let characters = words.map(|word| WORD_COST + word.len() as u64 * ARGUMENT_COST);
-        self.charge_uncounted(characters.sum())
+        let work = words.map(|word| WORD_COST + word.len() as u64 * ARGUMENT_COST);
+        self.charge_uncounted(work.sum())
     }
 
     /// Lance une autre commande dans le même shell, avec les mêmes limites ; `None` si elle n'existe pas. Sa sortie
@@ -330,8 +338,12 @@ impl<'a> CommandContext<'a> {
 
     /// Lit un fichier désigné comme sur la ligne de commande, avec les droits de l'utilisateur.
     pub fn read_file(&mut self, name: &str) -> Result<String, VfsError> {
-        self.shell
-            .read_file(name, self.line.world, self.line.events)
+        let line = &mut self.line;
+        line.work.note_uncounted(cost::path(name));
+        let text = self.shell.read_file(name, line.world, line.events)?;
+        line.work
+            .note_uncounted(cost::copied(text.len()) + cost::measured(text.len()));
+        Ok(text)
     }
 
     /// Se connecte à un port d'une machine, depuis celle du shell.

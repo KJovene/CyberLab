@@ -3,6 +3,7 @@ use super::line::Line;
 use super::place::Place;
 use super::redirection::Redirected;
 use super::stream::Streams;
+use crate::shell::SharedText;
 use crate::shell::expansion::expand_words;
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
@@ -21,7 +22,10 @@ impl Line<'_> {
         self.enter_command(for_loop.line, place)?;
         let mut scope = CommandScope::new(self, shell, place, &streams.stderr);
         let items = match &for_loop.items {
-            Some(words) => expand_words(words, &mut scope)?,
+            Some(words) => {
+                let words = expand_words(words, &mut scope)?.into_iter();
+                words.map(SharedText::from).collect()
+            }
             None => place.parameters().positional().to_vec(),
         };
         let Some(redirected) = scope.redirect(&for_loop.redirects, &streams)? else {

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt;
 use std::rc::Rc;
@@ -5,7 +6,8 @@ use std::rc::Rc;
 use super::line::Line;
 use super::place::Place;
 use crate::events::GameEvent;
-use crate::limits::MAX_OUTPUT_LENGTH;
+use crate::limits::{MAX_OUTPUT_LENGTH, cost};
+use crate::shell::output::Stream;
 use crate::shell::session::ShellState;
 use crate::vfs::{Author, Credentials, VfsError, WriteMode};
 use crate::world::HostId;
@@ -56,13 +58,21 @@ struct CapturedText {
 
 impl Capture {
     fn write(&self, text: &str) {
-        let mut captured = self.0.take();
-        // Au-delà, la suite est perdue : celui qui lit coupe de toute façon.
-        if captured.characters <= MAX_OUTPUT_LENGTH {
-            captured.text.push_str(text);
-            captured.characters += text.chars().count() as u64;
+        if self.is_full() {
+            return;
         }
+        let mut captured = self.0.take();
+        captured.text.push_str(text);
+        captured.characters += text.chars().count() as u64;
         self.0.set(captured);
+    }
+
+    /// La suite est perdue : celui qui lit coupe de toute façon.
+    fn is_full(&self) -> bool {
+        let captured = self.0.take();
+        let is_full = captured.characters > MAX_OUTPUT_LENGTH;
+        self.0.set(captured);
+        is_full
     }
 
     pub(super) fn into_text(self) -> String {
@@ -94,8 +104,23 @@ impl OpenFile {
 }
 
 impl Line<'_> {
+    /// Ce qui est écrit là est perdu : ce n'est pas la peine de le préparer.
+    pub(super) fn loses(&self, destination: &Destination) -> bool {
+        match destination {
+            Destination::Screen => self.screen.is_full(Stream::Stdout),
+            Destination::ScreenErrors => self.screen.is_full(Stream::Stderr),
+            Destination::Capture(capture) => capture.is_full(),
+            Destination::File(_) => false,
+            Destination::Nothing => true,
+        }
+    }
+
     /// Écrit la sortie d'une commande.
     pub(super) fn write(&mut self, text: &str, destination: &Destination) -> Result<(), VfsError> {
+        if self.loses(destination) {
+            return Ok(());
+        }
+        self.context.work.note_uncounted(cost::measured(text.len()));
         match destination {
             Destination::Screen => self.screen.print(text),
             Destination::ScreenErrors => self.screen.print_error(text),
@@ -115,12 +140,43 @@ impl Line<'_> {
         if message.is_empty() || message.ends_with('\n') {
             return self.write(message, destination);
         }
-        self.write(&format!("{message}\n"), destination)
+        // Dans un fichier, une seule écriture ; ailleurs, le message n'est pas recopié pour si peu.
+        let message = if let Destination::File(_) = destination {
+            Cow::Owned(format!("{message}\n"))
+        } else {
+            Cow::Borrowed(message)
+        };
+        self.write(&message, destination)?;
+        match destination {
+            Destination::Screen | Destination::Capture(_) => self.write("\n", destination),
+            _ => Ok(()),
+        }
     }
 
     /// Message du shell lui-même, tel que le script en cours le montre ; perdu si sa destination le refuse.
     pub(super) fn report(&mut self, message: &str, destination: &Destination, place: Place<'_>) {
-        self.report_as_is(&place.situate(message), destination);
+        let _ = self.write_situated(message, destination, place);
+    }
+
+    /// Écrit un message, tel que le script en cours le montre.
+    pub(super) fn write_situated(
+        &mut self,
+        message: &str,
+        destination: &Destination,
+        place: Place<'_>,
+    ) -> Result<(), VfsError> {
+        if self.loses(destination) {
+            return Ok(());
+        }
+        let work = cost::scanned(message.len()) + cost::copied(message.len());
+        self.context.work.note_uncounted(work);
+        let situated = place.situate(message);
+        if let Cow::Owned(situated) = &situated {
+            // Chaque début de ligne remplacé coûte plus que sa copie.
+            let added = situated.len().saturating_sub(message.len());
+            self.context.work.note_uncounted(cost::examined(added));
+        }
+        self.write_message(&situated, destination)
     }
 
     /// Message du shell qui dit déjà d'où il vient.

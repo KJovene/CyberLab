@@ -6,6 +6,13 @@ use super::directive::Flags;
 /// Chiffres exacts d'un double au plus : au-delà, son écriture décimale ne contient que des zéros.
 const EXACT_DIGITS: u64 = 1100;
 
+/// Travail d'écrire un nombre à virgule, même simple.
+const FLOAT_COST: u64 = 80;
+/// Travail d'un chiffre exact : la taille du nombre, divisée par ceci.
+const DIGITS_PER_UNIT: u64 = 40;
+/// Chiffres exacts que les 53 bits d'un nombre proche de 1 peuvent demander.
+const FRACTION_DIGITS: u64 = 53;
+
 /// `%d %i %u %o %x %X`
 pub(super) fn integer(
     conversion: char,
@@ -93,6 +100,32 @@ pub(super) fn float(
     format!("{sign}{body}")
 }
 
+/// Travail de [`float`], en caractères lus. Chaque chiffre exact demande un calcul sur tout le nombre, d'autant plus long que
+/// son exposant est grand ; les zéros autour de ces chiffres ne coûtent presque rien.
+pub(super) fn cost_of_float(conversion: char, number: f64, precision: Option<u64>) -> u64 {
+    if !number.is_finite() || number == 0.0 {
+        return FLOAT_COST;
+    }
+    let precision = precision.unwrap_or(6).min(EXACT_DIGITS) + 1;
+    let exponent = number.abs().log10();
+    let size = exponent.abs() as u64;
+    let (exact, fixed) = if exponent < 0.0 {
+        (
+            FRACTION_DIGITS + size * 5 / 2,
+            precision.saturating_sub(size),
+        )
+    } else {
+        (FRACTION_DIGITS + size, precision + size)
+    };
+    let (writings, digits) = match conversion.to_ascii_lowercase() {
+        'f' => (1, fixed),
+        'e' => (1, precision),
+        // `%g` essaie une écriture, puis l'autre.
+        _ => (2, precision),
+    };
+    writings * (FLOAT_COST + digits.min(exact) * (size + 10) / DIGITS_PER_UNIT)
+}
+
 /// `%g` : la plus courte des deux écritures, zéros de fin retirés sauf avec `#`.
 fn general(magnitude: f64, precision: u64, is_alternate: bool) -> String {
     let precision = precision.max(1);
@@ -151,15 +184,13 @@ fn scientific(magnitude: f64, precision: u64) -> (String, i64) {
 
 /// Zéros ajoutés à la fin d'une partie décimale.
 fn pad_zeros(text: &mut String, count: u64) {
-    if count > 0 {
-        text.extend(std::iter::repeat_n('0', count as usize));
-    }
+    text.push_str(&"0".repeat(count as usize));
 }
 
 /// Zéros devant, jusqu'à `width` caractères.
 fn zero_padded(text: &str, width: u64) -> String {
     let missing = width.saturating_sub(text.chars().count() as u64);
-    let mut padded: String = std::iter::repeat_n('0', missing as usize).collect();
+    let mut padded = "0".repeat(missing as usize);
     padded.push_str(text);
     padded
 }

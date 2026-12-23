@@ -1,4 +1,4 @@
-use crate::limits::LimitExceeded;
+use crate::limits::{LimitExceeded, share_of};
 
 /// Quelques secondes au plus pour les textes les plus denses. Une ligne ordinaire, avec ses scripts, atteint d'abord
 /// les autres limites, qui sont celles de la référence.
@@ -16,6 +16,11 @@ pub(super) struct ReadingWork {
 }
 
 impl ReadingWork {
+    /// Part de la limite déjà dépensée.
+    pub(super) fn share(&self) -> u64 {
+        share_of(self.done, MAX_WORK)
+    }
+
     pub(super) fn add(&mut self, units: u64) -> Result<(), LimitExceeded> {
         self.done += units;
         if self.done > MAX_WORK {

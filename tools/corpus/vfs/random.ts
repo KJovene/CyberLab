@@ -4,19 +4,21 @@ import type { VfsErrorCode } from "@/engine/world/vfs";
 import { recordFileSuite, type FileSuiteFile, type OperationCall, type OperationName, type UserName } from "./record";
 
 const USERS: readonly UserName[] = ["recrue", "recrue", "recrue", "root", "root", "admin", "stagiaire"];
+/** Refusé par le noyau, qui s'arrête à 255 octets. */
+const TOO_LONG = "x".repeat(256);
 /** Peu de noms : les opérations se croisent souvent sur les mêmes nœuds. */
-const NAMES = ["a", "a", "b", "b", "c", "é", "d.txt", "tmp", ".", "..", "absent"];
+const NAMES = ["a", "a", "b", "b", "c", "é", "d.txt", "tmp", ".", "..", "absent", TOO_LONG];
 const ROOTS = ["/tmp", "/tmp", "/tmp", "/", "/srv", "/dev/null", ""];
 const MODES = ["644", "600", "755", "700", "777", "0", "555", "1777", "2775", "4755", "444", "111"];
 const CONTENTS = ["", "x", "un\n", "é€\n", "plusieurs\nlignes\n", "🔑"];
 const IDS = [null, 0, 1000, 1001, 1002, 1004, 27];
 const TARGETS = ["a", "b", "../a", "/tmp/a", "/tmp", ".", "..", "/", "absent", "a/b", "/dev/null", "é"];
 
-/** Le dernier composant n'est jamais « . » ni « .. » pour une opération qui crée ou retire : `DIVERGENCES.md`. */
+/** Le dernier composant n'est jamais « . », « .. » ni trop long pour une opération qui crée ou retire : `DIVERGENCES.md`. */
 function randomPath(random: Random, keepsLast = false): string {
   const names = random.list(0, 2, () => random.pick(NAMES));
   const last = names.at(-1);
-  if (keepsLast && (last === undefined || last === "." || last === "..")) names.push(random.pick(["a", "b", "c"]));
+  if (keepsLast && (last === undefined || last === "." || last === ".." || last === TOO_LONG)) names.push(random.pick(["a", "b", "c"]));
   return [random.pick(ROOTS), ...names].join("/") || "/";
 }
 
@@ -57,8 +59,8 @@ export const randomOperations = (random: Random): OperationCall[] => [
   ...random.list(5, 40, () => [randomOperation(random), ...(random.oneIn(3) ? [WALK_STEPS] : [])]).flat(),
 ];
 
-/** Les deux moteurs peuvent parcourir un nombre différent de composants au-delà de 40 liens et pour un nom trop long. */
-const UNCOUNTED: readonly string[] = ["ELOOP", "ENAMETOOLONG"] satisfies VfsErrorCode[];
+/** Les deux moteurs peuvent parcourir un nombre différent de composants au-delà de 40 liens. */
+const UNCOUNTED: readonly string[] = ["ELOOP"] satisfies VfsErrorCode[];
 
 /** Suite tirée au sort, sans les `walkSteps` qui suivent une opération dont le compte peut différer. */
 export function randomFileSuite(random: Random, name: string, startedAtMs: number): FileSuiteFile {

@@ -3,6 +3,7 @@
 mod commands;
 mod expansion;
 mod limits;
+mod line_work;
 mod lists;
 mod redirections;
 mod script_reading;

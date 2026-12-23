@@ -103,6 +103,30 @@ const alternated = (path, command) => repeated(`echo >> ${path}; ${command} > /d
 const NUMBERS = { type: "cmd", line: 'L=$(echo {1..1000}); export L="$L $L $L $L"' };
 /** `L` contient 4 000 fois ce mot. */
 const manyWords = (word) => ({ type: "cmd", line: `L=$(printf '${word} %.0s' {1..1000}); export L="$L $L $L $L"` });
+const SPACES = { type: "cmd", line: "S=$(printf '%900000s' ''); export S" };
+/** `A` vaut 262 144 fois `a/`. */
+const STAGES = { type: "cmd", line: "A=a/; for i in {1..18}; do A=$A$A; done; export A" };
+const MANY_FILES = { type: "cmd", line: "for i in {1..1000}; do echo > /tmp/f$i; done" };
+/** Script qui dépense presque toute la lecture permise, puis répète 10 000 fois `command`. */
+const afterReading = (command) => [
+  { type: "file-write", path: "v.sh", content: `for i in; do${dense(99_970)}\ndone\n` },
+  { type: "file-write", path: "w.sh", content: `for i in {1..24}; do bash scripts/v.sh; done\nfor i in {1..900}; do\n${`${command}\n`.repeat(11)}done\n` },
+];
+/** Presque toutes les limites d'une ligne l'une après l'autre : lecture, motifs, calculs, puis suites d'accolades. */
+const EVERY_LIMIT = [
+  { type: "cmd", line: "P=a; for i in {1..11}; do P=$P$P; done; export P" },
+  { type: "file-write", path: "v.sh", content: `for i in; do${dense(99_970)}\ndone\n` },
+  {
+    type: "file-write",
+    path: "w.sh",
+    content: [
+      "for i in {1..5}; do bash scripts/v.sh; done",
+      'for i in {1..6}; do : "${P#*[a]*[!b]*c}"; done',
+      `for i in {1..380}; do ${`: $((1${"+1".repeat(300)})); `.repeat(4)}done`,
+      `for i in {1..200}; do\n${`echo ${"{1..2} ".repeat(570)}\n`.repeat(20)}done`,
+    ].join("\n"),
+  },
+];
 const LETTERS = { type: "cmd", line: "W=w; for i in {1..19}; do W=$W$W; done; export W" };
 const DIGITS = { type: "cmd", line: "N=$(printf '%0900000d' 0); export N" };
 const LONG_PATH = [
@@ -169,7 +193,29 @@ for (const [title, actions, line, expected] of [
   ["refus de -c répétés", [LONG, EXPORT, repeated('bash -c ")$M"')], "bash scripts/f.sh 2> /dev/null", READING],
   ["refus de -c répétés, é", [twoBytes(15), repeated('bash -c "$E"')], "bash scripts/f.sh 2> /dev/null", READING],
   ["-c répétés, 98 304 é", [twoBytes(3), repeated('bash -c "$E"')], "bash scripts/f.sh 2> /dev/null", READING],
-  ["refus de … | bash répétés", [LONG, EXPORT, repeated('echo "$M" | bash')], "bash scripts/f.sh 2> /dev/null", READING],
+  ["refus de … | bash répétés", [LONG, EXPORT, repeated('echo "$M" | bash')], "bash scripts/f.sh 2> /dev/null", WORK],
+  ["mot long hors guillemets", [DIGITS, repeated(": $N")], "bash scripts/f.sh", COMMANDS],
+  ["4 000 mots hors guillemets", [NUMBERS, repeated(": $L")], "bash scripts/f.sh", WORK],
+  ["900 000 espaces hors guillemets", [SPACES, repeated(": $S")], "bash scripts/f.sh", WORK],
+  ["4 000 mots substitués", [NUMBERS, repeated(": $(echo $L)")], "bash scripts/f.sh", WORK],
+  ["long argument cité par cat", [DIGITS, repeated('cat "$N"')], "bash scripts/f.sh 2> e > s", WORK],
+  ["long nom de commande", [DIGITS, repeated('"$N"')], "bash scripts/f.sh 2> e > s", WORK],
+  ["chemin de 260 000 étages", [STAGES, repeated("cat $A")], "bash scripts/f.sh 2> /dev/null", WORK],
+  ["long nom exporté", [DIGITS, repeated('export "$N"')], "bash scripts/f.sh > /dev/null 2>&1", WORK],
+  ["long nombre de printf", [DIGITS, repeated('printf %d "$N"')], "bash scripts/f.sh > /dev/null", WORK],
+  ["printf de 4 000 mots", [NUMBERS, repeated('printf "%1000s" $L')], "bash scripts/f.sh > /dev/null", WORK],
+  ["echo -e d'un long texte", [LONG, EXPORT, repeated('echo -e "$M"')], "bash scripts/f.sh > /dev/null", WORK],
+  ["long texte dans un tube", [DIGITS, repeated('echo "$N" | cat')], "bash scripts/f.sh > /dev/null", COMMANDS],
+  ["8 groupes d'accolades", [repeated(`: ${"{a,b}".repeat(8)}`)], "bash scripts/f.sh", WORK],
+  ["suites d'accolades", [repeated(": {1..10}{1..10}{1..10}")], "bash scripts/f.sh", WORK],
+  ["accolades et 1 200 morceaux", [file(`for i in {1..1000}; do\n${`: ${"'a'".repeat(1200)}{1..200}\n`.repeat(10)}done\n`)], "bash scripts/f.sh", WORK],
+  ["1 000 fichiers trouvés par un motif", [MANY_FILES, repeated(": /tmp/f*[0-9]")], "bash scripts/f.sh", WORK],
+  ["nmap de 4 000 noms", [NUMBERS, repeated("nmap $L")], "bash scripts/f.sh > /dev/null 2>&1", WORK],
+  ["ports de nmap", [NUMBERS, { type: "cmd", line: "IFS=' '; Q=$(printf '%s,' $L); export Q=${Q%,}" }, repeated('nmap -p "$Q" 10.10.0.10')], "bash scripts/f.sh > /dev/null 2>&1", WORK],
+  ["lecture dense, puis mots", [NUMBERS, ...afterReading(": $L")], "bash scripts/w.sh", WORK],
+  ["lecture dense, puis accolades", afterReading(`: ${"{a,b}".repeat(8)}`), "bash scripts/w.sh", WORK],
+  ["lecture dense, puis règles relues par sudo", [...asRoot(...fill("/etc/sudoers", "#\n", 1)), ...afterReading("echo >> /etc/passwd; sudo x")], "bash scripts/w.sh 2> /dev/null", WORK],
+  ["lecture, motifs, calculs et accolades", EVERY_LIMIT, "bash scripts/w.sh > /dev/null", WORK],
   ["mots denses, 1 000 tours", [file(`for i in {1..1000}; do\n${`: ${"a ".repeat(2000)}\n`.repeat(20)}done`)], "bash scripts/f.sh", READING],
 ]) {
   test(`un long script finit en moins de 3 secondes : ${title}`, () => {

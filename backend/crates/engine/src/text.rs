@@ -78,15 +78,38 @@ pub fn parse_digits<T: FromStr>(text: &str) -> Option<T> {
     is_number(text).then(|| text.parse().ok()).flatten()
 }
 
+/// Texte sans les retours à la ligne qui le terminent.
+pub(crate) fn without_final_newlines(text: &str) -> &str {
+    let last = text.bytes().rposition(|byte| byte != b'\n');
+    &text[..last.map_or(0, |last| last + 1)]
+}
+
+/// Nombre sans les zéros qui le commencent ; vide s'il n'y a rien d'autre.
+pub(crate) fn without_leading_zeros(digits: &str) -> &str {
+    let start = digits.bytes().position(|byte| byte != b'0');
+    &digits[start.unwrap_or(digits.len())..]
+}
+
 /// Début de `text`, s'il a plus de `length` caractères.
 pub(crate) fn cut(text: &str, length: u64) -> Option<&str> {
     // Un texte court n'a pas à être parcouru.
     if text.len() as u64 <= length {
         return None;
     }
-    let (end, _) = text.char_indices().nth(usize::try_from(length).ok()?)?;
-    Some(&text[..end])
+    let mut left = length;
+    let mut rest = text;
+    // Compter les caractères d'un bloc est bien plus rapide que de les passer un à un ; il n'en a jamais plus que d'octets.
+    while left >= BLOCK as u64 && rest.len() > BLOCK {
+        let (block, after) = rest.split_at(rest.floor_char_boundary(BLOCK));
+        left -= block.chars().count() as u64;
+        rest = after;
+    }
+    let (end, _) = rest.char_indices().nth(usize::try_from(left).ok()?)?;
+    Some(&text[..text.len() - rest.len() + end])
 }
+
+/// Octets que [`cut`] lit d'un coup.
+const BLOCK: usize = 4096;
 
 /// Longueur en unités UTF-16, celle que mesure JavaScript : un emoji en compte deux.
 pub fn utf16_length(text: &str) -> usize {
@@ -155,6 +178,21 @@ mod tests {
         assert_eq!(parse_digits::<u16>("0080"), Some(80));
         for invalid in ["", "+80", "-1", "8 ", "٣", "65536"] {
             assert_eq!(parse_digits::<u16>(invalid), None, "{invalid}");
+        }
+    }
+
+    /// Couper un texte bloc par bloc donne la même chose que caractère par caractère, à cheval sur deux blocs aussi.
+    #[test]
+    fn un_long_texte_est_coupe_au_caractere_pres() {
+        let text = "aé€🙂".repeat(BLOCK);
+        let characters = 4 * BLOCK as u64;
+        for length in (0..characters + 2)
+            .step_by(997)
+            .chain([characters - 1, characters])
+        {
+            let expected: String = text.chars().take(length as usize).collect();
+            let expected = (length < characters).then_some(expected);
+            assert_eq!(cut(&text, length), expected.as_deref(), "{length}");
         }
     }
 }

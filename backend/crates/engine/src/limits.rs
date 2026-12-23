@@ -5,6 +5,7 @@ use thiserror::Error;
 use crate::events::EventLog;
 use crate::world::{HostId, World};
 
+pub(crate) mod cost;
 #[cfg(test)]
 mod tests;
 
@@ -22,12 +23,22 @@ pub(crate) const MAX_COMMAND_TEXT: u64 = 4_096;
 /// [`LineWork::charge_uncounted`]. Environ deux secondes de travail dans un navigateur, et plusieurs fois ce que font les
 /// 10 000 commandes d'un script ordinaire.
 const MAX_UNCOUNTED_WORK: u64 = 128 * 1024 * 1024;
+/// Limite entière d'un budget, en parts : voir [`share_of`].
+const WHOLE_SHARE: u64 = 1_000;
+/// Parts que la lecture des scripts et le travail non compté d'une ligne peuvent dépenser ensemble. Chacun suffit déjà à
+/// occuper le navigateur plus d'une seconde ; les autres budgets ne durent que quelques dixièmes de seconde.
+const MAX_SHARES: u64 = 1_250;
 /// Niveaux d'exécution de toute sorte : bien moins que ce que la pile permet, au navigateur comme sur le serveur.
 const MAX_NESTING: u64 = 64;
 const NESTING_LIMIT: LimitExceeded = LimitExceeded::new(
     "niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec)",
     MAX_NESTING,
 );
+
+/// Part d'un budget déjà dépensée, en millièmes de sa limite.
+pub(crate) fn share_of(done: u64, maximum: u64) -> u64 {
+    done.saturating_mul(WHOLE_SHARE) / maximum
+}
 
 /// Temps accordé à un rejeu. Le moteur ne lit pas l'heure : celui qui lance le rejeu la mesure.
 pub trait Budget {
@@ -134,11 +145,27 @@ impl LineWork {
     /// s'il y en a trop. Il a sa propre limite : celle de la référence n'avance pas, et une ligne qui l'a épuisée continue
     /// comme chez elle.
     pub(crate) fn charge_uncounted(&mut self, characters: u64) -> Result<(), Interruption> {
+        self.note_uncounted(characters);
+        self.check_with(0)
+    }
+
+    /// Compte ce même travail sans rien arrêter : la ligne s'arrêtera entre deux commandes.
+    pub(crate) fn note_uncounted(&mut self, characters: u64) {
         self.uncounted = self.uncounted.saturating_add(characters);
-        if self.uncounted > MAX_UNCOUNTED_WORK {
+    }
+
+    /// Arrête la ligne si elle a trop fait de ce travail, seul ou ajouté à la part `reading` de la lecture des scripts.
+    pub(crate) fn check_with(&self, reading: u64) -> Result<(), Interruption> {
+        let shares = reading + share_of(self.uncounted, MAX_UNCOUNTED_WORK);
+        if self.uncounted > MAX_UNCOUNTED_WORK || shares > MAX_SHARES {
             return Err(Interruption::WorkExhausted);
         }
         Ok(())
+    }
+
+    /// Caractères que la ligne peut encore traiter sans que la référence les compte.
+    pub(crate) fn uncounted_left(&self) -> u64 {
+        MAX_UNCOUNTED_WORK.saturating_sub(self.uncounted)
     }
 
     /// Dépense `units` unités, et ce que la ligne a fait depuis la dernière dépense ; faux quand il ne reste rien.

@@ -1,7 +1,7 @@
 //! `cd` : change de dossier courant.
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 use crate::vfs::{NodeKind, VfsError};
 
 static MANUAL: Manual = Manual {
@@ -36,6 +36,7 @@ impl Command for Cd {
         &MANUAL
     }
 
+    /// Le chemin est découpé en noms.
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         let (target, is_shown) = match read_target(context) {
             Ok(target) => target,
@@ -44,6 +45,7 @@ impl Command for Cd {
         if target.is_empty() {
             return Ok(CommandResult::success(""));
         }
+        context.charge_uncounted(cost::path(&target))?;
         let (directory, ino) = match find_directory(&target, context) {
             Ok(found) => found,
             Err(error) => return Ok(refuse(&format!("{target}: {error}"))),

@@ -240,6 +240,13 @@ pub(crate) fn is_name(text: &str) -> bool {
     text.starts_with(is_name_start) && text.chars().all(is_name_character)
 }
 
+/// Longueur en octets des lettres, chiffres et `_` qui commencent `text`.
+pub(crate) fn name_length(text: &str) -> usize {
+    let is_part = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let end = text.bytes().position(|byte| !is_part(byte));
+    end.unwrap_or(text.len())
+}
+
 pub(crate) fn is_name_start(character: char) -> bool {
     character.is_ascii_alphabetic() || character == '_'
 }

@@ -50,6 +50,13 @@ pub(crate) trait ExpansionScope {
     /// À appeler dans toute boucle dont le joueur choisit la longueur.
     fn check_budget(&self) -> Result<(), Stop>;
 
+    /// Compte un travail que la référence fait sans le compter, en caractères : voir
+    /// [`LineWork::charge_uncounted`](crate::limits::LineWork::charge_uncounted). À appeler avant de le faire.
+    fn charge(&mut self, characters: u64) -> Result<(), Stop>;
+
+    /// Ce que la ligne peut encore faire de ce travail.
+    fn work_left(&self) -> u64;
+
     /// Texte produit pour la commande en cours : tous ses mots, ses redirections et ses affectations.
     fn production(&mut self) -> &mut Production;
 
@@ -60,8 +67,8 @@ pub(crate) trait ExpansionScope {
 /// `$0` et paramètres positionnels d'un shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Parameters {
-    zero: String,
-    positional: Vec<String>,
+    zero: SharedText,
+    positional: Vec<SharedText>,
 }
 
 impl Parameters {
@@ -70,19 +77,25 @@ impl Parameters {
         Self::new("bash", Vec::new())
     }
 
-    pub(crate) fn new(zero: impl Into<String>, positional: Vec<String>) -> Self {
+    pub(crate) fn new(zero: impl Into<SharedText>, positional: Vec<SharedText>) -> Self {
         Self {
             zero: zero.into(),
             positional,
         }
     }
 
-    pub(crate) fn zero(&self) -> &str {
+    /// Ceux d'un script lancé avec `arguments`.
+    pub(crate) fn of_script(zero: impl Into<SharedText>, arguments: &[String]) -> Self {
+        let positional = arguments.iter().map(|argument| argument.as_str().into());
+        Self::new(zero, positional.collect())
+    }
+
+    pub(crate) fn zero(&self) -> &SharedText {
         &self.zero
     }
 
     /// `$1`, `$2`…
-    pub(crate) fn positional(&self) -> &[String] {
+    pub(crate) fn positional(&self) -> &[SharedText] {
         &self.positional
     }
 }

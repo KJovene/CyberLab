@@ -1,8 +1,8 @@
 //! `umask` : droits retirés aux fichiers créés.
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
-use crate::text::is_number;
+use crate::limits::{Interruption, cost};
+use crate::text::{is_number, without_leading_zeros};
 
 const PERMISSIONS: u32 = 0o777;
 
@@ -72,6 +72,14 @@ impl Command for Umask {
         let Some(spec) = specs.first() else {
             return Ok(CommandResult::success(shown(context.umask(), display)));
         };
+        // Un masque symbolique est lu clause par clause, jusqu'à la première invalide.
+        let is_symbolic = spec.starts_with(['u', 'g', 'o', 'a', '+', '-', '=', ',']);
+        let work = if is_symbolic {
+            spec.len() as u64
+        } else {
+            cost::number(spec)
+        };
+        context.charge_uncounted(work)?;
         let umask = match new_umask(spec, context.umask()) {
             Ok(umask) => umask,
             Err(message) => {
@@ -117,9 +125,11 @@ fn shown(umask: u32, display: Display) -> String {
 /// Masque donné en octal (`077`) ou par les droits laissés (`u=rwx,go=rx`) ; sinon, le refus de bash.
 fn new_umask(spec: &str, umask: u32) -> Result<u32, String> {
     if is_number(spec) {
-        let value = u32::from_str_radix(spec, 8)
-            .ok()
-            .filter(|value| *value <= PERMISSIONS);
+        let value = match without_leading_zeros(spec) {
+            "" => Some(0),
+            digits => u32::from_str_radix(digits, 8).ok(),
+        };
+        let value = value.filter(|value| *value <= PERMISSIONS);
         return value.ok_or_else(|| format!("{spec}: octal number out of range"));
     }
     match allowed_after(spec, !umask & PERMISSIONS) {

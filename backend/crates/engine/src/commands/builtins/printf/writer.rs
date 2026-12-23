@@ -1,9 +1,13 @@
+use std::borrow::Cow;
+use std::mem;
+
 use super::arguments;
 use super::directive::{Directive, Size};
 use super::numbers;
 use crate::commands::CommandResult;
-use crate::limits::MAX_OUTPUT_LENGTH;
+use crate::limits::{MAX_OUTPUT_LENGTH, cost};
 use crate::shell::EscapeStyle;
+use crate::text::cut;
 
 /// Sortie de `printf` en cours d'écriture, et les arguments déjà employés.
 pub(super) struct Writer<'v> {
@@ -13,7 +17,15 @@ pub(super) struct Writer<'v> {
     length: u64,
     errors: Vec<String>,
     has_stopped: bool,
+    /// Travail fait depuis [`Writer::take_work`].
+    work: u64,
 }
+
+/// Travail de trouver une séquence ou une directive, en plus du texte qui la précède.
+const SPECIAL_COST: u64 = 8;
+/// Travail d'écrire une directive, en plus de son argument et de son texte ; de garder un message.
+const DIRECTIVE_COST: u64 = 16;
+const ERROR_COST: u64 = 32;
 
 impl<'v> Writer<'v> {
     pub(super) fn new(values: &'v [String]) -> Self {
@@ -24,7 +36,13 @@ impl<'v> Writer<'v> {
             length: 0,
             errors: Vec::new(),
             has_stopped: false,
+            work: 0,
         }
+    }
+
+    /// Travail fait depuis le dernier appel, en caractères : la référence ne le compte pas.
+    pub(super) fn take_work(&mut self) -> u64 {
+        mem::take(&mut self.work)
     }
 
     pub(super) fn used(&self) -> usize {
@@ -44,11 +62,16 @@ impl<'v> Writer<'v> {
     /// Écrit le modèle une fois.
     pub(super) fn write_format(&mut self, format: &str) {
         let mut rest = format;
-        while let Some(character) = rest.chars().next() {
-            if self.has_stopped {
+        while !self.has_stopped {
+            let special = rest.bytes().position(|byte| matches!(byte, b'\\' | b'%'));
+            let (text, special) = rest.split_at(special.unwrap_or(rest.len()));
+            self.work += SPECIAL_COST + cost::searched(text.len());
+            self.push(text);
+            rest = special;
+            if rest.is_empty() {
                 return;
             }
-            if character == '\\' {
+            if rest.starts_with('\\') {
                 if rest[1..].starts_with('c') {
                     self.has_stopped = true;
                     return;
@@ -58,11 +81,7 @@ impl<'v> Writer<'v> {
                 rest = after;
                 continue;
             }
-            rest = &rest[character.len_utf8()..];
-            if character != '%' {
-                self.push(character.encode_utf8(&mut [0; 4]));
-                continue;
-            }
+            rest = &rest[1..];
             let Some((directive, after)) = Directive::read(rest) else {
                 let wrong: String = rest.chars().take(1).collect();
                 let message = format!("bash: printf: `{wrong}': invalid format character");
@@ -100,50 +119,48 @@ impl<'v> Writer<'v> {
         };
         let precision = precision.map(|precision| precision.min(MAX_OUTPUT_LENGTH));
         let argument = self.next().unwrap_or_default();
-        let text = match directive.conversion {
-            'b' | 'c' | 's' => self.text(directive.conversion, argument, precision),
+        self.work += DIRECTIVE_COST;
+        let text: Cow<'_, str> = match directive.conversion {
+            's' => shortened(argument, precision).into(),
+            'c' => shortened(
+                argument,
+                precision.map_or(Some(1), |most| Some(most.min(1))),
+            )
+            .into(),
+            'b' => {
+                self.work += EscapeStyle::cost_of_decoding(argument);
+                let decoded = EscapeStyle::Echo.decode(argument);
+                self.has_stopped |= decoded.stops_output;
+                shortened(&decoded.text, precision).to_owned().into()
+            }
             conversion @ ('d' | 'i' | 'o' | 'u' | 'x' | 'X') => {
                 let read = arguments::integer(argument, !matches!(conversion, 'd' | 'i'));
-                self.errors.extend(read.error);
-                numbers::integer(conversion, read.value, flags, width, precision)
+                self.work += cost::trimmed_number(argument);
+                self.refuse(read.error);
+                numbers::integer(conversion, read.value, flags, width, precision).into()
             }
             conversion => {
                 let (number, error) = arguments::float(argument);
-                self.errors.extend(error);
-                numbers::float(conversion, number, flags, width, precision)
+                self.refuse(error);
+                self.work += numbers::cost_of_float(conversion, number, precision);
+                self.work += cost::read(argument.len());
+                numbers::float(conversion, number, flags, width, precision).into()
             }
         };
-        let padding = width.saturating_sub(text.chars().count() as u64);
+        self.work += 3 * cost::measured(text.len()) + cost::measured(width as usize);
+        let characters = text.chars().count() as u64;
+        let padding = width.saturating_sub(characters);
         let spaces = " ".repeat(usize::try_from(padding).unwrap_or(0));
-        if flags.is_left {
-            self.push(&text);
-            self.push(&spaces);
+        let (first, last) = if flags.is_left {
+            (&*text, &*spaces)
         } else {
-            self.push(&spaces);
-            self.push(&text);
-        }
+            (&*spaces, &*text)
+        };
+        self.output.push_str(first);
+        self.output.push_str(last);
+        self.length += characters + padding;
         if self.length > MAX_OUTPUT_LENGTH {
             self.has_stopped = true;
-        }
-    }
-
-    /// `%s`, `%b` (séquences `\n`… décodées) et `%c` (premier caractère).
-    fn text(&mut self, conversion: char, argument: &str, precision: Option<u64>) -> String {
-        let mut text = argument.to_owned();
-        if conversion == 'b' {
-            let decoded = EscapeStyle::Echo.decode(argument);
-            self.has_stopped |= decoded.stops_output;
-            text = decoded.text;
-        }
-        if conversion == 'c' {
-            text = text.chars().take(1).collect();
-        }
-        match precision {
-            Some(precision) => text
-                .chars()
-                .take(usize::try_from(precision).unwrap_or(usize::MAX))
-                .collect(),
-            None => text,
         }
     }
 
@@ -157,14 +174,28 @@ impl<'v> Writer<'v> {
     fn next_integer(&mut self) -> i128 {
         let argument = self.next().unwrap_or_default();
         let read = arguments::integer(argument, false);
-        self.errors.extend(read.error);
+        self.work += cost::trimmed_number(argument);
+        self.refuse(read.error);
         read.value
+    }
+
+    /// Garde le message d'un argument invalide, s'il y en a un.
+    fn refuse(&mut self, error: Option<String>) {
+        if let Some(error) = error {
+            self.work += ERROR_COST + cost::searched(error.len());
+            self.errors.push(error);
+        }
     }
 
     fn push(&mut self, text: &str) {
         self.output.push_str(text);
         self.length += text.chars().count() as u64;
     }
+}
+
+/// Début de `text`, de `most` caractères au plus.
+fn shortened(text: &str, most: Option<u64>) -> &str {
+    most.and_then(|most| cut(text, most)).unwrap_or(text)
 }
 
 /// Longueur en octets de la séquence `\…` qui commence `text` : jusqu'à trois chiffres octaux, `\x` et deux chiffres

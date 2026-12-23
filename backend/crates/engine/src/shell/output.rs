@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use serde::Serialize;
 
 use crate::commands::CommandResult;
-use crate::limits::MAX_OUTPUT_LENGTH;
+use crate::limits::{MAX_OUTPUT_LENGTH, cost};
 use crate::text::cut;
 
 const TRUNCATED: &str = "\n(CyberLab) sortie tronquée à 1 Mio\n";
@@ -187,6 +187,14 @@ impl Screen {
         );
     }
 
+    /// La suite de ce flux n'est plus affichée.
+    pub(super) fn is_full(&self, stream: Stream) -> bool {
+        match stream {
+            Stream::Stdout => self.output.is_full,
+            Stream::Stderr => self.errors.is_full,
+        }
+    }
+
     /// `clear` : ce qui précède disparaît.
     pub(super) fn clear(&mut self) {
         *self = Self {
@@ -242,6 +250,23 @@ impl Screen {
             }),
         }
     }
+}
+
+/// Travail de couper `text`, en caractères : il n'est parcouru que s'il a plus d'octets que la limite.
+pub(super) fn cost_of_truncation(text: &str) -> u64 {
+    if text.len() as u64 > MAX_OUTPUT_LENGTH {
+        cost::measured(text.len())
+    } else {
+        0
+    }
+}
+
+/// Comme [`truncated`], sans recopier un texte assez court.
+pub(super) fn truncate(text: String) -> String {
+    if let Cow::Owned(cut) = truncated(&text) {
+        return cut;
+    }
+    text
 }
 
 /// Sortie d'une commande, coupée au-delà de la limite avec un avertissement.

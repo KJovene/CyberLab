@@ -63,6 +63,7 @@ impl Command for Printf {
             context.check_budget()?;
             let before = writer.used();
             writer.write_format(format);
+            context.charge_uncounted(writer.take_work())?;
             if writer.has_stopped() || writer.used() == before || writer.used() >= values.len() {
                 break;
             }

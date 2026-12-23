@@ -8,6 +8,7 @@ use crate::text::parse_digits;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct PortRanges {
     ranges: Vec<RangeInclusive<u16>>,
+    count: u32,
 }
 
 impl PortRanges {
@@ -28,12 +29,19 @@ impl PortRanges {
                 _ => ranges.push(range),
             }
         }
-        Some(Self { ranges })
+        let size = |range: &RangeInclusive<u16>| u32::from(range.end() - range.start()) + 1;
+        let count = ranges.iter().map(size).sum();
+        Some(Self { ranges, count })
     }
 
+    /// Nombre de ports.
     pub(super) fn count(&self) -> u32 {
-        let size = |range: &RangeInclusive<u16>| u32::from(range.end() - range.start()) + 1;
-        self.ranges.iter().map(size).sum()
+        self.count
+    }
+
+    /// Nombre de plages.
+    pub(super) fn length(&self) -> usize {
+        self.ranges.len()
     }
 
     pub(super) fn contains(&self, port: u16) -> bool {

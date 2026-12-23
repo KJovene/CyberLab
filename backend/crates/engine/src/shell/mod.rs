@@ -22,4 +22,4 @@ pub use output::{ExecOutput, OutputChunk, Stream};
 pub use session::Environment;
 pub(crate) use session::{Authentications, Mode, NewShell, Reply, Session, ShellStack, ShellState};
 pub(crate) use shared_text::SharedText;
-pub(crate) use syntax::{EscapeStyle, is_name};
+pub(crate) use syntax::{EscapeStyle, is_name, name_length};

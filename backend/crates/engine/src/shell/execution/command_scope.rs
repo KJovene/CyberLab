@@ -1,15 +1,16 @@
 use super::line::Line;
 use super::place::Place;
 use super::stream::{Capture, Destination, Streams};
-use crate::limits::MAX_OUTPUT_LENGTH;
+use crate::limits::{MAX_OUTPUT_LENGTH, cost};
 use crate::shell::SharedText;
 use crate::shell::expansion::{
     ExpansionScope, ExpansionWork, Parameters, Production, expand_assignment,
 };
+use crate::shell::output::cost_of_truncation;
 use crate::shell::session::{SavedVariable, ShellState};
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Assignment, parse_counting};
-use crate::text::cut;
+use crate::text::{cut, without_final_newlines};
 use crate::vfs::{Credentials, Vfs};
 use crate::world::Pid;
 
@@ -76,14 +77,15 @@ impl<'c, 'l> CommandScope<'c, 'l> {
         Ok(())
     }
 
-    fn set(&mut self, assignment: &Assignment, value: String) -> Result<(), Stop> {
-        let environment = self.shell.environment_mut()?;
-        if assignment.appends {
-            environment.append(&assignment.name, &value)?;
-        } else {
-            environment.set(&assignment.name, value)?;
+    fn set(&mut self, assignment: &Assignment, value: SharedText) -> Result<(), Stop> {
+        let name = &assignment.name;
+        if !assignment.appends {
+            return self.set_variable(name, value);
         }
-        Ok(())
+        // Un sous-shell recopie d'abord ce que contient la variable.
+        let known = self.variable(name).map_or(0, |known| known.len());
+        self.charge(cost::copied(known))?;
+        Ok(self.shell.environment_mut()?.append(name, &value)?)
     }
 }
 
@@ -150,13 +152,25 @@ impl ExpansionScope for CommandScope<'_, '_> {
             line.run_list(&mut subshell, &script, streams, place)
         })?;
         self.substitution_status = Some(status);
-        let output = capture.into_text();
+        let mut output = capture.into_text();
+        self.charge(cost_of_truncation(&output))?;
         let kept = cut(&output, MAX_OUTPUT_LENGTH).unwrap_or(&output);
-        Ok(kept.trim_end_matches('\n').to_owned())
+        let length = without_final_newlines(kept).len();
+        self.charge(cost::searched(kept.len() - length))?;
+        output.truncate(length);
+        Ok(output)
     }
 
     fn check_budget(&self) -> Result<(), Stop> {
         Ok(self.line.context.budget.check()?)
+    }
+
+    fn charge(&mut self, characters: u64) -> Result<(), Stop> {
+        Ok(self.line.context.work.charge_uncounted(characters)?)
+    }
+
+    fn work_left(&self) -> u64 {
+        self.line.context.work.uncounted_left()
     }
 
     fn production(&mut self) -> &mut Production {

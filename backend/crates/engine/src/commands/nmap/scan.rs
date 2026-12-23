@@ -1,13 +1,18 @@
 use super::options::Options;
+use super::port_ranges::PortRanges;
 use super::report;
 use super::target::{Target, live_hosts};
 use crate::calendar::UtcDate;
 use crate::commands::CommandContext;
 use crate::commands::CommandResult;
 use crate::events::GameEvent;
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 use crate::world::{Host, Service, World, latency_ms};
 
+/// Travail de raconter une machine : voir [`Scan::work`].
+const HOST_COST: u64 = 1_000;
+/// Travail de chercher un nom inconnu, puis d'écrire qu'il l'est, en plus de le recopier.
+const NAME_COST: u64 = 24;
 /// Ports testés sans `-p`.
 const COMMON_PORT_COUNT: u32 = 1000;
 
@@ -78,6 +83,15 @@ impl<'w> Scan<'w> {
                 }));
             }
         }
+    }
+
+    /// Travail de raconter ce scan, en caractères : la référence n'en compte que les découvertes.
+    pub(super) fn work(&self) -> u64 {
+        let ranges = self.options.ports.as_ref().map_or(0, PortRanges::length);
+        let of_host = HOST_COST + ranges as u64;
+        let unknown = self.unknown_names.iter();
+        let unknown = unknown.map(|name| cost::copied(name.len()) + NAME_COST);
+        self.hosts.len() as u64 * of_host + unknown.sum::<u64>()
     }
 
     /// Découvertes du scan, dans l'ordre du rapport.

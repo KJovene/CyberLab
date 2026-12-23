@@ -1,6 +1,6 @@
 use super::pattern::Pattern;
 use super::pattern_text::PatternText;
-use crate::limits::LimitExceeded;
+use crate::limits::{LimitExceeded, cost};
 
 /// Caractères d'une valeur, et d'un motif, quand chaque position doit être essayée.
 const MAX_VALUE_LENGTH: usize = 4096;
@@ -18,6 +18,9 @@ const STEP_LIMIT: LimitExceeded = LimitExceeded::new(
     "nombre d'étapes de comparaison des motifs ${…#…} et ${…%…} d'une ligne",
     MAX_STEPS,
 );
+
+/// Octets d'un motif fait d'une `*` et d'un seul autre caractère, plus rapide à chercher.
+const ONE_CHARACTER: usize = 2;
 
 /// Retrait du début ou de la fin d'une valeur qui correspond à un motif.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +65,17 @@ impl PatternWork {
 }
 
 impl Removal {
+    /// Travail de lire un motif courant, dont les étapes ne sont pas comptées une à une, et de le comparer à un bout de la
+    /// valeur s'il n'a pas de joker.
+    pub(super) fn cost(self, value: &str, pattern: &PatternText) -> u64 {
+        let searched = if pattern.has_wildcard() || pattern.size() > value.len() {
+            0
+        } else {
+            pattern.size()
+        };
+        cost::measured(pattern.size()) + cost::searched(searched)
+    }
+
     /// Ce qui reste de `value`, entière si rien ne correspond. Les motifs courants (`*.txt`, `abc*`, sans joker)
     /// prennent un temps proportionnel à la valeur ; les autres essaient chaque position, dans les limites, et
     /// `checkpoint` peut les arrêter.
@@ -83,6 +97,29 @@ impl Removal {
         let compiled = Pattern::compile_within(pattern, &mut count)?;
         let rest = self.try_each_position(value, &compiled, &mut count)?;
         Ok(rest.unwrap_or(value))
+    }
+
+    /// Travail d'avoir cherché dans `value` un motif courant qui a un joker : la recherche s'arrête à ce qu'elle trouve.
+    pub(super) fn cost_of_search(self, value: &str, pattern: &PatternText, rest: &str) -> u64 {
+        let removed = value.len() - rest.len();
+        let searched = match self {
+            _ if removed == 0 => value.len(),
+            Self::ShortestPrefix | Self::ShortestSuffix => removed,
+            Self::LongestPrefix | Self::LongestSuffix => rest.len(),
+        };
+        if pattern.size() > ONE_CHARACTER {
+            cost::read(searched)
+        } else {
+            cost::scanned(searched)
+        }
+    }
+
+    /// Ce qui a été enlevé de `value` pour qu'il en reste `rest`.
+    pub(super) fn removed<'v>(self, value: &'v str, rest: &str) -> &'v str {
+        match self {
+            Self::ShortestPrefix | Self::LongestPrefix => &value[..value.len() - rest.len()],
+            Self::ShortestSuffix | Self::LongestSuffix => &value[rest.len()..],
+        }
     }
 
     /// Essaie toutes les coupures de `value`, la plus courte ou la plus longue en premier. `count` est appelé pour

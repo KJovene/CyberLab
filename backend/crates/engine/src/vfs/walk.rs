@@ -61,6 +61,7 @@ impl Vfs {
         let nodes = &self.nodes;
         // Composants restants, le prochain en fin de liste.
         let mut pending: Vec<&str> = components(path).rev().collect();
+        let mut is_counted = goal == Goal::Node || has_valid_last_name(&pending);
         let mut directory = NodeArena::ROOT;
         // Dernier nœud atteint : son dossier, son nom et lui-même.
         let mut reached = (directory, UNNAMED, directory);
@@ -68,7 +69,7 @@ impl Vfs {
 
         while let Some(name) = pending.pop() {
             let is_last = pending.is_empty();
-            if goal == Goal::Node || !is_last {
+            if is_counted && (goal == Goal::Node || !is_last) {
                 self.count_steps(1);
             }
             let current = nodes.get(directory);
@@ -97,14 +98,18 @@ impl Vfs {
                     if followed > MAX_FOLLOWED_LINKS {
                         return Err(VfsError::TooManyLinks);
                     }
+                    pending.extend(components(target).rev());
+                    let is_new_place = goal == Goal::Place && is_last;
+                    if is_new_place {
+                        is_counted = has_valid_last_name(&pending);
+                    }
                     if target.starts_with('/') {
                         directory = NodeArena::ROOT;
-                    } else if goal == Goal::Place && is_last {
+                    } else if is_new_place && is_counted {
                         // Le moteur TypeScript reprend alors le chemin depuis la racine.
                         self.count_steps(nodes.depth_of(directory));
                     }
                     reached = (directory, UNNAMED, directory);
-                    pending.extend(components(target).rev());
                 }
                 NodeContent::Directory(_) => {
                     reached = (directory, name, child);
@@ -139,6 +144,13 @@ impl Vfs {
         }
         Ok(location)
     }
+}
+
+/// Faux pour un endroit dont le nom est trop long : le moteur TypeScript le refuse avant d'en parcourir le dossier, et n'en
+/// compte pas les composants. `pending` : les composants de son chemin, le dernier en tête.
+fn has_valid_last_name(pending: &[&str]) -> bool {
+    let last = pending.first();
+    last.is_none_or(|name| check_name_length(name).is_ok())
 }
 
 impl Location {
