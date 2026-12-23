@@ -22,10 +22,11 @@ pub(super) struct Writer<'v> {
 }
 
 /// Travail de trouver une séquence ou une directive, en plus du texte qui la précède.
-const SPECIAL_COST: u64 = 8;
-/// Travail d'écrire une directive, en plus de son argument et de son texte ; de garder un message.
-const DIRECTIVE_COST: u64 = 16;
-const ERROR_COST: u64 = 32;
+const SPECIAL_COST: u64 = 5;
+/// Travail d'écrire une directive, en plus de son argument et de son texte ; de décoder un `%b` ; de garder un message.
+const DIRECTIVE_COST: u64 = 3;
+const DECODED_COST: u64 = 6;
+const ERROR_COST: u64 = 20;
 
 impl<'v> Writer<'v> {
     pub(super) fn new(values: &'v [String]) -> Self {
@@ -65,24 +66,34 @@ impl<'v> Writer<'v> {
         while !self.has_stopped {
             let special = rest.bytes().position(|byte| matches!(byte, b'\\' | b'%'));
             let (text, special) = rest.split_at(special.unwrap_or(rest.len()));
-            self.work += SPECIAL_COST + cost::searched(text.len());
+            self.work += cost::searched(text.len());
             self.push(text);
             rest = special;
             if rest.is_empty() {
                 return;
             }
-            if rest.starts_with('\\') {
-                if rest[1..].starts_with('c') {
+            self.work += SPECIAL_COST;
+            if let Some(escape) = rest.strip_prefix('\\') {
+                if escape.starts_with('c') {
                     self.has_stopped = true;
                     return;
                 }
-                let (escape, after) = rest.split_at(escape_length(rest));
-                self.push(&EscapeStyle::PrintfFormat.decode(escape).text);
-                rest = after;
+                if let Some((special, length)) = EscapeStyle::PrintfFormat.special(escape) {
+                    self.output.push(special);
+                    self.length += 1;
+                    rest = &escape[length..];
+                    continue;
+                }
+                // Ni séquence, ni directive : même `\%` s'affiche tel quel.
+                let length = escape.chars().next().map_or(0, char::len_utf8);
+                self.push(&rest[..1 + length]);
+                rest = &escape[length..];
                 continue;
             }
             rest = &rest[1..];
-            let Some((directive, after)) = Directive::read(rest) else {
+            let (directive, after) = Directive::read(rest);
+            self.work += 2 * cost::checked(rest.len() - after.len());
+            let Some(directive) = directive else {
                 let wrong: String = rest.chars().take(1).collect();
                 let message = format!("bash: printf: `{wrong}': invalid format character");
                 self.errors.push(message);
@@ -128,14 +139,18 @@ impl<'v> Writer<'v> {
             )
             .into(),
             'b' => {
-                self.work += EscapeStyle::cost_of_decoding(argument);
                 let decoded = EscapeStyle::Echo.decode(argument);
+                self.work += decoded.work;
+                if !argument.is_empty() {
+                    self.work += DECODED_COST;
+                }
                 self.has_stopped |= decoded.stops_output;
                 shortened(&decoded.text, precision).to_owned().into()
             }
             conversion @ ('d' | 'i' | 'o' | 'u' | 'x' | 'X') => {
                 let read = arguments::integer(argument, !matches!(conversion, 'd' | 'i'));
-                self.work += cost::trimmed_number(argument);
+                self.work += arguments::cost_of_integer(argument);
+                self.work += numbers::cost_of_integer(flags, precision);
                 self.refuse(read.error);
                 numbers::integer(conversion, read.value, flags, width, precision).into()
             }
@@ -143,11 +158,13 @@ impl<'v> Writer<'v> {
                 let (number, error) = arguments::float(argument);
                 self.refuse(error);
                 self.work += numbers::cost_of_float(conversion, number, precision);
-                self.work += cost::read(argument.len());
+                self.work += arguments::cost_of_float(argument);
+                // Des décimales sans fin sont écrites une par une.
+                self.work += cost::measured(precision.unwrap_or(0) as usize);
                 numbers::float(conversion, number, flags, width, precision).into()
             }
         };
-        self.work += 3 * cost::measured(text.len()) + cost::measured(width as usize);
+        self.work += 2 * cost::measured(text.len()) + cost::measured(width as usize);
         let characters = text.chars().count() as u64;
         let padding = width.saturating_sub(characters);
         let spaces = " ".repeat(usize::try_from(padding).unwrap_or(0));
@@ -174,7 +191,7 @@ impl<'v> Writer<'v> {
     fn next_integer(&mut self) -> i128 {
         let argument = self.next().unwrap_or_default();
         let read = arguments::integer(argument, false);
-        self.work += cost::trimmed_number(argument);
+        self.work += arguments::cost_of_integer(argument);
         self.refuse(read.error);
         read.value
     }
@@ -182,7 +199,7 @@ impl<'v> Writer<'v> {
     /// Garde le message d'un argument invalide, s'il y en a un.
     fn refuse(&mut self, error: Option<String>) {
         if let Some(error) = error {
-            self.work += ERROR_COST + cost::searched(error.len());
+            self.work += ERROR_COST + cost::measured(error.len());
             self.errors.push(error);
         }
     }
@@ -196,22 +213,4 @@ impl<'v> Writer<'v> {
 /// Début de `text`, de `most` caractères au plus.
 fn shortened(text: &str, most: Option<u64>) -> &str {
     most.and_then(|most| cut(text, most)).unwrap_or(text)
-}
-
-/// Longueur en octets de la séquence `\…` qui commence `text` : jusqu'à trois chiffres octaux, `\x` et deux chiffres
-/// hexadécimaux, ou un seul caractère.
-fn escape_length(text: &str) -> usize {
-    let after = &text[1..];
-    let digits = |radix: u32, skipped: usize| {
-        let rest = &after[skipped..];
-        let count = rest.chars().take(if radix == 8 { 3 } else { 2 });
-        skipped + count.take_while(|c| c.is_digit(radix)).count()
-    };
-    let length = match after.chars().next() {
-        Some(c) if c.is_digit(8) => digits(8, 0),
-        Some('x') => digits(16, 1),
-        Some(c) => c.len_utf8(),
-        None => 0,
-    };
-    1 + length
 }

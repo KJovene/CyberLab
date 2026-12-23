@@ -27,23 +27,29 @@ impl StaticSite<'_> {
         request: &HttpRequest,
         path: &SitePath,
     ) -> Result<HttpResponse, HttpError> {
-        if !is_directory(self.files, &path.file()) {
-            return self.serve_file(request, &path.file());
+        let file = path.file();
+        if !is_directory(self.files, &file) {
+            return self.serve_file(request, &file);
         }
         if !request.path().ends_with('/') {
             self.check_method(request)?;
             return Ok(self.redirect_to_directory(request));
         }
-        match self.serve_file(request, &path.index_file()) {
-            Err(HttpError::NotFound) => self.list(path),
-            served => served,
+        let index = path.index_file();
+        match self.access {
+            Some(access) if !is_file(self.files, &index) => self.list(path, access),
+            _ => self.serve_file(request, &index),
         }
     }
 
+    /// La page d'un fichier. Comme dans le moteur TypeScript, il est cherché, puis lu : ces deux parcours du chemin comptent.
     fn serve_file(&self, request: &HttpRequest, file: &str) -> Result<HttpResponse, HttpError> {
+        if !is_file(self.files, file) {
+            return Err(HttpError::NotFound);
+        }
+        self.check_method(request)?;
         let text = self.files.read(file, &Credentials::root());
         let text = text.map_err(|_| HttpError::NotFound)?;
-        self.check_method(request)?;
         Ok(page(content_type(file), text))
     }
 
@@ -53,8 +59,7 @@ impl StaticSite<'_> {
     }
 
     /// Liste d'un dossier sans page d'accueil, si la configuration d'Apache le permet.
-    fn list(&self, path: &SitePath) -> Result<HttpResponse, HttpError> {
-        let access = self.access.ok_or(HttpError::NotFound)?;
+    fn list(&self, path: &SitePath, access: &AccessRules) -> Result<HttpResponse, HttpError> {
         if !access.lists_directories() {
             return Err(HttpError::Forbidden);
         }
@@ -79,8 +84,16 @@ impl StaticSite<'_> {
 
 /// Vrai pour un dossier, liens suivis.
 pub(super) fn is_directory(files: &Vfs, path: &str) -> bool {
+    kind(files, path) == Some(NodeKind::Directory)
+}
+
+fn is_file(files: &Vfs, path: &str) -> bool {
+    kind(files, path) == Some(NodeKind::File)
+}
+
+fn kind(files: &Vfs, path: &str) -> Option<NodeKind> {
     let info = files.stat(path, &Credentials::root());
-    info.is_ok_and(|info| info.kind() == NodeKind::Directory)
+    info.ok().map(|info| info.kind())
 }
 
 fn page(content_type: &str, body: impl Into<String>) -> HttpResponse {

@@ -112,11 +112,11 @@ impl<'a> Line<'a> {
     }
 
     /// Entre deux commandes : le rejeu a encore du temps, la ligne du travail, et le journal des événements de la place.
-    pub(super) fn check_progress(&self) -> Result<(), Stop> {
+    pub(super) fn check_progress(&mut self) -> Result<(), Stop> {
         self.context.budget.check()?;
-        self.context
-            .work
-            .check_with(self.expansion_work.reading.share())?;
+        let work = &mut *self.context.work;
+        work.share_with_reading(self.expansion_work.reading.share());
+        work.check_uncounted()?;
         if self.context.events.is_full() && !self.ignores_full_log {
             return Err(Stop::FullLog);
         }

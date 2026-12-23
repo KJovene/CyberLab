@@ -7,7 +7,7 @@ pub(super) type Position = (usize, usize, usize);
 const MAX_ANSWERS: usize = 16;
 /// Une demande plus longue n'est pas retenue.
 const MAX_WORDS: usize = 32;
-const MAX_CHARACTERS: usize = 1024;
+pub(super) const MAX_CHARACTERS: usize = 1024;
 
 /// Dernières demandes faites aux mêmes règles, et l'entrée qui répond à chacune.
 #[derive(Default)]

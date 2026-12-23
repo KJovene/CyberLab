@@ -1,6 +1,8 @@
 use super::NAME;
 use super::port_ranges::PortRanges;
 use crate::commands::CommandResult;
+use crate::commands::options::known_letters;
+use crate::limits::cost;
 
 const USAGE: &str = "\
 Nmap 7.94SVN ( https://nmap.org )
@@ -35,7 +37,8 @@ pub(super) struct Options {
 
 impl Options {
     /// Les options de `nmap` sont des mots entiers : `-sV` n'est pas `-s -V`.
-    pub(super) fn parse(arguments: &[String]) -> Result<Self, CommandResult> {
+    /// Ajoute à `work` le travail de lire les arguments, jusqu'à celui qui est refusé.
+    pub(super) fn parse(arguments: &[String], work: &mut u64) -> Result<Self, CommandResult> {
         let mut options = Self::default();
         let mut rest = arguments.iter();
         while let Some(argument) = rest.next() {
@@ -43,15 +46,20 @@ impl Options {
                 "-sV" => options.detects_versions = true,
                 "-sn" => options.skips_ports = true,
                 "-Pn" => options.assumes_up = true,
-                "-p" => options.ports = Some(parse_ports(rest.next())?),
-                option if is_verbosity(option) => {}
+                "-p" => options.ports = Some(parse_ports(rest.next(), work)?),
+                option if is_verbosity(option) => *work += cost::searched(option.len()),
                 option if option.starts_with("-p") => {
-                    options.ports = Some(parse_ports(option.get(2..))?);
+                    options.ports = Some(parse_ports(option.get(2..), work)?);
                 }
                 option if option.starts_with('-') && option.len() > 1 => {
                     return Err(CommandResult::unsupported_option(NAME, option));
                 }
-                target => options.targets.push(target.to_owned()),
+                target => {
+                    // Ce qui suit `/` n'est lu que derrière une adresse.
+                    let name = target.split('/').next().unwrap_or(target);
+                    *work += cost::scanned(target.len()) + 2 * cost::scanned(name.len());
+                    options.targets.push(target.to_owned());
+                }
             }
         }
         if options.targets.is_empty() {
@@ -64,10 +72,13 @@ impl Options {
 /// `-v`, `-vv`…
 fn is_verbosity(option: &str) -> bool {
     let letters = option.strip_prefix('-').unwrap_or_default();
-    !letters.is_empty() && letters.chars().all(|letter| letter == 'v')
+    !letters.is_empty() && known_letters(option, |letter| letter == b'v') == letters.len()
 }
 
-fn parse_ports(spec: Option<impl AsRef<str>>) -> Result<PortRanges, CommandResult> {
-    spec.and_then(|spec| PortRanges::parse(spec.as_ref()))
-        .ok_or_else(|| CommandResult::failure(ILLEGAL_PORTS, 1))
+fn parse_ports(spec: Option<impl AsRef<str>>, work: &mut u64) -> Result<PortRanges, CommandResult> {
+    let ranges = spec.and_then(|spec| {
+        *work += PortRanges::cost_of_parsing(spec.as_ref());
+        PortRanges::parse(spec.as_ref())
+    });
+    ranges.ok_or_else(|| CommandResult::failure(ILLEGAL_PORTS, 1))
 }

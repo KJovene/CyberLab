@@ -899,7 +899,9 @@ mod escapes {
     use super::super::escapes::{Decoded, EscapeStyle};
 
     fn decoded(style: EscapeStyle, text: &str) -> String {
-        let Decoded { text, stops_output } = style.decode(text);
+        let Decoded {
+            text, stops_output, ..
+        } = style.decode(text);
         assert!(!stops_output, "{text}");
         text
     }
@@ -915,14 +917,19 @@ mod escapes {
                 decoded(style, r"\a\b\e\E\f\n\r\t\v\\"),
                 "\u{7}\u{8}\u{1b}\u{1b}\u{c}\n\r\t\u{b}\\"
             );
-            assert_eq!(
-                decoded(style, r"\x41\x4g\xg\u00e9\U1F511\u"),
-                "A\u{4}g\\xgé🔑\\u"
-            );
+            assert_eq!(decoded(style, r"\x41\x4g\xg"), "A\u{4}g\\xg");
             assert_eq!(decoded(style, "\\é\\q\\🔑\\"), "\\é\\q\\🔑\\");
+        }
+        for style in [EscapeStyle::AnsiQuotes, EscapeStyle::Echo] {
+            assert_eq!(decoded(style, r"\u00e9\U1F511\u"), "é🔑\\u");
             // Hors d'Unicode, ou moitié d'emoji : caractère de remplacement.
             assert_eq!(decoded(style, r"\U110000\ud83d"), "\u{fffd}\u{fffd}");
         }
+        // Le format de `printf` ne lit pas ces deux-là.
+        assert_eq!(
+            decoded(EscapeStyle::PrintfFormat, r"\u00e9\U41"),
+            r"\u00e9\U41"
+        );
     }
 
     #[test]
@@ -937,5 +944,35 @@ mod escapes {
         // `\c` arrête la sortie de `echo -e`.
         let stopped = Echo.decode(r"a\cb");
         assert_eq!((stopped.text.as_str(), stopped.stops_output), ("a", true));
+    }
+
+    /// Les petits morceaux et les longs, recopiés d'un bloc, restent dans l'ordre.
+    #[test]
+    fn le_texte_ordinaire_est_garde_tel_quel() {
+        for length in [1, 15, 16, 17, 40] {
+            let plain = "é🔑a".repeat(length);
+            let text = format!(r"{plain}\n{plain}\q{plain}\x41{plain}\");
+            let expected = format!("{plain}\n{plain}\\q{plain}A{plain}\\");
+            assert_eq!(decoded(EscapeStyle::Echo, &text), expected);
+        }
+    }
+
+    /// Travail de décoder mille fois chaque morceau : le temps mesuré dans le module WebAssembly en dépend.
+    #[test]
+    fn chaque_sequence_compte_selon_le_temps_qu_elle_prend() {
+        for (unit, work) in [
+            ("a", 12 + 4),
+            (r"\n", 25 + 400),
+            (r"a\n", 37 + 600),
+            (r"\q", 25 + 800),
+            (r"\0", 25 + 1_200),
+            (r"\0101", 62 + 2_100),
+            (r"\x4", 37 + 1_500),
+            (r"\xg", 37 + 1_800),
+            (r"aaaaaaaaaaaaaaaaaaaa\n", 275 + 4_700),
+        ] {
+            let decoded = EscapeStyle::Echo.decode(&unit.repeat(1_000));
+            assert_eq!(decoded.work, work, "{unit}");
+        }
     }
 }

@@ -28,8 +28,16 @@ pub(super) fn parse_form(text: &str) -> BTreeMap<String, String> {
 
 /// Décode `+` et `%XX`. Un texte qui contient une séquence `%` invalide ne garde que ses `+` décodés.
 fn decode(text: &str) -> String {
-    let spaced = text.replace('+', " ");
-    percent_decode(&spaced).unwrap_or(spaced)
+    let spaced = if text.contains('+') {
+        text.replace('+', " ")
+    } else {
+        text.to_owned()
+    };
+    if spaced.contains('%') {
+        percent_decode(&spaced).unwrap_or(spaced)
+    } else {
+        spaced
+    }
 }
 
 fn percent_decode(text: &str) -> Option<String> {
@@ -51,4 +59,36 @@ fn percent_decode(text: &str) -> Option<String> {
 fn hex_digit(byte: u8) -> Option<u8> {
     let digit = char::from(byte).to_digit(16)?;
     u8::try_from(digit).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_champ_n_est_decode_que_si_toutes_ses_sequences_sont_valides() {
+        for (written, expected) in [
+            ("a", "a"),
+            ("a+b", "a b"),
+            ("%C3%A9+%41é", "é Aé"),
+            ("%4", "%4"),
+            ("%", "%"),
+            ("%41%zz+", "%41%zz "),
+            ("%é1", "%é1"),
+            ("%ff", "%ff"),
+            ("%2B%25", "+%"),
+        ] {
+            assert_eq!(decode(written), expected, "{written}");
+        }
+    }
+
+    #[test]
+    fn le_dernier_champ_d_un_meme_nom_l_emporte() {
+        let fields = parse_form("&a=1&&b&a=x%20y=z&");
+        let fields: Vec<_> = fields
+            .iter()
+            .map(|(n, v)| (n.as_str(), v.as_str()))
+            .collect();
+        assert_eq!(fields, [("a", "x y=z"), ("b", "")]);
+    }
 }

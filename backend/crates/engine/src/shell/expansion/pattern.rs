@@ -30,7 +30,8 @@ impl Pattern {
         text: &PatternText,
         count: &mut impl FnMut() -> Result<(), E>,
     ) -> Result<Self, E> {
-        let characters: Vec<PatternCharacter> = text.characters().collect();
+        let mut characters: Vec<PatternCharacter> = Vec::with_capacity(text.size());
+        characters.extend(text.characters());
         let brackets = BracketReader::new(&characters, count)?;
         let mut elements = Vec::new();
         let mut position = 0;

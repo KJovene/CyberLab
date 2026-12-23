@@ -20,6 +20,8 @@ fn un_signal_s_ecrit_par_son_numero_ou_son_nom() {
         ("RTMIN-0", 34),
         ("RTMAX-30", 34),
         ("SIGRTMAX", 64),
+        // Une lettre de deux octets, dont la majuscule est `S`.
+        ("ſIGTERM", 15),
     ] {
         assert_eq!(number(text), Some(expected), "{text}");
     }
@@ -43,6 +45,7 @@ fn un_signal_s_ecrit_par_son_numero_ou_son_nom() {
         "RTMIN+030",
         "RTMIN+",
         "RTMIN1",
+        &"KILL".repeat(100),
     ] {
         assert_eq!(number(unknown), None, "{unknown}");
     }

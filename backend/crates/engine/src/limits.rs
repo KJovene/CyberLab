@@ -118,6 +118,8 @@ pub(crate) struct LineWork {
     counted_steps: Option<(HostId, u64)>,
     /// Travail que la référence ne compte pas, en caractères.
     uncounted: u64,
+    /// Ce qu'il peut atteindre : moins que sa propre limite quand la lecture des scripts a déjà pris sa part.
+    allowed: u64,
 }
 
 impl LineWork {
@@ -128,6 +130,7 @@ impl LineWork {
             counted_events: events.all().len() as u64,
             counted_steps: None,
             uncounted: 0,
+            allowed: MAX_UNCOUNTED_WORK,
         }
     }
 
@@ -146,7 +149,7 @@ impl LineWork {
     /// comme chez elle.
     pub(crate) fn charge_uncounted(&mut self, characters: u64) -> Result<(), Interruption> {
         self.note_uncounted(characters);
-        self.check_with(0)
+        self.check_uncounted()
     }
 
     /// Compte ce même travail sans rien arrêter : la ligne s'arrêtera entre deux commandes.
@@ -154,10 +157,16 @@ impl LineWork {
         self.uncounted = self.uncounted.saturating_add(characters);
     }
 
-    /// Arrête la ligne si elle a trop fait de ce travail, seul ou ajouté à la part `reading` de la lecture des scripts.
-    pub(crate) fn check_with(&self, reading: u64) -> Result<(), Interruption> {
-        let shares = reading + share_of(self.uncounted, MAX_UNCOUNTED_WORK);
-        if self.uncounted > MAX_UNCOUNTED_WORK || shares > MAX_SHARES {
+    /// Note la part `reading` de la lecture des scripts déjà dépensée : elle réduit ce que ce travail peut atteindre, dès
+    /// la commande suivante.
+    pub(crate) fn share_with_reading(&mut self, reading: u64) {
+        let shares = MAX_SHARES.saturating_sub(reading).min(WHOLE_SHARE);
+        self.allowed = MAX_UNCOUNTED_WORK * shares / WHOLE_SHARE;
+    }
+
+    /// Arrête la ligne si elle a trop fait de ce travail, seul ou ajouté à la lecture des scripts.
+    pub(crate) fn check_uncounted(&self) -> Result<(), Interruption> {
+        if self.uncounted > self.allowed {
             return Err(Interruption::WorkExhausted);
         }
         Ok(())
@@ -165,7 +174,7 @@ impl LineWork {
 
     /// Caractères que la ligne peut encore traiter sans que la référence les compte.
     pub(crate) fn uncounted_left(&self) -> u64 {
-        MAX_UNCOUNTED_WORK.saturating_sub(self.uncounted)
+        self.allowed.saturating_sub(self.uncounted)
     }
 
     /// Dépense `units` unités, et ce que la ligne a fait depuis la dernière dépense ; faux quand il ne reste rien.

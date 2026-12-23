@@ -1,9 +1,10 @@
 //! `type` : comment le shell comprend un nom.
 
+use crate::commands::options::known_letters;
 use crate::commands::path_search::find_in_path;
 use crate::commands::programs::{is_builtin, is_keyword};
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::{Interruption, work_notice};
+use crate::limits::{Interruption, cost, work_notice};
 
 /// Noms à la fois, au plus.
 const MAX_NAMES: usize = 64;
@@ -43,6 +44,11 @@ static MANUAL: Manual = Manual {
 
 pub(in crate::commands) struct Type;
 
+/// Lettre d'une option de `type`.
+fn is_option(letter: u8) -> bool {
+    matches!(letter, b't' | b'a' | b'P' | b'p' | b'f')
+}
+
 /// Options de `type`.
 #[derive(Default)]
 struct Options {
@@ -70,6 +76,9 @@ impl Command for Type {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        let options = context.arguments().iter();
+        let options = options.map(|argument| known_letters(argument, is_option));
+        context.charge_uncounted(options.map(cost::read).sum())?;
         let (options, names) = match read(context.arguments()) {
             Ok(read) => read,
             Err(refusal) => return Ok(refusal),
@@ -114,18 +123,13 @@ fn read(arguments: &[String]) -> Result<(Options, Vec<&String>), CommandResult> 
         match letters {
             Some("-") => reads_options = false,
             Some(letters)
-                if !letters.is_empty() && letters.chars().all(|c| "taPpf".contains(c)) =>
+                if !letters.is_empty() && known_letters(argument, is_option) == letters.len() =>
             {
-                for letter in letters.chars() {
-                    match letter {
-                        't' => options.is_terse = true,
-                        'a' => options.shows_all = true,
-                        'p' => options.shows_path = true,
-                        'P' => options.forces_path = true,
-                        // `-f` : CyberLab n'a pas de fonctions.
-                        _ => {}
-                    }
-                }
+                options.is_terse |= letters.contains('t');
+                options.shows_all |= letters.contains('a');
+                options.shows_path |= letters.contains('p');
+                options.forces_path |= letters.contains('P');
+                // `-f` : CyberLab n'a pas de fonctions.
             }
             Some(letters) if !letters.is_empty() => {
                 let option: String = argument.chars().take(2).collect();

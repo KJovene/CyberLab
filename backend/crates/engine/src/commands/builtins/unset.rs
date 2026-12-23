@@ -2,10 +2,10 @@
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
 use crate::limits::{Interruption, cost};
-use crate::shell::{is_name, name_length};
+use crate::shell::{is_name, is_name_start, name_length};
 
 /// Travail de chercher ou de refuser un nom, en caractères, en plus de le lire.
-const NAME_COST: u64 = 8;
+const NAME_COST: u64 = 7;
 
 static MANUAL: Manual = Manual {
     synopsis: &["unset [-v] nom..."],
@@ -57,5 +57,7 @@ impl Command for Unset {
 
 /// Travail de supprimer la variable `name` ; un texte qui n'est pas un nom n'est lu que jusqu'au caractère interdit.
 fn cost_of(name: &str) -> u64 {
-    NAME_COST + cost::examined(name_length(name))
+    let is_begun = name.starts_with(is_name_start);
+    let length = if is_begun { name_length(name) } else { 0 };
+    NAME_COST + cost::read(length)
 }

@@ -1,18 +1,24 @@
+use std::borrow::Cow;
+
 use thiserror::Error;
 
 use super::options::Options;
 use crate::commands::{CommandContext, CommandResult};
+use crate::limits::cost;
 use crate::services::ConnectError;
-use crate::services::http::{Url, response_head, url_scheme};
+use crate::services::http::{BadUrl, Url, response_head, url_scheme};
+use crate::vfs::path_names;
 use crate::world::{Headers, HttpRequest, HttpResponse};
 
 const MAX_REDIRECTS: u32 = 50;
+/// Travail de décoder un champ d'un formulaire ou des paramètres d'une adresse, puis de le ranger.
+const FIELD_COST: u64 = 12;
 const USER_AGENT: &str = "curl/7.88.1";
 
 /// Échange avec un serveur, redirections comprises.
 pub(super) struct Transfer<'a> {
     options: &'a Options,
-    method: String,
+    method: &'a str,
     body: String,
     output: String,
 }
@@ -45,7 +51,7 @@ impl<'a> Transfer<'a> {
         let method = options.method.as_deref().unwrap_or(default_method);
         Self {
             options,
-            method: method.to_owned(),
+            method,
             body: options.data.join("&"),
             output: String::new(),
         }
@@ -71,16 +77,18 @@ impl<'a> Transfer<'a> {
 
     /// Demande l'adresse, puis celles vers lesquelles le serveur renvoie si `-L` le demande.
     fn follow(&mut self, context: &mut CommandContext<'_>) -> Result<(), TransferError> {
-        let mut address = self.options.url.clone();
+        let mut address = Cow::Borrowed(&*self.options.url);
         for _ in 0..=MAX_REDIRECTS {
-            let url = parse_url(&address)?;
+            context.note_uncounted(cost::scanned(address.len()));
+            let url = parse_url(&address, context)?;
+            context.note_uncounted(cost_of_form(query_of(&address, &url)));
             let response = self.exchange(&url, context)?;
             let redirection = self.redirection(&response);
             self.show(&response, redirection.is_some());
             let Some(location) = redirection else {
                 return Ok(());
             };
-            address = url.resolve(location);
+            address = Cow::Owned(url.resolve(location));
             self.adapt_to_redirection(response.status());
         }
         Err(TransferError::TooManyRedirects)
@@ -95,13 +103,22 @@ impl<'a> Transfer<'a> {
             host: url.host().to_owned(),
             port: url.port(),
         };
+        let host = url.host().len();
+        context.note_uncounted(cost::searched(host + host / 2));
         let connection = context
             .connect(url.host(), url.port())
             .map_err(|error| match error {
                 ConnectError::Unresolved => TransferError::Unresolved(url.host().to_owned()),
                 ConnectError::Unreachable | ConnectError::Refused => unreachable(),
             })?;
-        let request = HttpRequest::new(&self.method, url.path())
+        // Chaque en-tête posé est cherché parmi les précédents ; le serveur suit le chemin et lit le formulaire, puis la
+        // requête est comparée à la précédente.
+        let headers = self.options.headers.len() as u64;
+        let sent = headers * headers / 8 + 9 * cost::copied(self.method.len());
+        let followed = cost::path(followed_path(url.path()));
+        let path = followed * 7 / 4 + 5 * cost::measured(url.path().len());
+        context.note_uncounted(sent + path + cost_of_form(&self.body));
+        let request = HttpRequest::new(self.method, url.path())
             .with_query(url.query().clone())
             .with_headers(self.headers(url))
             .with_body(&self.body);
@@ -153,7 +170,7 @@ impl<'a> Transfer<'a> {
             _ => false,
         };
         if becomes_get {
-            self.method = "GET".to_owned();
+            self.method = "GET";
             self.body.clear();
         }
     }
@@ -176,10 +193,57 @@ impl TransferError {
     }
 }
 
-fn parse_url(address: &str) -> Result<Url, TransferError> {
-    match url_scheme(address) {
-        Some(scheme) if scheme == "https" => Err(TransferError::Https),
-        Some(scheme) if scheme != "http" => Err(TransferError::UnsupportedProtocol(scheme)),
-        _ => Url::parse(address).ok_or(TransferError::BadUrl),
+/// Partie d'un chemin que le serveur suit : il refuse de remonter (`..`).
+fn followed_path(path: &str) -> &str {
+    if path_names(path).all(|name| name != "..") {
+        return path;
     }
+    let is_climb = |start: &usize| matches!(path.as_bytes().get(start + 3), None | Some(b'/'));
+    let mut climbs = path.match_indices("/..").map(|(start, _)| start);
+    climbs.find(is_climb).map_or("", |start| &path[..start])
+}
+
+/// Paramètres écrits dans l'adresse. Le chemin, qui les précède, n'est pas relu.
+fn query_of<'a>(address: &'a str, url: &Url) -> &'a str {
+    let after_path = address.get(url.path().len()..).unwrap_or(address);
+    after_path.split_once('?').map_or("", |(_, query)| query)
+}
+
+/// Travail de lire un formulaire, ou les paramètres d'une adresse.
+fn cost_of_form(text: &str) -> u64 {
+    let count = |wanted| cost::count(text, wanted);
+    let decoded = if count(b'%') > 0 {
+        cost::read(decoded_length(text)) / 2
+    } else {
+        0
+    };
+    9 * cost::scanned(text.len()) / 2 + count(b'&') * FIELD_COST + count(b'+') / 4 + decoded
+}
+
+/// Octets lus un à un pour décoder les `%XX` : un champ dont la première est fausse n'est pas décodé.
+fn decoded_length(text: &str) -> usize {
+    let is_decoded = |field: &&str| {
+        field.split_once('%').is_some_and(|(_, after)| {
+            let digits = after.as_bytes().first_chunk::<2>();
+            digits.is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+        })
+    };
+    text.split('&').filter(is_decoded).map(str::len).sum()
+}
+
+fn parse_url(address: &str, context: &mut CommandContext<'_>) -> Result<Url, TransferError> {
+    let url = match url_scheme(address) {
+        Some(scheme) if scheme == "https" => return Err(TransferError::Https),
+        Some(scheme) if scheme != "http" => {
+            return Err(TransferError::UnsupportedProtocol(scheme));
+        }
+        Some(_) => Url::parse(address),
+        // Le protocole n'est cherché qu'une fois.
+        None => Url::parse_rest(address),
+    };
+    url.map_err(|BadUrl { read }| {
+        // La machine et le port ont été cherchés plusieurs fois.
+        context.note_uncounted(cost::scanned(read));
+        TransferError::BadUrl
+    })
 }

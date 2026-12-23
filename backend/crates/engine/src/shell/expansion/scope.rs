@@ -45,7 +45,7 @@ pub(crate) trait ExpansionScope {
     fn files(&self) -> &Vfs;
 
     /// Exécute `$(…)` et rend sa sortie, sans ses derniers retours à la ligne.
-    fn substitute(&mut self, source: &str) -> Result<String, Stop>;
+    fn substitute(&mut self, source: &str) -> Result<SharedText, Stop>;
 
     /// À appeler dans toute boucle dont le joueur choisit la longueur.
     fn check_budget(&self) -> Result<(), Stop>;

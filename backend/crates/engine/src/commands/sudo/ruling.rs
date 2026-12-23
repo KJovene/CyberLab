@@ -3,7 +3,7 @@ use super::super::programs::is_shell_only;
 use super::super::{CommandContext, CommandResult, program_at};
 use super::request::{Request, ShellKind};
 use crate::events::{GameEvent, SwitchCommand};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 use crate::shell::NewShell;
 use crate::vfs::Credentials;
 use crate::world::Sudoers;
@@ -41,8 +41,14 @@ impl Ruling {
             let message = format!("sudo: unknown user {}", request.target);
             return Ok(Err(CommandResult::failure(message, 1)));
         };
+        let name = request.command.first().map_or("", String::as_str);
+        // Une commande peut être désignée par le chemin de son fichier.
+        let is_path = name.contains('/') && !name.ends_with('/');
+        let followed = if is_path { cost::path(name) } else { 0 };
+        // Ce nom est encore examiné et recopié à chaque étape de son lancement.
+        context.charge_uncounted(followed + cost::measured(name.len()))?;
         let steps = context.files().steps();
-        let argv = argv_of(request, context);
+        let argv = argv_of(request, is_path, context);
         context.charge_walk(steps)?;
         let sudoers = context.read_sudoers(&accounts)?;
         let mut charge = |characters| context.charge_uncounted(characters);
@@ -103,14 +109,14 @@ impl Ruling {
     }
 }
 
-fn argv_of(request: &Request<'_>, context: &CommandContext<'_>) -> Vec<String> {
+/// `is_path` : la commande est désignée par un chemin.
+fn argv_of(request: &Request<'_>, is_path: bool, context: &CommandContext<'_>) -> Vec<String> {
     if request.shell.is_some() {
         return vec!["bash".to_owned()];
     }
     let mut argv = request.command.to_vec();
     if let Some(name) = argv.first_mut()
-        && name.contains('/')
-        && !name.ends_with('/')
+        && is_path
     {
         let path = context.resolve(name);
         if let Some(program) = program_at(&path, context.registry(), context.files()) {

@@ -2,7 +2,12 @@
 
 use super::piece::Piece;
 use super::scope::ExpansionScope;
+use crate::limits::cost;
 use crate::shell::SharedText;
+use crate::shell::stop::Stop;
+
+/// Travail de chercher le dossier d'un tilde et de le mettre à sa place : voir [`ExpansionScope::charge`].
+const TILDE_COST: u64 = 16;
 
 /// Remplace le tilde qui commence un mot. Le nom qui le suit s'arrête au premier `/` et ne contient ni guillemet ni `$`.
 pub(super) fn expand(pieces: Vec<Piece>, scope: &dyn ExpansionScope) -> Vec<Piece> {
@@ -21,32 +26,43 @@ pub(super) fn expand(pieces: Vec<Piece>, scope: &dyn ExpansionScope) -> Vec<Piec
     expanded
 }
 
-/// Dans la valeur d'une affectation, un tilde compte aussi après chaque `:` (`PATH=~/bin:~/x`).
-pub(super) fn expand_assignment(pieces: Vec<Piece>, scope: &dyn ExpansionScope) -> Vec<Piece> {
+/// Dans la valeur d'une affectation, un tilde compte aussi après chaque `:` (`PATH=~/bin:~/x`). Ce qui sépare deux tildes
+/// reste d'un seul tenant.
+pub(super) fn expand_assignment(
+    pieces: Vec<Piece>,
+    scope: &mut dyn ExpansionScope,
+) -> Result<Vec<Piece>, Stop> {
     let last = pieces.len().saturating_sub(1);
     let mut expanded = Vec::with_capacity(pieces.len());
     for (index, piece) in pieces.into_iter().enumerate() {
-        let Piece::Literal(text) = &piece else {
-            expanded.push(piece);
-            continue;
+        let text = match &piece {
+            Piece::Literal(text) if text.contains('~') => text,
+            _ => {
+                expanded.push(piece);
+                continue;
+            }
         };
-        let mut parts = text.split(':').enumerate().peekable();
-        while let Some((position, part)) = parts.next() {
-            if position > 0 {
-                expanded.push(Piece::Literal(":".to_owned()));
-            }
-            let is_start = position > 0 || index == 0;
-            let has_more = parts.peek().is_none() && index != last;
-            match split(part, has_more, scope).filter(|_| is_start) {
-                Some((directory, rest)) => {
+        scope.charge(cost::read(text.len()))?;
+        // Début du texte à rendre tel quel, et de la partie examinée.
+        let mut kept = 0;
+        let mut start = 0;
+        for part in text.split(':') {
+            let end = start + part.len();
+            let can_expand = part.starts_with('~') && (start > 0 || index == 0);
+            if can_expand {
+                scope.charge(TILDE_COST)?;
+                let has_more = end == text.len() && index != last;
+                if let Some((directory, rest)) = split(part, has_more, scope) {
+                    expanded.push(Piece::Literal(text[kept..start].to_owned()));
                     expanded.push(Piece::Directory(directory));
-                    expanded.push(Piece::Literal(rest.to_owned()));
+                    kept = end - rest.len();
                 }
-                None => expanded.push(Piece::Literal(part.to_owned())),
             }
+            start = end + 1;
         }
+        expanded.push(Piece::Literal(text[kept..].to_owned()));
     }
-    expanded
+    Ok(expanded)
 }
 
 /// Dossier désigné par le tilde qui commence `text`, et ce qui le suit. `has_more` : le mot continue après `text`.

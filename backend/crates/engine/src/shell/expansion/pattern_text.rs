@@ -1,4 +1,11 @@
+use crate::limits::cost;
 use crate::shell::shared_text::is_wildcard;
+
+/// Travail de séparer un étage d'un chemin, de lire un ensemble (`[…]`) et une classe (`[:alpha:]`), en plus de leurs
+/// caractères : voir [`PatternText::cost_of_compiling`].
+const STAGE_COST: u64 = 3;
+const BRACKET_COST: u64 = 3;
+const CLASS_COST: u64 = 9;
 
 /// Texte dont certaines parties sont protégées (guillemets, `\`) : `*`, `?` et `[` n'y sont jokers qu'ailleurs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -85,6 +92,25 @@ impl PatternText {
     /// Taille en octets.
     pub(crate) fn size(&self) -> usize {
         self.runs.iter().map(|run| run.text.len()).sum()
+    }
+
+    /// Travail d'en faire un motif, en caractères : chacun est relu, et une partie du chemin ou un ensemble coûte plus.
+    pub(super) fn cost_of_compiling(&self) -> u64 {
+        let cost_of_text = |text: &str| {
+            let brackets = cost::count(text, b'[');
+            let classes = if brackets > 0 {
+                text.matches("[:").count() as u64
+            } else {
+                0
+            };
+            // Des `*` de suite n'en font qu'une.
+            let characters = 5 * text.chars().count() as u64 - 3 * cost::count(text, b'*');
+            characters / 4
+                + cost::count(text, b'/') * STAGE_COST
+                + brackets * BRACKET_COST
+                + classes * CLASS_COST
+        };
+        self.runs.iter().map(|run| cost_of_text(&run.text)).sum()
     }
 
     /// Vrai s'il a plus de `length` caractères. Un texte n'est parcouru que si sa taille en octets ne suffit pas à

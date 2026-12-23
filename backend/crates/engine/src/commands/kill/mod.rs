@@ -2,8 +2,8 @@
 
 use super::{Command, CommandContext, CommandResult, Manual};
 use crate::events::GameEvent;
-use crate::limits::Interruption;
-use crate::text::{is_number, parse_digits};
+use crate::limits::{Interruption, cost};
+use crate::text::{is_number, parse_digits, without_leading_zeros};
 use crate::world::{Pid, Process, Reaction, Signal, SignalEffect, SignalOutcome};
 
 #[cfg(test)]
@@ -41,6 +41,8 @@ const TABLE_COLUMNS: usize = 5;
 
 /// Travail compté pour chaque signal que `kill -l` traduit, en caractères : son nom est comparé à tous les autres.
 const SIGNAL_COST: u64 = 256;
+/// Le même, pour un numéro ou un texte qui n'est comparé à aucun nom.
+const NUMBER_COST: u64 = 5;
 
 pub(super) struct Kill;
 
@@ -61,10 +63,7 @@ impl Command for Kill {
         context.charge_arguments()?;
         match context.arguments() {
             [option] if is_list(option) => Ok(CommandResult::success(signal_table())),
-            [option, signals @ ..] if is_list(option) => {
-                context.charge_uncounted(signals.len() as u64 * SIGNAL_COST)?;
-                Ok(translate(signals))
-            }
+            [option, signals @ ..] if is_list(option) => translate(signals, context),
             arguments => match read_arguments(arguments) {
                 Ok((signal, targets)) => signal_all(signal, targets, context),
                 Err(refusal) => Ok(refusal),
@@ -99,10 +98,21 @@ fn signal_table() -> String {
 }
 
 /// `kill -l 9 TERM` : le nom d'un numéro, ou d'un code de sortie, et le numéro d'un nom.
-fn translate(signals: &[String]) -> CommandResult {
+fn translate(
+    signals: &[String],
+    context: &mut CommandContext<'_>,
+) -> Result<CommandResult, Interruption> {
     let mut text = String::new();
     for written in signals {
         let is_number = is_number(written);
+        // Un texte trop long pour être un nom n'est comparé à aucun.
+        let is_compared = !is_number && Signal::can_be_name(written);
+        let search = if is_compared {
+            SIGNAL_COST
+        } else {
+            NUMBER_COST
+        };
+        context.charge_uncounted(search + cost::digits(written))?;
         let signal = if is_number {
             let number = parse_digits::<u8>(written);
             let number = number.map(|n| if n > 128 { n - 128 } else { n });
@@ -111,7 +121,7 @@ fn translate(signals: &[String]) -> CommandResult {
             Signal::parse(written)
         };
         let Some(signal) = signal.filter(|signal| *signal != Signal::PROBE) else {
-            return CommandResult::new(text, invalid_signal(written), 1);
+            return Ok(CommandResult::new(text, invalid_signal(written), 1));
         };
         if is_number {
             text.push_str(&signal.name());
@@ -120,7 +130,7 @@ fn translate(signals: &[String]) -> CommandResult {
         }
         text.push('\n');
     }
-    CommandResult::success(text)
+    Ok(CommandResult::success(text))
 }
 
 /// Signal à envoyer, `TERM` par défaut, et processus visés.
@@ -166,6 +176,8 @@ fn signal_all(
     let mut errors = Vec::new();
     for target in targets {
         context.check_budget()?;
+        let digits = target.strip_prefix('-').unwrap_or(target);
+        context.charge_uncounted(cost::digits(digits))?;
         match read_target(target, is_program) {
             Err(error) => errors.push(error),
             Ok(number) => match deliver(signal, number, context) {
@@ -196,7 +208,7 @@ fn read_target(target: &str, is_program: bool) -> Result<&str, String> {
             format!("bash: kill: {target}: arguments must be process or job IDs")
         });
     }
-    let number = target.trim_start_matches('0');
+    let number = without_leading_zeros(target);
     if number.is_empty() || number.starts_with('-') {
         let reason =
             "(CyberLab) les groupes de processus (0 ou numéro négatif) ne sont pas simulés";

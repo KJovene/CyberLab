@@ -1,8 +1,9 @@
 //! `which` : programme lancé pour un nom.
 
+use super::options::known_letters;
 use super::path_search::find_in_path;
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::{Interruption, work_notice};
+use crate::limits::{Interruption, cost, work_notice};
 
 /// Noms cherchés à la fois, au plus.
 const MAX_NAMES: usize = 64;
@@ -23,6 +24,11 @@ static MANUAL: Manual = Manual {
 
 pub(super) struct Which;
 
+/// Lettre d'une option de `which`.
+fn is_option(letter: u8) -> bool {
+    matches!(letter, b'a' | b's')
+}
+
 impl Command for Which {
     fn name(&self) -> &'static str {
         "which"
@@ -37,13 +43,17 @@ impl Command for Which {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
+        let options = context.arguments().iter();
+        let options = options.map(|argument| known_letters(argument, is_option));
+        context.charge_uncounted(options.map(|length| 5 * cost::searched(length) / 2).sum())?;
         let mut shows_all = false;
         let mut is_silent = false;
         let mut names = Vec::new();
         for argument in context.arguments() {
             match argument.strip_prefix('-') {
                 Some(letters)
-                    if !letters.is_empty() && letters.chars().all(|c| c == 'a' || c == 's') =>
+                    if !letters.is_empty()
+                        && known_letters(argument, is_option) == letters.len() =>
                 {
                     shows_all |= letters.contains('a');
                     is_silent |= letters.contains('s');

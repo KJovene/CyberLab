@@ -10,7 +10,7 @@ mod ruling;
 mod tests;
 
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 use password::PasswordPrompt;
 use request::Request;
 use ruling::Ruling;
@@ -71,7 +71,10 @@ impl Command for Sudo {
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         context.charge_arguments()?;
-        let request = match Request::read(context.arguments()) {
+        let mut letters_read = 0;
+        let request = Request::read(context.arguments(), &mut letters_read);
+        context.charge_uncounted(cost::read(letters_read))?;
+        let request = match request {
             Ok(request) => request,
             Err(refusal) => return Ok(refusal),
         };

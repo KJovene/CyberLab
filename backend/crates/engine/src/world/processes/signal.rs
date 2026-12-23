@@ -41,6 +41,8 @@ const ALIASES: [(&str, Signal); 3] = [
     ("CLD", Signal(17)),
     ("POLL", Signal(29)),
 ];
+/// Octets d'un nom de signal, au plus : `SIGRTMAX-30`, même écrit avec des lettres de quatre octets.
+const LONGEST_NAME: usize = 44;
 const REAL_TIME_MIN: u8 = 34;
 const REAL_TIME_MAX: u8 = 64;
 
@@ -69,10 +71,18 @@ impl Signal {
         is_known.then_some(Self(number))
     }
 
+    /// Faux si `text` est trop long pour nommer un signal.
+    pub(crate) fn can_be_name(text: &str) -> bool {
+        text.len() <= LONGEST_NAME
+    }
+
     /// Signal écrit par le joueur : `9`, `KILL`, `SIGKILL`, `kill`, `RTMIN+1`.
     pub fn parse(text: &str) -> Option<Self> {
         if let Some(number) = parse_digits(text) {
             return Self::from_number(number);
+        }
+        if !Self::can_be_name(text) {
+            return None;
         }
         let upper = text.to_uppercase();
         let name = upper.strip_prefix("SIG").unwrap_or(&upper);

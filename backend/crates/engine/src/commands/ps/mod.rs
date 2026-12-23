@@ -1,5 +1,6 @@
 //! `ps` : les processus de la machine.
 
+mod name_set;
 mod selection;
 mod table;
 #[cfg(test)]
@@ -7,7 +8,7 @@ mod tests;
 
 use super::text_output::TextOutput;
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 use crate::world::{NewProcess, Pid, Process};
 use selection::Selection;
 
@@ -56,6 +57,8 @@ static MANUAL: Manual = Manual {
 const LINES_PER_CHECK: usize = 64;
 /// Travail compté pour chaque processus examiné, ou commande du tube, en caractères ; celui de sa ligne s'y ajoute.
 const PROCESS_COST: u64 = 32;
+/// Caractères d'une ligne ordinaire du tableau.
+const ROW_LENGTH: usize = 80;
 
 pub(super) struct Ps;
 
@@ -92,8 +95,7 @@ impl Command for Ps {
             .map(|process| selection.format.row(process, now_ms))
             .collect();
 
-        let characters = rows.iter().map(|row| row.len() as u64);
-        context.charge_uncounted(characters.sum())?;
+        context.charge_uncounted(rows.iter().map(|row| cost_of_row(row)).sum())?;
 
         let mut output = TextOutput::new("ps");
         let mut goes_on = output.add(selection.format.header(), context);
@@ -110,6 +112,12 @@ impl Command for Ps {
     }
 }
 
+/// Travail d'écrire une ligne du tableau : ses colonnes, puis ce qu'une longue commande y ajoute.
+fn cost_of_row(row: &str) -> u64 {
+    let columns = row.len().min(ROW_LENGTH);
+    columns as u64 + cost::read(row.len() - columns)
+}
+
 /// `ps` lui-même et les autres commandes de son tube : trop brefs pour entrer dans la table, ils tournent pourtant.
 /// Aucun quand la machine n'a plus de numéros.
 fn running_now(context: &mut CommandContext<'_>) -> Result<Vec<Process>, Interruption> {
@@ -121,8 +129,8 @@ fn running_now(context: &mut CommandContext<'_>) -> Result<Vec<Process>, Interru
         }
         None => vec![None],
     };
-    let characters = siblings.iter().flatten().map(|text| text.len() as u64);
-    context.charge_uncounted(characters.sum())?;
+    let texts = siblings.iter().flatten();
+    context.charge_uncounted(texts.map(|text| cost::examined(text.len())).sum())?;
     let count = u32::try_from(siblings.len()).unwrap_or(u32::MAX);
     let Some(first) = context.processes_mut().reserve(count) else {
         return Ok(Vec::new());

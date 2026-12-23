@@ -1,6 +1,7 @@
 use super::pattern::Pattern;
 use super::pattern_text::PatternText;
 use crate::limits::{LimitExceeded, cost};
+use crate::shell::SharedText;
 
 /// Caractères d'une valeur, et d'un motif, quand chaque position doit être essayée.
 const MAX_VALUE_LENGTH: usize = 4096;
@@ -68,12 +69,9 @@ impl Removal {
     /// Travail de lire un motif courant, dont les étapes ne sont pas comptées une à une, et de le comparer à un bout de la
     /// valeur s'il n'a pas de joker.
     pub(super) fn cost(self, value: &str, pattern: &PatternText) -> u64 {
-        let searched = if pattern.has_wildcard() || pattern.size() > value.len() {
-            0
-        } else {
-            pattern.size()
-        };
-        cost::measured(pattern.size()) + cost::searched(searched)
+        let is_compared = !pattern.has_wildcard() && pattern.size() <= value.len();
+        let passes = if is_compared { 5 } else { 1 };
+        passes * cost::measured(pattern.size())
     }
 
     /// Ce qui reste de `value`, entière si rien ne correspond. Les motifs courants (`*.txt`, `abc*`, sans joker)
@@ -114,8 +112,20 @@ impl Removal {
         }
     }
 
+    /// `rest`, ce qui reste de `value`, dont les caractères sont comptés à partir des siens. Ce qui n'a ni blanc ni joker
+    /// n'en gagne pas en perdant un bout.
+    pub(super) fn shared_rest(self, value: &SharedText, rest: &str) -> SharedText {
+        let removed = self.removed(value, rest);
+        let characters = if removed.len() < rest.len() {
+            value.characters() - removed.chars().count() as u64
+        } else {
+            rest.chars().count() as u64
+        };
+        value.part(rest, characters)
+    }
+
     /// Ce qui a été enlevé de `value` pour qu'il en reste `rest`.
-    pub(super) fn removed<'v>(self, value: &'v str, rest: &str) -> &'v str {
+    fn removed<'v>(self, value: &'v str, rest: &str) -> &'v str {
         match self {
             Self::ShortestPrefix | Self::LongestPrefix => &value[..value.len() - rest.len()],
             Self::ShortestSuffix | Self::LongestSuffix => &value[rest.len()..],

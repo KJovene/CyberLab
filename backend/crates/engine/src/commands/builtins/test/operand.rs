@@ -1,7 +1,7 @@
 //! Opérateurs de `test` : ce que vérifie chacun.
 
 use super::expression::{Evaluation, TestError};
-use crate::text::{is_number, trim, without_leading_zeros};
+use crate::text::{compare, is_number, trim, without_leading_zeros};
 use crate::vfs::{NodeInfo, NodeKind};
 
 const SETUID: u32 = 0o4000;
@@ -80,10 +80,10 @@ impl Evaluation<'_, '_> {
     ) -> Result<bool, TestError> {
         let file = |operand: &str| self.file(operand);
         Ok(match operator {
-            "=" | "==" => left == right,
-            "!=" => left != right,
-            "<" => left < right,
-            ">" => left > right,
+            "=" | "==" => compare(left, right).is_eq(),
+            "!=" => compare(left, right).is_ne(),
+            "<" => compare(left, right).is_lt(),
+            ">" => compare(left, right).is_gt(),
             // Comme bash : `-nt` est vrai si le second fichier manque, `-ot` si c'est le premier.
             "-nt" => match (file(left), file(right)) {
                 (Some(left), Some(right)) => left.mtime_ms() > right.mtime_ms(),

@@ -178,3 +178,17 @@ fn unsupported(text: &str, detail: &str) -> Stop {
         "bash: (CyberLab) la forme « ${{{text}}} »{detail} n'est pas simulée"
     ))
 }
+
+/// Les paramètres positionnels en un seul texte.
+pub(super) fn joined(parameters: &[SharedText], separator: &str) -> String {
+    let parameters: Vec<&str> = parameters.iter().map(SharedText::as_str).collect();
+    parameters.join(separator)
+}
+
+/// Ce qui sépare les paramètres dans `"$*"` : le premier caractère d'`IFS`.
+pub(super) fn first_separator(scope: &dyn ExpansionScope) -> String {
+    let separators = scope.variable("IFS");
+    separators.map_or(" ".to_owned(), |separators| {
+        separators.chars().take(1).collect()
+    })
+}

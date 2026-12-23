@@ -61,6 +61,20 @@ impl SharedText {
         }))
     }
 
+    /// Une partie de ce texte, de `characters` caractères. Elle n'a ni blanc ni joker si l'on sait qu'il n'en a pas.
+    pub(crate) fn part(&self, part: &str, characters: u64) -> Self {
+        let marks = self
+            .0
+            .marks
+            .get()
+            .filter(|marks| *marks == Marks::default());
+        Self(Rc::new(CountedText {
+            text: part.to_owned(),
+            characters,
+            marks: Cell::new(marks),
+        }))
+    }
+
     pub(crate) fn as_str(&self) -> &str {
         &self.0.text
     }
@@ -159,6 +173,19 @@ mod tests {
         let address = text.as_str().as_ptr();
         text.push(&"".into());
         assert_eq!(text.as_str().as_ptr(), address, "seul : complété sur place");
+    }
+
+    #[test]
+    fn une_partie_ne_garde_que_l_absence_de_blancs_et_de_jokers() {
+        for (text, unread) in [("été-aa", 0), ("été *", "té".len())] {
+            let text = SharedText::from(text);
+            text.marks();
+            let part = text.part(&text.as_str()["é".len().."été".len()], 2);
+            assert_eq!((part.as_str(), part.characters()), ("té", 2));
+            assert_eq!(part.unread(), unread);
+        }
+        let never_read = SharedText::from("ab").part("b", 1);
+        assert_eq!(never_read.unread(), 1);
     }
 
     #[test]

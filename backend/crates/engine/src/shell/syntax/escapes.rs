@@ -1,5 +1,3 @@
-use std::str::Chars;
-
 use crate::limits::cost;
 
 /// Écritures où une barre oblique inverse annonce un caractère spécial, chacune avec ses règles.
@@ -13,80 +11,200 @@ pub(crate) enum EscapeStyle {
     PrintfFormat,
 }
 
-/// Travail de décoder une séquence.
-const ESCAPE_COST: u64 = 4;
+/// Travail de décoder une lettre (`\n`), en dixièmes de caractère comme les suivants.
+const LETTER_TENTHS: u64 = 4;
+/// Travail de recopier un `\` qui n'annonce rien.
+const UNKNOWN_TENTHS: u64 = 6;
+/// Travail d'y chercher en vain les chiffres d'un nombre (`\xg`).
+const NO_DIGIT_TENTHS: u64 = 9;
+/// Travail de chercher la fin d'un long texte ordinaire.
+const LONG_TENTHS: u64 = 20;
+
+/// Travail de décoder une séquence de `length` octets, `\` compris, qui n'est pas une lettre.
+fn cost_of_escape(length: usize) -> u64 {
+    12 + 3 * (length as u64).saturating_sub(2)
+}
+
+/// Travail de recopier `length` octets de texte ordinaire, en plus de leur lecture.
+fn cost_of_plain(length: usize) -> u64 {
+    let long = if length > SHORT { LONG_TENTHS } else { 0 };
+    long + (7 * length.min(SHORT) as u64 + 3) / 5
+}
+
+/// Un texte ordinaire est souvent court : il n'est recopié d'un bloc qu'après ce nombre d'octets.
+const SHORT: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Decoded {
     pub(crate) text: String,
     /// `\c` rencontré : rien ne doit être affiché après `text`.
     pub(crate) stops_output: bool,
+    /// Travail fait, en caractères : ce qui sépare les séquences est recopié d'un bloc.
+    pub(crate) work: u64,
 }
 
 impl EscapeStyle {
-    /// Travail de décoder `text` : ce qui sépare les séquences est recopié d'un bloc.
-    pub(crate) fn cost_of_decoding(text: &str) -> u64 {
-        cost::searched(text.len()) + cost::count(text, b'\\') * ESCAPE_COST
-    }
-
     pub(crate) fn decode(self, text: &str) -> Decoded {
-        let mut decoded = String::with_capacity(text.len());
-        let mut rest = text;
-        while let Some((before, escape)) = rest.split_once('\\') {
-            decoded.push_str(before);
-            let mut characters = escape.chars();
-            match characters.next() {
-                Some('c') if self == Self::Echo => {
-                    return Decoded {
-                        text: decoded,
-                        stops_output: true,
-                    };
-                }
-                Some(escaped) => match self.special(escaped, &mut characters) {
-                    Some(special) => decoded.push(special),
-                    None => decoded.extend(['\\', escaped]),
-                },
-                None => decoded.push('\\'),
+        let bytes = text.as_bytes();
+        let mut decoded = Decoding::default();
+        let mut stops_output = false;
+        let mut tenths = 0;
+        let mut read = 0;
+        while let Some(byte) = bytes.get(read) {
+            if *byte != b'\\' {
+                let end = decoded.copy_plain(text, read);
+                tenths += cost_of_plain(end - read);
+                read = end;
+                continue;
             }
-            rest = characters.as_str();
+            let following = &text[read + 1..];
+            let escaped = following.bytes().next();
+            if self == Self::Echo && escaped == Some(b'c') {
+                stops_output = true;
+                break;
+            }
+            if let Some(special) = escaped.and_then(letter) {
+                decoded.short.push(special);
+                tenths += LETTER_TENTHS;
+                read += 2;
+                continue;
+            }
+            // Dans `echo -e`, seuls ceux-ci commencent un nombre : le savoir évite une recherche vaine.
+            let is_number = matches!(escaped, Some(b'0' | b'x' | b'u' | b'U'));
+            if is_number || self != Self::Echo {
+                if let Some((special, length)) = self.special(following) {
+                    decoded.push(special);
+                    tenths += cost_of_escape(1 + length);
+                    read += 1 + length;
+                    continue;
+                }
+                tenths += NO_DIGIT_TENTHS;
+            }
+            // Rien n'est annoncé : ce qui suit est du texte ordinaire.
+            decoded.short.push(b'\\');
+            tenths += UNKNOWN_TENTHS;
+            read += 1;
         }
-        decoded.push_str(rest);
         Decoded {
-            text: decoded,
-            stops_output: false,
+            text: decoded.finish(),
+            stops_output,
+            work: cost::scanned(text.len()) + tenths / 10,
         }
     }
 
-    /// Caractère annoncé par `\` et `escaped`, dont les chiffres éventuels sont lus ; `None` si la séquence n'en
-    /// est pas une.
-    fn special(self, escaped: char, following: &mut Chars<'_>) -> Option<char> {
-        let special = match escaped {
-            'a' => '\u{7}',
-            'b' => '\u{8}',
-            'e' | 'E' => '\u{1b}',
-            'f' => '\u{c}',
-            'n' => '\n',
-            'r' => '\r',
-            't' => '\t',
-            'v' => '\u{b}',
-            '\\' => '\\',
-            '\'' | '?' if self == Self::AnsiQuotes => escaped,
-            '"' if self != Self::Echo => '"',
-            'c' if self == Self::AnsiQuotes => control(following.next()?),
-            '0' if self == Self::Echo => byte(read_digits(following, 8, 3).unwrap_or(0)),
-            '0'..='7' if self != Self::Echo => {
-                let first = escaped.to_digit(8)?;
-                let others = std::iter::from_fn(|| next_digit(following, 8)).take(2);
-                byte(others.fold(first, |value, digit| value * 8 + digit))
+    /// Caractère qu'annonce `\` devant `following`, et nombre d'octets lus après ce `\` ; `None` si ce n'est pas une
+    /// séquence.
+    pub(crate) fn special(self, following: &str) -> Option<(char, usize)> {
+        let (escaped, digits) = following.as_bytes().split_first()?;
+        if let Some(special) = letter(*escaped) {
+            return Some((char::from(special), 1));
+        }
+        let (special, read) = match escaped {
+            b'\'' | b'?' if self == Self::AnsiQuotes => (char::from(*escaped), 0),
+            b'"' if self != Self::Echo => ('"', 0),
+            b'c' if self == Self::AnsiQuotes => {
+                let key = following[1..].chars().next()?;
+                (control(key), key.len_utf8())
             }
-            'x' => byte(read_digits(following, 16, 2)?),
-            'u' => code_point(read_digits(following, 16, 4)?),
-            'U' => code_point(read_digits(following, 16, 8)?),
+            b'0' if self == Self::Echo => {
+                let (value, read) = number(0, digits, 8, 3);
+                (byte(value), read)
+            }
+            b'0'..=b'7' if self != Self::Echo => {
+                let (value, read) = number(u32::from(escaped - b'0'), digits, 8, 2);
+                (byte(value), read)
+            }
+            b'x' => {
+                let (value, read) = at_least_one_digit(number(0, digits, 16, 2))?;
+                (byte(value), read)
+            }
+            // `printf` ne les lit pas dans son format.
+            b'u' | b'U' if self == Self::PrintfFormat => return None,
+            b'u' | b'U' => {
+                let most = if *escaped == b'u' { 4 } else { 8 };
+                let (value, read) = at_least_one_digit(number(0, digits, 16, most))?;
+                (code_point(value), read)
+            }
             _ => return None,
         };
-        Some(special)
+        Some((special, 1 + read))
     }
 }
+
+/// Texte en cours de décodage.
+#[derive(Debug, Default)]
+struct Decoding {
+    text: String,
+    /// Suite de `text`, faite de petits morceaux : le module WebAssembly ajoute un octet deux fois plus vite qu'un
+    /// caractère. Ils y sont entiers : c'est toujours de l'UTF-8.
+    short: Vec<u8>,
+}
+
+impl Decoding {
+    fn push(&mut self, character: char) {
+        if character.is_ascii() {
+            self.short.push(character as u8);
+        } else {
+            let mut bytes = [0; 4];
+            let encoded = character.encode_utf8(&mut bytes);
+            self.short.extend_from_slice(encoded.as_bytes());
+        }
+    }
+
+    /// Recopie le texte ordinaire qui commence à `start`, et rend la position de sa fin.
+    fn copy_plain(&mut self, text: &str, start: usize) -> usize {
+        let written = self.short.len();
+        for end in start..start + SHORT {
+            match text.as_bytes().get(end) {
+                None | Some(b'\\') => return end,
+                Some(byte) => self.short.push(*byte),
+            }
+        }
+        // Long : recopié d'un bloc.
+        self.short.truncate(written);
+        self.join();
+        let rest = &text[start..];
+        let plain = &rest[..rest.find('\\').unwrap_or(rest.len())];
+        self.text.push_str(plain);
+        start + plain.len()
+    }
+
+    /// Passe les petits morceaux dans `text`.
+    fn join(&mut self) {
+        self.text += str::from_utf8(&self.short).unwrap_or_default();
+        self.short.clear();
+    }
+
+    fn finish(mut self) -> String {
+        if self.text.is_empty() {
+            return String::from_utf8(self.short).unwrap_or_default();
+        }
+        self.join();
+        self.text
+    }
+}
+
+/// Caractère qu'une lettre annonce de la même façon dans toutes les écritures.
+fn letter(escaped: u8) -> Option<u8> {
+    let special = LETTERS[usize::from(escaped)];
+    (special != 0).then_some(special)
+}
+
+/// Pour chaque octet, le caractère de [`letter`], ou zéro.
+const LETTERS: [u8; 256] = {
+    let mut letters = [0; 256];
+    letters[b'a' as usize] = 0x07;
+    letters[b'b' as usize] = 0x08;
+    letters[b'e' as usize] = 0x1b;
+    letters[b'E' as usize] = 0x1b;
+    letters[b'f' as usize] = 0x0c;
+    letters[b'n' as usize] = b'\n';
+    letters[b'r' as usize] = b'\r';
+    letters[b't' as usize] = b'\t';
+    letters[b'v' as usize] = 0x0b;
+    letters[b'\\' as usize] = b'\\';
+    letters
+};
 
 /// `\cX` : Ctrl-X.
 fn control(key: char) -> char {
@@ -102,15 +220,19 @@ fn code_point(value: u32) -> char {
     char::from_u32(value).unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
-/// Nombre d'au plus `most` chiffres (8 au plus) ; `None` s'il n'y en a aucun.
-fn read_digits(following: &mut Chars<'_>, radix: u32, most: usize) -> Option<u32> {
-    std::iter::from_fn(|| next_digit(following, radix))
-        .take(most)
-        .reduce(|value, digit| value * radix + digit)
+/// Ajoute à `value` au plus `most` chiffres (8 au plus), et rend aussi combien ont été lus.
+fn number(mut value: u32, digits: &[u8], radix: u32, most: usize) -> (u32, usize) {
+    let mut read = 0;
+    while read < most
+        && let Some(digit) = digits.get(read)
+        && let Some(digit) = char::from(*digit).to_digit(radix)
+    {
+        value = value * radix + digit;
+        read += 1;
+    }
+    (value, read)
 }
 
-fn next_digit(following: &mut Chars<'_>, radix: u32) -> Option<u32> {
-    let digit = following.clone().next()?.to_digit(radix)?;
-    following.next();
-    Some(digit)
+fn at_least_one_digit(number: (u32, usize)) -> Option<(u32, usize)> {
+    (number.1 > 0).then_some(number)
 }

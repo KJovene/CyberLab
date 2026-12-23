@@ -153,7 +153,7 @@ impl CommandScope<'_, '_> {
 
     fn resolve(&mut self, name: &str) -> String {
         let work = &mut self.line.context.work;
-        work.note_uncounted(2 * cost::path(name));
+        work.note_uncounted(cost::path(name));
         Vfs::resolve(self.shell.directory(), name, self.shell.home())
     }
 
@@ -240,7 +240,8 @@ impl CommandScope<'_, '_> {
             return Err(refused(name, VfsError::NotFound));
         }
         let context = &mut self.line.context;
-        context.work.note_uncounted(FILE_COST);
+        // Le chemin est simplifié une fois de plus.
+        context.work.note_uncounted(FILE_COST + cost::path(name));
         let text = self.shell.read_file(name, context.world, context.events);
         let text = text.map_err(|error| refused(name, error))?;
         context.work.note_uncounted(cost::copied(text.len()));

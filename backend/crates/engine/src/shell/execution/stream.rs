@@ -7,8 +7,9 @@ use super::line::Line;
 use super::place::Place;
 use crate::events::GameEvent;
 use crate::limits::{MAX_OUTPUT_LENGTH, cost};
-use crate::shell::output::Stream;
+use crate::shell::output::{Stream, truncate};
 use crate::shell::session::ShellState;
+use crate::text::cut;
 use crate::vfs::{Author, Credentials, VfsError, WriteMode};
 use crate::world::HostId;
 
@@ -50,10 +51,41 @@ impl fmt::Debug for Capture {
     }
 }
 
+/// Texte capturé, dont les caractères sont déjà comptés.
 #[derive(Default)]
-struct CapturedText {
+pub(super) struct CapturedText {
     text: String,
     characters: u64,
+}
+
+impl CapturedText {
+    /// Travail de le couper : il n'est relu que s'il est trop long.
+    pub(super) fn cost_of_cutting(&self) -> u64 {
+        if self.characters > MAX_OUTPUT_LENGTH {
+            cost::measured(self.text.len())
+        } else {
+            0
+        }
+    }
+
+    /// Le texte et son nombre de caractères, sans ce qui dépasse la limite.
+    pub(super) fn cut(mut self) -> (String, u64) {
+        if self.characters > MAX_OUTPUT_LENGTH {
+            let kept = cut(&self.text, MAX_OUTPUT_LENGTH).map(str::len);
+            self.text.truncate(kept.unwrap_or(self.text.len()));
+            self.characters = MAX_OUTPUT_LENGTH;
+        }
+        (self.text, self.characters)
+    }
+
+    /// Le même, avec un avertissement s'il a été coupé.
+    pub(super) fn cut_with_notice(self) -> String {
+        if self.characters > MAX_OUTPUT_LENGTH {
+            truncate(self.text)
+        } else {
+            self.text
+        }
+    }
 }
 
 impl Capture {
@@ -75,8 +107,8 @@ impl Capture {
         is_full
     }
 
-    pub(super) fn into_text(self) -> String {
-        self.0.take().text
+    pub(super) fn into_output(self) -> CapturedText {
+        self.0.take()
     }
 }
 
@@ -168,13 +200,13 @@ impl Line<'_> {
         if self.loses(destination) {
             return Ok(());
         }
-        let work = cost::scanned(message.len()) + cost::copied(message.len());
+        let (situated, work) = place.situate(message);
+        let work = work + cost::measured(message.len());
         self.context.work.note_uncounted(work);
-        let situated = place.situate(message);
         if let Cow::Owned(situated) = &situated {
             // Chaque début de ligne remplacé coûte plus que sa copie.
             let added = situated.len().saturating_sub(message.len());
-            self.context.work.note_uncounted(cost::examined(added));
+            self.context.work.note_uncounted(cost::searched(added) * 2);
         }
         self.write_message(&situated, destination)
     }

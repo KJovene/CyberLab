@@ -2,7 +2,7 @@
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
 use crate::limits::{Interruption, cost};
-use crate::text::is_number;
+use crate::text::{is_number, parse_digits};
 
 static MANUAL: Manual = Manual {
     synopsis: &["history [n]"],
@@ -43,13 +43,14 @@ impl Command for HistoryCommand {
             }
             arguments => arguments,
         };
-        let numbers = arguments.iter().map(|argument| cost::number(argument));
-        context.charge_uncounted(numbers.sum())?;
+        if let [count] = arguments {
+            context.charge_uncounted(cost::digits(count))?;
+        }
         let lines = context.history();
         let shown = match arguments {
             [] => lines.len(),
             // Un nombre démesuré les montre toutes.
-            [count] if is_number(count) => count.parse().unwrap_or(usize::MAX),
+            [count] if is_number(count) => parse_digits(count).unwrap_or(usize::MAX),
             [other] => {
                 let message = format!("bash: history: {other}: numeric argument required");
                 return Ok(CommandResult::failure(message, 1));

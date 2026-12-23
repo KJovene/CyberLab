@@ -4,7 +4,6 @@ use super::line::Line;
 use super::pipe_element::PipeElement;
 use super::place::Place;
 use super::stream::{Capture, Destination, Streams};
-use crate::shell::output::{cost_of_truncation, truncate};
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Command, Pipeline};
@@ -45,11 +44,10 @@ impl Line<'_> {
             status = self.in_subshell(&streams.stderr, place, |line| {
                 line.run_element(&mut subshell, command, element_streams, place)
             })?;
-            let output = capture.into_text();
-            self.context
-                .work
-                .note_uncounted(cost_of_truncation(&output));
-            input = Cow::Owned(truncate(output));
+            let output = capture.into_output();
+            let work = &mut *self.context.work;
+            work.note_uncounted(output.cost_of_cutting());
+            input = Cow::Owned(output.cut_with_notice());
             self.check_progress()?;
         }
         Ok(status)

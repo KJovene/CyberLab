@@ -5,6 +5,10 @@ use crate::limits::{Interruption, cost};
 use crate::text::{is_number, without_leading_zeros};
 
 const PERMISSIONS: u32 = 0o777;
+/// Travail de lire une clause d'un masque symbolique, en plus de ses caractères.
+const CLAUSE_COST: u64 = 1;
+/// Travail d'un opérateur, en plus de ses droits.
+const OPERATOR_COST: u64 = 1;
 
 static MANUAL: Manual = Manual {
     synopsis: &["umask [-S] [masque]"],
@@ -72,15 +76,9 @@ impl Command for Umask {
         let Some(spec) = specs.first() else {
             return Ok(CommandResult::success(shown(context.umask(), display)));
         };
-        // Un masque symbolique est lu clause par clause, jusqu'à la première invalide.
-        let is_symbolic = spec.starts_with(['u', 'g', 'o', 'a', '+', '-', '=', ',']);
-        let work = if is_symbolic {
-            spec.len() as u64
-        } else {
-            cost::number(spec)
-        };
+        let (umask, work) = new_umask(spec, context.umask());
         context.charge_uncounted(work)?;
-        let umask = match new_umask(spec, context.umask()) {
+        let umask = match umask {
             Ok(umask) => umask,
             Err(message) => {
                 return Ok(CommandResult::failure(format!("bash: umask: {message}"), 1));
@@ -122,91 +120,127 @@ fn shown(umask: u32, display: Display) -> String {
     }
 }
 
-/// Masque donné en octal (`077`) ou par les droits laissés (`u=rwx,go=rx`) ; sinon, le refus de bash.
-fn new_umask(spec: &str, umask: u32) -> Result<u32, String> {
+/// Masque donné en octal (`077`) ou par les droits laissés (`u=rwx,go=rx`) ; sinon, le refus de bash. Et le travail de le
+/// lire, en caractères.
+fn new_umask(spec: &str, umask: u32) -> (Result<u32, String>, u64) {
     if is_number(spec) {
         let value = match without_leading_zeros(spec) {
             "" => Some(0),
             digits => u32::from_str_radix(digits, 8).ok(),
         };
         let value = value.filter(|value| *value <= PERMISSIONS);
-        return value.ok_or_else(|| format!("{spec}: octal number out of range"));
+        let value = value.ok_or_else(|| format!("{spec}: octal number out of range"));
+        return (value, cost::digits(spec));
     }
     match allowed_after(spec, !umask & PERMISSIONS) {
-        Some(allowed) => Ok(!allowed & PERMISSIONS),
-        None => {
-            let after_classes = spec.trim_start_matches(['u', 'g', 'o', 'a']);
+        Ok(allowed) => (Ok(!allowed & PERMISSIONS), cost_of_clauses(spec)),
+        Err(Refused { clauses, unread }) => {
+            let after_classes = split_classes(spec).1;
             let wrong = after_classes.chars().next().or_else(|| spec.chars().next());
-            Err(format!(
-                "`{}': invalid symbolic mode operator",
-                wrong.map(String::from).unwrap_or_default()
-            ))
+            let wrong = wrong.map(String::from).unwrap_or_default();
+            let refusal = format!("`{wrong}': invalid symbolic mode operator");
+            let search = 2 * cost::copied(unread);
+            (Err(refusal), search + cost_of_clauses(clauses))
         }
     }
 }
 
-/// Droits laissés après des clauses comme celles de `chmod` (`u+w`, `go-rx`, `g=u`), séparées par des virgules ;
-/// `None` si l'une est invalide.
-fn allowed_after(spec: &str, mut allowed: u32) -> Option<u32> {
+/// Travail de lire des clauses, en caractères.
+fn cost_of_clauses(clauses: &str) -> u64 {
+    let count = |wanted| cost::count(clauses, wanted);
+    let operators = count(b'+') + count(b'-') + count(b'=');
+    cost::read(clauses.len()) + operators * OPERATOR_COST + count(b',') * CLAUSE_COST
+}
+
+/// Clause invalide.
+struct Refused<'a> {
+    /// Ce qui a été lu, jusqu'à l'erreur.
+    clauses: &'a str,
+    /// Longueur du reste de la clause, où seule sa virgule a été cherchée.
+    unread: usize,
+}
+
+/// Droits laissés après des clauses comme celles de `chmod` (`u+w`, `go-rx`, `g=u`), séparées par des virgules.
+fn allowed_after(spec: &str, mut allowed: u32) -> Result<u32, Refused<'_>> {
+    let mut end = 0;
     for clause in spec.split(',') {
-        let rest = clause.trim_start_matches(['u', 'g', 'o', 'a']);
-        let classes = &clause[..clause.len() - rest.len()];
+        end += clause.len();
+        let refused = |unread: usize| Refused {
+            clauses: &spec[..end - unread],
+            unread,
+        };
+        let (classes, mut rest) = split_classes(clause);
         let mask = class_mask(classes);
-        let mut rest = rest;
         if rest.is_empty() {
-            return None;
+            return Err(refused(0));
         }
-        while let Some(operator) = rest.chars().next() {
-            if !matches!(operator, '+' | '-' | '=') {
-                return None;
+        while let Some(operator) = rest.bytes().next() {
+            if !matches!(operator, b'+' | b'-' | b'=') {
+                return Err(refused(rest.len()));
             }
-            rest = &rest[1..];
-            let (bits, after) = permissions(rest, allowed);
+            let (bits, after) = permissions(&rest[1..], allowed);
             rest = after;
             let value = bits & mask;
             allowed = match operator {
-                '+' => allowed | value,
-                '-' => allowed & !value,
+                b'+' => allowed | value,
+                b'-' => allowed & !value,
                 _ => (allowed & !mask) | value,
             };
         }
+        // La virgule qui suit.
+        end += 1;
     }
-    Some(allowed)
+    Ok(allowed)
+}
+
+/// Classes qui commencent une clause, et ce qui les suit.
+fn split_classes(clause: &str) -> (&str, &str) {
+    let is_class = |byte: u8| matches!(byte, b'u' | b'g' | b'o' | b'a');
+    let length = clause.bytes().position(|byte| !is_class(byte));
+    clause.split_at(length.unwrap_or(clause.len()))
 }
 
 /// Bits des classes `u`, `g` et `o` ; toutes si aucune n'est donnée, ou avec `a`.
 fn class_mask(classes: &str) -> u32 {
-    if classes.is_empty() || classes.contains('a') {
-        return PERMISSIONS;
+    let bits = |class: u8| match class {
+        b'u' => 0o700,
+        b'g' => 0o070,
+        b'o' => 0o007,
+        _ => PERMISSIONS,
+    };
+    let mask = classes.bytes().fold(0, |mask, class| mask | bits(class));
+    if classes.is_empty() {
+        PERMISSIONS
+    } else {
+        mask
     }
-    let masks = [('u', 0o700), ('g', 0o070), ('o', 0o007)];
-    let present = masks
-        .into_iter()
-        .filter(|(class, _)| classes.contains(*class));
-    present.fold(0, |mask, (_, bits)| mask | bits)
 }
 
 /// Droits qui suivent un opérateur, pour toutes les classes, et ce qui reste de la clause. `g=u` copie les droits d'une
 /// classe ; `s` et `t` ne changent aucun droit d'un masque.
 fn permissions(text: &str, allowed: u32) -> (u32, &str) {
-    let copied = [('u', 6), ('g', 3), ('o', 0)];
-    if let Some((_, shift)) = copied
-        .into_iter()
-        .find(|(class, _)| text.starts_with(*class))
-    {
+    let copied = match text.as_bytes().first() {
+        Some(b'u') => Some(6),
+        Some(b'g') => Some(3),
+        Some(b'o') => Some(0),
+        _ => None,
+    };
+    if let Some(shift) = copied {
         let bits = (allowed >> shift) & 0o7;
         return ((bits << 6) | (bits << 3) | bits, &text[1..]);
     }
-    let rest = text.trim_start_matches(['r', 'w', 'x', 'X', 's', 't']);
-    let letters = &text[..text.len() - rest.len()];
-    let bits = letters.chars().fold(0, |bits, letter| {
-        bits | match letter {
-            'r' => 0o444,
-            'w' => 0o222,
-            // Un masque vaut pour les dossiers aussi : `X` y est `x`.
-            'x' | 'X' => 0o111,
-            _ => 0,
-        }
-    });
-    (bits, rest)
+    let is_right = |byte: u8| matches!(byte, b'r' | b'w' | b'x' | b'X' | b's' | b't');
+    let length = text.bytes().position(|byte| !is_right(byte));
+    let (letters, rest) = text.split_at(length.unwrap_or(text.len()));
+    let bits = |letter: u8| match letter {
+        b'r' => 0o444,
+        b'w' => 0o222,
+        // Un masque vaut pour les dossiers aussi : `X` y est `x`.
+        b'x' | b'X' => 0o111,
+        _ => 0,
+    };
+    (
+        letters.bytes().fold(0, |all, letter| all | bits(letter)),
+        rest,
+    )
 }

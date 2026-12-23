@@ -122,30 +122,44 @@ impl Field {
 pub(super) struct Fields {
     /// Absents quand rien ne doit être découpé : affectation, motif, calcul.
     separators: Option<Rc<Separators>>,
+    /// Les jokers y comptent : c'est un mot ou un motif.
+    has_wildcards: bool,
     done: Vec<Field>,
     current: Field,
     /// Un blanc vient de finir le mot en cours ; le suivant ne commence que s'il y a du texte.
     is_ending: bool,
     /// Caractères de tous ces mots.
     characters: u64,
+    /// Valeur qui forme tout le texte tant que rien d'autre ne s'y ajoute, et sa nature : elle n'est pas recopiée.
+    whole: Option<(SharedText, Nature)>,
 }
 
 impl Fields {
     pub(super) fn split_on(separators: Rc<Separators>) -> Self {
         Self {
             separators: Some(separators),
-            ..Self::unsplit()
+            ..Self::pattern()
         }
     }
 
-    /// Un seul mot, quoi qu'il contienne.
-    pub(super) fn unsplit() -> Self {
+    /// Un seul motif, quoi qu'il contienne.
+    pub(super) fn pattern() -> Self {
+        Self {
+            has_wildcards: true,
+            ..Self::text()
+        }
+    }
+
+    /// Un seul texte, dont aucun caractère ne compte : affectation, calcul.
+    pub(super) fn text() -> Self {
         Self {
             separators: None,
+            has_wildcards: false,
             done: Vec::new(),
             current: Field::default(),
             is_ending: false,
             characters: 0,
+            whole: None,
         }
     }
 
@@ -155,11 +169,57 @@ impl Fields {
         separators.map_or(0, |separators| separators.cost_of_search(value))
     }
 
-    /// Vrai si une valeur sans espace, ni tabulation, ni retour à la ligne reste d'un seul tenant.
-    pub(super) fn split_only_on_blanks(&self) -> bool {
-        self.separators
-            .as_ref()
-            .is_none_or(|separators| separators.are_blanks)
+    /// Vrai si les blancs et les jokers d'une valeur ne changent rien : inutile de les chercher.
+    pub(super) fn ignores_marks(&self) -> bool {
+        self.separators.is_none() && !self.has_wildcards
+    }
+
+    /// Vrai si une valeur reste d'un seul tenant. `has_blank` : elle contient une espace, une tabulation ou un retour à la
+    /// ligne.
+    pub(super) fn keeps_whole(&self, has_blank: bool) -> bool {
+        let separators = self.separators.as_ref();
+        separators.is_none_or(|separators| separators.are_blanks && !has_blank)
+    }
+
+    /// Octets à recopier pour ajouter `value` d'un seul tenant : aucun si elle peut former tout le texte à elle seule.
+    pub(super) fn copied_by(&self, value: &str) -> usize {
+        if self.can_be_whole() {
+            0
+        } else {
+            value.len() + self.uncopied()
+        }
+    }
+
+    /// Octets de la valeur qui forme tout le texte : ajouter autre chose oblige à la recopier.
+    pub(super) fn uncopied(&self) -> usize {
+        self.whole.as_ref().map_or(0, |(value, _)| value.len())
+    }
+
+    fn can_be_whole(&self) -> bool {
+        self.separators.is_none() && self.whole.is_none() && self.current.text.is_empty()
+    }
+
+    /// Ajoute une valeur d'un seul tenant.
+    pub(super) fn add_whole(
+        &mut self,
+        value: &SharedText,
+        nature: Nature,
+        production: &mut Production,
+    ) -> Result<(), LimitExceeded> {
+        if !self.can_be_whole() || value.is_empty() {
+            return self.add_counted(value, value.characters(), nature, production);
+        }
+        production.add(value.characters())?;
+        self.characters += value.characters();
+        self.whole = Some((value.clone(), nature));
+        Ok(())
+    }
+
+    /// Recopie la valeur qui formait tout le texte : autre chose s'y ajoute.
+    fn copy_whole(&mut self) {
+        if let Some((value, nature)) = self.whole.take() {
+            self.current.text.push(&value, nature);
+        }
     }
 
     /// Ajoute du texte d'un seul tenant.
@@ -173,7 +233,7 @@ impl Fields {
     }
 
     /// Ajoute du texte dont la longueur en caractères est déjà connue.
-    pub(super) fn add_counted(
+    fn add_counted(
         &mut self,
         text: &str,
         characters: u64,
@@ -187,6 +247,7 @@ impl Fields {
         }
         production.add(characters)?;
         self.characters += characters;
+        self.copy_whole();
         self.current.text.push(text, nature);
         Ok(())
     }
@@ -255,12 +316,16 @@ impl Fields {
     }
 
     /// Motif donné par un développement sans découpage.
-    pub(super) fn into_pattern(self) -> PatternText {
+    pub(super) fn into_pattern(mut self) -> PatternText {
+        self.copy_whole();
         self.current.text
     }
 
     /// Texte d'un développement sans découpage.
     pub(super) fn into_text(self) -> SharedText {
+        if let Some((value, _)) = self.whole {
+            return value;
+        }
         SharedText::counted(self.current.text.into_text(), self.characters)
     }
 

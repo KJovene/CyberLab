@@ -22,6 +22,7 @@ pub use author::Author;
 pub use error::VfsError;
 pub use filesystem::Vfs;
 pub use info::{Device, NodeInfo, NodeKind};
+pub(crate) use path::names as path_names;
 pub use permissions::{Credentials, Permissions};
 pub use tree::TreeEntry;
 pub use walk::FinalLink;

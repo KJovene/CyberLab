@@ -1,16 +1,17 @@
+use std::collections::BTreeSet;
+
 use super::line::Line;
 use super::place::Place;
 use super::stream::{Capture, Destination, Streams};
-use crate::limits::{MAX_OUTPUT_LENGTH, cost};
+use crate::limits::{Interruption, cost};
 use crate::shell::SharedText;
 use crate::shell::expansion::{
     ExpansionScope, ExpansionWork, Parameters, Production, expand_assignment,
 };
-use crate::shell::output::cost_of_truncation;
-use crate::shell::session::{SavedVariable, ShellState};
+use crate::shell::session::{Environment, SavedVariable, ShellState};
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Assignment, parse_counting};
-use crate::text::{cut, without_final_newlines};
+use crate::text::without_final_newlines;
 use crate::vfs::{Credentials, Vfs};
 use crate::world::Pid;
 
@@ -26,9 +27,19 @@ pub(super) struct CommandScope<'c, 'l> {
     substitution_status: Option<u8>,
 }
 
+/// Travail d'affecter une variable, en caractères ; en plus, de l'exporter le temps d'une commande et de la remettre.
+const ASSIGNMENT_COST: u64 = 32;
+const SAVING_COST: u64 = 18;
+/// Travail de mettre de côté une variable, puis de la remettre.
+const SAVED_COST: u64 = 60;
+
 /// Variables à remettre après une commande précédée d'affectations.
 #[derive(Default)]
-pub(super) struct SavedVariables(Vec<SavedVariable>);
+pub(super) struct SavedVariables {
+    variables: Vec<SavedVariable>,
+    /// Leurs noms : une variable affectée deux fois n'est mise de côté qu'une fois.
+    names: BTreeSet<String>,
+}
 
 impl<'c, 'l> CommandScope<'c, 'l> {
     pub(super) fn new(
@@ -68,30 +79,38 @@ impl<'c, 'l> CommandScope<'c, 'l> {
             let name = &assignment.name;
             // `X=${X:=a} commande` : ce que le développement a affecté reste après la commande.
             let value = expand_assignment(assignment, self)?;
-            if !saved.0.iter().any(|known| known.name() == name) {
-                saved.0.push(self.shell.environment_mut()?.save(name)?);
+            self.charge(SAVING_COST)?;
+            if !saved.names.contains(name) {
+                self.charge(SAVED_COST)?;
+                saved.names.insert(name.clone());
+                saved.variables.push(self.environment_mut()?.save(name)?);
             }
             self.set(assignment, value)?;
-            self.shell.environment_mut()?.export(name)?;
+            self.environment_mut()?.export(name)?;
         }
         Ok(())
     }
 
     fn set(&mut self, assignment: &Assignment, value: SharedText) -> Result<(), Stop> {
         let name = &assignment.name;
+        self.charge(ASSIGNMENT_COST)?;
         if !assignment.appends {
             return self.set_variable(name, value);
         }
         // Un sous-shell recopie d'abord ce que contient la variable.
         let known = self.variable(name).map_or(0, |known| known.len());
         self.charge(cost::copied(known))?;
-        Ok(self.shell.environment_mut()?.append(name, &value)?)
+        Ok(self.environment_mut()?.append(name, &value)?)
+    }
+
+    fn environment_mut(&mut self) -> Result<&mut Environment, Interruption> {
+        self.shell.environment_mut(self.line.context.work)
     }
 }
 
 impl SavedVariables {
     pub(super) fn restore(self, shell: &mut ShellState) {
-        for saved in self.0 {
+        for saved in self.variables {
             shell.restore(saved);
         }
     }
@@ -103,7 +122,7 @@ impl ExpansionScope for CommandScope<'_, '_> {
     }
 
     fn set_variable(&mut self, name: &str, value: SharedText) -> Result<(), Stop> {
-        Ok(self.shell.environment_mut()?.set(name, value)?)
+        Ok(self.environment_mut()?.set(name, value)?)
     }
 
     fn parameters(&self) -> &Parameters {
@@ -134,7 +153,7 @@ impl ExpansionScope for CommandScope<'_, '_> {
         self.line.context.world.host(self.shell.host()).files()
     }
 
-    fn substitute(&mut self, source: &str) -> Result<String, Stop> {
+    fn substitute(&mut self, source: &str) -> Result<SharedText, Stop> {
         let place = self.place.in_substitution()?;
         let mut work = 0;
         let script = parse_counting(source, &mut work);
@@ -152,13 +171,14 @@ impl ExpansionScope for CommandScope<'_, '_> {
             line.run_list(&mut subshell, &script, streams, place)
         })?;
         self.substitution_status = Some(status);
-        let mut output = capture.into_text();
-        self.charge(cost_of_truncation(&output))?;
-        let kept = cut(&output, MAX_OUTPUT_LENGTH).unwrap_or(&output);
-        let length = without_final_newlines(kept).len();
-        self.charge(cost::searched(kept.len() - length))?;
-        output.truncate(length);
-        Ok(output)
+        let output = capture.into_output();
+        self.charge(output.cost_of_cutting())?;
+        let (mut text, characters) = output.cut();
+        let length = without_final_newlines(&text).len();
+        let removed = text.len() - length;
+        self.charge(cost::searched(removed))?;
+        text.truncate(length);
+        Ok(SharedText::counted(text, characters - removed as u64))
     }
 
     fn check_budget(&self) -> Result<(), Stop> {

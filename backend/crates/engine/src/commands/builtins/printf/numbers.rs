@@ -6,12 +6,21 @@ use super::directive::Flags;
 /// Chiffres exacts d'un double au plus : au-delà, son écriture décimale ne contient que des zéros.
 const EXACT_DIGITS: u64 = 1100;
 
-/// Travail d'écrire un nombre à virgule, même simple.
-const FLOAT_COST: u64 = 80;
-/// Travail d'un chiffre exact : la taille du nombre, divisée par ceci.
-const DIGITS_PER_UNIT: u64 = 40;
-/// Chiffres exacts que les 53 bits d'un nombre proche de 1 peuvent demander.
-const FRACTION_DIGITS: u64 = 53;
+/// Travail d'écrire un entier, puis de le compléter par des zéros.
+const INTEGER_COST: u64 = 5;
+const ZEROS_COST: u64 = 4;
+/// Travail d'écrire un nombre à virgule en `%f`, en `%e`, puis en `%g`, qui essaie une écriture avant l'autre.
+const FIXED_COST: u64 = 25;
+const SCIENTIFIC_COST: u64 = 38;
+const GENERAL_COST: u64 = 62;
+/// Part de ces travaux qui cherche les chiffres : zéro n'en demande pas.
+const DIGITS_COST: u64 = 13;
+/// Travail d'écrire `inf` ou `nan`.
+const WORD_COST: u64 = 15;
+/// Chiffres demandés auxquels un calcul rapide suffit. Au-delà, chaque chiffre demande un calcul sur tout le nombre.
+const QUICK_DIGITS: u64 = 17;
+/// Travail de préparer ce long calcul.
+const SLOW_COST: u64 = 8;
 
 /// `%d %i %u %o %x %X`
 pub(super) fn integer(
@@ -61,6 +70,15 @@ pub(super) fn integer(
     format!("{sign}{digits}")
 }
 
+/// Travail de [`integer`], sans compter la longueur du résultat.
+pub(super) fn cost_of_integer(flags: Flags, precision: Option<u64>) -> u64 {
+    if precision.is_some_and(|digits| digits > 0) || flags.has_zeros {
+        INTEGER_COST + ZEROS_COST
+    } else {
+        INTEGER_COST
+    }
+}
+
 /// `%e %f %g`, et leurs majuscules.
 pub(super) fn float(
     conversion: char,
@@ -100,30 +118,91 @@ pub(super) fn float(
     format!("{sign}{body}")
 }
 
-/// Travail de [`float`], en caractères lus. Chaque chiffre exact demande un calcul sur tout le nombre, d'autant plus long que
-/// son exposant est grand ; les zéros autour de ces chiffres ne coûtent presque rien.
+/// Travail de [`float`], sans compter la longueur du résultat.
 pub(super) fn cost_of_float(conversion: char, number: f64, precision: Option<u64>) -> u64 {
-    if !number.is_finite() || number == 0.0 {
-        return FLOAT_COST;
+    if !number.is_finite() {
+        return WORD_COST;
     }
-    let precision = precision.unwrap_or(6).min(EXACT_DIGITS) + 1;
-    let exponent = number.abs().log10();
-    let size = exponent.abs() as u64;
-    let (exact, fixed) = if exponent < 0.0 {
-        (
-            FRACTION_DIGITS + size * 5 / 2,
-            precision.saturating_sub(size),
-        )
+    let digits = precision.unwrap_or(6).min(EXACT_DIGITS) + 1;
+    let size = Size::of(number.abs());
+    let cost = match conversion.to_ascii_lowercase() {
+        'f' => FIXED_COST + size.cost_of_digits(size.fixed_digits(digits)),
+        'e' => SCIENTIFIC_COST + size.cost_of_digits(digits),
+        _ => {
+            // La seconde écriture ne sert qu'aux nombres ni trop grands ni trop petits.
+            let most = if size.is_large { digits } else { 5 };
+            let writings = if size.exponent < most { 2 } else { 1 };
+            // Des zéros inutiles sont ensuite retirés un à un.
+            GENERAL_COST + writings * size.cost_of_digits(digits) + digits / 2
+        }
+    };
+    if number == 0.0 {
+        cost - DIGITS_COST
     } else {
-        (FRACTION_DIGITS + size, precision + size)
-    };
-    let (writings, digits) = match conversion.to_ascii_lowercase() {
-        'f' => (1, fixed),
-        'e' => (1, precision),
-        // `%g` essaie une écriture, puis l'autre.
-        _ => (2, precision),
-    };
-    writings * (FLOAT_COST + digits.min(exact) * (size + 10) / DIGITS_PER_UNIT)
+        cost
+    }
+}
+
+/// Ce qui fait la longueur du calcul d'un nombre positif.
+struct Size {
+    /// Chiffres avant la virgule, ou zéros après elle.
+    exponent: u64,
+    is_large: bool,
+    /// Chiffres de son écriture exacte, sans les zéros du début.
+    exact: u64,
+}
+
+impl Size {
+    fn of(magnitude: f64) -> Self {
+        if magnitude == 0.0 {
+            return Self {
+                exponent: 0,
+                is_large: true,
+                exact: 0,
+            };
+        }
+        let logarithm = magnitude.log10();
+        let exponent = logarithm.abs() as u64;
+        let is_large = logarithm >= 0.0;
+        // Une fraction de `n` bits s'écrit avec `n` décimales.
+        let bits = magnitude.to_bits();
+        let (power, mantissa) = (bits >> 52, bits & ((1 << 52) - 1));
+        let mantissa = if power == 0 {
+            mantissa
+        } else {
+            mantissa | 1 << 52
+        };
+        let decimals = 1075_u64
+            .saturating_sub(power.max(1))
+            .saturating_sub(u64::from(mantissa.trailing_zeros()));
+        let exact = if is_large {
+            decimals + exponent + 1
+        } else {
+            decimals.saturating_sub(exponent)
+        };
+        Self {
+            exponent,
+            is_large,
+            exact,
+        }
+    }
+
+    /// Chiffres de `%f`, dont `decimals` après la virgule.
+    fn fixed_digits(&self, decimals: u64) -> u64 {
+        if self.is_large {
+            decimals + self.exponent
+        } else {
+            decimals.saturating_sub(self.exponent)
+        }
+    }
+
+    fn cost_of_digits(&self, wanted: u64) -> u64 {
+        if wanted <= QUICK_DIGITS || self.exact == 0 {
+            0
+        } else {
+            SLOW_COST + wanted.min(self.exact) * (self.exponent + 50) / 60
+        }
+    }
 }
 
 /// `%g` : la plus courte des deux écritures, zéros de fin retirés sauf avec `#`.
@@ -200,5 +279,62 @@ fn cased(text: &str, conversion: char) -> String {
         text.to_ascii_uppercase()
     } else {
         text.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn les_chiffres_exacts_sont_ceux_de_l_ecriture_complete() {
+        for number in [
+            0.5,
+            1.0,
+            1.5,
+            7.0,
+            31.0,
+            0.1,
+            123_456.789,
+            1e10,
+            1e15,
+            2.5e-7,
+            1e-10,
+            1e-100,
+            1e-300,
+            5e-324,
+        ] {
+            let written = format!("{number:.1100}");
+            let written = written.trim_end_matches('0').trim_end_matches('.');
+            let digits = written.replace('.', "");
+            let expected = digits.trim_start_matches('0').len() as u64;
+            let exact = Size::of(number).exact;
+            // Le logarithme, arrondi, peut manquer d'un le nombre de zéros.
+            assert!(
+                exact.abs_diff(expected) <= 1,
+                "{number:e} : {exact}, {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn un_nombre_a_virgule_coute_selon_ses_chiffres_exacts() {
+        for (conversion, number, precision, expected) in [
+            ('f', 1.5, 6, 25),
+            ('f', 1.5, 40, 34),
+            ('f', 123_456.789, 40, 71),
+            ('f', 1e300, 6, 1788),
+            ('f', 1e-300, 6, 25),
+            ('e', 1e300, 6, 38),
+            ('e', 1e300, 40, 285),
+            ('g', 1.5, 6, 65),
+            ('g', 1e300, 40, 329),
+            ('g', 123_456.789, 40, 172),
+            ('g', 0.0, 6, 52),
+            ('f', f64::INFINITY, 40, 15),
+        ] {
+            let cost = cost_of_float(conversion, number, Some(precision));
+            assert_eq!(cost, expected, "%.{precision}{conversion} {number:e}");
+        }
     }
 }

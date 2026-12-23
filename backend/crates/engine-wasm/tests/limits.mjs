@@ -139,6 +139,30 @@ const LONG_RUN_AS = [
   { type: "cmd", line: "cat scripts/s.sh > /etc/sudoers" },
 ];
 const quiet = (command) => repeated(`${command} > /dev/null 2>&1`);
+/** Exporte `X`, fait de `piece` répété 2^doublings fois. */
+const doubled = (piece, doublings) => ({ type: "cmd", line: `X=${piece}; for i in {1..${doublings}}; do X=$X$X; done; export X` });
+const ONES = doubled("1", 19);
+/** Noms de deux caractères, tous différents. */
+const NAMES = [..."abcdefghijklmnopqrstuvwxyz"].flatMap((a) => [..."abcdefghijklmnopqrstuvwxyz0123456789"].map((b) => a + b));
+/** Exporte `count` milliers de variables. */
+const variables = (count) => NAMES.slice(0, count).map((name) => ({ type: "cmd", line: `export ${name}{1..1000}=1` }));
+const HIDDEN_FILES = { type: "cmd", line: "for i in {1..900}; do echo > /tmp/.f$i; done" };
+/** Lecture dense, motifs et calculs, puis des mots repris de `$Q`, vidés par `${T#*01}`. */
+const EVERY_BUDGET = [
+  { type: "cmd", line: "P=a; for i in {1..11}; do P=$P$P; done; export P; T=$(printf '%0900000d' 1); export T; Q=$(printf 'a %.0s' {1..1000}); export Q" },
+  { type: "file-write", path: "v.sh", content: EMPTY_LOOP },
+  {
+    type: "file-write",
+    path: "w.sh",
+    content: [
+      "for i in {1..5}; do bash scripts/v.sh; done",
+      'for i in {1..6}; do : "${P#*[a]*[!b]*c}"; done',
+      `for i in {1..400}; do ${`: $((1${"+1".repeat(300)})); `.repeat(4)}done`,
+      "for i in {1..90}; do : ${T#*01}; done",
+      `for i in {1..200}; do\n${`: ${"$Q ".repeat(4)}\n`.repeat(20)}done`,
+    ].join("\n"),
+  },
+];
 
 for (const [title, actions, line, expected] of [
   ["sudo", [...administered(), quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
@@ -173,14 +197,15 @@ for (const [title, actions, line, expected] of [
   ["ps aux", [quiet("ps aux")], "bash scripts/f.sh", COMMANDS],
   ["ps, tubes de 100 commandes", [quiet(Array(100).fill("ps ax").join(" | "))], "bash scripts/f.sh", COMMANDS],
   ["ps -C, 4 000 noms", [NUMBERS, quiet('ps -C "$L"')], "bash scripts/f.sh", WORK],
+  ["ps -C, 1 000 noms de même début", [{ type: "cmd", line: `N=$(printf '${"a".repeat(250)}%s,' {1..1000}); export N` }, quiet('ps -C "$N"')], "bash scripts/f.sh", WORK],
   ["kill, 64 cibles", [quiet(`kill${" 99999".repeat(64)}`)], "bash scripts/f.sh", COMMANDS],
   ["kill $$, 64 fois", [quiet(`kill${" $$".repeat(64)}`)], "bash scripts/f.sh", COMMANDS],
   ["kill -9 $$", [quiet("kill -9 $$")], "bash scripts/f.sh", COMMANDS],
   ["kill -l, 4 000 noms", [manyWords("RTMAX-1"), quiet("kill -l $L")], "bash scripts/f.sh", WORK],
   ["ps, 524 288 lettres", [LETTERS, quiet('ps "$W"')], "bash scripts/f.sh", WORK],
   ["ps -p 1, 524 288 lettres", [LETTERS, quiet('ps -p 1 "-$W"')], "bash scripts/f.sh", WORK],
-  ["su, option de 900 000 caractères", [DIGITS, quiet('su "-$N"')], "bash scripts/f.sh", WORK],
-  ["su, nom de 900 000 caractères", [DIGITS, quiet('su "$N" x')], "bash scripts/f.sh", WORK],
+  ["su, option de 900 000 caractères", [DIGITS, quiet('su "-$N"')], "bash scripts/f.sh", COMMANDS],
+  ["su, nom de 900 000 caractères", [DIGITS, quiet('su "$N" x')], "bash scripts/f.sh", COMMANDS],
   ["sudo, 100 règles écartées d'un long chemin", [...administered(...LONG_PATH), quiet("sudo id")], "bash scripts/f.sh", WORK],
   ["sudo -l, longue liste d'utilisateurs", [...administered(...LONG_RUN_AS), quiet("sudo -l")], "bash scripts/f.sh", COMMANDS],
   ["bash -c imbriqués, texte de 1 Mo", [LONG, export_("$M")], 'bash -c "$X"', TOO_LONG],
@@ -201,7 +226,7 @@ for (const [title, actions, line, expected] of [
   ["long argument cité par cat", [DIGITS, repeated('cat "$N"')], "bash scripts/f.sh 2> e > s", WORK],
   ["long nom de commande", [DIGITS, repeated('"$N"')], "bash scripts/f.sh 2> e > s", WORK],
   ["chemin de 260 000 étages", [STAGES, repeated("cat $A")], "bash scripts/f.sh 2> /dev/null", WORK],
-  ["long nom exporté", [DIGITS, repeated('export "$N"')], "bash scripts/f.sh > /dev/null 2>&1", WORK],
+  ["long nom exporté", [DIGITS, repeated('export "$N"')], "bash scripts/f.sh > /dev/null 2>&1", COMMANDS],
   ["long nombre de printf", [DIGITS, repeated('printf %d "$N"')], "bash scripts/f.sh > /dev/null", WORK],
   ["printf de 4 000 mots", [NUMBERS, repeated('printf "%1000s" $L')], "bash scripts/f.sh > /dev/null", WORK],
   ["echo -e d'un long texte", [LONG, EXPORT, repeated('echo -e "$M"')], "bash scripts/f.sh > /dev/null", WORK],
@@ -211,11 +236,42 @@ for (const [title, actions, line, expected] of [
   ["accolades et 1 200 morceaux", [file(`for i in {1..1000}; do\n${`: ${"'a'".repeat(1200)}{1..200}\n`.repeat(10)}done\n`)], "bash scripts/f.sh", WORK],
   ["1 000 fichiers trouvés par un motif", [MANY_FILES, repeated(": /tmp/f*[0-9]")], "bash scripts/f.sh", WORK],
   ["nmap de 4 000 noms", [NUMBERS, repeated("nmap $L")], "bash scripts/f.sh > /dev/null 2>&1", WORK],
-  ["ports de nmap", [NUMBERS, { type: "cmd", line: "IFS=' '; Q=$(printf '%s,' $L); export Q=${Q%,}" }, repeated('nmap -p "$Q" 10.10.0.10')], "bash scripts/f.sh > /dev/null 2>&1", WORK],
+  ["ports de nmap", [NUMBERS, { type: "cmd", line: "IFS=' '; Q=$(printf '%s,' $L); export Q=${Q%,}" }, repeated('nmap -p "$Q" 10.10.0.10')], "bash scripts/f.sh > /dev/null 2>&1", COMMANDS],
   ["lecture dense, puis mots", [NUMBERS, ...afterReading(": $L")], "bash scripts/w.sh", WORK],
   ["lecture dense, puis accolades", afterReading(`: ${"{a,b}".repeat(8)}`), "bash scripts/w.sh", WORK],
   ["lecture dense, puis règles relues par sudo", [...asRoot(...fill("/etc/sudoers", "#\n", 1)), ...afterReading("echo >> /etc/passwd; sudo x")], "bash scripts/w.sh 2> /dev/null", WORK],
   ["lecture, motifs, calculs et accolades", EVERY_LIMIT, "bash scripts/w.sh > /dev/null", WORK],
+  ["chiffres de printf %d", [ONES, quiet('printf %d "$X"')], "bash scripts/f.sh", WORK],
+  ["0…9 de printf %d", [ONES, quiet('printf %d "0${X}9"')], "bash scripts/f.sh", WORK],
+  ["chiffres de printf %f", [ONES, quiet('printf %f "$X"')], "bash scripts/f.sh", WORK],
+  ["hexadécimal de printf %f", [ONES, quiet('printf %f "0x$X"')], "bash scripts/f.sh", WORK],
+  ["largeur de printf en argument", [ONES, quiet('printf "%*d" "$X"')], "bash scripts/f.sh", WORK],
+  ["largeur de printf dans le modèle", [DIGITS, quiet('printf "%${N}d" 1')], "bash scripts/f.sh", WORK],
+  ["précision de printf dans le modèle", [DIGITS, quiet('printf "%.${N}d" 1')], "bash scripts/f.sh", WORK],
+  ["blancs autour d'un nombre", [SPACES, quiet('[ "$S" -eq 1 ]')], "bash scripts/f.sh", WORK],
+  ["message fait de « bash: »", [doubled("'bash: '", 17), repeated('cat "$X"')], "bash scripts/f.sh 2> e > s", WORK],
+  ["message fait de « bash: », sans espace", [doubled("bash:", 17), repeated('cat "$X"')], "bash scripts/f.sh 2> e > s", WORK],
+  ["message fait de « s »", [doubled("s", 19), repeated('cat "$X"')], "bash scripts/f.sh 2> e > s", WORK],
+  ["affectation de 4 000 deux-points", [quiet(`X=${":".repeat(4000)}`)], "bash scripts/f.sh", COMMANDS],
+  ["affectation de 2 000 tildes", [quiet(`X=${"~:".repeat(2000)}`)], "bash scripts/f.sh", WORK],
+  ["800 affectations avant une commande", [quiet(`${NAMES.slice(0, 800).map((name) => `${name}=`).join(" ")} :`)], "bash scripts/f.sh", WORK],
+  ["env, 5 000 variables", [...variables(5), quiet("env")], "bash scripts/f.sh", WORK],
+  ["$(X=1), 20 000 variables", [...variables(20), quiet(": $(X=1)")], "bash scripts/f.sh", WORK],
+  ["bash -c, 20 000 variables", [...variables(20), quiet("bash -c :")], "bash scripts/f.sh", WORK],
+  ["21 affectations dans un tube, 5 000 variables", [...variables(5), quiet(Array(21).fill("X=1").join(" | "))], "bash scripts/f.sh", WORK],
+  ["900 fichiers cachés, 20 motifs", [HIDDEN_FILES, quiet(`: ${"/tmp/* ".repeat(20)}`)], "bash scripts/f.sh", WORK],
+  ["umask, clauses", [doubled("+,", 18), quiet('umask "$X"')], "bash scripts/f.sh", WORK],
+  ["umask, classes", [doubled("u=,", 17), quiet('umask "$X"')], "bash scripts/f.sh", WORK],
+  ["motifs faits de crochets", [doubled("[", 11), quiet(`: ${"$X* ".repeat(8)}`)], "bash scripts/f.sh", WORK],
+  ["motifs faits de classes", [doubled("[[:cntrl:]]", 8), quiet(`: ${"$X* ".repeat(8)}`)], "bash scripts/f.sh", WORK],
+  ["motif au long chemin", [quiet(`: ${"./".repeat(2000)}*`)], "bash scripts/f.sh", WORK],
+  ["mille variables exportées", [quiet("export a{1..1000}=1")], "bash scripts/f.sh", WORK],
+  ["lettres de type", [doubled("a", 19), quiet('type "-$X"')], "bash scripts/f.sh", WORK],
+  ["lettres de which", [doubled("a", 19), quiet('which "-$X"')], "bash scripts/f.sh", WORK],
+  ["lettres de cat", [doubled("n", 19), quiet('cat "-$X"')], "bash scripts/f.sh", WORK],
+  ["mille en-têtes de curl", [quiet("curl -H{1..1000}:1 10.10.0.10")], "bash scripts/f.sh", WORK],
+  ["flag suivi de blancs", [SPACES, quiet('submit "x$S"')], "bash scripts/f.sh", WORK],
+  ["les quatre budgets", EVERY_BUDGET, "bash scripts/w.sh > /dev/null", WORK],
   ["mots denses, 1 000 tours", [file(`for i in {1..1000}; do\n${`: ${"a ".repeat(2000)}\n`.repeat(20)}done`)], "bash scripts/f.sh", READING],
 ]) {
   test(`un long script finit en moins de 3 secondes : ${title}`, () => {

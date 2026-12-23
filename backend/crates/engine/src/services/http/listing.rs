@@ -59,9 +59,16 @@ impl DirectoryListing<'_> {
             }
             let path = format!("{}/{name}", self.directory);
             // Un lien cassé n'est pas montré.
-            if let Ok(info) = self.files.stat(&path, &root) {
-                rows.push(self.row(name, info.kind(), info.size()));
-            }
+            let Ok(info) = self.files.stat(&path, &root) else {
+                continue;
+            };
+            // Comme dans le moteur TypeScript, la taille d'un fichier vient de sa lecture : ce second parcours de son
+            // chemin compte.
+            let size = match info.kind() {
+                NodeKind::Directory => 0,
+                _ => self.files.read(&path, &root).map_or(0, str::len),
+            };
+            rows.push(self.row(name, info.kind(), size as u64));
         }
         rows
     }

@@ -43,6 +43,8 @@ const STOPPERS: [&str; 15] = [
     "mapfile",
     "readarray",
 ];
+/// Travail de garder un argument, en plus de sa copie.
+const ARGUMENT_COST: u64 = 5;
 /// Code d'un script arrêté par sa syntaxe ou par une commande non simulée.
 const STOPPED: u8 = 2;
 
@@ -199,6 +201,8 @@ impl Line<'_> {
         shell: &ShellState,
         launch: Launch<'_>,
     ) -> Result<u8, Stop> {
+        // Après `bash -c texte`, le joueur choisit ce nom.
+        self.context.work.note_uncounted(cost::measured(name.len()));
         self.charge_parameters(arguments)?;
         let parameters = Parameters::of_script(name, arguments);
         let script = ScriptText {
@@ -208,7 +212,8 @@ impl Line<'_> {
             parameters: &parameters,
             is_in_subshell: true,
         };
-        match self.run_text(script, &mut shell.child()?, launch) {
+        let mut child = shell.child(self.context.work)?;
+        match self.run_text(script, &mut child, launch) {
             Err(Stop::Exit(status)) => Ok(status),
             other => other,
         }
@@ -218,7 +223,7 @@ impl Line<'_> {
     fn charge_parameters(&mut self, arguments: &[String]) -> Result<(), Interruption> {
         let costs = arguments
             .iter()
-            .map(|argument| 1 + cost::measured(argument.len()));
+            .map(|argument| ARGUMENT_COST + cost::measured(argument.len()));
         self.context.work.charge_uncounted(costs.sum())
     }
 
@@ -342,7 +347,7 @@ pub(super) fn check_stopper(words: &[String], place: Place<'_>) -> Result<(), St
     };
     let message =
         format!("(CyberLab) « {stopper} » n'est pas simulé dans un script : le script s'arrête.");
-    Err(Stop::ScriptStopped(place.situate(&message).into_owned()))
+    Err(Stop::ScriptStopped(place.situate(&message).0.into_owned()))
 }
 
 /// Erreur de syntaxe précédée du nom du script et de sa ligne, avec le texte de cette ligne si bash le montre.

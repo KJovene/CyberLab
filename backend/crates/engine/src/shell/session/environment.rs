@@ -11,6 +11,8 @@ const SIZE_LIMIT: LimitExceeded =
 /// Place d'une variable en mémoire, en plus de son nom et de sa valeur : des millions de variables vides en occupent
 /// beaucoup aussi.
 const ENTRY_SIZE: usize = 128;
+/// Travail de copier une variable pour un sous-shell, en caractères : son texte est partagé.
+const VARIABLE_COST: u64 = 5;
 
 /// Variables d'un shell.
 ///
@@ -52,12 +54,6 @@ pub(crate) struct SavedVariable {
     size: usize,
 }
 
-impl SavedVariable {
-    pub(crate) fn name(&self) -> &str {
-        &self.name
-    }
-}
-
 impl Value {
     /// Octets libérés si la valeur disparaît d'ici.
     fn size(&self) -> usize {
@@ -69,7 +65,11 @@ impl Variable {
     /// Octets libérés si la variable disparaît d'ici.
     fn size(&self, name: &str) -> usize {
         let name = if self.is_name_shared { 0 } else { name.len() };
-        ENTRY_SIZE + name + self.value.as_ref().map_or(0, Value::size)
+        ENTRY_SIZE + name + self.value_size()
+    }
+
+    fn value_size(&self) -> usize {
+        self.value.as_ref().map_or(0, Value::size)
     }
 
     /// La même, dont le nom et la valeur sont gardés à deux endroits.
@@ -90,9 +90,10 @@ impl Variable {
 /// Copie pour un sous-shell, que ce shell attend.
 impl Clone for Environment {
     fn clone(&self) -> Self {
-        let variables = self.variables.iter();
+        let mut variables = self.variables.clone();
+        variables.values_mut().for_each(Variable::share);
         Self {
-            variables: variables.map(|(n, v)| (Rc::clone(n), v.shared())).collect(),
+            variables,
             next_rank: self.next_rank,
             size: self.size + self.variables.len() * ENTRY_SIZE,
         }
@@ -120,10 +121,21 @@ impl Environment {
     /// Copie des variables exportées, pour un programme que ce shell attend.
     pub(super) fn for_child(&self) -> Result<Self, LimitExceeded> {
         self.check_copy()?;
-        let mut child = self.clone();
-        child.variables.retain(|_, variable| variable.is_exported);
-        child.size = self.size + child.variables.len() * ENTRY_SIZE;
-        Ok(child)
+        let exported = self.variables.iter().filter(|(_, v)| v.is_exported);
+        let variables: BTreeMap<_, _> = exported
+            .map(|(name, variable)| (Rc::clone(name), variable.shared()))
+            .collect();
+        Ok(Self {
+            size: self.size + variables.len() * ENTRY_SIZE,
+            next_rank: self.next_rank,
+            variables,
+        })
+    }
+
+    /// Travail de copier toutes les variables, sans leur texte : voir
+    /// [`LineWork::charge_uncounted`](crate::limits::LineWork::charge_uncounted).
+    pub(crate) fn cost_of_copy(&self) -> u64 {
+        self.variables.len() as u64 * VARIABLE_COST
     }
 
     /// Vérifie qu'un sous-shell peut recevoir une copie (`clone`).
@@ -142,11 +154,9 @@ impl Environment {
         value: impl Into<SharedText>,
     ) -> Result<(), LimitExceeded> {
         let value = value.into();
-        let freed = match self.variables.get(name) {
-            Some(variable) => variable.value.as_ref().map_or(0, Value::size),
-            None => 0,
-        };
-        self.check_room((self.missing_entry(name) + value.len()).saturating_sub(freed))?;
+        let known = self.variables.get(name).map(Variable::value_size);
+        let entry = known.map_or_else(|| Variable::default().size(name), |_| 0);
+        self.check_room((entry + value.len()).saturating_sub(known.unwrap_or(0)))?;
         self.put(name, value);
         Ok(())
     }
@@ -171,7 +181,11 @@ impl Environment {
 
     /// Un nom exporté sans valeur occupe aussi de la place.
     pub(crate) fn export(&mut self, name: &str) -> Result<(), LimitExceeded> {
-        self.check_room(self.missing_entry(name))?;
+        if let Some(variable) = self.variables.get_mut(name) {
+            variable.is_exported = true;
+            return Ok(());
+        }
+        self.check_room(Variable::default().size(name))?;
         self.mark_exported(name);
         Ok(())
     }
@@ -179,10 +193,6 @@ impl Environment {
     /// Exporte un nom sans valeur, dans un shell qui s'ouvre.
     pub(super) fn export_name(&mut self, name: &str) {
         self.mark_exported(name);
-    }
-
-    fn mark_exported(&mut self, name: &str) {
-        self.entry(name).is_exported = true;
     }
 
     pub(crate) fn unset(&mut self, name: &str) {
@@ -218,11 +228,11 @@ impl Environment {
         let size = ENTRY_SIZE + if known.is_some() { 0 } else { name.len() };
         self.check_room(size)?;
         self.size += size;
-        if let Some(variable) = self.variables.get_mut(name) {
-            variable.share();
-        }
         let (name, previous) = match known {
-            Some((name, variable)) => (name, Some(variable)),
+            Some((name, variable)) => {
+                self.variables.get_mut(&name).map(Variable::share);
+                (name, Some(variable))
+            }
             None => (name.into(), None),
         };
         Ok(SavedVariable {
@@ -259,32 +269,50 @@ impl Environment {
         Ok(())
     }
 
-    /// Place que prendrait une variable de ce nom sans valeur ; 0 si elle existe.
-    fn missing_entry(&self, name: &str) -> usize {
-        if self.variables.contains_key(name) {
-            0
-        } else {
-            Variable::default().size(name)
+    fn mark_exported(&mut self, name: &str) {
+        if let Some(variable) = self.variables.get_mut(name) {
+            variable.is_exported = true;
+            return;
         }
-    }
-
-    fn entry(&mut self, name: &str) -> &mut Variable {
-        self.size += self.missing_entry(name);
-        self.variables.entry(name.into()).or_default()
+        self.insert(
+            name,
+            Variable {
+                is_exported: true,
+                ..Variable::default()
+            },
+        );
     }
 
     fn put(&mut self, name: &str, text: SharedText) {
-        let length = text.len();
-        let previous = self.entry(name).value.take();
-        let freed = previous.as_ref().map_or(0, Value::size);
-        let rank = previous.map(|value| value.rank);
-        let rank = rank.unwrap_or_else(|| self.new_rank());
-        self.entry(name).value = Some(Value {
+        let mut value = Value {
             text,
-            rank,
+            rank: self.next_rank + 1,
             is_shared: false,
-        });
-        self.size = self.size - freed + length;
+        };
+        self.size += value.size();
+        let Some(variable) = self.variables.get_mut(name) else {
+            self.new_rank();
+            let variable = Variable {
+                value: Some(value),
+                ..Variable::default()
+            };
+            self.size -= variable.value_size();
+            self.insert(name, variable);
+            return;
+        };
+        self.size -= variable.value_size();
+        if let Some(previous) = &variable.value {
+            value.rank = previous.rank;
+        } else {
+            self.next_rank = value.rank;
+        }
+        variable.value = Some(value);
+    }
+
+    /// Ajoute une variable dont le nom n'existe pas encore.
+    fn insert(&mut self, name: &str, variable: Variable) {
+        self.size += variable.size(name);
+        self.variables.insert(name.into(), variable);
     }
 
     fn remove(&mut self, name: &str) -> Option<Variable> {

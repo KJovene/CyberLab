@@ -1,14 +1,18 @@
 use super::NAME;
 use crate::commands::CommandResult;
-use crate::commands::options::{Argument, OptionSpec};
+use crate::commands::options::{Argument, OptionReader, OptionSpec};
+use crate::limits::cost;
 use crate::text::trim;
+
+/// Travail de ranger un en-tête, en plus de son texte.
+const HEADER_COST: u64 = 16;
 
 const USAGE: &str = "curl: try 'curl --help' or 'curl --manual' for more information";
 
-type Flag = fn(&mut Options);
-type Setting = fn(&mut Options, &str) -> Result<(), CommandResult>;
+pub(super) type Flag = fn(&mut Options);
+pub(super) type Setting = fn(&mut Options, &str) -> Result<(), CommandResult>;
 
-const OPTIONS: OptionSpec<Flag, Setting> = OptionSpec {
+pub(super) const OPTIONS: OptionSpec<Flag, Setting> = OptionSpec {
     command: NAME,
     flags: &[
         ('i', |options| options.includes_head = true),
@@ -47,6 +51,8 @@ pub(super) struct Options {
     pub(super) method: Option<String>,
     pub(super) data: Vec<String>,
     pub(super) headers: Vec<(String, String)>,
+    /// Blancs retirés autour des noms et des valeurs des en-têtes, en octets.
+    header_blanks: usize,
     /// `-i` : aussi les en-têtes de la réponse.
     pub(super) includes_head: bool,
     /// `-I` : seulement eux.
@@ -57,10 +63,12 @@ pub(super) struct Options {
 }
 
 impl Options {
-    pub(super) fn parse(arguments: &[String]) -> Result<Self, CommandResult> {
+    pub(super) fn parse(
+        arguments: &mut OptionReader<'_, Flag, Setting>,
+    ) -> Result<Self, CommandResult> {
         let mut options = Self::default();
         let mut urls = Vec::new();
-        for argument in OPTIONS.read(arguments) {
+        for argument in arguments {
             match argument? {
                 Argument::Operand(url) => urls.push(url),
                 Argument::Flag(set) => set(&mut options),
@@ -72,6 +80,17 @@ impl Options {
         let url = url.ok_or_else(|| CommandResult::failure(USAGE, 2))?;
         options.url = (*url).to_owned();
         Ok(options)
+    }
+
+    /// Travail d'avoir recopié ces valeurs, et retiré les blancs autour de celles des en-têtes.
+    pub(super) fn cost_of_reading(&self) -> u64 {
+        let values = self.data.iter().chain([&self.url]).chain(&self.method);
+        let copied = values.map(|value| 2 * cost::measured(value.len()));
+        let headers = self
+            .headers
+            .iter()
+            .map(|(name, value)| HEADER_COST + 2 * cost::copied(name.len() + value.len()));
+        copied.chain(headers).sum::<u64>() + cost::searched(2 * self.header_blanks)
     }
 
     fn set_method(&mut self, method: &str) -> Result<(), CommandResult> {
@@ -90,8 +109,10 @@ impl Options {
     /// Un en-tête sans nom ou sans « : » est ignoré, comme dans le vrai `curl`.
     fn add_header(&mut self, header: &str) -> Result<(), CommandResult> {
         let fields = header.split_once(':').filter(|(name, _)| !name.is_empty());
-        let fields = fields.map(|(name, value)| (trim(name).into(), trim(value).into()));
-        self.headers.extend(fields);
+        if let Some((name, value)) = fields.map(|(name, value)| (trim(name), trim(value))) {
+            self.header_blanks += header.len() - name.len() - value.len();
+            self.headers.push((name.to_owned(), value.to_owned()));
+        }
         Ok(())
     }
 }

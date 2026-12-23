@@ -1,5 +1,6 @@
 //! Règles de texte communes aux commandes, aux services et aux missions : celles du moteur TypeScript.
 
+use std::cmp::Ordering;
 use std::str::FromStr;
 
 /// Caractère blanc au sens de JavaScript : U+FEFF en est un, U+0085 n'en est pas un.
@@ -8,6 +9,21 @@ pub fn is_white_space(character: char) -> bool {
         '\u{feff}' => true,
         '\u{85}' => false,
         _ => character.is_whitespace(),
+    }
+}
+
+/// Octets du caractère blanc qui commence `text`, ou zéro : la même règle qu'[`is_white_space`], sans décoder chaque
+/// caractère d'un long texte.
+pub(crate) fn blank_length(text: &[u8]) -> usize {
+    match text {
+        [b'\t'..=b'\r' | b' ', ..] => 1,
+        [0xc2, 0xa0, ..] => 2,
+        [0xe1, 0x9a, 0x80, ..]
+        | [0xe2, 0x80, 0x80..=0x8a | 0xa8 | 0xa9 | 0xaf, ..]
+        | [0xe2, 0x81, 0x9f, ..]
+        | [0xe3, 0x80, 0x80, ..]
+        | [0xef, 0xbb, 0xbf, ..] => 3,
+        _ => 0,
     }
 }
 
@@ -55,27 +71,117 @@ impl<'t> Iterator for WrittenLines<'t> {
 
 /// Texte sans les blancs qui l'entourent.
 pub fn trim(text: &str) -> &str {
-    text.trim_matches(is_white_space)
+    let start = text.bytes().position(|byte| !is_ascii_blank(byte));
+    let text = &text[start.unwrap_or(text.len())..];
+    // Le plus souvent, il n'y a rien à retirer.
+    let is_plain = |byte: Option<&u8>| matches!(byte, Some(b'!'..=b'~'));
+    if is_plain(text.as_bytes().first()) && is_plain(text.as_bytes().last()) {
+        return text;
+    }
+    trim_end(text.trim_start_matches(is_white_space))
 }
 
 /// Texte sans les blancs qui le terminent.
 pub fn trim_end(text: &str) -> &str {
+    let last = text.bytes().rposition(|byte| !is_ascii_blank(byte));
+    // Le dernier octet gardé peut finir un blanc plus long.
+    let text = &text[..last.map_or(0, |last| last + 1)];
     text.trim_end_matches(is_white_space)
 }
 
 /// Vrai pour un texte vide ou fait de blancs seulement.
 pub fn is_blank(text: &str) -> bool {
-    text.chars().all(is_white_space)
+    trim(text).is_empty()
+}
+
+/// Blanc d'un seul octet : ils se passent bien plus vite que les autres.
+fn is_ascii_blank(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t'..=b'\r')
 }
 
 /// Vrai pour un texte fait de chiffres seulement, un au moins.
 pub fn is_number(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+    !text.is_empty() && digits_length(text) == text.len()
 }
+
+/// Octets du début de `text` qui sont des chiffres.
+pub(crate) fn digits_length(text: &str) -> usize {
+    // Les huit octets sont entre `0` et `9` : après ce masque ils valent 0 à 9, et 0x76 de plus ne touche pas le bit de
+    // poids fort.
+    let are_digits = |bytes: u64| {
+        let values = bytes ^ each(b'0');
+        (values | ((values & each(0x7f)) + each(0x76))) & each(0x80) == 0
+    };
+    leading(text, are_digits, |byte| byte.is_ascii_digit())
+}
+
+/// Octets du début de `text` qui sont des chiffres, des virgules ou des tirets.
+pub(crate) fn port_list_length(text: &str) -> usize {
+    // De `,` à `9` : ces deux sommes ne passent dans le bit de poids fort qu'à partir de `,` et qu'après `9`. Entre les
+    // deux, seuls `.` et `/` sont à écarter : ils ne diffèrent de `.` que par leur dernier bit.
+    let are_parts = |bytes: u64| {
+        let low = bytes & each(0x7f);
+        let is_between = (low + each(0x80 - b',')) & !(low + each(0x7f - b'9')) & !bytes;
+        let is_other = ((low ^ each(b'.')) & each(0x7e)) + each(0x7f);
+        is_between & is_other & each(0x80) == each(0x80)
+    };
+    let is_part = |byte: u8| byte.is_ascii_digit() || matches!(byte, b',' | b'-');
+    leading(text, are_parts, is_part)
+}
+
+/// Vrai pour un texte fait de chiffres de 0 à 7, vide compris.
+pub(crate) fn is_octal(text: &str) -> bool {
+    let are_octal = |bytes: u64| bytes & each(0xf8) == each(b'0');
+    leading(text, are_octal, |byte| matches!(byte, b'0'..=b'7')) == text.len()
+}
+
+/// Ordre de deux textes, celui de leurs octets, comparés huit à la fois : un à un, deux textes démesurés demanderaient
+/// cinq fois plus de temps.
+pub(crate) fn compare(left: &str, right: &str) -> Ordering {
+    let (left_chunks, _) = left.as_bytes().as_chunks::<8>();
+    let (right_chunks, _) = right.as_bytes().as_chunks::<8>();
+    let mut chunks = left_chunks.iter().zip(right_chunks);
+    let is_different = |(left, right): (&[u8; 8], &[u8; 8])| {
+        u64::from_ne_bytes(*left) != u64::from_ne_bytes(*right)
+    };
+    let shortest = left_chunks.len().min(right_chunks.len());
+    let same = 8 * chunks.position(is_different).unwrap_or(shortest);
+    left.as_bytes()[same..].cmp(&right.as_bytes()[same..])
+}
+
+/// Octets du début de `text` que `is_wanted` accepte, examinés huit à la fois par `are_wanted` : un à un, un nombre
+/// démesuré demanderait six fois plus de temps.
+fn leading(text: &str, are_wanted: impl Fn(u64) -> bool, is_wanted: impl Fn(u8) -> bool) -> usize {
+    let (chunks, _) = text.as_bytes().as_chunks::<8>();
+    let mut chunks = chunks.iter();
+    let whole = chunks.position(|chunk| !are_wanted(u64::from_ne_bytes(*chunk)));
+    let start = 8 * whole.unwrap_or(text.len() / 8);
+    let rest = &text.as_bytes()[start..];
+    let end = rest.iter().position(|byte| !is_wanted(*byte));
+    start + end.unwrap_or(rest.len())
+}
+
+/// Huit fois le même octet.
+const fn each(byte: u8) -> u64 {
+    u64::from_ne_bytes([byte; 8])
+}
+
+/// Octets d'un nombre qui se lit plus vite avec ses zéros de tête que sans.
+const SHORT: usize = 16;
 
 /// Nombre écrit en chiffres seulement, sans signe ; `None` s'il ne tient pas dans `T`.
 pub fn parse_digits<T: FromStr>(text: &str) -> Option<T> {
-    is_number(text).then(|| text.parse().ok()).flatten()
+    if !is_number(text) {
+        return None;
+    }
+    if text.len() <= SHORT {
+        return text.parse().ok();
+    }
+    // Des zéros sans fin ne se calculent pas ; il reste toujours un chiffre à lire.
+    match without_leading_zeros(text) {
+        "" => "0".parse().ok(),
+        digits => digits.parse().ok(),
+    }
 }
 
 /// Texte sans les retours à la ligne qui le terminent.
@@ -86,8 +192,8 @@ pub(crate) fn without_final_newlines(text: &str) -> &str {
 
 /// Nombre sans les zéros qui le commencent ; vide s'il n'y a rien d'autre.
 pub(crate) fn without_leading_zeros(digits: &str) -> &str {
-    let start = digits.bytes().position(|byte| byte != b'0');
-    &digits[start.unwrap_or(digits.len())..]
+    let zeros = leading(digits, |bytes| bytes == each(b'0'), |byte| byte == b'0');
+    &digits[zeros..]
 }
 
 /// Début de `text`, s'il a plus de `length` caractères.
@@ -119,6 +225,55 @@ pub fn utf16_length(text: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_blanc_se_reconnait_a_ses_octets_comme_a_son_caractere() {
+        for character in '\0'..=char::MAX {
+            let written = character.to_string();
+            let expected = if is_white_space(character) {
+                written.len()
+            } else {
+                0
+            };
+            assert_eq!(blank_length(written.as_bytes()), expected, "{written:?}");
+        }
+    }
+
+    #[test]
+    fn une_liste_de_ports_se_lit_huit_octets_a_la_fois_comme_un_a_un() {
+        for other in (0..=0x7f)
+            .map(char::from)
+            .chain(['é', '\u{ff}', '\u{2f2f}'])
+        {
+            let is_part = other.is_ascii_digit() || ",-".contains(other);
+            for before in 0..10 {
+                let text = format!("{}{other}22,80-90,", &"22,80-90,"[..before.min(9)]);
+                let expected = if is_part { text.len() } else { before.min(9) };
+                assert_eq!(port_list_length(&text), expected, "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn deux_textes_se_comparent_huit_octets_a_la_fois_comme_un_a_un() {
+        let texts = [
+            "",
+            "a",
+            "abcdefgh",
+            "abcdefghi",
+            "abcdefgz",
+            "abcdefgé",
+            "abcdefg\u{e8}hijklmnop",
+            "b",
+            "abcdefghijklmnopq",
+            "abcdefghijklmnozq",
+        ];
+        for left in texts {
+            for right in texts {
+                assert_eq!(compare(left, right), left.cmp(right), "{left} {right}");
+            }
+        }
+    }
 
     /// Tous les textes de sept caractères au plus faits de « a », « b » et de retours à la ligne.
     #[test]
@@ -178,6 +333,26 @@ mod tests {
         assert_eq!(parse_digits::<u16>("0080"), Some(80));
         for invalid in ["", "+80", "-1", "8 ", "٣", "65536"] {
             assert_eq!(parse_digits::<u16>(invalid), None, "{invalid}");
+        }
+    }
+
+    /// Un octet étranger, à chaque place d'un texte lu huit octets à la fois.
+    #[test]
+    fn les_chiffres_du_debut_s_arretent_au_premier_autre_caractere() {
+        for length in 0..20 {
+            let digits = "0123456789".repeat(2)[..length].to_owned();
+            assert_eq!(digits_length(&digits), length);
+            assert_eq!(without_leading_zeros(&"0".repeat(length)), "");
+            assert_eq!(is_octal(&digits), length <= 8, "{digits}");
+            for other in ["/", ":", "\0", "\u{7f}", "p", "é", "\u{f0b0}", "🙂"] {
+                assert_eq!(
+                    digits_length(&format!("{digits}{other}01234567")),
+                    length,
+                    "{other}"
+                );
+                let zeros = "0".repeat(length) + other;
+                assert_eq!(without_leading_zeros(&zeros), other);
+            }
         }
     }
 

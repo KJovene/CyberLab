@@ -10,7 +10,7 @@ use std::mem;
 
 use format::{Formatter, LineStyle};
 
-use super::options::{Argument, OptionSpec, gnu_missing_value};
+use super::options::{Argument, OptionReader, OptionSpec, gnu_missing_value};
 use super::text_output::{TextOutput, work_notice};
 use super::{Command, CommandContext, CommandResult, Manual};
 use crate::limits::{Interruption, MAX_OUTPUT_LENGTH, cost};
@@ -111,7 +111,10 @@ impl Command for Cat {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
-        match parse(context.arguments()) {
+        let mut arguments = OPTIONS.read(context.arguments());
+        let parsed = parse(&mut arguments);
+        context.charge_uncounted(arguments.work())?;
+        match parsed {
             Ok((style, files)) => concatenate(style, &files, context),
             Err(refusal) => Ok(refusal),
         }
@@ -119,10 +122,12 @@ impl Command for Cat {
 }
 
 /// Présentation demandée et noms des fichiers.
-fn parse(arguments: &[String]) -> Result<(LineStyle, Vec<&str>), CommandResult> {
+fn parse<'a>(
+    arguments: &mut OptionReader<'a, StyleChange, Infallible>,
+) -> Result<(LineStyle, Vec<&'a str>), CommandResult> {
     let mut style = LineStyle::default();
     let mut files = Vec::new();
-    for argument in OPTIONS.read(arguments) {
+    for argument in arguments {
         match argument? {
             Argument::Operand(file) => files.push(file),
             Argument::Flag(change) => change(&mut style),

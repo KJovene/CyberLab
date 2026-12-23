@@ -96,7 +96,14 @@ impl<'a> Line<'a> {
         redirected: &Redirected,
         place: Place<'_>,
     ) -> Result<Launched, Stop> {
-        self.context.work.note_uncounted(cost::path(name));
+        // Le nom est lu pour chercher le programme, puis recopié dans l'événement et dans le message.
+        let copied = 3 * cost::measured(name.len());
+        let followed = if name.contains('/') {
+            cost::path(name)
+        } else {
+            0
+        };
+        self.context.work.note_uncounted(copied + followed);
         let program = self.find_program(name, call.arguments, shell)?;
         let shown = cut(name, MAX_NAME_LENGTH).unwrap_or(name).to_owned();
         self.context

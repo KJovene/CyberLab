@@ -1,8 +1,8 @@
 //! Commandes du jeu : proposer un flag, demander un indice.
 
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
-use crate::text::is_blank;
+use crate::limits::{Interruption, cost};
+use crate::text::{is_blank, trim};
 
 static SUBMIT_MANUAL: Manual = Manual {
     synopsis: &["submit flag"],
@@ -49,9 +49,9 @@ impl Command for Submit {
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         let flag = context.arguments().join(" ");
-        // Il n'est lu que jusqu'au premier caractère visible.
-        let blanks = flag.len() - flag.trim_start().len();
-        context.charge_uncounted(blanks as u64)?;
+        // Seuls les blancs qui l'entourent sont lus.
+        let blanks = flag.len() - trim(&flag).len();
+        context.charge_uncounted(cost::read(blanks))?;
         Ok(if is_blank(&flag) {
             CommandResult::failure("usage: submit <flag>", 1)
         } else if context.submit_flag(&flag) {

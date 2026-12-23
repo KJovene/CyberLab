@@ -1,4 +1,5 @@
 use super::GameEvent;
+use crate::text::compare;
 
 /// Événements ordinaires gardés par partie, au plus.
 pub(super) const MAX_EVENTS: u32 = 200_000;
@@ -46,7 +47,8 @@ impl EventLog {
 
     /// Compte un événement ordinaire, sauf s'il se répète ou dépasse un plafond.
     fn admit(&mut self, event: &GameEvent) -> bool {
-        if self.is_full() || self.previous_of(event) == Some(event) {
+        let previous = self.previous_of(event);
+        if self.is_full() || previous.is_some_and(|previous| is_same(previous, event)) {
             return false;
         }
         if is_command_run(event) {
@@ -67,6 +69,33 @@ impl EventLog {
             self.last_fact
                 .and_then(|position| self.events.get(position))
         }
+    }
+}
+
+/// Égalité de deux événements. Une adresse et une méthode, sans limite de longueur, se comparent par groupes d'octets.
+fn is_same(previous: &GameEvent, event: &GameEvent) -> bool {
+    match (previous, event) {
+        (
+            GameEvent::HttpRequest {
+                host,
+                port,
+                method,
+                path,
+                status,
+            },
+            GameEvent::HttpRequest {
+                host: other_host,
+                port: other_port,
+                method: other_method,
+                path: other_path,
+                status: other_status,
+            },
+        ) => {
+            (host, port, status) == (other_host, other_port, other_status)
+                && compare(method, other_method).is_eq()
+                && compare(path, other_path).is_eq()
+        }
+        _ => previous == event,
     }
 }
 

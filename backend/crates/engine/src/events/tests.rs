@@ -76,6 +76,28 @@ fn fusionne_les_repetitions_malgre_les_command_run_intercales_sauf_les_indices()
 }
 
 #[test]
+fn deux_requetes_ne_se_repetent_que_si_tout_est_pareil() {
+    let request = |host: &str, port, method: &str, path: &str, status| GameEvent::HttpRequest {
+        host: host.into(),
+        port,
+        method: method.into(),
+        path: path.into(),
+        status,
+    };
+    let first = request("10.10.0.10", 80, "GET", "/a/long/path", 200);
+    assert_eq!(log_of([first.clone(), first.clone()]).all().len(), 1);
+    for other in [
+        request("10.10.0.11", 80, "GET", "/a/long/path", 200),
+        request("10.10.0.10", 81, "GET", "/a/long/path", 200),
+        request("10.10.0.10", 80, "PUT", "/a/long/path", 200),
+        request("10.10.0.10", 80, "GET", "/a/long/patH", 200),
+        request("10.10.0.10", 80, "GET", "/a/long/path", 404),
+    ] {
+        assert_eq!(log_of([first.clone(), other]).all().len(), 2);
+    }
+}
+
+#[test]
 fn un_evenement_protege_separe_deux_evenements_identiques() {
     let events = [discovered("a"), hint(1), discovered("a")];
     assert_eq!(log_of(events.clone()).all(), events);

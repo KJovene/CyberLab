@@ -188,7 +188,15 @@ impl Service for HttpService {
         request: &HttpRequest,
         context: &mut ServiceContext<'_>,
     ) -> Option<HttpResponse> {
-        let request = &request.clone().with_form(submitted_form(request));
+        let form = submitted_form(request);
+        // Une requête sans formulaire, presque toujours, n'est pas recopiée.
+        let filled;
+        let request = if form == *request.form() {
+            request
+        } else {
+            filled = request.clone().with_form(form);
+            &filled
+        };
         let path = SitePath::parse(request.path());
         let access = path
             .as_ref()

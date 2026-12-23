@@ -237,12 +237,13 @@ pub(crate) enum Expansion {
 
 /// Nom de variable valide : `NOM`, `_x1`.
 pub(crate) fn is_name(text: &str) -> bool {
-    text.starts_with(is_name_start) && text.chars().all(is_name_character)
+    text.starts_with(is_name_start) && name_length(text) == text.len()
 }
 
 /// Longueur en octets des lettres, chiffres et `_` qui commencent `text`.
 pub(crate) fn name_length(text: &str) -> usize {
-    let is_part = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    // `is_ascii_alphanumeric` resterait un appel pour chaque octet dans le module WebAssembly : un tiers plus long.
+    let is_part = |byte: u8| matches!(byte, b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_');
     let end = text.bytes().position(|byte| !is_part(byte));
     end.unwrap_or(text.len())
 }

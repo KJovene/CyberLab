@@ -1,7 +1,8 @@
 //! `id` : numéros et groupes d'un utilisateur.
 
+use super::options::split_known;
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
 use crate::vfs::Credentials;
 use crate::world::UserDatabase;
 
@@ -44,7 +45,10 @@ impl Command for Id {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
-        let request = match Request::read(context.arguments()) {
+        let mut letters_read = 0;
+        let request = Request::read(context.arguments(), &mut letters_read);
+        context.charge_uncounted(3 * cost::read(letters_read) / 5)?;
+        let request = match request {
             Ok(request) => request,
             Err(refusal) => return Ok(refusal),
         };
@@ -88,6 +92,22 @@ enum Part {
     Groups,
 }
 
+impl Part {
+    fn of_letter(letter: u8) -> Option<Self> {
+        match letter {
+            b'u' => Some(Self::User),
+            b'g' => Some(Self::Group),
+            b'G' => Some(Self::Groups),
+            _ => None,
+        }
+    }
+}
+
+/// Lettre d'une option de `id`.
+fn is_option(letter: u8) -> bool {
+    letter == b'n' || Part::of_letter(letter).is_some()
+}
+
 struct Request<'a> {
     /// Tout, si rien n'est demandé.
     part: Option<Part>,
@@ -98,7 +118,8 @@ struct Request<'a> {
 }
 
 impl<'a> Request<'a> {
-    fn read(arguments: &'a [String]) -> Result<Self, CommandResult> {
+    /// `letters_read` : augmenté des lettres d'options lues, même si la demande est refusée.
+    fn read(arguments: &'a [String], letters_read: &mut usize) -> Result<Self, CommandResult> {
         let mut request = Self {
             part: None,
             shows_names: false,
@@ -107,18 +128,20 @@ impl<'a> Request<'a> {
         for argument in arguments {
             match (request.user, argument.strip_prefix('-')) {
                 (None, Some(letters)) if !letters.is_empty() => {
-                    for letter in letters.chars() {
-                        match letter {
-                            'u' => request.part = Some(Part::User),
-                            'g' => request.part = Some(Part::Group),
-                            'G' => request.part = Some(Part::Groups),
-                            'n' => request.shows_names = true,
-                            _ => {
-                                let option = format!("-{letter}");
-                                return Err(CommandResult::unsupported_option("id", &option));
-                            }
-                        }
+                    let (known, others) = split_known(letters, is_option);
+                    *letters_read += known.len();
+                    if let Some(letter) = others.chars().next() {
+                        let option = format!("-{letter}");
+                        return Err(CommandResult::unsupported_option("id", &option));
                     }
+                    request.shows_names |= known.contains('n');
+                    // La dernière partie demandée l'emporte.
+                    let part = known
+                        .as_bytes()
+                        .iter()
+                        .rev()
+                        .find_map(|letter| Part::of_letter(*letter));
+                    request.part = part.or(request.part);
                 }
                 (None, _) => request.user = Some(argument),
                 (Some(_), _) => {

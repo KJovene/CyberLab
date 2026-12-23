@@ -86,6 +86,6 @@ pub(crate) fn expand_assignment(
     scope: &mut dyn ExpansionScope,
 ) -> Result<SharedText, Stop> {
     let pieces = Piece::read_all(&assignment.value, &mut scope.work().reading)?;
-    let pieces = tilde::expand_assignment(pieces, scope);
+    let pieces = tilde::expand_assignment(pieces, scope)?;
     Expander::new(scope).join(pieces)
 }

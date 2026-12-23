@@ -33,6 +33,8 @@ use entry::Invocation;
 use subject::Subject;
 
 pub(super) const SUDOERS_PATH: &str = "/etc/sudoers";
+/// Caractères d'une demande recopiés pour une unité de travail.
+const CHARACTERS_COPIED: u64 = 400;
 
 /// Règles de `sudo` qui concernent un utilisateur sur une machine, au moment où on les lit.
 #[derive(Debug)]
@@ -123,7 +125,7 @@ impl Sudoers {
         charge: &mut dyn FnMut(u64) -> Result<(), E>,
     ) -> Result<Option<&SudoEntry>, E> {
         let arguments: u64 = argv.iter().map(|word| word.len() as u64 + 1).sum();
-        charge(arguments)?;
+        charge(arguments.min(answers::MAX_CHARACTERS as u64) + arguments / CHARACTERS_COPIED)?;
         let position = match self.answers.find(argv, target) {
             Some(known) => known,
             None => {

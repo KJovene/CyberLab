@@ -1,5 +1,7 @@
 //! Recherche d'une commande dans les dossiers de `PATH`, pour `which` et `type`.
 
+use std::borrow::Cow;
+
 use super::CommandContext;
 use super::programs::is_installed_in;
 use crate::limits::{Interruption, cost};
@@ -42,7 +44,7 @@ pub(super) fn find_in_path(
         if !context.spend_work(1) {
             return Ok(None);
         }
-        let work = DIRECTORY_COST + cost::path(written) + cost::measured(name.len());
+        let work = DIRECTORY_COST + cost::path(written) + 2 * cost::copied(name.len());
         context.charge_uncounted(work)?;
         let directory = match written.trim_end_matches('/') {
             _ if written.is_empty() => ".",
@@ -55,9 +57,9 @@ pub(super) fn find_in_path(
             format!("{directory}/{name}")
         };
         let path = if directory.starts_with('/') {
-            shown.clone()
+            Cow::Borrowed(shown.as_str())
         } else {
-            context.resolve(&shown)
+            Cow::Owned(context.resolve(&shown))
         };
         let is_found =
             is_installed_in(directory, name, context.registry()) || is_executable(&path, context);

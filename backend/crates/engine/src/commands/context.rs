@@ -14,9 +14,7 @@ use crate::vfs::{Credentials, Vfs, VfsError};
 use crate::world::{Host, HttpRequest, HttpResponse, Pid, ProcessTable, Signal, World};
 
 /// Travail compté pour chaque argument lu, en plus de ses caractères.
-const WORD_COST: u64 = 4;
-/// Travail compté pour chaque octet d'un argument : il est lu, copié, puis cité dans un message.
-const ARGUMENT_COST: u64 = 2;
+const WORD_COST: u64 = 2;
 
 /// Ce que partagent toutes les commandes d'une ligne.
 pub(crate) struct LineContext<'a> {
@@ -144,8 +142,8 @@ impl<'a> CommandContext<'a> {
         self.shell.environment()
     }
 
-    pub fn environment_mut(&mut self) -> Result<&mut Environment, LimitExceeded> {
-        self.shell.environment_mut()
+    pub fn environment_mut(&mut self) -> Result<&mut Environment, Interruption> {
+        self.shell.environment_mut(self.line.work)
     }
 
     /// `$?` : code de la commande précédente.
@@ -262,6 +260,11 @@ impl<'a> CommandContext<'a> {
         self.line.work.charge_uncounted(characters)
     }
 
+    /// Le même compte, quand la commande ne peut pas s'arrêter là : la ligne s'arrête au travail suivant.
+    pub(super) fn note_uncounted(&mut self, characters: u64) {
+        self.line.work.note_uncounted(characters);
+    }
+
     /// Travail que la référence ne compte pas et que la ligne peut encore faire.
     #[cfg(test)]
     pub(crate) fn uncounted_left(&self) -> u64 {
@@ -272,7 +275,7 @@ impl<'a> CommandContext<'a> {
     /// appeler avant de les lire.
     pub(super) fn charge_arguments(&mut self) -> Result<(), Interruption> {
         let words = self.arguments().iter();
-        let work = words.map(|word| WORD_COST + word.len() as u64 * ARGUMENT_COST);
+        let work = words.map(|word| WORD_COST + 2 * cost::copied(word.len()));
         self.charge_uncounted(work.sum())
     }
 

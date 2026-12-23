@@ -1,4 +1,5 @@
 use std::slice;
+use std::str::Chars;
 
 use super::CommandResult;
 
@@ -30,7 +31,9 @@ impl<F: Copy, V: Copy> OptionSpec<F, V> {
         OptionReader {
             spec: self,
             arguments: arguments.iter(),
-            letters: "",
+            letters: "".chars(),
+            letters_read: 0,
+            rows_read: 0,
             options_ended: false,
         }
     }
@@ -38,6 +41,22 @@ impl<F: Copy, V: Copy> OptionSpec<F, V> {
     fn unsupported(&self, option: &str) -> CommandResult {
         CommandResult::unsupported_option(self.command, option)
     }
+}
+
+/// Octets d'un groupe d'options (`-aas`) qui sont de ces lettres, jusqu'à la première autre ; aucun pour un autre
+/// argument.
+pub(super) fn known_letters(argument: &str, is_known: impl Fn(u8) -> bool) -> usize {
+    let group = argument.strip_prefix('-').unwrap_or_default();
+    split_known(group, is_known).0.len()
+}
+
+/// Sépare un groupe d'options à sa première lettre qui n'est pas de celles-ci, toutes ASCII.
+pub(super) fn split_known(group: &str, is_known: impl Fn(u8) -> bool) -> (&str, &str) {
+    let unknown = group
+        .as_bytes()
+        .iter()
+        .position(|letter| !is_known(*letter));
+    group.split_at(unknown.unwrap_or(group.len()))
 }
 
 /// Refus des outils GNU : `option requires an argument -- 'd'`.
@@ -53,26 +72,36 @@ pub(super) struct OptionReader<'a, F: 'static, V: 'static> {
     spec: &'a OptionSpec<F, V>,
     arguments: slice::Iter<'a, String>,
     /// Lettres du groupe en cours qui restent à lire.
-    letters: &'a str,
+    letters: Chars<'a>,
+    letters_read: u64,
+    /// Lignes de la table des lettres sans valeur comparées pour les trouver.
+    rows_read: usize,
     options_ended: bool,
 }
 
 impl<'a, F: Copy, V: Copy> OptionReader<'a, F, V> {
+    /// Travail fait jusqu'ici, en caractères : cinq lettres en valent trois, et 17 lignes de la table une lettre.
+    pub(super) fn work(&self) -> u64 {
+        (17 * self.letters_read + self.rows_read as u64) / 28
+    }
+
     fn read_letter(&mut self, letter: char) -> Result<Argument<'a, F, V>, CommandResult> {
-        if let Some(option) = find(self.spec.valued, letter) {
-            let attached = std::mem::take(&mut self.letters);
-            let value = if attached.is_empty() {
-                self.arguments.next().map(String::as_str)
-            } else {
-                Some(attached)
-            };
-            let value =
-                value.ok_or_else(|| (self.spec.missing_value)(self.spec.command, letter))?;
-            return Ok(Argument::Valued(option, value));
+        for (row, (flag, option)) in self.spec.flags.iter().enumerate() {
+            if *flag == letter {
+                self.rows_read += row + 1;
+                return Ok(Argument::Flag(*option));
+            }
         }
-        let option = find(self.spec.flags, letter);
+        let option = find(self.spec.valued, letter);
         let option = option.ok_or_else(|| self.spec.unsupported(&format!("-{letter}")))?;
-        Ok(Argument::Flag(option))
+        let attached = std::mem::replace(&mut self.letters, "".chars()).as_str();
+        let value = if attached.is_empty() {
+            self.arguments.next().map(String::as_str)
+        } else {
+            Some(attached)
+        };
+        let value = value.ok_or_else(|| (self.spec.missing_value)(self.spec.command, letter))?;
+        Ok(Argument::Valued(option, value))
     }
 }
 
@@ -81,9 +110,8 @@ impl<'a, F: Copy, V: Copy> Iterator for OptionReader<'a, F, V> {
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
-            let mut letters = self.letters.chars();
-            if let Some(letter) = letters.next() {
-                self.letters = letters.as_str();
+            if let Some(letter) = self.letters.next() {
+                self.letters_read += 1;
                 return Some(self.read_letter(letter));
             }
             let argument = self.arguments.next()?;
@@ -98,7 +126,7 @@ impl<'a, F: Copy, V: Copy> Iterator for OptionReader<'a, F, V> {
                     None => Err(self.spec.unsupported(argument)),
                 });
             } else if argument.len() > 1 && argument.starts_with('-') {
-                self.letters = &argument[1..];
+                self.letters = argument[1..].chars();
             } else {
                 return Some(Ok(Argument::Operand(argument)));
             }
@@ -156,6 +184,22 @@ mod tests {
         assert_eq!(read("-nda=1 -d -n --data x"), ["n", "d=a=1", "d=-n", "d=x"]);
         assert_eq!(read("f -d"), ["<f>", missing]);
         assert_eq!(read("--data"), [missing]);
+    }
+
+    #[test]
+    fn un_groupe_se_lit_jusqu_a_sa_premiere_lettre_inconnue() {
+        let known = |argument| known_letters(argument, |letter| matches!(letter, b'a' | b's'));
+        for (argument, expected) in [
+            ("-aas", 3),
+            ("-axa", 1),
+            ("-é", 0),
+            ("-", 0),
+            ("", 0),
+            ("as", 0),
+            ("--a", 0),
+        ] {
+            assert_eq!(known(argument), expected, "{argument}");
+        }
     }
 
     #[test]

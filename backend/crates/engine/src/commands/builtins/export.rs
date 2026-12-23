@@ -2,10 +2,14 @@
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
 use crate::limits::{Interruption, cost};
-use crate::shell::{Environment, is_name, name_length};
+use crate::shell::{Environment, is_name_start, name_length};
 
 /// Travail de chercher ou de refuser un nom, en caractères, en plus de le lire.
 const NAME_COST: u64 = 16;
+/// Travail de montrer une variable, en plus de sa valeur.
+const LISTED_COST: u64 = 7;
+/// Travail de donner une valeur à ce nom, en plus de la copier.
+const VALUE_COST: u64 = 48;
 
 static MANUAL: Manual = Manual {
     synopsis: &["export nom[=valeur]...", "export [-p]"],
@@ -51,23 +55,27 @@ impl Command for Export {
                 .exported_names()
                 .map(|(_, value)| value);
             let lengths = values.map(|value| value.map_or(0, str::len));
-            let work = lengths.map(|length| NAME_COST + 2 * cost::searched(length));
+            let work = lengths.map(|length| LISTED_COST + 2 * cost::searched(length));
             context.charge_uncounted(work.sum())?;
             return Ok(CommandResult::success(declarations(context.environment())));
         }
         let mut errors = Vec::new();
         for argument in arguments {
-            let length = name_length(argument);
-            context.charge_uncounted(NAME_COST + 2 * cost::searched(length))?;
+            // Un texte qui ne commence pas comme un nom n'est pas lu.
+            let is_begun = argument.starts_with(is_name_start);
+            let length = if is_begun { name_length(argument) } else { 0 };
+            context.charge_uncounted(NAME_COST + cost::read(length))?;
             let (name, assignment) = argument.split_at(length);
             let is_followed = assignment.is_empty() || assignment.starts_with(['=', '+']);
-            if !is_name(name) || !is_followed {
+            if !is_begun || !is_followed {
                 errors.push(format!(
                     "bash: export: `{argument}': not a valid identifier"
                 ));
                 continue;
             }
-            context.charge_uncounted(cost::measured(assignment.len()))?;
+            if !assignment.is_empty() {
+                context.charge_uncounted(VALUE_COST + cost::measured(assignment.len()))?;
+            }
             let environment = context.environment_mut()?;
             if let Some(value) = assignment.strip_prefix('=') {
                 environment.set(name, value)?;
@@ -82,18 +90,22 @@ impl Command for Export {
 
 /// Les variables exportées, telles que bash les relirait.
 fn declarations(environment: &Environment) -> String {
-    let exported = environment.exported_names();
-    exported
-        .map(|(name, value)| match value {
-            Some(value) => format!("declare -x {name}=\"{}\"\n", escaped(value)),
-            None => format!("declare -x {name}\n"),
-        })
-        .collect()
+    let mut declarations = String::new();
+    for (name, value) in environment.exported_names() {
+        declarations.push_str("declare -x ");
+        declarations.push_str(name);
+        if let Some(value) = value {
+            declarations.push_str("=\"");
+            push_escaped(value, &mut declarations);
+            declarations.push('"');
+        }
+        declarations.push('\n');
+    }
+    declarations
 }
 
-/// Texte à placer entre guillemets doubles.
-fn escaped(value: &str) -> String {
-    let mut escaped = String::with_capacity(value.len());
+/// Ajoute un texte à placer entre guillemets doubles.
+fn push_escaped(value: &str, escaped: &mut String) {
     let mut rest = value;
     while let Some(special) = rest.bytes().position(is_special) {
         escaped.push_str(&rest[..special]);
@@ -102,7 +114,6 @@ fn escaped(value: &str) -> String {
         rest = &rest[special + 1..];
     }
     escaped.push_str(rest);
-    escaped
 }
 
 fn is_special(byte: u8) -> bool {

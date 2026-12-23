@@ -1,4 +1,5 @@
 use super::super::CommandResult;
+use super::super::options::split_known;
 
 const USAGE: &str = "usage: sudo -h | -K | -k | -V
 usage: sudo -v [-ABkNnS] [-g group] [-h host] [-p prompt] [-u user]
@@ -29,6 +30,14 @@ pub(super) enum ShellKind {
 }
 
 impl ShellKind {
+    fn of_letter(letter: u8) -> Option<Self> {
+        match letter {
+            b'i' => Some(Self::Login),
+            b's' => Some(Self::Plain),
+            _ => None,
+        }
+    }
+
     fn option(self) -> &'static str {
         match self {
             Self::Login => "-i",
@@ -37,9 +46,18 @@ impl ShellKind {
     }
 }
 
+/// Lettre d'une option sans valeur.
+fn is_flag(letter: u8) -> bool {
+    matches!(letter, b'l' | b'k' | b'K') || ShellKind::of_letter(letter).is_some()
+}
+
 impl<'a> Request<'a> {
     /// Lit les options, jusqu'au nom de la commande.
-    pub(super) fn read(arguments: &'a [String]) -> Result<Self, CommandResult> {
+    /// `letters_read` : augmenté des lettres d'options lues, même si la demande est refusée.
+    pub(super) fn read(
+        arguments: &'a [String],
+        letters_read: &mut usize,
+    ) -> Result<Self, CommandResult> {
         let mut request = Self {
             lists_rules: false,
             forgets_password: false,
@@ -58,37 +76,40 @@ impl<'a> Request<'a> {
             if letters.starts_with('-') {
                 return Err(CommandResult::unsupported_option("sudo", first));
             }
-            request.read_letters(letters)?;
+            let (known, others) = split_known(letters, is_flag);
+            *letters_read += known.len();
+            request.read_flags(known);
+            request.read_target(others)?;
         }
         Ok(request)
     }
 
-    fn read_letters(&mut self, letters: &'a str) -> Result<(), CommandResult> {
-        for (index, letter) in letters.char_indices() {
-            match letter {
-                'l' => self.lists_rules = true,
-                'k' | 'K' => self.forgets_password = true,
-                'i' => self.shell = Some(ShellKind::Login),
-                's' => self.shell = Some(ShellKind::Plain),
-                'u' => {
-                    let attached = &letters[index + 1..];
-                    self.target = if !attached.is_empty() {
-                        attached
-                    } else if let Some((next, rest)) = self.command.split_first() {
-                        self.command = rest;
-                        next
-                    } else {
-                        let message = format!("sudo: option requires an argument -- 'u'\n{USAGE}");
-                        return Err(CommandResult::failure(message, 1));
-                    };
-                    return Ok(());
-                }
-                _ => {
-                    let option = format!("-{letter}");
-                    return Err(CommandResult::unsupported_option("sudo", &option));
-                }
-            }
-        }
+    fn read_flags(&mut self, letters: &str) {
+        self.lists_rules |= letters.contains('l');
+        self.forgets_password |= letters.contains('k') || letters.contains('K');
+        // Le dernier shell demandé l'emporte.
+        let shell = letters.bytes().rev().find_map(ShellKind::of_letter);
+        self.shell = shell.or(self.shell);
+    }
+
+    /// `letters` : ce qui suit les options sans valeur d'un groupe, `u` et sa valeur ou rien.
+    fn read_target(&mut self, letters: &'a str) -> Result<(), CommandResult> {
+        let Some(letter) = letters.chars().next() else {
+            return Ok(());
+        };
+        let Some(attached) = letters.strip_prefix('u') else {
+            let option = format!("-{letter}");
+            return Err(CommandResult::unsupported_option("sudo", &option));
+        };
+        self.target = if !attached.is_empty() {
+            attached
+        } else if let Some((next, rest)) = self.command.split_first() {
+            self.command = rest;
+            next
+        } else {
+            let message = format!("sudo: option requires an argument -- 'u'\n{USAGE}");
+            return Err(CommandResult::failure(message, 1));
+        };
         Ok(())
     }
 
@@ -131,17 +152,14 @@ pub(super) fn opens_shell(arguments: &[String]) -> bool {
         if letters.starts_with('-') {
             continue;
         }
-        for (index, letter) in letters.char_indices() {
-            match letter {
-                'i' | 's' => return true,
-                'u' => {
-                    if index + 1 == letters.len() {
-                        arguments.next();
-                    }
-                    break;
-                }
-                _ => {}
+        let (_, decisive) = split_known(letters, |l| !matches!(l, b'i' | b's' | b'u'));
+        match decisive {
+            "" => {}
+            "u" => {
+                arguments.next();
             }
+            _ if decisive.starts_with('u') => {}
+            _ => return true,
         }
     }
     false

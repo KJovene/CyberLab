@@ -3,6 +3,8 @@ use crate::text::is_white_space;
 
 /// Travail compté pour examiner une commande, en caractères, en plus de son texte.
 const ENTRY_COST: u64 = 8;
+/// Caractères d'une demande parcourus pour une unité de ce travail, quand un motif à `*` y est cherché.
+const CHARACTERS_SEARCHED: u64 = 4;
 
 /// Commandes permises en tant que les mêmes utilisateurs : `(root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*`.
 #[derive(Debug, PartialEq, Eq)]
@@ -83,7 +85,15 @@ impl SudoGrant {
         let names: u64 = users.map(|name| name.len() as u64 + 1).sum();
         let entries = self.entries.iter();
         let commands: u64 = entries
-            .map(|entry| ENTRY_COST + entry.command.len() as u64 + arguments)
+            .map(|entry| {
+                let compared = if entry.command.contains('*') {
+                    arguments / CHARACTERS_SEARCHED
+                } else {
+                    // Un texte tel quel n'est comparé qu'à une demande aussi longue que lui.
+                    arguments.min(entry.command.len() as u64)
+                };
+                ENTRY_COST + entry.command.len() as u64 + compared
+            })
             .sum();
         names + commands
     }

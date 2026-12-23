@@ -1,7 +1,10 @@
 //! `env` : variables d'environnement.
 
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::Interruption;
+use crate::limits::{Interruption, cost};
+
+/// Travail de trier et d'écrire une variable, en caractères, en plus de son texte.
+const LISTED_COST: u64 = 9;
 
 static MANUAL: Manual = Manual {
     synopsis: &["env"],
@@ -38,9 +41,15 @@ impl Command for Env {
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
         match context.arguments() {
             [] => {
-                let variables = context.environment().exported().into_iter();
-                let lines = variables.map(|(name, value)| format!("{name}={value}\n"));
-                Ok(CommandResult::success(lines.collect::<String>()))
+                let environment = context.environment();
+                let exported = environment.exported();
+                let sorted = LISTED_COST * exported.len() as u64;
+                let mut listed = String::new();
+                for (name, value) in exported {
+                    listed.extend([name, "=", value, "\n"]);
+                }
+                context.charge_uncounted(sorted + cost::measured(listed.len()))?;
+                Ok(CommandResult::success(listed))
             }
             [option, ..] if option.starts_with('-') => {
                 Ok(CommandResult::unsupported_option("env", option))

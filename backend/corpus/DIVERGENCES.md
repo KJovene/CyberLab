@@ -25,6 +25,7 @@ Aucun scénario de l'étape 1 n'en dépend : tous ses fichiers doivent être rep
 |---|---|---|
 | `[[:__proto__:]]`, `[[:constructor:]]`, `[[:valueOf:]]`, tout nom hérité de `Object` | erreur interne du simulateur, ou motif qui correspond à tout | classe inconnue, comme `[[:inconnue:]]` : les caractères écrits entre les crochets |
 | `umask ''` | « `` `undefined' : invalid symbolic mode operator `` » | le message de bash, dont le caractère cité est vide : `` bash: umask: `': invalid symbolic mode operator ``, code 1 |
+| `umask` dont le masque contient un retour à la ligne, un retour chariot, U+2028 ou U+2029 (`umask $'u\n'`) | « umask: erreur interne du simulateur (CyberLab) » | le message de bash : `` bash: umask: `…': invalid symbolic mode operator ``, code 1 |
 
 ## Constatées pendant le portage
 

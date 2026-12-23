@@ -15,32 +15,51 @@ pub struct Url {
     query: BTreeMap<String, String>,
 }
 
+/// Adresse refusée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BadUrl {
+    /// Longueur lue avant le refus.
+    pub read: usize,
+}
+
 impl Url {
-    /// Lit `http://machine:port/chemin?paramètres#ancre`, où seule la machine est obligatoire ; `None` si
-    /// l'adresse est mal formée ou d'un autre protocole.
-    pub fn parse(text: &str) -> Option<Self> {
-        let rest = match split_scheme(text) {
-            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") => rest,
-            Some(_) => return None,
-            None => text,
-        };
-        let (rest, fragment) = rest.split_once('#').unwrap_or((rest, ""));
-        if fragment.contains(LINE_ENDS) {
-            return None;
+    /// Lit `http://machine:port/chemin?paramètres#ancre`, où seule la machine est obligatoire ; refuse une adresse mal
+    /// formée ou d'un autre protocole.
+    pub fn parse(text: &str) -> Result<Self, BadUrl> {
+        match split_scheme(text) {
+            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") => Self::parse_rest(rest),
+            Some((scheme, _)) => Err(BadUrl { read: scheme.len() }),
+            None => Self::parse_rest(text),
         }
-        let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
-        let (authority, path) = match rest.find('/') {
-            Some(slash) => rest.split_at(slash),
-            None => (rest, "/"),
+    }
+
+    /// Lit ce qui suit `http://`, ou une adresse sans protocole : la machine et le port d'abord, le reste ensuite.
+    pub fn parse_rest(rest: &str) -> Result<Self, BadUrl> {
+        let mut authority = rest;
+        for end in ['/', '?', '#'] {
+            authority = authority.split(end).next().unwrap_or(authority);
+        }
+        let refused = BadUrl {
+            read: authority.len(),
         };
         let (host, port) = match authority.split_once(':') {
-            Some((host, port)) => (host, parse_digits(port).filter(|port| *port >= 1)?),
+            Some((host, port)) => {
+                let port = parse_digits(port).filter(|port| *port >= 1);
+                (host, port.ok_or(refused)?)
+            }
             None => (authority, DEFAULT_PORT),
         };
         if host.is_empty() {
-            return None;
+            return Err(refused);
         }
-        Some(Self {
+        let after = &rest[authority.len()..];
+        let (after, fragment) = after.split_once('#').unwrap_or((after, ""));
+        if fragment.contains(LINE_ENDS) {
+            return Err(BadUrl { read: rest.len() });
+        }
+        let (path, query) = after.split_once('?').unwrap_or((after, ""));
+        let path = if path.is_empty() { "/" } else { path };
+        Ok(Self {
             host: host.to_owned(),
             port,
             path: path.to_owned(),
@@ -92,11 +111,11 @@ pub fn url_scheme(text: &str) -> Option<String> {
     split_scheme(text).map(|(scheme, _)| scheme.to_ascii_lowercase())
 }
 
+/// Protocole écrit devant `://`, et ce qui suit. Il n'a pas de `/` : seul le premier compte.
 fn split_scheme(text: &str) -> Option<(&str, &str)> {
-    let (scheme, rest) = text.split_once("://")?;
-    let is_scheme = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-        && scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c));
-    is_scheme.then_some((scheme, rest))
+    let (before, after) = text.split_once('/')?;
+    let (scheme, rest) = (before.strip_suffix(':')?, after.strip_prefix('/')?);
+    let is_part = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-');
+    let is_scheme = scheme.starts_with(|first: char| first.is_ascii_alphabetic());
+    (is_scheme && scheme.bytes().all(is_part)).then_some((scheme, rest))
 }

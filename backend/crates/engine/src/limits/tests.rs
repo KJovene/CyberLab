@@ -35,11 +35,8 @@ fn la_lecture_et_le_travail_non_compte_partagent_une_limite() {
         (whole / 2, MAX_UNCOUNTED_WORK, false),
     ] {
         let mut work = work();
-        work.note_uncounted(uncounted);
-        assert_eq!(
-            work.check_with(reading).is_ok(),
-            is_allowed,
-            "{reading} et {uncounted}"
-        );
+        work.share_with_reading(reading);
+        let result = work.charge_uncounted(uncounted);
+        assert_eq!(result.is_ok(), is_allowed, "{reading} et {uncounted}");
     }
 }

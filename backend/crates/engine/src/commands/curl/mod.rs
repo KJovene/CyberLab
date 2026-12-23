@@ -5,16 +5,13 @@ mod options;
 mod tests;
 mod transfer;
 
-use options::Options;
+use options::{OPTIONS, Options};
 use transfer::Transfer;
 
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::{Interruption, cost};
+use crate::limits::Interruption;
 
 const NAME: &str = "curl";
-
-/// Travail de décoder un champ d'un formulaire ou des paramètres d'une adresse, puis de le ranger.
-const FIELD_COST: u64 = 40;
 
 static MANUAL: Manual = Manual {
     synopsis: &["curl [-iIsSL] [-X méthode] [-d données] [-H en-tête] url"],
@@ -89,24 +86,14 @@ impl Command for Curl {
     }
 
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
-        let options = match Options::parse(context.arguments()) {
+        let mut arguments = OPTIONS.read(context.arguments());
+        let parsed = Options::parse(&mut arguments);
+        context.charge_uncounted(arguments.work())?;
+        let options = match parsed {
             Ok(options) => options,
             Err(refusal) => return Ok(refusal),
         };
-        let sent = options.data.iter().chain([&options.url]);
-        context.charge_uncounted(sent.map(|text| cost_of(text)).sum())?;
+        context.charge_uncounted(options.cost_of_reading())?;
         Ok(Transfer::new(&options).run(context))
     }
-
-    /// Un en-tête n'est lu que jusqu'à son `:`, et ses blancs sont retirés.
-    fn cost_of_reading(&self, bytes: usize) -> u64 {
-        cost::searched(bytes)
-    }
-}
-
-/// Travail d'envoyer des données ou de demander une adresse : elle est découpée ici, puis par le serveur, qui la cherche
-/// dans ses fichiers.
-fn cost_of(sent: &str) -> u64 {
-    let fields = cost::count(sent, b'&');
-    cost::read(sent.len()) + cost::path(sent) + fields * FIELD_COST
 }

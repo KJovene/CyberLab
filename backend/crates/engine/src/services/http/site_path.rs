@@ -1,3 +1,5 @@
+use crate::vfs::path_names;
+
 /// Dossier du disque qui contient les pages d'un site.
 const WEB_ROOT: &str = "/var/www/html";
 const INDEX: &str = "index.html";
@@ -40,5 +42,5 @@ impl SitePath {
 
 /// Noms qui composent un chemin, sans les `/` répétés.
 pub(super) fn components(path: &str) -> impl Iterator<Item = &str> {
-    path.split('/').filter(|name| !name.is_empty())
+    path_names(path)
 }

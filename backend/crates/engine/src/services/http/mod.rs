@@ -19,4 +19,4 @@ const HTML: &str = "text/html; charset=UTF-8";
 
 pub use server::HttpService;
 pub use status::response_head;
-pub use url::{Url, url_scheme};
+pub use url::{BadUrl, Url, url_scheme};

@@ -40,6 +40,15 @@ impl Site {
     fn get(&mut self, path: &str) -> HttpResponse {
         self.ask("GET", path)
     }
+
+    /// Composants de chemin parcourus pour répondre à une demande.
+    fn steps(&mut self, method: &str, path: &str) -> u64 {
+        let host = self.world.resolve_host("10.10.0.10", None).unwrap();
+        let steps = |world: &World| world.host(host).files().steps();
+        let before = steps(&self.world);
+        self.ask(method, path);
+        steps(&self.world) - before
+    }
 }
 
 fn apache() -> HttpService {
@@ -218,6 +227,25 @@ mod configured_apache {
         assert!(inner.body().contains(parent));
     }
 
+    /// Chaque parcours d'un chemin entame le travail de la ligne : autant que dans le moteur TypeScript.
+    #[test]
+    fn les_chemins_parcourus_se_comptent_comme_dans_la_reference() {
+        let mut site = site("<Directory /var/www/html/k>\nRequire all denied\n</Directory>\n");
+        for (method, path, expected) in [
+            ("GET", "/", 25),
+            ("GET", "/index.html", 23),
+            ("GET", "/absent", 19),
+            ("GET", "/absent/x/y", 19),
+            ("GET", "/sauvegardes", 15),
+            ("GET", "/sauvegardes/", 119),
+            ("GET", "/sauvegardes/anciennes/", 28),
+            ("GET", "/sauvegardes/k", 27),
+            ("POST", "/sauvegardes/envoi.php", 12),
+        ] {
+            assert_eq!(site.steps(method, path), expected, "{method} {path}");
+        }
+    }
+
     #[test]
     fn options_sans_indexes_interdit_la_liste_pas_les_fichiers() {
         let config = "<VirtualHost *:80>\n<Directory /var/www/html/sauvegardes>\nOptions -Indexes\n</Directory>\n</VirtualHost>\n";
@@ -383,8 +411,22 @@ mod addresses {
     use super::*;
 
     fn parts(text: &str) -> Option<(String, u16, String)> {
-        let url = Url::parse(text)?;
+        let url = Url::parse(text).ok()?;
         Some((url.host().into(), url.port(), url.path().into()))
+    }
+
+    #[test]
+    fn un_refus_dit_ce_qui_a_ete_lu() {
+        for (text, read) in [
+            ("a:b/c/d?e", 3),
+            ("http://a:0/b", 3),
+            ("a:99999?b", 7),
+            (":80#a", 3),
+            ("ftp://a/b", 3),
+            ("a/b#c\nd", 7),
+        ] {
+            assert_eq!(Url::parse(text), Err(BadUrl { read }), "{text}");
+        }
     }
 
     #[test]
@@ -415,6 +457,24 @@ mod addresses {
             "a:b",
         ] {
             assert_eq!(parts(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn un_protocole_est_un_mot_suivi_de_deux_barres() {
+        for (text, expected) in [
+            ("HTTP://a", Some("http")),
+            ("a+b.c-1://", Some("a+b.c-1")),
+            ("a://b://c", Some("a")),
+            ("a:b://c", None),
+            ("a:/b", None),
+            ("1a://b", None),
+            ("é://b", None),
+            ("a b://c", None),
+            ("://a", None),
+            ("a", None),
+        ] {
+            assert_eq!(url_scheme(text).as_deref(), expected, "{text}");
         }
     }
 

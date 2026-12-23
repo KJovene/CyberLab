@@ -173,7 +173,7 @@ impl Command for Test {
 }
 
 /// Travail de reconnaître un mot d'une expression.
-const WORD_COST: u64 = 6;
+const WORD_COST: u64 = 3;
 
 /// Travail d'évaluer une expression, en caractères : un nombre ou un chemin est lu, deux textes sont comparés.
 fn work_of(arguments: &[String]) -> u64 {
@@ -183,16 +183,22 @@ fn work_of(arguments: &[String]) -> u64 {
         .any(|word| is_operator(word) && !matches!(word.as_str(), "-nt" | "-ot" | "-ef"));
     let read = arguments.iter().map(|word| {
         if compares_numbers {
-            cost::trimmed_number(word)
+            // Les chiffres sont relus pour calculer le nombre.
+            cost::number(word) * 3 / 2
         } else {
             0
         }
     });
+    // Un chemin qui n'est cité nulle part est recopié une fois de moins ; un chemin relatif l'est à la suite du dossier.
+    let path = |word: &str| {
+        let joined = if word.starts_with('/') { 0 } else { word.len() };
+        cost::path(word) - cost::measured(word.len()) + cost::copied(joined)
+    };
     let pairs = arguments.windows(2).map(|words| match words[0].as_str() {
         "-z" | "-n" | "-a" | "-o" => 0,
-        "-nt" | "-ot" | "-ef" => cost::path(&words[1]),
-        operator if operator.starts_with('-') && operator.len() == 2 => cost::path(&words[1]),
-        _ if matches!(words[1].as_str(), "-nt" | "-ot" | "-ef") => cost::path(&words[0]),
+        "-nt" | "-ot" | "-ef" => path(&words[1]),
+        operator if operator.starts_with('-') && operator.len() == 2 => path(&words[1]),
+        _ if matches!(words[1].as_str(), "-nt" | "-ot" | "-ef") => path(&words[0]),
         _ => 0,
     });
     let compared = arguments.windows(3).map(|words| match words[1].as_str() {
@@ -201,5 +207,5 @@ fn work_of(arguments: &[String]) -> u64 {
         _ => 0,
     });
     let words = arguments.len() as u64 * WORD_COST;
-    words + read.chain(pairs).sum::<u64>() + cost::searched(compared.sum())
+    words + read.chain(pairs).sum::<u64>() + cost::scanned(compared.sum())
 }

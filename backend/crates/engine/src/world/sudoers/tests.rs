@@ -353,12 +353,12 @@ mod limits {
         // Les deux règles sont lues, puis comprises : leurs éléments sont copiés un à un.
         assert!(reading >= 13 * (text.len() as u64 - 2));
         let argument = "é".repeat(500);
-        // Mille commandes comparées à 1 000 octets chacune ; celles de recrue ne comptent pas.
+        // Mille motifs à `*` cherchés dans 1 000 octets, quatre pour une unité ; ceux de recrue ne comptent pas.
         let argv = ["x".to_owned(), argument];
         let mut reading_only = |work| if work < 2_000 { Ok(()) } else { Err(work) };
         let refused = sudoers.allows(&argv, "root", &mut reading_only);
         let work = refused.unwrap_err();
-        assert!((1_000_000..1_100_000).contains(&work), "{work}");
+        assert!((250_000..300_000).contains(&work), "{work}");
     }
 
     /// Un élément de deux caractères est copié à part : sa lecture coûte bien plus que son texte.

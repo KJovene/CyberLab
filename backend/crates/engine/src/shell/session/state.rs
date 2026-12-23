@@ -3,7 +3,7 @@ use std::rc::Rc;
 use super::frame::{Frame, NewShell};
 use super::{Environment, SavedVariable};
 use crate::events::{EventLog, GameEvent};
-use crate::limits::LimitExceeded;
+use crate::limits::{Interruption, LimitExceeded, LineWork};
 use crate::vfs::{Credentials, NodeKind, Vfs, VfsError};
 use crate::world::{HostId, Pid, World};
 
@@ -109,7 +109,8 @@ impl ShellState {
     }
 
     /// Shell d'un script, que celui-ci attend : il hérite du dossier, de l'umask et des seules variables exportées.
-    pub(crate) fn child(&self) -> Result<Self, LimitExceeded> {
+    pub(crate) fn child(&self, work: &mut LineWork) -> Result<Self, Interruption> {
+        work.charge_uncounted(self.environment.cost_of_copy())?;
         Ok(Self {
             environment: Rc::new(self.environment.for_child()?),
             last_status: 0,
@@ -187,9 +188,14 @@ impl ShellState {
     }
 
     /// Les variables, copiées d'abord si un shell qui attend les partage : c'est cette copie que la place peut refuser.
-    pub(crate) fn environment_mut(&mut self) -> Result<&mut Environment, LimitExceeded> {
+    /// Les copier est un travail que la référence ne compte pas.
+    pub(crate) fn environment_mut(
+        &mut self,
+        work: &mut LineWork,
+    ) -> Result<&mut Environment, Interruption> {
         if Rc::strong_count(&self.environment) > 1 {
             self.environment.check_copy()?;
+            work.charge_uncounted(self.environment.cost_of_copy())?;
         }
         Ok(Rc::make_mut(&mut self.environment))
     }

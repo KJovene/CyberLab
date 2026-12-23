@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crate::calendar::UtcDate;
 use crate::world::{Percent, Process};
 
@@ -35,7 +37,7 @@ impl Format {
         let pid = process.pid().get();
         let terminal = process.terminal().unwrap_or("?");
         let seconds = process.cpu_seconds(now_ms);
-        let command = shown_command(process);
+        let command = || shown_command(process.command());
         let start = || {
             let started = UtcDate::from_ms(process.started_at_ms());
             started.to_start_column(UtcDate::from_ms(now_ms))
@@ -47,10 +49,11 @@ impl Format {
             }
             Self::Bsd => {
                 let (state, time) = (process.state(), bsd_time(seconds));
+                let command = command();
                 format!("{pid:>7} {terminal:<8} {state:<4} {time:>6} {command}\n")
             }
             Self::User => format!(
-                "{} {pid:>7} {:>4} {:>4} {:>6} {:>5} {terminal:<8} {:<4} {:<5} {:>6} {command}\n",
+                "{} {pid:>7} {:>4} {:>4} {:>6} {:>5} {terminal:<8} {:<4} {:<5} {:>6} {}\n",
                 user_column(process.user()),
                 cpu_column(process.cpu()),
                 process.memory().to_string(),
@@ -59,25 +62,29 @@ impl Format {
                 process.state(),
                 start(),
                 bsd_time(seconds),
+                command(),
             ),
             Self::Full => format!(
-                "{} {pid:>7} {:>7} {:>2} {:<5} {terminal:<8} {:>8} {command}\n",
+                "{} {pid:>7} {:>7} {:>2} {:<5} {terminal:<8} {:>8} {}\n",
                 user_column(process.user()),
                 process.parent().get(),
                 process.cpu().whole().min(99),
                 start(),
                 unix_time(seconds),
+                command(),
             ),
         }
     }
 }
 
 /// Ligne de commande, où un caractère de contrôle devient « ? » comme dans procps.
-fn shown_command(process: &Process) -> String {
-    let command = process.command().chars();
-    command
-        .map(|c| if c.is_ascii_control() { '?' } else { c })
-        .collect()
+fn shown_command(command: &str) -> Cow<'_, str> {
+    let is_control = |byte: u8| byte.is_ascii_control();
+    if command.bytes().any(is_control) {
+        Cow::Owned(command.replace(|c: char| c.is_ascii_control(), "?"))
+    } else {
+        Cow::Borrowed(command)
+    }
 }
 
 /// `sauvega+` pour un nom trop long.

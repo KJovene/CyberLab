@@ -14,14 +14,20 @@ const MATCH_LIMIT: LimitExceeded =
 /// Comparaisons de noms entre deux vérifications du budget.
 const NAMES_PER_CHECK: usize = 64;
 
-/// Travail de lire un caractère du motif : voir [`ExpansionScope::charge`].
-const COMPILED_COST: u64 = 2;
 /// Comparaisons d'un caractère au motif, pour une unité de travail.
 const COMPARISONS_PER_UNIT: u64 = 4;
+/// Travail de préparer un motif, en plus de le lire.
+const PATTERN_COST: u64 = 45;
 /// Travail de chercher un nœud, en plus de lire son chemin.
-const PATH_COST: u64 = 40;
+const PATH_COST: u64 = 25;
+/// Travail de noter un chemin trouvé au dernier étage : rien n'y est plus cherché.
+const MATCH_COST: u64 = 10;
+/// Travail de suivre un étage sans joker : deux recherches, dont le chemin n'est écrit qu'une fois.
+const NAMED_STAGE_COST: u64 = 38;
 /// Travail de prendre un nom dans un dossier, en comparaisons.
-const NAME_COST: u64 = 32;
+const NAME_COST: u64 = 20;
+/// Travail de passer un nom caché, en comparaisons.
+const HIDDEN_NAME_COST: u64 = 7;
 
 /// Travail d'une recherche dans un dossier, en comparaisons. Un seul dossier peut dépasser la limite de toute la ligne.
 struct Work {
@@ -55,11 +61,6 @@ impl Work {
     }
 }
 
-/// Travail de chercher `name` dans un dossier et de noter son chemin.
-fn cost_of_path(directory: &str, name: &str) -> u64 {
-    PATH_COST + cost::read(directory.len() + name.len())
-}
-
 /// Chemin déjà trouvé pour les premiers étages d'un motif.
 struct Found {
     path: String,
@@ -73,7 +74,7 @@ pub(super) fn matching_paths(
     pattern: &PatternText,
     scope: &mut dyn ExpansionScope,
 ) -> Result<Vec<String>, Stop> {
-    scope.charge(pattern.size() as u64 * COMPILED_COST)?;
+    scope.charge(PATTERN_COST + pattern.cost_of_compiling())?;
     let mut stages = pattern.path_components();
     let is_absolute = pattern.first().is_some_and(|(c, _)| c == '/');
     let start = if is_absolute {
@@ -105,11 +106,16 @@ pub(super) fn matching_paths(
             let name = stage.text();
             for directory in &found {
                 scope.check_budget()?;
-                scope.charge(cost_of_path(&directory.path, &name))?;
+                let read = 2 * cost::read(directory.path.len() + name.len());
+                let copied = cost::measured(directory.shown.len());
+                scope.charge(NAMED_STAGE_COST + read + copied)?;
                 next.extend(named_child(directory, &name, is_last, scope));
             }
         }
         found = next;
+        if found.is_empty() {
+            break;
+        }
     }
     Ok(found.into_iter().map(|found| found.shown).collect())
 }
@@ -139,25 +145,30 @@ impl WildcardStage {
         matches: &mut Vec<Found>,
     ) -> Result<(), Stop> {
         scope.check_budget()?;
-        work.add(cost_of_path(&directory.path, "") * COMPARISONS_PER_UNIT);
+        let length = directory.path.len();
+        work.add((PATH_COST + cost::read(length)) * COMPARISONS_PER_UNIT);
         if !is_directory(&directory.path, scope) {
             return Ok(());
         }
         let names = scope.files().list(&directory.path, scope.credentials());
+        let mut characters: Vec<char> = Vec::new();
         for (index, name) in names.unwrap_or_default().into_iter().enumerate() {
             if index % NAMES_PER_CHECK == NAMES_PER_CHECK - 1 {
                 scope.check_budget()?;
             }
             if name.starts_with('.') && !self.accepts_hidden {
+                work.add(HIDDEN_NAME_COST);
                 continue;
             }
-            let characters: Vec<char> = name.chars().collect();
+            characters.clear();
+            characters.extend(name.chars());
             work.add(NAME_COST + characters.len() as u64);
             let mut count = || work.compare();
             if !self.pattern.matches_within(&characters, &mut count)? {
                 continue;
             }
-            work.add(cost_of_path(&directory.path, name) * COMPARISONS_PER_UNIT);
+            let cost = if self.is_last { MATCH_COST } else { PATH_COST };
+            work.add((cost + cost::read(length + name.len())) * COMPARISONS_PER_UNIT);
             let path = format!("{}/{name}", directory.path.trim_end_matches('/'));
             if !self.is_last && !is_directory(&path, scope) {
                 continue;

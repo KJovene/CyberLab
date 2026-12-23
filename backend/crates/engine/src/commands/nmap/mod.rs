@@ -12,7 +12,7 @@ use options::Options;
 use scan::Scan;
 
 use super::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::{Interruption, cost};
+use crate::limits::Interruption;
 
 const NAME: &str = "nmap";
 
@@ -60,19 +60,6 @@ static MANUAL: Manual = Manual {
     see_also: &["ping", "nc", "curl", "ss"],
 };
 
-/// Travail de lire les arguments, en caractères : les ports de `-p` un par un, le reste d'un seul parcours.
-fn work_of(arguments: &[String]) -> u64 {
-    let previous = std::iter::once("").chain(arguments.iter().map(String::as_str));
-    let works = previous.zip(arguments).map(|(previous, argument)| {
-        if previous == "-p" || argument.starts_with("-p") {
-            argument.len() as u64
-        } else {
-            3 * cost::scanned(argument.len())
-        }
-    });
-    works.sum()
-}
-
 pub(super) struct Nmap;
 
 impl Command for Nmap {
@@ -88,10 +75,11 @@ impl Command for Nmap {
         &MANUAL
     }
 
-    /// Chaque port et chaque nom de machine est analysé caractère par caractère.
     fn run(&self, context: &mut CommandContext<'_>) -> Result<CommandResult, Interruption> {
-        context.charge_uncounted(work_of(context.arguments()))?;
-        let options = match Options::parse(context.arguments()) {
+        let mut reading = 0;
+        let options = Options::parse(context.arguments(), &mut reading);
+        context.charge_uncounted(reading)?;
+        let options = match options {
             Ok(options) => options,
             Err(refusal) => return Ok(refusal),
         };

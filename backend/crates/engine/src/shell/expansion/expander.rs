@@ -3,15 +3,15 @@ use std::rc::Rc;
 
 use super::arithmetic::evaluate;
 use super::fields::{Field, Fields, Separators};
-use super::parameters::{Operation, Parameter, Test, value_of};
+use super::parameters::{Operation, Parameter, Test, first_separator, joined, value_of};
 use super::pattern_text::{Nature, PatternText};
 use super::piece::Piece;
 use super::removal::Removal;
 use super::scope::ExpansionScope;
 use super::tilde;
 use crate::limits::cost;
-use crate::shell::SharedText;
 use crate::shell::reading_work::cost_of_text;
+use crate::shell::shared_text::{Marks, SharedText};
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Expansion, is_name, parse_operand};
 
@@ -58,7 +58,7 @@ impl<'s> Expander<'s> {
         Self {
             scope,
             tasks: Vec::new(),
-            fields: Fields::unsplit(),
+            fields: Fields::text(),
             outer_fields: Vec::new(),
         }
     }
@@ -117,7 +117,7 @@ impl<'s> Expander<'s> {
             }
             Expansion::Command(source) => {
                 let output = self.scope.substitute(&source)?;
-                self.add_new(output, is_quoted)
+                self.add_shared(&output, is_quoted)
             }
             Expansion::Arithmetic(text) => {
                 let pieces = self.operand(&text, true)?;
@@ -129,7 +129,7 @@ impl<'s> Expander<'s> {
 
     fn add_operation(&mut self, parameter: Parameter<'_>, is_quoted: bool) -> Result<(), Stop> {
         let Parameter { name, operation } = parameter;
-        if Parameter::is_all(name) {
+        if Parameter::is_all(name) && !matches!(operation, Operation::Value | Operation::Length) {
             self.charge_parameters()?;
         }
         match operation {
@@ -141,7 +141,7 @@ impl<'s> Expander<'s> {
                     let value = value_of(name, self.scope)?;
                     value.map_or(0, |value| value.characters())
                 };
-                self.add_new(length.to_string(), is_quoted)
+                self.add_number(length, is_quoted)
             }
             Operation::Test {
                 test,
@@ -201,6 +201,7 @@ impl<'s> Expander<'s> {
 
     /// Morceaux de l'opérande d'un `${…}` ou d'un `$((…))`.
     fn operand(&mut self, text: &str, is_quoted: bool) -> Result<Vec<Piece>, Stop> {
+        self.scope.charge(2 * text.chars().count() as u64)?;
         let work = &mut self.scope.work().reading;
         work.add(cost_of_text(text))?;
         Ok(Piece::read_all(&parse_operand(text, is_quoted)?, work)?)
@@ -208,14 +209,18 @@ impl<'s> Expander<'s> {
 
     /// Développe des morceaux hors du mot en cours, puis `then` en fait une valeur.
     fn expand_apart(&mut self, pieces: Vec<Piece>, then: Operand) {
-        let waiting = mem::replace(&mut self.fields, Fields::unsplit());
+        let apart = match then {
+            Operand::Pattern { .. } => Fields::pattern(),
+            _ => Fields::text(),
+        };
+        let waiting = mem::replace(&mut self.fields, apart);
         self.outer_fields.push(waiting);
         self.tasks.push(Task::Finish(then));
         self.schedule(pieces, false);
     }
 
     fn finish_operand(&mut self, operand: Operand) -> Result<(), Stop> {
-        let waiting = self.outer_fields.pop().unwrap_or_else(Fields::unsplit);
+        let waiting = self.outer_fields.pop().unwrap_or_else(Fields::text);
         let developed = mem::replace(&mut self.fields, waiting);
         match operand {
             Operand::Assigned { name, is_quoted } => {
@@ -239,19 +244,17 @@ impl<'s> Expander<'s> {
                 if rest.len() == value.len() {
                     return self.add_shared(&value, is_quoted);
                 }
-                let removed = removal.removed(&value, rest);
-                let counted = if removed.len() < rest.len() {
-                    value.characters() - removed.chars().count() as u64
-                } else {
-                    rest.chars().count() as u64
-                };
+                if !is_quoted && !self.fields.ignores_marks() {
+                    // La valeur garde ce qu'on y trouve : ce qui en reste n'est pas relu à chaque emploi.
+                    self.read_marks(&value)?;
+                }
                 self.scope.charge(cost::measured(rest.len()))?;
-                let rest = SharedText::counted(rest.to_owned(), counted);
+                let rest = removal.shared_rest(&value, rest);
                 self.add_shared(&rest, is_quoted)
             }
             Operand::Expression { is_quoted } => {
                 let result = self.evaluate(&developed.into_text())?;
-                self.add_new(result.to_string(), is_quoted)
+                self.add_number(result, is_quoted)
             }
         }
     }
@@ -284,15 +287,16 @@ impl<'s> Expander<'s> {
             let value = value_of(name, self.scope)?.unwrap_or_default();
             return self.add_shared(&value, is_quoted);
         }
-        self.charge_parameters()?;
         let parameters = self.scope.parameters().positional().to_vec();
         if is_quoted && name == "*" {
-            let separators = self.scope.variable("IFS");
-            let separator = separators.map_or(" ".to_owned(), |separators| {
-                separators.chars().take(1).collect()
-            });
-            let parameters: Vec<&str> = parameters.iter().map(SharedText::as_str).collect();
-            return self.add_text(&parameters.join(&separator), Nature::Protected);
+            self.charge_parameters()?;
+            let text = joined(&parameters, &first_separator(self.scope));
+            return self.add_text(&text, Nature::Protected);
+        }
+        if self.fields.ignores_marks() {
+            // Rien ne les sépare : les ajouter un à un prendrait dix fois plus de temps.
+            self.charge_parameters()?;
+            return self.add_text(&joined(&parameters, " "), Nature::Plain);
         }
         for (index, parameter) in parameters.iter().enumerate() {
             if index > 0 {
@@ -303,7 +307,7 @@ impl<'s> Expander<'s> {
         Ok(())
     }
 
-    /// Compte la copie de `$@` ou de `$*`, avant de la faire.
+    /// Compte la copie de `$@` ou de `$*` en un seul texte, avant de la faire.
     fn charge_parameters(&mut self) -> Result<(), Stop> {
         let parameters = self.scope.parameters().positional().iter();
         let work = parameters
@@ -315,37 +319,39 @@ impl<'s> Expander<'s> {
     /// Ajoute la valeur d'un paramètre, dont la longueur est connue. Hors guillemets, une valeur sans blanc reste aussi d'un
     /// seul tenant : elle n'est pas relue à chaque emploi.
     fn add_shared(&mut self, value: &SharedText, is_quoted: bool) -> Result<(), Stop> {
-        let nature = if is_quoted {
-            Nature::Protected
-        } else {
-            self.scope.charge(cost::searched(value.unread()))?;
-            let marks = value.marks();
+        let mut nature = Nature::Protected;
+        if !is_quoted && !self.fields.ignores_marks() {
+            let marks = self.read_marks(value)?;
             let (whole, part) = if marks.has_wildcard {
                 (Nature::Wild, Nature::Open)
             } else {
                 (Nature::Plain, Nature::Plain)
             };
-            if value.is_empty() || marks.has_blank || !self.fields.split_only_on_blanks() {
+            if value.is_empty() || !self.fields.keeps_whole(marks.has_blank) {
                 return self.add_split(value, part);
             }
-            whole
-        };
-        self.scope.charge(cost::copied(value.len()))?;
+            nature = whole;
+        }
+        self.scope
+            .charge(cost::copied(self.fields.copied_by(value)))?;
         let production = self.scope.production();
-        Ok(self
-            .fields
-            .add_counted(value, value.characters(), nature, production)?)
+        Ok(self.fields.add_whole(value, nature, production)?)
     }
 
-    /// Ajoute une valeur qui vient d'être calculée.
-    fn add_new(&mut self, value: String, is_quoted: bool) -> Result<(), Stop> {
-        self.scope.charge(cost::measured(value.len()))?;
-        self.add_shared(&value.into(), is_quoted)
+    /// Blancs et jokers d'une valeur, cherchés la première fois.
+    fn read_marks(&mut self, value: &SharedText) -> Result<Marks, Stop> {
+        self.scope.charge(cost::searched(value.unread()))?;
+        Ok(value.marks())
+    }
+
+    /// Ajoute un nombre qui vient d'être calculé.
+    fn add_number(&mut self, value: impl ToString, is_quoted: bool) -> Result<(), Stop> {
+        self.add_shared(&value.to_string().into(), is_quoted)
     }
 
     fn add_split(&mut self, value: &str, nature: Nature) -> Result<(), Stop> {
         let split = self.fields.cost_of_split(value);
-        let copied = cost::measured(value.len());
+        let copied = cost::measured(value.len()) + cost::copied(self.fields.uncopied());
         self.scope
             .charge(split + copied + cost_of_search(value, nature))?;
         Ok(self
@@ -354,8 +360,8 @@ impl<'s> Expander<'s> {
     }
 
     fn add_text(&mut self, text: &str, nature: Nature) -> Result<(), Stop> {
-        let work = cost::measured(text.len()) + cost_of_search(text, nature);
-        self.scope.charge(work)?;
+        let copied = cost::measured(text.len()) + cost::copied(self.fields.uncopied());
+        self.scope.charge(copied + cost_of_search(text, nature))?;
         let production = self.scope.production();
         Ok(self.fields.add(text, nature, production)?)
     }
