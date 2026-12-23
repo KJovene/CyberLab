@@ -1,17 +1,20 @@
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use super::super::{CommandContext, CommandResult};
 use super::table::Format;
 use crate::limits::Interruption;
 use crate::text::{is_number, is_white_space, parse_digits};
-use crate::world::Process;
+use crate::world::{Process, UserDatabase};
 
 /// Éléments de toutes les listes d'une commande.
 const MAX_LISTED: usize = 4_096;
-/// Travail compté pour chaque élément d'une liste, et chaque nom que `-u` accepte, en caractères.
+/// Travail compté pour chaque élément d'une liste, et chaque processus dont on cherche le propriétaire, en caractères.
 const ITEM_COST: u64 = 16;
 /// Travail compté pour chaque caractère d'une liste, découpée puis lue.
 const LIST_CHARACTER_COST: u64 = 4;
+
+const ROOT: &str = "root";
 
 /// Processus à montrer, et comment.
 #[derive(Default)]
@@ -26,8 +29,10 @@ pub(super) struct Selection {
     users: BTreeSet<String>,
     pids: BTreeSet<u64>,
     names: BTreeSet<String>,
-    /// Utilisateurs que `-u` accepte ; vide avant le premier `-u`.
-    known_users: BTreeSet<String>,
+    /// Comptes de la machine, lus pour le premier utilisateur de `-u`.
+    accounts: Option<Rc<UserDatabase>>,
+    /// Propriétaires des processus, cherchés pour le premier utilisateur sans compte.
+    owners: Option<BTreeSet<String>>,
 }
 
 /// Option suivie d'une liste.
@@ -160,11 +165,8 @@ impl Selection {
                 }
             }
             List::Users => {
-                if self.known_users.is_empty() {
-                    self.known_users = known_users(context)?;
-                }
                 for item in items {
-                    if !self.known_users.contains(item) {
+                    if !self.knows(item, context)? {
                         return Ok(Err(refuse("user name does not exist")));
                     }
                     self.users.insert(item.to_owned());
@@ -172,6 +174,26 @@ impl Selection {
             }
         }
         Ok(Ok(()))
+    }
+
+    /// Vrai si `-u` accepte ce nom : celui d'un compte de la machine, du propriétaire d'un processus, ou root.
+    fn knows(
+        &mut self,
+        name: &str,
+        context: &mut CommandContext<'_>,
+    ) -> Result<bool, Interruption> {
+        let accounts = match &self.accounts {
+            Some(accounts) => accounts,
+            None => self.accounts.insert(context.read_accounts()?.users),
+        };
+        if name == ROOT || accounts.find_user(name).is_some() {
+            return Ok(true);
+        }
+        let owners = match &self.owners {
+            Some(owners) => owners,
+            None => self.owners.insert(owners(context)?),
+        };
+        Ok(owners.contains(name))
     }
 
     /// `user` et `terminal` : ceux de la commande.
@@ -196,16 +218,11 @@ impl Selection {
     }
 }
 
-/// Comptes de la machine, et propriétaires de ses processus.
-fn known_users(context: &mut CommandContext<'_>) -> Result<BTreeSet<String>, Interruption> {
-    let accounts = context.read_users()?;
-    let owners = context.host().processes().list().len();
-    let names = accounts.user_names().count() + owners;
-    context.charge_uncounted(names as u64 * ITEM_COST)?;
+fn owners(context: &mut CommandContext<'_>) -> Result<BTreeSet<String>, Interruption> {
+    let count = context.host().processes().list().len();
+    context.charge_uncounted(count as u64 * ITEM_COST)?;
     let processes = context.host().processes().list().iter();
-    let owners = processes.map(Process::user);
-    let names = owners.chain(accounts.user_names()).chain(["root"]);
-    Ok(names.map(str::to_owned).collect())
+    Ok(processes.map(|process| process.user().to_owned()).collect())
 }
 
 /// Refus de procps pour une liste absente ou fausse.

@@ -2,33 +2,29 @@
 
 mod cache;
 mod generation;
+mod index;
 
 pub(super) use cache::UserCache;
 pub(super) use generation::{SHADOW_GID, is_system_user};
 
-use std::collections::BTreeSet;
-
 use super::accounts::ROOT;
-use crate::text::parse_digits;
+use crate::text::{WrittenLines, parse_digits};
 use crate::vfs::{Credentials, Vfs};
-
-/// Travail compté pour chaque utilisateur ou groupe examiné, en caractères.
-const LOOKUP_COST: u64 = 2;
-/// Travail compté pour chaque membre d'un groupe.
-const MEMBER_COST: u64 = 1;
+use index::Index;
 
 pub(super) const PASSWD_PATH: &str = "/etc/passwd";
 pub(super) const GROUP_PATH: &str = "/etc/group";
 
 /// Utilisateurs et groupes d'une machine : le contenu de `/etc/passwd` et de `/etc/group`, au moment où on les lit.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct UserDatabase {
     users: Vec<User>,
     groups: Vec<Group>,
+    index: Index,
 }
 
 /// Ligne de `/etc/passwd`.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct User {
     name: String,
     uid: u32,
@@ -39,14 +35,24 @@ pub struct User {
 }
 
 /// Ligne de `/etc/group`.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Group {
     name: String,
     gid: u32,
-    members: Vec<String>,
+    /// Séparés par des virgules, comme dans le fichier.
+    members: String,
 }
 
 impl UserDatabase {
+    fn new(users: Vec<User>, groups: Vec<Group>) -> Self {
+        let index = Index::of(&users, &groups);
+        Self {
+            users,
+            groups,
+            index,
+        }
+    }
+
     /// Lit les fichiers de comptes d'un disque ; un fichier absent est vide.
     pub(super) fn read_from(files: &Vfs) -> Self {
         let read = |path| files.read(path, Credentials::shared_root());
@@ -58,29 +64,26 @@ impl UserDatabase {
 
     /// Comptes décrits par le contenu de `/etc/passwd` et de `/etc/group` ; une ligne mal formée est ignorée.
     fn parse(passwd: &str, group: &str) -> Self {
-        Self {
-            users: passwd.split('\n').filter_map(User::parse).collect(),
-            groups: group.split('\n').filter_map(Group::parse).collect(),
-        }
+        Self::new(of_lines(passwd, User::parse), of_lines(group, Group::parse))
     }
 
     pub fn find_user(&self, name: &str) -> Option<&User> {
-        self.users.iter().find(|user| user.name == name)
+        self.index.user_named(name, &self.users)
     }
 
     pub fn find_group(&self, name: &str) -> Option<&Group> {
-        self.groups.iter().find(|group| group.name == name)
+        self.index.group_named(name, &self.groups)
     }
 
     /// Nom d'un utilisateur ; son numéro s'il n'a pas de nom, comme dans `ls -l`.
     pub fn user_name(&self, uid: u32) -> String {
-        let user = self.users.iter().find(|user| user.uid == uid);
+        let user = self.index.user_numbered(uid, &self.users);
         user.map_or_else(|| uid.to_string(), |user| user.name.clone())
     }
 
     /// Nom d'un groupe ; son numéro s'il n'a pas de nom.
     pub fn group_name(&self, gid: u32) -> String {
-        let group = self.groups.iter().find(|group| group.gid == gid);
+        let group = self.index.group_numbered(gid, &self.groups);
         group.map_or_else(|| gid.to_string(), |group| group.name.clone())
     }
 
@@ -90,42 +93,14 @@ impl UserDatabase {
         let Some(user) = self.find_user(name) else {
             return (name == ROOT).then(Credentials::root);
         };
-        let mut groups = vec![user.gid];
-        let mut known = BTreeSet::from([user.gid]);
-        for group in &self.groups {
-            if group.has_member(name) && known.insert(group.gid) {
-                groups.push(group.gid);
-            }
-        }
+        let others = self.index.groups_of(name, &self.groups);
+        let others = others.filter(|gid| *gid != user.gid);
+        let groups = [user.gid].into_iter().chain(others).collect();
         Some(Credentials::new(name, user.uid, user.gid, groups))
     }
 
-    /// Travail pour chercher un utilisateur et ses groupes, en caractères lus.
-    pub(crate) fn lookup_work(&self) -> u64 {
-        let members = self.groups.iter().map(|group| group.members.len() as u64);
-        let accounts = (self.users.len() + self.groups.len()) as u64;
-        accounts * LOOKUP_COST + members.sum::<u64>() * MEMBER_COST
-    }
-
-    pub(crate) fn user_names(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn user_names(&self) -> impl Iterator<Item = &str> {
         self.users.iter().map(User::name)
-    }
-
-    /// Noms sous lesquels un utilisateur peut être désigné comme membre d'un groupe. De deux groupes du même nom, seul
-    /// le premier compte.
-    pub(super) fn group_names_of(&self, who: &Credentials) -> BTreeSet<&str> {
-        let own: BTreeSet<u32> = who.groups().iter().copied().chain([who.gid()]).collect();
-        let mut seen = BTreeSet::new();
-        let first_of_name = self.groups.iter().filter(|group| seen.insert(&group.name));
-        first_of_name
-            .filter(|group| own.contains(&group.gid))
-            .map(|group| group.name.as_str())
-            .collect()
-    }
-
-    /// Nombre de groupes, pour mesurer le travail de [`UserDatabase::group_names_of`].
-    pub(super) fn group_count(&self) -> u64 {
-        self.groups.len() as u64
     }
 
     pub(super) fn passwd_file(&self) -> String {
@@ -137,9 +112,14 @@ impl UserDatabase {
     }
 }
 
+fn of_lines<T>(text: &str, parse: fn(&str) -> Option<T>) -> Vec<T> {
+    let lines = WrittenLines::of(text);
+    lines.filter_map(|(_, line)| parse(line)).collect()
+}
+
 impl User {
     fn parse(line: &str) -> Option<Self> {
-        let fields: Vec<&str> = line.split(':').collect();
+        let fields: Vec<&str> = line.splitn(8, ':').collect();
         let [name, _, uid, gid, gecos, home, shell, ..] = fields[..] else {
             return None;
         };
@@ -187,29 +167,25 @@ impl Group {
         Self {
             name: name.to_owned(),
             gid,
-            members: Vec::new(),
+            members: String::new(),
         }
     }
 
     fn parse(line: &str) -> Option<Self> {
-        let fields: Vec<&str> = line.split(':').collect();
+        let fields: Vec<&str> = line.splitn(5, ':').collect();
         let [name, _, gid, members, ..] = fields[..] else {
             return None;
         };
         Some(Self {
             name: name.to_owned(),
             gid: parse_digits(gid)?,
-            members: members
-                .split(',')
-                .filter(|member| !member.is_empty())
-                .map(str::to_owned)
-                .collect(),
+            members: members.to_owned(),
         })
     }
 
     fn line(&self) -> String {
-        let members = self.members.join(",");
-        format!("{}:x:{}:{members}\n", self.name, self.gid)
+        let Self { name, gid, members } = self;
+        format!("{name}:x:{gid}:{members}\n")
     }
 
     pub fn gid(&self) -> u32 {
@@ -217,6 +193,6 @@ impl Group {
     }
 
     fn has_member(&self, name: &str) -> bool {
-        self.members.iter().any(|member| member == name)
+        self.members.split(',').any(|member| member == name)
     }
 }

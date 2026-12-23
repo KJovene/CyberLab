@@ -139,8 +139,13 @@ impl Vfs {
         self.steps.get()
     }
 
-    pub(super) fn count_steps(&self, steps: u64) {
+    pub(crate) fn count_steps(&self, steps: u64) {
         self.steps.set(self.steps.get() + steps);
+    }
+
+    /// Oublie les composants parcourus depuis que leur compte était `start`.
+    pub(crate) fn forget_steps_since(&self, start: u64) {
+        self.steps.set(start);
     }
 
     /// Nœud désigné par un chemin, sans contrôle de droits ni lien final suivi.

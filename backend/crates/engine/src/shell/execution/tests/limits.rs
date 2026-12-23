@@ -277,6 +277,36 @@ fn les_messages_de_sudo_repetes_sont_bornes_et_vite() {
     assert_eq!(output.stderr(), message);
 }
 
+/// De longs noms, de nombreux groupes ou de longues listes ne sont lus qu'une fois, même par 10 000 commandes.
+#[test]
+fn les_comptes_et_les_regles_sont_lus_une_seule_fois_et_vite() {
+    let lines = |count: usize, length: usize, rest: &str| -> String {
+        let line = |i| format!("{i:a>length$}:x:{}:{rest}\n", 5_000 + i);
+        (0..count).map(line).collect()
+    };
+    let rule = |before: &str, item: &str, count: usize| {
+        format!("{NO_PASSWORD}{before}{}\n", item.repeat(count))
+    };
+    let own = NO_PASSWORD.to_owned();
+    for (sudoers, groups, command) in [
+        (own.clone(), lines(160, 1_000, ""), "sudo x"),
+        (own.clone(), lines(2_260, 100, ""), "sudo x"),
+        (own.clone(), lines(6_000, 6, ""), "sudo x"),
+        (own.clone(), lines(50, 6, "root"), "sudo id"),
+        (own, format!("g:x:1:{}\n", "a,".repeat(45_000)), "sudo id"),
+        (rule("admin b=/", ",a", 45_000), String::new(), "sudo x"),
+        (rule("Defaults a", ",a", 45_000), String::new(), "sudo x"),
+        (rule("%a,admin b=(", "a,", 45_000), String::new(), "sudo x"),
+    ] {
+        let machine = shared_machine().file("/etc/sudoers", sudoers);
+        let machine = machine.file("/etc/group", groups);
+        let mut terminal = Terminal::on(machine, web_server());
+        terminal.run(command);
+        let line = format!("for i in {{1..1000}}; do {command}; done > /dev/null 2>&1; echo $i");
+        assert_eq!(shown(&quick(&mut terminal, &line)), ("1000\n", "", 0));
+    }
+}
+
 /// Écrit `a.sh`, exécutable, dans le dossier du joueur.
 fn write_script(terminal: &mut Terminal, text: &str) {
     let root = Credentials::root();

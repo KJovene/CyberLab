@@ -6,12 +6,13 @@ use super::disk_setup::DiskSetup;
 use super::processes::{
     LoginLog, NewProcess, PLAYER_UPTIME_S, Pid, Process, ProcessTable, server_uptime_s, unit_of,
 };
+use super::sudoers::{Sudoers, SudoersCache, SudoersReading};
 use super::users::UserCache;
 use super::watches::{FileWatch, WatchedFile};
 use super::{Account, NodeAttributes, Service, UserDatabase, WorldError};
 use crate::events::GameEvent;
 use crate::limits::{Budget, Interruption};
-use crate::vfs::Vfs;
+use crate::vfs::{Credentials, Vfs};
 
 /// Désigne une machine de son monde.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,7 @@ pub struct Host {
     processes: ProcessTable,
     logins: LoginLog,
     user_cache: UserCache,
+    sudoers_cache: SudoersCache,
     watches: Vec<WatchedFile>,
 }
 
@@ -130,12 +132,22 @@ impl Host {
     /// Utilisateurs et groupes décrits en ce moment par `/etc/passwd` et `/etc/group`. Ces fichiers ne sont relus que
     /// s'ils ont changé.
     pub fn users(&self) -> Rc<UserDatabase> {
-        self.users_and_reading().0
+        self.users_and_work().0
     }
 
-    /// Comme [`Host::users`], avec le nombre de caractères lus dans ces fichiers.
-    pub(crate) fn users_and_reading(&self) -> (Rc<UserDatabase>, u64) {
+    /// Comme [`Host::users`], avec le travail fait pour les lire, en caractères.
+    pub(crate) fn users_and_work(&self) -> (Rc<UserDatabase>, u64) {
         self.user_cache.read(&self.files)
+    }
+
+    /// Règles de `sudo` qui concernent `who`, et ce que les lire a demandé ; sans `/etc/sudoers`, il n'y en a aucune.
+    /// `users` : les comptes en ce moment, voir [`Host::users`].
+    pub(crate) fn sudoers(
+        &self,
+        who: &Credentials,
+        users: &Rc<UserDatabase>,
+    ) -> (Rc<Sudoers>, SudoersReading) {
+        self.sudoers_cache.read(self, who, users)
     }
 
     /// Mot de passe d'un compte ; `None` s'il n'existe pas ou s'il est verrouillé. Changer `/etc/shadow` n'y change
@@ -313,6 +325,7 @@ impl HostBuilder {
             services: self.services,
             accounts: self.accounts,
             user_cache: UserCache::default(),
+            sudoers_cache: SudoersCache::default(),
         })
     }
 

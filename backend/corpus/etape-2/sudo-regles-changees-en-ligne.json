@@ -1,0 +1,662 @@
+{
+  "version": 1,
+  "name": "sudo-regles-changees-en-ligne",
+  "mission": "essai",
+  "startedAt": "2026-12-08T13:32:00.000Z",
+  "steps": [
+    {
+      "action": {
+        "type": "cmd",
+        "line": "su"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [],
+        "masked": true
+      },
+      "prompt": "Password: ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "recrue",
+          "to": "root",
+          "via": "su"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "sudo -u admin sudo -l; echo 'admin ALL=/usr/bin/id' >> /etc/sudoers; sudo -u admin sudo -l; echo 'root ALL=(ALL) ALL' > /etc/sudoers; echo 'admin ALL=(appli) NOPASSWD: ALL' >> /etc/sudoers; sudo -u admin sudo -l; > /etc/sudoers; sudo -u admin sudo -l; sudo id"
+      },
+      "output": {
+        "stdout": "Matching Defaults entries for admin on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /bin/cat, /usr/bin/ps, !/usr/bin/cat /etc/shadow\nMatching Defaults entries for admin on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /bin/cat, /usr/bin/ps, !/usr/bin/cat /etc/shadow\n    (root) /usr/bin/id\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n",
+        "stderr": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nSorry, user root is not allowed to execute '/usr/bin/sudo -l' as admin on kali.\nSorry, user root is not allowed to execute '/usr/bin/id' as root on kali.",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "Matching Defaults entries for admin on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /bin/cat, /usr/bin/ps, !/usr/bin/cat /etc/shadow\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))\nsudo: (CyberLab) règle non simulée, écartée (/etc/sudoers, ligne 11 : commande « ps » (alias ou chemin relatif))"
+          },
+          {
+            "stream": "stdout",
+            "text": "Matching Defaults entries for admin on kali:\n    env_reset, secure_path=/usr/sbin\\:/usr/bin, !lecture\n\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /bin/cat, /usr/bin/ps, !/usr/bin/cat /etc/shadow\n    (root) /usr/bin/id\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "Sorry, user root is not allowed to execute '/usr/bin/sudo -l' as admin on kali.\nSorry, user root is not allowed to execute '/usr/bin/id' as root on kali."
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo 'root ALL=(ALL) ALL' > /etc/sudoers; echo 'admin ALL=(appli) NOPASSWD: ALL' >> /etc/sudoers; echo '@include plus' >> /etc/sudoers; sudo -u admin sudo -l; echo 'admin ALL=/usr/bin/ps' > /etc/plus; sudo -u admin sudo -l; X=$(echo '%zg ALL=/usr/bin/cat' >> /etc/plus); sudo -u admin sudo -l"
+      },
+      "output": {
+        "stdout": "User admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n",
+        "stderr": "",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "User admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/etc/plus"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/plus"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo 'zg:x:4100:admin' >> /etc/group; sudo -u admin sudo -l; echo 'admin ALL=!x' > /etc/sudoers.d/z; sudo -u admin sudo -l; echo '@includedir sudoers.d' >> /etc/sudoers; sudo -u admin sudo -l; > /etc/sudoers.d/z; sudo -u admin sudo -l"
+      },
+      "output": {
+        "stdout": "User admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n",
+        "stderr": "sudo: (CyberLab) règle non simulée (/etc/sudoers.d/z, ligne 1 : commande « !x » (alias ou chemin relatif)) : sudo refusé par prudence",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "User admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "sudo: (CyberLab) règle non simulée (/etc/sudoers.d/z, ligne 1 : commande « !x » (alias ou chemin relatif)) : sudo refusé par prudence"
+          },
+          {
+            "stream": "stdout",
+            "text": "User admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "file_created",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers.d/z"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers.d/z"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "id zed; ps -u zed; echo 'zed:x:4000:4100::/:/bin/sh' >> /etc/passwd; id zed; ps -u zed; X=$(echo 'zg2:x:4200:zed' >> /etc/group); id zed; sudo -u zed id"
+      },
+      "output": {
+        "stdout": "uid=4000(zed) gid=4100(zg) groups=4100(zg)\n    PID TTY          TIME CMD\nuid=4000(zed) gid=4100(zg) groups=4100(zg),4200(zg2)\nuid=4000(zed) gid=4100(zg) groups=4100(zg),4200(zg2)\n",
+        "stderr": "id: 'zed': no such user\nerror: user name does not exist\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1).",
+        "exitCode": 0,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "id: 'zed': no such user\nerror: user name does not exist\n\nUsage:\n ps [options]\n\n Try 'ps --help <simple|list|output|threads|misc|all>'\n  or 'ps --help <s|l|o|t|m|a>'\n for additional help text.\n\nFor more details see ps(1)."
+          },
+          {
+            "stream": "stdout",
+            "text": "uid=4000(zed) gid=4100(zg) groups=4100(zg)\n    PID TTY          TIME CMD\nuid=4000(zed) gid=4100(zg) groups=4100(zg),4200(zg2)\nuid=4000(zed) gid=4100(zg) groups=4100(zg),4200(zg2)\n"
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/passwd"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "ps"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/group"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "zed",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "for r in ALL /usr/bin/id '!/usr/bin/id'; do echo \"admin ALL=(ALL) NOPASSWD: $r\" >> /etc/sudoers; sudo -u admin sudo -l; sudo -u admin sudo id; done"
+      },
+      "output": {
+        "stdout": "User admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n    (ALL) NOPASSWD: ALL\nuid=0(root) gid=0(root) groups=0(root)\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n    (ALL) NOPASSWD: ALL\n    (ALL) NOPASSWD: /usr/bin/id\nuid=0(root) gid=0(root) groups=0(root)\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n    (ALL) NOPASSWD: ALL\n    (ALL) NOPASSWD: /usr/bin/id\n    (ALL) NOPASSWD: !/usr/bin/id\n",
+        "stderr": "(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo id ».",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "User admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n    (ALL) NOPASSWD: ALL\nuid=0(root) gid=0(root) groups=0(root)\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n    (ALL) NOPASSWD: ALL\n    (ALL) NOPASSWD: /usr/bin/id\nuid=0(root) gid=0(root) groups=0(root)\nUser admin may run the following commands on kali:\n    (appli) NOPASSWD: ALL\n    (root) /usr/bin/ps\n    (root) /usr/bin/cat\n    (ALL) NOPASSWD: ALL\n    (ALL) NOPASSWD: /usr/bin/id\n    (ALL) NOPASSWD: !/usr/bin/id\n"
+          },
+          {
+            "stream": "stderr",
+            "text": "(CyberLab) tape « sudo » seule sur sa ligne, sans ;, &&, ||, | ni > : par exemple « sudo id »."
+          }
+        ]
+      },
+      "prompt": "root@kali:/home/recrue# ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "admin",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "admin",
+          "to": "root",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "id"
+        },
+        {
+          "type": "command_run",
+          "name": "echo"
+        },
+        {
+          "type": "file_modified",
+          "host": "10.10.0.2",
+          "path": "/etc/sudoers"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        },
+        {
+          "type": "user_switched",
+          "host": "10.10.0.2",
+          "from": "root",
+          "to": "admin",
+          "via": "sudo"
+        },
+        {
+          "type": "command_run",
+          "name": "sudo"
+        }
+      ]
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "exit"
+      },
+      "output": {
+        "stdout": "exit\n",
+        "stderr": "",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stdout",
+            "text": "exit\n"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": [
+        {
+          "type": "command_run",
+          "name": "exit"
+        }
+      ]
+    }
+  ],
+  "final": {
+    "done": 1,
+    "total": 4,
+    "captured": false,
+    "hintsUsed": 0,
+    "paths": [
+      "par-sudo",
+      "par-su"
+    ],
+    "objectives": [
+      {
+        "id": "consigne",
+        "done": false,
+        "current": true
+      },
+      {
+        "id": "rapport",
+        "done": false,
+        "current": false
+      },
+      {
+        "id": "root",
+        "done": true,
+        "current": false
+      },
+      {
+        "id": "flag",
+        "done": false,
+        "current": false
+      }
+    ],
+    "xp": 0,
+    "actions": [
+      {
+        "type": "cmd",
+        "line": "su"
+      },
+      {
+        "type": "cmd",
+        "line": "R00t-essai"
+      },
+      {
+        "type": "cmd",
+        "line": "sudo -u admin sudo -l; echo 'admin ALL=/usr/bin/id' >> /etc/sudoers; sudo -u admin sudo -l; echo 'root ALL=(ALL) ALL' > /etc/sudoers; echo 'admin ALL=(appli) NOPASSWD: ALL' >> /etc/sudoers; sudo -u admin sudo -l; > /etc/sudoers; sudo -u admin sudo -l; sudo id"
+      },
+      {
+        "type": "cmd",
+        "line": "echo 'root ALL=(ALL) ALL' > /etc/sudoers; echo 'admin ALL=(appli) NOPASSWD: ALL' >> /etc/sudoers; echo '@include plus' >> /etc/sudoers; sudo -u admin sudo -l; echo 'admin ALL=/usr/bin/ps' > /etc/plus; sudo -u admin sudo -l; X=$(echo '%zg ALL=/usr/bin/cat' >> /etc/plus); sudo -u admin sudo -l"
+      },
+      {
+        "type": "cmd",
+        "line": "echo 'zg:x:4100:admin' >> /etc/group; sudo -u admin sudo -l; echo 'admin ALL=!x' > /etc/sudoers.d/z; sudo -u admin sudo -l; echo '@includedir sudoers.d' >> /etc/sudoers; sudo -u admin sudo -l; > /etc/sudoers.d/z; sudo -u admin sudo -l"
+      },
+      {
+        "type": "cmd",
+        "line": "id zed; ps -u zed; echo 'zed:x:4000:4100::/:/bin/sh' >> /etc/passwd; id zed; ps -u zed; X=$(echo 'zg2:x:4200:zed' >> /etc/group); id zed; sudo -u zed id"
+      },
+      {
+        "type": "cmd",
+        "line": "for r in ALL /usr/bin/id '!/usr/bin/id'; do echo \"admin ALL=(ALL) NOPASSWD: $r\" >> /etc/sudoers; sudo -u admin sudo -l; sudo -u admin sudo id; done"
+      },
+      {
+        "type": "cmd",
+        "line": "exit"
+      }
+    ],
+    "disks": {
+      "10.10.0.2": "c19a40bf",
+      "10.10.0.10": "93e07891"
+    }
+  }
+}

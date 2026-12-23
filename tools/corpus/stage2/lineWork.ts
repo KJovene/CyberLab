@@ -44,4 +44,42 @@ const EXHAUSTED: Scenario[] = [
   ]),
 ];
 
-export const LINE_WORK_SCENARIOS: Scenario[] = [...REPEATED, ...EXHAUSTED];
+/** Répète `command`, qui traite du texte : chaque fois que le travail manque, un message de plus. Leur nombre dit où elle s'arrête. */
+const cut = (command: string): (string | SavedAction)[] => [
+  saveFile("f.sh", ["for i in {1..1000}; do", ...Array.from({ length: 10 }, () => `${command} > /dev/null`), "done"]),
+  "source scripts/f.sh",
+];
+
+/** Règles à lire : un fichier inclus, un dossier, un fichier absent, et des groupes cherchés un par un, sauf après un nom qui suffit. */
+const SEARCHED_RULES: (string | SavedAction)[] = [
+  ...TO_ROOT,
+  "echo '%absent,%u1,%u2 ALL=ALL' > /etc/sudoers.d/groupes; echo '%u3,recrue,%u4 ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/regles",
+  "echo '%u5 ailleurs=ALL' >> /etc/regles; echo '%u6,%u7 ALL=!id' >> /etc/regles; echo '@include regles' >> /etc/sudoers; echo '@include absent' >> /etc/sudoers; echo '@includedir sudoers.d' >> /etc/sudoers",
+  "exit",
+];
+
+const CUT: Scenario[] = [
+  trial("limite-texte-sudo", "commandes coupées faute de travail : sudo, id, ps -u et un programme désigné par son chemin relisent les comptes autant de fois que la référence", [
+    ...CROWDED,
+    ...TO_ROOT, "echo '%sudo,root ALL=(ALL:ALL) NOPASSWD: ALL' > /etc/sudoers", "exit",
+    ...["sudo sudo ps aux", "sudo ps aux | cat", "sudo cat /etc/passwd", "id -Gn recrue | cat /etc/passwd /etc/passwd /etc/passwd", "/bin/ps -u admin aux", "id | cat /etc/passwd /etc/passwd /etc/passwd"].flatMap(cut),
+    ...SEARCHED_RULES,
+    ...["sudo ps aux", "sudo cat /etc/passwd"].flatMap(cut),
+  ]),
+];
+
+const LISTS = "sudo -u admin sudo -l";
+const NO_RULE = "echo 'root ALL=(ALL) ALL' > /etc/sudoers; echo 'admin ALL=(appli) NOPASSWD: ALL' >> /etc/sudoers";
+const CHANGES: Scenario[] = [
+  trial("sudo-regles-changees-en-ligne", "sudo, id et ps voient aussitôt ce qui vient de changer dans les comptes et les règles, même depuis un $(…)", [
+    ...TO_ROOT,
+    `${LISTS}; echo 'admin ALL=/usr/bin/id' >> /etc/sudoers; ${LISTS}; ${NO_RULE}; ${LISTS}; > /etc/sudoers; ${LISTS}; sudo id`,
+    `${NO_RULE}; echo '@include plus' >> /etc/sudoers; ${LISTS}; echo 'admin ALL=/usr/bin/ps' > /etc/plus; ${LISTS}; X=$(echo '%zg ALL=/usr/bin/cat' >> /etc/plus); ${LISTS}`,
+    `echo 'zg:x:4100:admin' >> /etc/group; ${LISTS}; echo 'admin ALL=!x' > /etc/sudoers.d/z; ${LISTS}; echo '@includedir sudoers.d' >> /etc/sudoers; ${LISTS}; > /etc/sudoers.d/z; ${LISTS}`,
+    "id zed; ps -u zed; echo 'zed:x:4000:4100::/:/bin/sh' >> /etc/passwd; id zed; ps -u zed; X=$(echo 'zg2:x:4200:zed' >> /etc/group); id zed; sudo -u zed id",
+    `for r in ALL /usr/bin/id '!/usr/bin/id'; do echo "admin ALL=(ALL) NOPASSWD: $r" >> /etc/sudoers; ${LISTS}; sudo -u admin sudo id; done`,
+    "exit",
+  ]),
+];
+
+export const LINE_WORK_SCENARIOS: Scenario[] = [...REPEATED, ...EXHAUSTED, ...CUT, ...CHANGES];

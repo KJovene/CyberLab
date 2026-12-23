@@ -68,30 +68,38 @@ const FROM_FILE = { type: "cmd", line: "X=$(cat scripts/f.sh)" };
 
 const WORK = "plus de 100000 fichiers parcourus ou commandes lancées sur cette ligne";
 const COMMANDS = "nombre de commandes exécutées par les scripts limité à 10000";
-/** Le joueur devient root sans mot de passe ; `more` ajoute à ce que fait root avant. */
-const administered = (...more) => [
+/** Le joueur, resté root, peut lancer `sudo` sans mot de passe ; `more` ajoute à ce que fait root avant. */
+const asRoot = (...more) => [
   { type: "cmd", line: "sudo -s" },
   { type: "cmd", line: "recrue" },
   ...more,
   { type: "cmd", line: "echo 'recrue ALL=(ALL:ALL) NOPASSWD: ALL' >> /etc/sudoers" },
-  { type: "cmd", line: "exit" },
 ];
+/** Le même, redevenu simple utilisateur. */
+const administered = (...more) => [...asRoot(...more), { type: "cmd", line: "exit" }];
 /** Ajoute `count` fois 80 Ko de `text` au fichier `path`, en tant que root. */
 const fill = (path, text, count) => [
   { type: "file-write", path: "s.sh", content: text.repeat(Math.floor(80_000 / text.length)) },
   { type: "cmd", line: `for i in {1..${count}}; do cat scripts/s.sh; done >> ${path}` },
 ];
-/** Ajoute `length` caractères de `text` au fichier `path`, en tant que root. */
+/** Ajoute au fichier `path`, en tant que root, `text` répété sur `length` caractères, une fois au moins. */
 const small = (path, text, length) => [
-  { type: "file-write", path: "s.sh", content: text.repeat(Math.floor(length / text.length)) },
+  { type: "file-write", path: "s.sh", content: text.repeat(Math.max(1, Math.floor(length / text.length))) },
   { type: "cmd", line: `cat scripts/s.sh >> ${path}` },
 ];
 const RULE = "recrue ALL=(root) /usr/bin/id, /usr/bin/w*i\n";
 const USER = "invite:x:1001:1001::/home/invite:/bin/bash\n";
 const ACCOUNTS = Array.from({ length: 2000 }, (_, i) => `u${i}:x:${3000 + i}:1001::/home/u:/bin/sh\n`).join("");
-/** Chaque écriture de `/etc/passwd` oblige `sudo` à en relire les 8 Ko. */
-const MORE_USERS = { type: "cmd", line: "cat /etc/passwd > u" };
-const REWRITING = repeated("cat u > /etc/passwd; sudo id > /dev/null 2>&1");
+/** Ajoute à `path` des lignes `nom:x:numéro:reste`, 90 000 caractères au plus, dont les noms ont `length` lettres et le même début. */
+const named = (path, length, rest, count = 90_000) => {
+  const line = (_, i) => `${`${i}`.padStart(length, "a")}:x:${5000 + i}:${rest}\n`;
+  const kept = Math.min(count, Math.floor(90_000 / (length + 9 + rest.length)));
+  return small(path, Array.from({ length: kept }, line).join(""), 1);
+};
+/** Une règle, ou une ligne, dont l'élément `item` est répété sur 80 Ko. */
+const listed = (before, item, after) => small("/etc/sudoers", `${before}${item.repeat(Math.floor(80_000 / item.length))}${after}\n`, 1);
+/** Chaque écriture oblige `sudo` à tout relire. */
+const alternated = (path, command) => repeated(`echo >> ${path}; ${command} > /dev/null 2>&1`);
 const NUMBERS = { type: "cmd", line: 'L=$(echo {1..1000}); export L="$L $L $L $L"' };
 /** `L` contient 4 000 fois ce mot. */
 const manyWords = (word) => ({ type: "cmd", line: `L=$(printf '${word} %.0s' {1..1000}); export L="$L $L $L $L"` });
@@ -112,14 +120,30 @@ for (const [title, actions, line, expected] of [
   ["sudo", [...administered(), quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
   ["sudo refusé, sans mot de passe", [quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
   ["62 sudo imbriqués", [...administered(), quiet(`${"sudo ".repeat(61)}x`)], "bash scripts/f.sh", WORK],
-  ["sudo, règles de 240 Ko", [...administered(...fill("/etc/sudoers", RULE, 3)), quiet("sudo x")], "bash scripts/f.sh", WORK],
-  ["sudo, règles de 80 Ko", [...administered(...fill("/etc/sudoers", RULE, 1)), quiet("sudo x")], "bash scripts/f.sh", WORK],
+  ["sudo, règles de 240 Ko", [...administered(...fill("/etc/sudoers", RULE, 3)), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, règles de 80 Ko", [...administered(...fill("/etc/sudoers", RULE, 1)), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
   ["sudo, 240 Ko de comptes", [...administered(...fill("/etc/passwd", USER, 3)), quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
-  ["ps -u, 2 000 comptes", [...administered(...small("/etc/passwd", ACCOUNTS, ACCOUNTS.length)), quiet("ps -u root")], "bash scripts/f.sh", WORK],
-  ["sudo, comptes réécrits à chaque fois", [...administered(...small("/etc/passwd", ACCOUNTS.slice(0, 8000), 8000), { type: "cmd", line: "chmod 666 /etc/passwd" }), MORE_USERS, REWRITING], "bash scripts/f.sh", COMMANDS],
-  ["sudo, règles de 8 Ko de commentaires", [...administered(...small("/etc/sudoers", "#\n", 8000)), quiet("sudo x")], "bash scripts/f.sh", WORK],
-  ["sudo, règles de 8 Ko de lignes vides", [...administered(...small("/etc/sudoers", "\n", 8000)), quiet("sudo x")], "bash scripts/f.sh", WORK],
-  ["sudo, règles de 8 Ko", [...administered(...small("/etc/sudoers", RULE, 8000)), quiet("sudo x")], "bash scripts/f.sh", WORK],
+  ["ps -u, 2 000 comptes", [...administered(...small("/etc/passwd", ACCOUNTS, ACCOUNTS.length)), quiet("ps -u root")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, 780 groupes aux noms de 100 lettres", [...administered(...named("/etc/group", 100, "")), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, 6 000 groupes aux noms de 6 lettres", [...administered(...named("/etc/group", 6, "")), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["ps -u, 88 comptes aux noms de 1 000 lettres", [...administered(...named("/etc/passwd", 1000, "1:::")), quiet("ps -u root")], "bash scripts/f.sh", COMMANDS],
+  ["sudo id, 100 groupes de root", [...administered(...named("/etc/group", 6, "root", 100)), quiet("sudo id")], "bash scripts/f.sh", COMMANDS],
+  ["sudo id, 4 000 groupes de root", [...administered(...named("/etc/group", 6, "root")), quiet("sudo id")], "bash scripts/f.sh", WORK],
+  ["id root, 4 000 groupes", [...administered(...named("/etc/group", 6, "root")), quiet("id root")], "bash scripts/f.sh", WORK],
+  ["sudo, règle de 40 000 utilisateurs", [...administered(...listed("", "a,", " b=ALL")), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, règle de 16 000 parenthèses", [...administered(...listed("recrue ALL=", "(a)/,", "/b")), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, règle de 40 000 options", [...administered(...listed("Defaults ", "a,", "")), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, règle continuée sur 40 000 lignes", [...administered(...listed("", "\\\n", "")), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo x $i, règle de 40 000 commandes", [...administered(...listed("recrue ALL=", "/,", "/b")), quiet("sudo x $i")], "bash scripts/f.sh", WORK],
+  ["groupe écrit puis sudo, 6 000 groupes", [...asRoot(...named("/etc/group", 6, "")), alternated("/etc/group", "sudo x")], "bash /home/recrue/scripts/f.sh", WORK],
+  ["compte écrit puis ps -u, 3 800 comptes", [...asRoot(...named("/etc/passwd", 10, "1:::")), alternated("/etc/passwd", "ps -u root")], "bash /home/recrue/scripts/f.sh", WORK],
+  ["règle écrite puis sudo, 40 000 options", [...asRoot(...listed("Defaults ", "a,", "")), alternated("/etc/sudoers", "sudo x")], "bash /home/recrue/scripts/f.sh", WORK],
+  ["compte écrit puis sudo, deux grands fichiers", [...asRoot(...named("/etc/passwd", 6, "1:::"), ...listed("recrue ALL=", "/,", "/b")), alternated("/etc/passwd", "sudo x")], "bash /home/recrue/scripts/f.sh", WORK],
+  ["règle écrite puis sudo, fichiers ordinaires", [...asRoot(), alternated("/etc/sudoers", "sudo x")], "bash /home/recrue/scripts/f.sh", COMMANDS],
+  ["compte écrit puis sudo, fichiers ordinaires", [...asRoot(), alternated("/etc/passwd", "sudo x")], "bash /home/recrue/scripts/f.sh", COMMANDS],
+  ["sudo, règles de 8 Ko de commentaires", [...administered(...small("/etc/sudoers", "#\n", 8000)), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, règles de 8 Ko de lignes vides", [...administered(...small("/etc/sudoers", "\n", 8000)), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
+  ["sudo, règles de 8 Ko", [...administered(...small("/etc/sudoers", RULE, 8000)), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
   ["sudo, règles de 2 Ko", [...administered(...small("/etc/sudoers", RULE, 2000)), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
   ["su refusé", [quiet("su")], "bash scripts/f.sh", COMMANDS],
   ["ps aux", [quiet("ps aux")], "bash scripts/f.sh", COMMANDS],
@@ -134,7 +158,7 @@ for (const [title, actions, line, expected] of [
   ["su, option de 900 000 caractères", [DIGITS, quiet('su "-$N"')], "bash scripts/f.sh", WORK],
   ["su, nom de 900 000 caractères", [DIGITS, quiet('su "$N" x')], "bash scripts/f.sh", WORK],
   ["sudo, 100 règles écartées d'un long chemin", [...administered(...LONG_PATH), quiet("sudo id")], "bash scripts/f.sh", WORK],
-  ["sudo -l, longue liste d'utilisateurs", [...administered(...LONG_RUN_AS), quiet("sudo -l")], "bash scripts/f.sh", WORK],
+  ["sudo -l, longue liste d'utilisateurs", [...administered(...LONG_RUN_AS), quiet("sudo -l")], "bash scripts/f.sh", COMMANDS],
   ["bash -c imbriqués, texte de 1 Mo", [LONG, export_("$M")], 'bash -c "$X"', TOO_LONG],
   ["bash -c imbriqués, texte de 64 Ko", [LONG, export_("$A")], 'bash -c "$X"', SCRIPTS],
   ["bash -c répété, texte de 1 Mo", [LONG], 'for i in {1..100}; do bash -c ")$M"; done', TOO_LONG],

@@ -1,14 +1,16 @@
 use std::rc::Rc;
 
 use super::commands::{may_restrict, names_several_machines, parse_grants};
+use super::sources::{Source, SourceReader};
 use super::subject::Subject;
 use super::syntax::{
-    after_word, default_option, included_path, is_alias_definition, logical_lines, numeric_name,
-    scoped_defaults, split_commas, split_subjects, unsupported_name, without_comment,
+    after_word, default_option, included_path, is_alias_definition, is_plain_comment,
+    logical_lines, numeric_name, scoped_defaults, split_commas, split_subjects, unsupported_name,
+    without_comment,
 };
-use super::{Message, SudoRule, Sudoers};
-use crate::text::trim;
-use crate::vfs::{Credentials, Vfs};
+use super::{Message, SudoEntry, SudoGrant, SudoRule, Sudoers};
+use crate::text::{WrittenLines, trim};
+use crate::vfs::Vfs;
 
 /// Profondeur des fichiers inclus les uns par les autres, comme la limite de sudo.
 const MAX_INCLUDE_DEPTH: u32 = 8;
@@ -18,11 +20,13 @@ const MAX_INCLUDE_DEPTH: u32 = 8;
 pub(super) const MAX_READING: u64 = 2 * 1024 * 1024;
 /// Travail compté pour ouvrir un fichier, même vide ou absent.
 const OPENING_COST: u64 = 64;
-/// Travail compté pour chaque ligne lue, en caractères, en plus de son texte.
+/// Travail compté pour chaque ligne qui n'est pas vide, en caractères, en plus de son texte.
 const LINE_COST: u64 = 8;
+/// Travail compté pour savoir si une ligne est une règle.
+const TESTING_COST: u64 = 24;
 /// Travail compté pour chaque règle, et pour chacun de ses caractères : ses noms et ses commandes sont copiés.
-const RULE_COST: u64 = 64;
-const RULE_CHARACTER_COST: u64 = 1;
+const RULE_COST: u64 = 40;
+const RULE_CHARACTER_COST: u64 = 12;
 /// Règles écartées dont le message est gardé.
 pub(super) const MAX_MESSAGES: usize = 100;
 
@@ -30,15 +34,31 @@ const UNKNOWN_SYNTAX: &str = "syntaxe non reconnue";
 
 /// Lit `/etc/sudoers` et les fichiers qu'il inclut. Seules les règles qui concernent `subject` sont gardées.
 pub(super) struct Parser<'a> {
-    files: &'a Vfs,
+    reader: SourceReader<'a>,
     subject: &'a Subject<'a>,
     found: Sudoers,
+    sources: Vec<Source>,
     /// Travail fait, chemins compris, que [`MAX_READING`] limite.
     reading: u64,
     /// Composants de chemin parcourus.
     steps: u64,
     /// Travail fait pour découper les lignes et comprendre les règles.
     parsing: u64,
+    /// Caractères des règles.
+    rule_characters: u64,
+}
+
+/// Règles lues, et ce que leur lecture a demandé.
+pub(super) struct Parsed {
+    pub(super) sudoers: Sudoers,
+    /// Tout ce qui a été lu, dans l'ordre.
+    pub(super) sources: Vec<Source>,
+    /// Place à compter pour les garder, en caractères.
+    pub(super) weight: u64,
+    /// Travail fait, en caractères ; les chemins sont comptés par le disque.
+    pub(super) work: u64,
+    /// Voir [`SourceReader`].
+    pub(super) repeated_steps: u64,
 }
 
 /// Endroit d'une règle, cité dans les messages.
@@ -64,39 +84,64 @@ struct Abandoned(Message);
 impl<'a> Parser<'a> {
     pub(super) fn new(files: &'a Vfs, subject: &'a Subject<'a>) -> Self {
         Self {
-            files,
+            reader: SourceReader::new(files),
             subject,
-            found: Sudoers::default(),
+            found: Sudoers::for_subject(subject),
+            sources: Vec::new(),
             reading: 0,
             steps: 0,
             parsing: 0,
+            rule_characters: 0,
         }
     }
 
-    /// Règles trouvées, et travail fait, en caractères ; les chemins sont comptés par le disque.
-    pub(super) fn parse(mut self, path: &str) -> (Sudoers, u64) {
+    pub(super) fn parse(mut self, path: &str) -> Parsed {
         let file = Rc::from(path);
         let start = Place {
             file: &file,
             line: 1,
         };
-        if let Err(Abandoned(message)) = self.read_file(path, start, 0) {
+        let steps = self.reader.steps();
+        let opened = self.reader.read_main(path);
+        if let Err(Abandoned(message)) = self.read_file(path, opened, steps, start, 0) {
             self.found.blockers.push(message);
         }
-        (self.found, self.reading - self.steps + self.parsing)
+        self.found.group_searches = self.subject.group_searches();
+        let sources: u64 = self.sources.iter().map(Source::weight).sum();
+        Parsed {
+            sudoers: self.found,
+            sources: self.sources,
+            weight: self.rule_characters + sources,
+            work: self.reading - self.steps + self.parsing,
+            repeated_steps: self.reader.repeated_steps,
+        }
     }
 
-    /// Lit un fichier, inclus à l'endroit `place` ; un fichier absent est ignoré.
-    fn read_file(&mut self, path: &str, place: Place<'_>, depth: u32) -> Result<(), Abandoned> {
-        let files = self.files;
-        let steps = files.steps();
-        let text = files.read(path, Credentials::shared_root());
-        let text = text.unwrap_or_default();
-        self.spend(files.steps() - steps, text.len() as u64, place)?;
+    /// Lit un fichier inclus à l'endroit `place` ; un fichier absent est ignoré.
+    fn include_file(&mut self, path: &str, place: Place<'_>, depth: u32) -> Result<(), Abandoned> {
+        let steps = self.reader.steps();
+        let opened = self.reader.read_included(path);
+        self.read_file(path, opened, steps, place, depth)
+    }
+
+    /// Lit le texte d'un fichier ouvert quand le disque comptait `steps` composants.
+    fn read_file(
+        &mut self,
+        path: &str,
+        (text, source): (&str, Source),
+        steps: u64,
+        place: Place<'_>,
+        depth: u32,
+    ) -> Result<(), Abandoned> {
+        self.sources.push(source);
+        self.spend(self.reader.steps() - steps, text.len() as u64, place)?;
+        self.parsing += WrittenLines::of(text).count() as u64 * LINE_COST;
         let file = Rc::from(path);
         for (line, text) in logical_lines(text) {
-            self.parsing += LINE_COST;
-            self.read_line(trim(&text), Place { file: &file, line }, depth)?;
+            let text = trim(&text);
+            if !text.is_empty() && !is_plain_comment(text) {
+                self.read_line(text, Place { file: &file, line }, depth)?;
+            }
         }
         Ok(())
     }
@@ -120,13 +165,18 @@ impl<'a> Parser<'a> {
             return if is_directory {
                 self.read_directory(&path, place, depth + 1)
             } else {
-                self.read_file(&path, place, depth + 1)
+                self.include_file(&path, place, depth + 1)
             };
         }
         let line = without_comment(line);
-        if line.is_empty() || is_alias_definition(line) {
+        if line.is_empty() {
             return Ok(());
         }
+        self.parsing += TESTING_COST;
+        if is_alias_definition(line) {
+            return Ok(());
+        }
+        self.rule_characters += line.len() as u64;
         self.parsing += RULE_COST + line.len() as u64 * RULE_CHARACTER_COST;
         if let Some(options) = after_word(line, "Defaults") {
             let options = split_commas(options).into_iter().map(default_option);
@@ -145,15 +195,12 @@ impl<'a> Parser<'a> {
         place: Place<'_>,
         depth: u32,
     ) -> Result<(), Abandoned> {
-        let files = self.files;
-        let steps = files.steps();
-        let names = files.list(path, Credentials::shared_root());
-        let names = names.unwrap_or_default();
-        self.spend(files.steps() - steps, names.len() as u64, place)?;
-        // Comme sudo : les noms qui finissent par « ~ » ou contiennent un point sont ignorés.
-        let is_read = |name: &&str| !name.ends_with('~') && !name.contains('.');
-        for name in names.into_iter().filter(is_read) {
-            self.read_file(&format!("{path}/{name}"), place, depth)?;
+        let steps = self.reader.steps();
+        let (names, count, source) = self.reader.list(path);
+        self.sources.push(source);
+        self.spend(self.reader.steps() - steps, count, place)?;
+        for name in names {
+            self.include_file(&format!("{path}/{name}"), place, depth)?;
         }
         Ok(())
     }
@@ -178,6 +225,8 @@ impl<'a> Parser<'a> {
         match grants {
             Ok(grants) => {
                 if self.subject.is_on(&machines) && self.subject.is_among(&who) {
+                    let mut entries = grants.iter().flat_map(SudoGrant::entries);
+                    self.found.has_passwordless |= entries.any(SudoEntry::is_passwordless);
                     self.found.rules.push(SudoRule { grants });
                 }
                 Ok(())

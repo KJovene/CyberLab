@@ -1,6 +1,9 @@
 use super::wildcards;
 use crate::text::is_white_space;
 
+/// Travail compté pour examiner une commande, en caractères, en plus de son texte.
+const ENTRY_COST: u64 = 8;
+
 /// Commandes permises en tant que les mêmes utilisateurs : `(root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SudoGrant {
@@ -74,12 +77,14 @@ impl SudoGrant {
         }
     }
 
-    /// Travail pour comparer ces commandes à une demande dont les arguments font `arguments` caractères, au plus.
+    /// Travail, au plus, pour comparer ces commandes à une demande dont les arguments font `arguments` caractères.
     pub(super) fn matching_work(&self, arguments: u64) -> u64 {
         let users = self.run_as.iter().flat_map(|run_as| &run_as.users);
         let names: u64 = users.map(|name| name.len() as u64 + 1).sum();
         let entries = self.entries.iter();
-        let commands: u64 = entries.map(|e| e.command.len() as u64 + arguments).sum();
+        let commands: u64 = entries
+            .map(|entry| ENTRY_COST + entry.command.len() as u64 + arguments)
+            .sum();
         names + commands
     }
 }

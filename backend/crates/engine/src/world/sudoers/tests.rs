@@ -1,7 +1,9 @@
+mod kept;
+
 use super::parser::{MAX_MESSAGES, MAX_READING};
 use super::*;
 use crate::clock::SimClock;
-use crate::vfs::{Author, Vfs};
+use crate::vfs::{Author, Credentials, Vfs};
 use crate::world::{Account, HostBuilder, World};
 
 /// Machine `web01.test.local` (10.10.0.10) dont `/etc/sudoers` est donné.
@@ -16,15 +18,15 @@ fn world(text: &str, files: &[(&str, &str)]) -> World {
     World::new(SimClock::new(0), machine, vec![]).unwrap()
 }
 
-fn read(world: &World, who: &Credentials) -> Sudoers {
+fn read(world: &World, who: &Credentials) -> Rc<Sudoers> {
     read_counting(world, who).0
 }
 
 /// Règles, et travail de lecture annoncé.
-fn read_counting(world: &World, who: &Credentials) -> (Sudoers, u64) {
-    let mut work = 0;
-    let sudoers = Sudoers::read(world.host(world.attacker()), who, &mut |done| work += done);
-    (sudoers, work)
+fn read_counting(world: &World, who: &Credentials) -> (Rc<Sudoers>, u64) {
+    let host = world.host(world.attacker());
+    let (sudoers, reading) = host.sudoers(who, &host.users());
+    (sudoers, reading.work)
 }
 
 fn find<'s>(sudoers: &'s Sudoers, argv: &[String], target: &str) -> Option<&'s SudoEntry> {
@@ -32,7 +34,7 @@ fn find<'s>(sudoers: &'s Sudoers, argv: &[String], target: &str) -> Option<&'s S
     sudoers.allows(argv, target, free).unwrap()
 }
 
-fn sudoers(text: &str, who: &Credentials) -> Sudoers {
+fn sudoers(text: &str, who: &Credentials) -> Rc<Sudoers> {
     read(&world(text, &[]), who)
 }
 
@@ -183,6 +185,39 @@ fn une_regle_designe_par_nom_par_groupe_ou_par_numero() {
     }
 }
 
+/// Les lignes vides sont sautées, sauf celle qui suit une barre oblique inverse.
+#[test]
+fn les_lignes_sont_numerotees_et_assemblees_comme_avant() {
+    let mut texts = vec![String::new()];
+    for length in 0..7 {
+        let longest: Vec<String> = texts
+            .iter()
+            .filter(|t| t.len() == length)
+            .cloned()
+            .collect();
+        let longer = |text: &String| ["a", "\\", "\n"].map(|c| format!("{text}{c}"));
+        texts.extend(longest.iter().flat_map(longer));
+    }
+    for text in &texts {
+        let mut expected = Vec::new();
+        let mut lines = (1u64..).zip(text.split('\n'));
+        while let Some((number, first)) = lines.next() {
+            let mut line = first.to_owned();
+            while line.ends_with('\\')
+                && let Some((_, next)) = lines.next()
+            {
+                line.pop();
+                line = format!("{line} {next}");
+            }
+            expected.push((number, line));
+        }
+        expected.retain(|(_, line)| !line.is_empty());
+        let lines = super::syntax::logical_lines(text);
+        let lines: Vec<(u64, String)> = lines.map(|(n, line)| (n, line.into_owned())).collect();
+        assert_eq!(lines, expected, "{text:?}");
+    }
+}
+
 #[test]
 fn une_ligne_continue_apres_une_barre_oblique_inverse() {
     let text = "recrue , admin \\\n ALL = \\\n (root) /usr/bin/id\nX ALL=ALL\n\\";
@@ -243,12 +278,15 @@ mod limits {
         let blockers = sudoers.blockers();
         assert_eq!(blockers.len(), 1);
         assert!(blockers[0].ends_with(" : trop de fichiers inclus"));
-        let one_file = text.len() as u64 + 100;
-        let groups = 14 * 4;
-        // Presque toutes les lignes sont des inclusions de 16 caractères : 1 de plus par caractère, 3 pour la règle.
-        let parsing = 3 * (MAX_READING + one_file);
-        assert!(work > MAX_READING * 9 / 10, "{work}");
-        assert!(work <= MAX_READING + parsing + groups + one_file);
+        // Le fichier a 1 714 caractères et 101 lignes. À chaque lecture, l'ouvrir et lire son texte valent 1 778 ; ses
+        // lignes, 101 fois 8 ; sa règle, 64, et 12 pour chacun de ses 13 caractères.
+        let (one_reading, one_parsing) = (1_778, 808 + 64 + 156);
+        let readings = MAX_READING / (one_reading + 2);
+        let expected = readings * (one_reading + one_parsing);
+        assert!(
+            work.abs_diff(expected) <= 2 * (one_reading + one_parsing),
+            "{work} au lieu de {expected}"
+        );
     }
 
     /// Chaque inclusion passe par quarante liens, dont chacun repart de la racine par un long chemin.
@@ -312,21 +350,99 @@ mod limits {
         let commands = "/usr/bin/x *a*b*, ".repeat(1_000);
         let text = format!("admin ALL=(root, lea) {commands}ALL\nrecrue ALL={commands}ALL\n");
         let (sudoers, reading) = read_counting(&world(&text, &[]), &admin());
-        // Les deux règles sont lues, puis comprises.
-        assert!(reading >= 2 * (text.len() as u64 - 2));
+        // Les deux règles sont lues, puis comprises : leurs éléments sont copiés un à un.
+        assert!(reading >= 13 * (text.len() as u64 - 2));
         let argument = "é".repeat(500);
         // Mille commandes comparées à 1 000 octets chacune ; celles de recrue ne comptent pas.
         let argv = ["x".to_owned(), argument];
-        let refused = sudoers.allows(&argv, "root", &mut |work| Err(work));
+        let mut reading_only = |work| if work < 2_000 { Ok(()) } else { Err(work) };
+        let refused = sudoers.allows(&argv, "root", &mut reading_only);
         let work = refused.unwrap_err();
         assert!((1_000_000..1_100_000).contains(&work), "{work}");
     }
 
+    /// Un élément de deux caractères est copié à part : sa lecture coûte bien plus que son texte.
     #[test]
-    fn chaque_groupe_de_la_machine_compte_dans_la_lecture() {
-        let groups = "g:x:1:\n".repeat(1_000);
-        let world = world("", &[("/etc/group", &groups)]);
-        assert!(read_counting(&world, &admin()).1 >= 1_000 * 4);
+    fn chaque_element_d_une_longue_liste_compte_dans_la_lecture() {
+        for (before, item, after) in [
+            ("", "a,", " b=ALL"),
+            ("admin ", "a,", "=ALL"),
+            ("admin ALL=(", "a,", "a) /"),
+            ("admin ALL=", "/,", "/"),
+            ("admin ALL=", "()/,", "/"),
+            ("Defaults ", "a,", ""),
+            ("a b=", "X:", "!a"),
+        ] {
+            let work = |count: usize| {
+                let text = format!("{before}{}{after}\n", item.repeat(count));
+                read_counting(&world(&text, &[]), &admin()).1
+            };
+            let of_items = work(10_000) - work(0);
+            assert!(of_items >= 10_000 * 24, "{before}{item} : {of_items}");
+        }
+    }
+
+    /// Relire des règles gardées coûte peu, si longues soient-elles, et ne copie rien.
+    #[test]
+    fn des_regles_inchangees_ne_sont_pas_relues() {
+        let text = format!("recrue ALL={}/b\n", "/,".repeat(40_000));
+        let world = world(&text, &[]);
+        let (first, work) = read_counting(&world, &recrue());
+        assert!(work > 900_000, "{work}");
+        for _ in 0..3 {
+            let (again, work) = read_counting(&world, &recrue());
+            assert!(Rc::ptr_eq(&again, &first) && work < 100, "{work}");
+        }
+        // Une demande déjà faite n'est pas comparée de nouveau.
+        let comparing = |argv: &[String]| {
+            let mut compared = 0;
+            let charge = &mut |work| {
+                compared += work;
+                Ok::<(), ()>(())
+            };
+            first.allows(argv, "root", charge).unwrap();
+            compared
+        };
+        let (known, other) = (argv("id -u"), argv("id -g"));
+        assert!(comparing(&known) > 40_000 * 8);
+        assert!(comparing(&other) > 40_000 * 8);
+        assert!(comparing(&known) < 10 && comparing(&other) < 10);
+        let listing = |sudoers: &Sudoers| {
+            let mut written = 0;
+            let charge = |work| {
+                written = work;
+                Ok::<(), ()>(())
+            };
+            let length = sudoers.listing(charge).unwrap().len() as u64;
+            (written, length)
+        };
+        let (written, length) = listing(&first);
+        assert!(written >= 4 * length);
+        assert_eq!(listing(&first), (length / 4, length));
+    }
+
+    /// Des règles trop longues sont relues à chaque fois plutôt que d'occuper la mémoire.
+    #[test]
+    fn seules_huit_lectures_et_256_kio_de_regles_sont_gardes() {
+        let who = |uid: u32| Credentials::new(format!("u{uid}"), uid, uid, vec![uid]);
+        let is_kept = |world: &World, uid: u32| read_counting(world, &who(uid)).1 < 1_000;
+        let small = world(&"a ALL=ALL\n".repeat(100), &[]);
+        for uid in 1..=8 {
+            assert!(!is_kept(&small, uid));
+        }
+        assert!((1..=8).all(|uid| is_kept(&small, uid)));
+        assert!(!is_kept(&small, 9));
+        assert!(!is_kept(&small, 1) && is_kept(&small, 3));
+
+        let long = world(&"a ALL=ALL\n".repeat(10_000), &[]);
+        for uid in [1, 2, 3] {
+            assert!(!is_kept(&long, uid));
+        }
+        assert!(is_kept(&long, 2) && is_kept(&long, 3) && !is_kept(&long, 1));
+
+        let include = "@include x\n@include x\n";
+        let huge = world(include, &[("/etc/x", &"a ALL=ALL\n".repeat(20_000))]);
+        assert!(!is_kept(&huge, 1) && !is_kept(&huge, 1));
     }
 }
 

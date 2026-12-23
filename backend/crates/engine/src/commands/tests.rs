@@ -1,7 +1,9 @@
 use super::{CommandContext, CommandRegistry, CommandResult};
 use crate::events::GameEvent;
 use crate::limits::Interruption;
-use crate::testing::{Countdown, FakeCommand, Terminal, player_machine, web_server};
+use crate::testing::{
+    Countdown, FakeCommand, NO_PASSWORD, Terminal, player_machine, shared_machine, web_server,
+};
 
 /// Pages de `man` et de `--help` du moteur TypeScript.
 const MANUAL_PAGES: &str = include_str!("testdata/manual_pages.txt");
@@ -231,5 +233,55 @@ mod limits {
             assert_eq!((output.stdout(), output.stderr()), ("49", notice));
         }
         assert_eq!(terminal.run("cat gros").exit_code(), 0);
+    }
+}
+
+/// Le moteur TypeScript relit `/etc/passwd` et `/etc/group` à chaque nom cherché : 4 composants de chemin, qui entament le
+/// travail de la ligne.
+#[test]
+fn les_comptes_et_les_regles_relus_comptent_autant_que_dans_la_reference() {
+    let rules = format!("{NO_PASSWORD}@include plus\n@include absent\n@includedir /etc/r.d\n");
+    let more =
+        "%absent,%recrue,%autre ALL=/usr/bin/w\n%absent ailleurs=ALL\n%absent,admin ALL=!x\n";
+    let machine = shared_machine()
+        .file("/etc/sudoers", rules)
+        .file("/etc/plus", more)
+        .file("/etc/r.d/a", "")
+        .file("/etc/r.d/b~", "");
+    let mut terminal = Terminal::on(machine, web_server());
+    let rules_of_recrue = 2 + 2 * 2 + 2 + (2 + 2 * 3) + 4 * (2 + 1);
+    let rules_of_root = 2 + 2 * 2 + 2 + (2 + 2 * 3) + 4 * (3 + 1);
+    for (line, expected) in [
+        ("true", 0),
+        ("id -u", 0),
+        ("id -G", 0),
+        ("id -un", 4),
+        ("id -gn", 4),
+        ("id -Gn", 4 * 2),
+        ("id", 4 * 4),
+        ("id -u admin", 4 * 2),
+        ("id admin", 4 * (2 + 3)),
+        ("id personne", 4),
+        ("ps", 0),
+        ("ps -u ,", 0),
+        ("ps -u root,admin -u recrue", 4),
+        ("ps -u personne", 4),
+        ("su personne", 4),
+        ("/usr/bin/true", 2),
+        // Un script : le programme n'est cherché qu'une fois, puis le fichier.
+        ("/usr/bin/bash scripts", 1 + 3),
+        ("sudo -u personne id", 4),
+        ("sudo true", 4 * 2 + rules_of_recrue),
+        ("sudo id -un", 4 * 2 + rules_of_recrue + 4),
+        (
+            "sudo sudo true",
+            4 * 2 + rules_of_recrue + 4 * 2 + rules_of_root,
+        ),
+    ] {
+        for _ in 0..2 {
+            let start = terminal.files().steps();
+            terminal.run(line);
+            assert_eq!(terminal.files().steps() - start, expected, "{line}");
+        }
     }
 }

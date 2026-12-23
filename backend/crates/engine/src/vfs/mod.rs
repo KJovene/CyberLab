@@ -26,4 +26,5 @@ pub use permissions::{Credentials, Permissions};
 pub use tree::TreeEntry;
 pub use walk::FinalLink;
 pub use write::{DIRECTORY_MODE, FILE_MODE, WriteMode};
+pub(crate) use write_state::OpenedText;
 pub use write_state::WriteState;

@@ -3,16 +3,17 @@
 use std::borrow::Cow;
 use std::iter;
 
-use crate::text::{is_number, is_white_space, trim};
+use crate::text::{WrittenLines, is_number, is_white_space, trim};
 
-/// Lignes d'un fichier et leur numéro. Une ligne qui finit par une barre oblique inverse continue sur la suivante.
+/// Lignes d'un fichier et leur numéro, sans celles qui sont vides. Une ligne qui finit par une barre oblique inverse
+/// continue sur la suivante, même vide.
 pub(super) fn logical_lines(text: &str) -> impl Iterator<Item = (u64, Cow<'_, str>)> {
-    let mut lines = (1..).zip(text.split('\n'));
+    let mut lines = WrittenLines::of(text);
     iter::from_fn(move || {
         let (number, first) = lines.next()?;
         let mut line = Cow::Borrowed(first);
         while line.ends_with('\\') {
-            let Some((_, next)) = lines.next() else {
+            let Some(next) = lines.next_line() else {
                 break;
             };
             let line = line.to_mut();
@@ -33,6 +34,12 @@ pub(super) fn included_path(line: &str) -> Option<(bool, &str)> {
     };
     let is_one_word = !path.is_empty() && !path.contains(is_white_space);
     is_one_word.then_some((is_directory, path))
+}
+
+/// Vrai pour un « # » seul ou suivi d'un blanc : toute la ligne est un commentaire, et rien d'autre.
+pub(super) fn is_plain_comment(line: &str) -> bool {
+    let rest = line.strip_prefix('#');
+    rest.is_some_and(|rest| rest.chars().next().is_none_or(is_white_space))
 }
 
 /// Ligne sans son commentaire. `#1000 ALL=…` n'en est pas un : c'est une règle pour un utilisateur donné par son numéro.

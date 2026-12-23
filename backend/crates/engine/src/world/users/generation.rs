@@ -43,29 +43,37 @@ pub(in crate::world) fn is_system_user(name: &str) -> bool {
 impl UserDatabase {
     /// Comptes du système, puis ceux de `accounts` : un compte qui existe déjà garde sa première description.
     pub(in crate::world) fn with_accounts(accounts: &[Account]) -> Self {
-        let mut database = Self {
+        let mut draft = Draft {
             users: SYSTEM_USERS.map(system_user).into(),
             groups: SYSTEM_GROUPS
                 .map(|(name, gid)| Group::new(name, gid))
                 .into(),
         };
-        let mut ids = FreeIds::besides(&database, accounts);
+        let mut ids = FreeIds::besides(&draft, accounts);
         for account in accounts {
-            database.add_user(account, &mut ids);
+            draft.add_user(account, &mut ids);
         }
         // Les groupes personnels existent tous : les autres se créent au besoin, avec les numéros suivants.
         for account in accounts {
             for name in account.groups() {
-                database.join_group(account.user(), name, &mut ids);
+                draft.join_group(account.user(), name, &mut ids);
             }
         }
-        database
+        Self::new(draft.users, draft.groups)
     }
+}
 
+/// Comptes en cours d'écriture.
+struct Draft {
+    users: Vec<User>,
+    groups: Vec<Group>,
+}
+
+impl Draft {
     /// Ajoute un compte et, si aucun groupe n'a le numéro du sien, son groupe personnel.
     fn add_user(&mut self, account: &Account, ids: &mut FreeIds) {
         let name = account.user();
-        if self.find_user(name).is_some() {
+        if self.users.iter().any(|user| user.name == name) {
             return;
         }
         let uid = account.uid().unwrap_or_else(|| ids.take());
@@ -92,7 +100,10 @@ impl UserDatabase {
         });
         let group = &mut self.groups[position];
         if !group.has_member(user) {
-            group.members.push(user.to_owned());
+            if !group.members.is_empty() {
+                group.members.push(',');
+            }
+            group.members.push_str(user);
         }
     }
 }
@@ -116,9 +127,9 @@ struct FreeIds {
 }
 
 impl FreeIds {
-    fn besides(database: &UserDatabase, accounts: &[Account]) -> Self {
-        let users = database.users.iter().map(|user| user.uid);
-        let groups = database.groups.iter().map(|group| group.gid);
+    fn besides(draft: &Draft, accounts: &[Account]) -> Self {
+        let users = draft.users.iter().map(|user| user.uid);
+        let groups = draft.groups.iter().map(|group| group.gid);
         let imposed = accounts.iter().flat_map(|a| [a.uid(), a.gid()]).flatten();
         Self {
             used: users.chain(groups).chain(imposed).collect(),

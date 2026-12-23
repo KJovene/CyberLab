@@ -282,13 +282,42 @@ fn relire_les_comptes_parcourt_toujours_les_memes_chemins() {
     );
 }
 
-/// Chercher un compte parcourt les membres de tous les groupes : un seul groupe peut en avoir des dizaines de milliers.
+/// Les lire coûte bien plus que leur texte : leurs champs sont copiés, puis triés. Les retrouver ne coûte rien.
 #[test]
-fn les_membres_des_groupes_comptent_dans_la_recherche_d_un_compte() {
-    let work = |members: usize| {
-        let group = format!("equipe:x:2000:{}\n", "a,".repeat(members));
-        let world = host_with([], &[("/etc/group", &group)]);
-        web01(&world).users().lookup_work()
-    };
-    assert_eq!(work(50_000) - work(0), 50_000);
+fn des_comptes_inchanges_ne_sont_lus_qu_une_fois() {
+    for (path, line, cost) in [
+        ("/etc/passwd", "u:x:1:1:::\n", 48),
+        ("/etc/group", "g:x:1:a,a,a,a,a,a,a,a\n", 48),
+        ("/etc/group", ":\n", 8),
+        ("/etc/group", "\n", 0),
+    ] {
+        let text = line.repeat(10_000);
+        let world = host_with([], &[(path, &text)]);
+        let host = web01(&world);
+        let (_, first) = host.users_and_work();
+        assert!(
+            first >= 10_000 * (6 * line.trim_end().len() as u64 + cost),
+            "{first}"
+        );
+        assert_eq!(host.users_and_work().1, 0);
+    }
+}
+
+/// De deux comptes du même nom ou du même numéro, le premier du fichier l'emporte ; un utilisateur n'a chaque groupe qu'une
+/// fois, dans l'ordre du fichier.
+#[test]
+fn les_comptes_en_double_sont_departages_par_l_ordre_du_fichier() {
+    let passwd = "b:x:7:1::/b1:\na:x:7:2::/a:\nb:x:8:3::/b2:\n";
+    let group = "z:x:5:b\ny:x:4:a,b,b\nz:x:3:b\nx:x:5:b\nw:x:1:,b,\nba:x:6:ab,ba,B\n";
+    let world = host_with([], &[("/etc/passwd", passwd), ("/etc/group", group)]);
+    let users = web01(&world).users();
+    assert_eq!(users.find_user("b").map(User::home), Some("/b1"));
+    assert_eq!(users.user_name(7), "b");
+    assert_eq!(users.user_name(8), "b");
+    assert_eq!(users.find_group("z").map(Group::gid), Some(5));
+    assert_eq!([users.group_name(5), users.group_name(3)], ["z", "z"]);
+    let b = Credentials::new("b", 7, 1, vec![1, 5, 4, 3]);
+    assert_eq!(users.credentials_of("b"), Some(b));
+    let a = Credentials::new("a", 7, 2, vec![2, 4]);
+    assert_eq!(users.credentials_of("a"), Some(a));
 }

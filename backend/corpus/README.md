@@ -235,6 +235,9 @@ déplacer un peu, mais ce scénario demande le compte exact, atteignable en comp
 composants de chemin par 64, un script lu : 1 plus sa longueur divisée par 256). Un compte différent est à justifier.
 Les scénarios de `tools/corpus/stage2/lineWork.ts` font de même pour `su`, `sudo`, `exit`, `ps` et `kill` répétés
 10 000 fois avec vingt comptes de plus, et `limite-travail-epuise` pour ce qu'ils font une fois le travail épuisé.
+`limite-texte-sudo` atteint à travers `sudo` l'autre arrêt, « trop de texte traité sur cette ligne » : il dépend du nombre
+de fois où la référence relit `/etc/passwd`, `/etc/group` et les règles. Le moteur Rust ne les relit que s'ils ont changé,
+mais compte les mêmes chemins. `sudo-regles-changees-en-ligne` vérifie qu'un changement au milieu d'une ligne est vu aussitôt.
 
 `tools/corpus/stage2/stage2.test.ts` refuse un scénario où le nom d'une autre commande apparaît, même comme simple
 argument, dans une ligne, un script ou une règle de sudo. Deux limites n'ont pas de scénario, faute de place :

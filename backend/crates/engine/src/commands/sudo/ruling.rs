@@ -6,10 +6,7 @@ use crate::events::{GameEvent, SwitchCommand};
 use crate::limits::Interruption;
 use crate::shell::NewShell;
 use crate::vfs::Credentials;
-use crate::world::{SudoGrant, SudoRule, Sudoers};
-
-/// Travail compté pour chaque caractère de `sudo -l` : ses règles sont copiées morceau par morceau.
-const LISTING_COST: u64 = 4;
+use crate::world::Sudoers;
 
 /// Ce que `/etc/sudoers` décide d'une demande. Tout est lu à ce moment-là : le mot de passe, tapé plus tard, n'y change
 /// rien.
@@ -39,18 +36,15 @@ impl Ruling {
         request: &Request<'_>,
         context: &mut CommandContext<'_>,
     ) -> Result<Result<Self, CommandResult>, Interruption> {
-        let users = context.read_users()?;
-        let Some(target) = users.credentials_of(request.target) else {
+        let accounts = context.read_accounts()?;
+        let Some(target) = context.find_credentials(request.target, &accounts)? else {
             let message = format!("sudo: unknown user {}", request.target);
             return Ok(Err(CommandResult::failure(message, 1)));
         };
         let steps = context.files().steps();
         let argv = argv_of(request, context);
-        let mut reading = 0;
-        let mut charge = |characters| reading += characters;
-        let sudoers = Sudoers::read(context.host(), context.credentials(), &mut charge);
-        context.charge_uncounted(reading)?;
         context.charge_walk(steps)?;
+        let sudoers = context.read_sudoers(&accounts)?;
         let mut charge = |characters| context.charge_uncounted(characters);
         let entry = sudoers.allows(&argv, request.target, &mut charge)?;
 
@@ -64,16 +58,11 @@ impl Ruling {
             return Ok(Err(answer.after_error(&warning)));
         }
         let is_passwordless = if request.lists_rules {
-            let grants = sudoers.rules().iter().flat_map(SudoRule::grants);
-            let mut entries = grants.flat_map(SudoGrant::entries);
-            entries.any(|entry| entry.is_passwordless())
+            sudoers.has_passwordless()
         } else {
             entry.is_some_and(|entry| entry.is_passwordless())
         };
-        let action = decide(request, &sudoers, entry.is_some(), &argv, context);
-        if let Action::ShowRules(text) = &action {
-            context.charge_uncounted(text.len() as u64 * LISTING_COST)?;
-        }
+        let action = decide(request, &sudoers, entry.is_some(), &argv, context)?;
         Ok(Ok(Self {
             action,
             target,
@@ -142,20 +131,21 @@ fn decide(
     sudoers: &Sudoers,
     is_allowed: bool,
     argv: &[String],
-    context: &CommandContext<'_>,
-) -> Action {
+    context: &mut CommandContext<'_>,
+) -> Result<Action, Interruption> {
+    if request.lists_rules && (!sudoers.rules().is_empty() || context.credentials().is_root()) {
+        let listing = sudoers.listing(|characters| context.charge_uncounted(characters))?;
+        return Ok(Action::ShowRules(listing.to_owned()));
+    }
     let user = context.credentials().user();
     let hostname = context.host().hostname();
     let host = hostname.split('.').next().unwrap_or(hostname);
     if sudoers.rules().is_empty() && !context.credentials().is_root() {
-        return Action::Refuse(if request.lists_rules {
+        return Ok(Action::Refuse(if request.lists_rules {
             format!("Sorry, user {user} may not run sudo on {host}.")
         } else {
             format!("{user} is not in the sudoers file.")
-        });
-    }
-    if request.lists_rules {
-        return Action::ShowRules(listing(sudoers, user, host));
+        }));
     }
     if !is_allowed {
         let program = if request.shell.is_some() {
@@ -164,68 +154,17 @@ fn decide(
             format!("/usr/bin/{}", argv.join(" "))
         };
         let target = request.target;
-        return Action::Refuse(format!(
+        return Ok(Action::Refuse(format!(
             "Sorry, user {user} is not allowed to execute '{program}' as {target} on {host}."
-        ));
+        )));
     }
-    match request.shell {
+    Ok(match request.shell {
         Some(kind) => Action::OpenShell {
             is_login: kind == ShellKind::Login,
             launcher: format!("sudo {}", context.arguments().join(" ")),
         },
         None => Action::RunCommand,
-    }
-}
-
-/// Réponse à `sudo -l`.
-fn listing(sudoers: &Sudoers, user: &str, host: &str) -> String {
-    let mut text = String::new();
-    if !sudoers.defaults().is_empty() {
-        let options = sudoers.defaults().join(", ");
-        text = format!("Matching Defaults entries for {user} on {host}:\n    {options}\n\n");
-    }
-    text.push_str(&format!(
-        "User {user} may run the following commands on {host}:\n"
-    ));
-    for rule in sudoers.rules() {
-        list_rule(rule, &mut text);
-    }
-    text
-}
-
-/// Une ligne par changement de parenthèse, et `NOPASSWD:` ou `PASSWD:` là où l'étiquette change.
-fn list_rule(rule: &SudoRule, text: &mut String) {
-    let mut previous: Option<String> = None;
-    let mut is_passwordless = false;
-    for grant in rule.grants() {
-        let run_as = grant.run_as_text();
-        // Le texte peut être long : il n'est comparé qu'une fois.
-        let mut is_new_line = previous.as_ref() != Some(&run_as);
-        for entry in grant.entries() {
-            if is_new_line {
-                let end = if previous.is_some() { "\n" } else { "" };
-                text.push_str(&format!("{end}    {run_as} "));
-                previous = Some(run_as.clone());
-                is_passwordless = false;
-                is_new_line = false;
-            } else {
-                text.push_str(", ");
-            }
-            if entry.is_passwordless() != is_passwordless {
-                is_passwordless = entry.is_passwordless();
-                text.push_str(if is_passwordless {
-                    "NOPASSWD: "
-                } else {
-                    "PASSWD: "
-                });
-            }
-            text.push_str(if entry.is_negated() { "!" } else { "" });
-            text.push_str(entry.command());
-        }
-    }
-    if previous.is_some() {
-        text.push('\n');
-    }
+    })
 }
 
 /// Lance une commande permise, avec l'identité de `target`.

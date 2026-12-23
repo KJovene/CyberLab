@@ -1,4 +1,4 @@
-use super::node::NodeContent;
+use super::node::{Node, NodeContent};
 use super::{Credentials, FinalLink, Vfs};
 
 /// Repère pris sur un fichier : comparé à son état suivant, il dit ce qui y a été écrit entre-temps. Deux états égaux
@@ -10,6 +10,15 @@ pub struct WriteState {
     rewrites: u64,
     /// Longueur du texte, en octets.
     length: usize,
+}
+
+/// Ce que le système lit à un chemin, liens suivis.
+pub(crate) struct OpenedText<'a> {
+    /// `None` sans fichier ordinaire : le texte est alors vide.
+    pub(crate) state: Option<WriteState>,
+    pub(crate) text: &'a str,
+    /// Vrai aussi pour `/dev/null`.
+    pub(crate) is_file: bool,
 }
 
 impl Vfs {
@@ -32,6 +41,19 @@ impl Vfs {
         }
     }
 
+    /// Lit un fichier comme le système, en parcourant son chemin une seule fois.
+    pub(crate) fn open_text(&self, path: &str) -> OpenedText<'_> {
+        let found = self.find(path, Credentials::shared_root(), FinalLink::Follow);
+        let node = found.ok().map(|id| self.nodes.get(id));
+        let is_null = node.is_some_and(|node| matches!(node.content(), NodeContent::NullDevice));
+        let (state, text) = node.and_then(Node::written).unzip();
+        OpenedText {
+            state,
+            text: text.unwrap_or_default(),
+            is_file: is_null || state.is_some(),
+        }
+    }
+
     /// État et contenu d'un fichier ordinaire, trouvés en parcourant son chemin une seule fois.
     pub(crate) fn state_and_text(
         &self,
@@ -39,12 +61,18 @@ impl Vfs {
         final_link: FinalLink,
     ) -> Option<(WriteState, &str)> {
         let id = self.find(path, Credentials::shared_root(), final_link);
-        let node = self.nodes.get(id.ok()?);
-        let NodeContent::File(file) = node.content() else {
+        self.nodes.get(id.ok()?).written()
+    }
+}
+
+impl Node {
+    /// État et contenu d'un fichier ordinaire.
+    fn written(&self) -> Option<(WriteState, &str)> {
+        let NodeContent::File(file) = self.content() else {
             return None;
         };
         let state = WriteState {
-            ino: node.ino(),
+            ino: self.ino(),
             rewrites: file.rewrites(),
             length: file.text().len(),
         };

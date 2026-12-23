@@ -61,7 +61,8 @@ impl Command for Su {
         if !context.is_alone_on_line() {
             return Ok(CommandResult::not_alone_on_line("su", "su admin"));
         }
-        let Some(user) = context.host().users().credentials_of(name) else {
+        let accounts = context.read_accounts()?;
+        let Some(user) = context.find_credentials(name, &accounts)? else {
             let message = format!(
                 "su: user {name} does not exist or the user entry does not contain all the required fields"
             );

@@ -1,5 +1,6 @@
 //! Commandes du terminal.
 
+mod accounts;
 mod bash;
 mod builtins;
 mod cat;

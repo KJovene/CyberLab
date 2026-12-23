@@ -1,39 +1,45 @@
-use std::collections::BTreeSet;
+use std::cell::Cell;
 
 use super::syntax::numeric_name;
 use crate::text::parse_digits;
 use crate::vfs::Credentials;
 use crate::world::{Host, UserDatabase};
 
-/// Travail compté pour chaque groupe de la machine, en caractères : son nom est rangé puis cherché.
-const GROUP_COST: u64 = 4;
-
-/// L'utilisateur qui lance `sudo` et sa machine, avec tous les noms qui les désignent. Les noms de ses groupes sont
-/// cherchés une seule fois : une règle peut en citer des dizaines de milliers.
+/// L'utilisateur qui lance `sudo` et sa machine, avec tous les noms qui les désignent.
 pub(super) struct Subject<'a> {
-    user: &'a str,
+    pub(super) user: &'a str,
     uid: u32,
-    groups: BTreeSet<&'a str>,
+    /// Numéros de ses groupes, triés : une règle peut citer des dizaines de milliers de groupes.
+    gids: Vec<u32>,
+    users: &'a UserDatabase,
+    /// Nom complet, nom court et adresse.
     machine: [&'a str; 3],
-    work: u64,
+    group_searches: Cell<u64>,
 }
 
 impl<'a> Subject<'a> {
     pub(super) fn new(who: &'a Credentials, users: &'a UserDatabase, host: &'a Host) -> Self {
         let hostname = host.hostname();
         let short_name = hostname.split('.').next().unwrap_or(hostname);
+        let mut gids: Vec<u32> = who.groups().iter().copied().chain([who.gid()]).collect();
+        gids.sort_unstable();
         Self {
             user: who.user(),
             uid: who.uid(),
-            groups: users.group_names_of(who),
+            gids,
+            users,
             machine: [hostname, short_name, host.ip()],
-            work: users.group_count() * GROUP_COST,
+            group_searches: Cell::new(0),
         }
     }
 
-    /// Travail fait pour chercher ses groupes, en caractères.
-    pub(super) fn work(&self) -> u64 {
-        self.work
+    pub(super) fn short_machine_name(&self) -> &str {
+        self.machine[1]
+    }
+
+    /// Groupes cherchés jusqu'ici par leur nom : le moteur TypeScript relit les comptes à chacun.
+    pub(super) fn group_searches(&self) -> u64 {
+        self.group_searches.get()
     }
 
     /// Vrai si l'un des noms désigne la machine : son nom, complet ou court, son adresse ou `ALL`.
@@ -49,9 +55,16 @@ impl<'a> Subject<'a> {
                 return true;
             }
             match name.strip_prefix('%') {
-                Some(group) => self.groups.contains(group),
+                Some(group) => self.belongs_to(group),
                 None => numeric_name(name).and_then(parse_digits) == Some(self.uid),
             }
         })
+    }
+
+    /// De deux groupes du même nom, seul le premier compte.
+    fn belongs_to(&self, group: &str) -> bool {
+        self.group_searches.set(self.group_searches.get() + 1);
+        let group = self.users.find_group(group);
+        group.is_some_and(|group| self.gids.binary_search(&group.gid()).is_ok())
     }
 }

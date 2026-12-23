@@ -2,7 +2,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::{GROUP_PATH, PASSWD_PATH, UserDatabase};
-use crate::vfs::{FinalLink, Vfs, WriteState};
+use crate::text::WrittenLines;
+use crate::vfs::{Vfs, WriteState};
+
+/// Travail compté, en plus des caractères lus, pour chaque caractère d'une ligne découpée, pour cette ligne, et pour
+/// chaque compte : ses champs sont copiés, puis triés. Une ligne vide n'est pas découpée.
+const CHARACTER_COST: u64 = 5;
+const LINE_COST: u64 = 8;
+const ACCOUNT_COST: u64 = 40;
 
 /// Derniers comptes lus sur une machine, gardés tant que ses deux fichiers de comptes n'ont pas changé.
 ///
@@ -19,25 +26,28 @@ struct CachedUsers {
 }
 
 impl UserCache {
-    /// Comptes décrits par les fichiers de `files`, toujours le disque de la même machine, et caractères lus pour les
-    /// obtenir : aucun s'ils étaient gardés.
+    /// Comptes décrits par les fichiers de `files`, toujours le disque de la même machine, et travail fait pour les
+    /// obtenir, en caractères : aucun s'ils étaient gardés.
     pub(in crate::world) fn read(&self, files: &Vfs) -> (Rc<UserDatabase>, u64) {
-        let found = [PASSWD_PATH, GROUP_PATH]
-            .map(|path| files.state_and_text(path, FinalLink::Follow).unzip());
-        let [(passwd_state, passwd), (group_state, group)] = found;
-        let states = [passwd_state, group_state];
+        let [passwd, group] = [PASSWD_PATH, GROUP_PATH].map(|path| files.open_text(path));
+        let states = [passwd.state, group.state];
         let known = self.0.take().filter(|known| known.states == states);
-        let mut characters = 0;
+        let mut work = 0;
         let known = known.unwrap_or_else(|| {
-            let (passwd, group) = (passwd.unwrap_or_default(), group.unwrap_or_default());
-            characters = (passwd.len() + group.len()) as u64;
-            CachedUsers {
-                states,
-                users: Rc::new(UserDatabase::parse(passwd, group)),
-            }
+            let (passwd, group) = (passwd.text, group.text);
+            let users = Rc::new(UserDatabase::parse(passwd, group));
+            let accounts = (users.users.len() + users.groups.len()) as u64;
+            work = work_of(passwd) + work_of(group) + accounts * ACCOUNT_COST;
+            CachedUsers { states, users }
         });
         let users = Rc::clone(&known.users);
         self.0.set(Some(known));
-        (users, characters)
+        (users, work)
     }
+}
+
+fn work_of(text: &str) -> u64 {
+    let split = WrittenLines::of(text);
+    let split = split.map(|(_, line)| line.len() as u64 * CHARACTER_COST + LINE_COST);
+    text.len() as u64 + split.sum::<u64>()
 }

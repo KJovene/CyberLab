@@ -13,7 +13,7 @@ use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
 use crate::shell::syntax::SimpleCommand;
 use crate::text::cut;
-use crate::vfs::{NodeKind, Vfs, VfsError};
+use crate::vfs::{Vfs, VfsError};
 
 /// Caractères gardés du nom d'une commande dans son événement : le plus long chemin possible. Le journal garde des
 /// milliers de noms, et le joueur en choisit la longueur.
@@ -193,7 +193,10 @@ impl<'a> Line<'a> {
         if name.ends_with('/') {
             return Ok(Program::Missing(not_a_program(name, &path, files, shell)));
         }
-        let Some(program) = program_at(&path, registry, files) else {
+        let steps = files.steps();
+        let program = program_at(&path, registry, files);
+        let walked = files.steps() - steps;
+        let Some(program) = program else {
             return Ok(Program::Script(ScriptCall::File {
                 program: None,
                 file: name,
@@ -204,10 +207,15 @@ impl<'a> Line<'a> {
             return Err(Stop::Unported(unported));
         }
         let command = registry.get(program);
-        Ok(command.map_or_else(
+        let found = command.map_or_else(
             || Program::Missing(not_found(name)),
             |command| Program::of(command, arguments),
-        ))
+        );
+        if !matches!(found, Program::Script(_)) {
+            // Le moteur TypeScript cherche d'abord un script à lancer, puis la commande.
+            files.count_steps(walked);
+        }
+        Ok(found)
     }
 }
 
@@ -219,11 +227,13 @@ impl<'a, 'c> Program<'a, 'c> {
     }
 }
 
-/// `./f/` : un tel nom ne peut désigner qu'un dossier.
+/// `./f/` : un tel nom ne peut désigner qu'un dossier. Comme dans le moteur TypeScript, le chemin est vérifié, puis lu.
 fn not_a_program(name: &str, path: &str, files: &Vfs, shell: &ShellState) -> CommandResult {
-    let (error, status) = match files.stat(path, shell.credentials()) {
-        Ok(info) if info.kind() == NodeKind::Directory => (VfsError::IsADirectory, 126),
-        Ok(_) => (VfsError::NotADirectory, 126),
+    let who = shell.credentials();
+    let checked = files.check_trailing_slash(name, path, who);
+    let (error, status) = match checked.and_then(|()| files.stat(path, who)) {
+        Ok(_) => (VfsError::IsADirectory, 126),
+        Err(VfsError::NotADirectory) if checked.is_err() => (VfsError::NotADirectory, 126),
         Err(_) => (VfsError::NotFound, 127),
     };
     CommandResult::failure(format!("bash: {name}: {error}"), status)

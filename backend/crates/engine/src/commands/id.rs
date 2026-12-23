@@ -5,6 +5,9 @@ use crate::limits::Interruption;
 use crate::vfs::Credentials;
 use crate::world::UserDatabase;
 
+/// Travail compté pour chaque groupe montré, en caractères, en plus de son texte.
+const GROUP_COST: u64 = 16;
+
 static MANUAL: Manual = Manual {
     synopsis: &["id [-u|-g|-G] [-n] [utilisateur]"],
     description: &[
@@ -45,20 +48,32 @@ impl Command for Id {
             Ok(request) => request,
             Err(refusal) => return Ok(refusal),
         };
-        let users = context.host().users();
         let identity = match request.user {
-            Some(name) => users.credentials_of(name),
-            None => Some(context.credentials().clone()),
+            Some(name) => {
+                let accounts = context.read_accounts()?;
+                match context.find_credentials(name, &accounts)? {
+                    Some(identity) => identity,
+                    None => {
+                        let message = format!("id: '{name}': no such user");
+                        return Ok(CommandResult::failure(message, 1));
+                    }
+                }
+            }
+            None => context.credentials().clone(),
         };
-        Ok(match identity {
-            Some(identity) => {
-                CommandResult::success(format!("{}\n", request.describe(&identity, &users)))
-            }
-            None => {
-                let name = request.user.unwrap_or_default();
-                CommandResult::failure(format!("id: '{name}': no such user"), 1)
-            }
-        })
+        // Un numéro montré tel quel n'est pas cherché.
+        let searches = request.searches(&identity);
+        let users = if searches > 0 {
+            let accounts = context.read_accounts()?;
+            context.count_rereads(&accounts, searches - 1);
+            Some(accounts.users)
+        } else {
+            None
+        };
+        context.charge_uncounted(identity.groups().len() as u64 * GROUP_COST)?;
+        let text = request.describe(&identity, users.as_deref());
+        context.charge_uncounted(text.len() as u64)?;
+        Ok(CommandResult::success(format!("{text}\n")))
     }
 }
 
@@ -121,34 +136,44 @@ impl<'a> Request<'a> {
         Ok(request)
     }
 
-    fn describe(&self, identity: &Credentials, users: &UserDatabase) -> String {
-        let main_group = identity.gid();
-        let others = identity.groups().iter().copied();
-        let groups = std::iter::once(main_group).chain(others.filter(|gid| *gid != main_group));
-        let group = |gid: u32| {
-            if self.shows_names {
-                users.group_name(gid)
-            } else {
-                gid.to_string()
-            }
-        };
+    /// Noms à chercher dans les comptes de la machine.
+    fn searches(&self, identity: &Credentials) -> u64 {
+        let groups = groups_of(identity).count() as u64;
         match self.part {
-            Some(Part::User) if self.shows_names => users.user_name(identity.uid()),
-            Some(Part::User) => identity.uid().to_string(),
-            Some(Part::Group) => group(main_group),
-            Some(Part::Groups) => groups.map(group).collect::<Vec<_>>().join(" "),
+            None => 2 + groups,
+            Some(_) if !self.shows_names => 0,
+            Some(Part::User | Part::Group) => 1,
+            Some(Part::Groups) => groups,
+        }
+    }
+
+    /// `users` : les comptes de la machine, s'il y a des noms à chercher.
+    fn describe(&self, identity: &Credentials, users: Option<&UserDatabase>) -> String {
+        let user = |uid: u32| users.map_or_else(|| uid.to_string(), |users| users.user_name(uid));
+        let group = |gid: u32| users.map_or_else(|| gid.to_string(), |users| users.group_name(gid));
+        match self.part {
+            Some(Part::User) => user(identity.uid()),
+            Some(Part::Group) => group(identity.gid()),
+            Some(Part::Groups) => groups_of(identity).map(group).collect::<Vec<_>>().join(" "),
             None => {
-                let labelled = |gid: u32| labelled(gid, &users.group_name(gid));
-                let groups: Vec<String> = groups.map(labelled).collect();
+                let labelled = |gid: u32| labelled(gid, &group(gid));
+                let groups: Vec<String> = groups_of(identity).map(labelled).collect();
                 format!(
                     "uid={} gid={} groups={}",
-                    self::labelled(identity.uid(), &users.user_name(identity.uid())),
-                    labelled(main_group),
+                    self::labelled(identity.uid(), &user(identity.uid())),
+                    labelled(identity.gid()),
                     groups.join(",")
                 )
             }
         }
     }
+}
+
+/// Le groupe principal, puis les autres.
+fn groups_of(identity: &Credentials) -> impl Iterator<Item = u32> {
+    let main = identity.gid();
+    let others = identity.groups().iter().copied();
+    std::iter::once(main).chain(others.filter(move |gid| *gid != main))
 }
 
 /// `1000(recrue)` ; le numéro seul s'il n'a pas de nom.
