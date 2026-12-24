@@ -101,8 +101,21 @@ const listed = (before, item, after) => small("/etc/sudoers", `${before}${item.r
 /** Chaque écriture oblige `sudo` à tout relire. */
 const alternated = (path, command) => repeated(`echo >> ${path}; ${command} > /dev/null 2>&1`);
 const NUMBERS = { type: "cmd", line: 'L=$(echo {1..1000}); export L="$L $L $L $L"' };
-/** `L` contient 4 000 fois ce mot. */
-const manyWords = (word) => ({ type: "cmd", line: `L=$(printf '${word} %.0s' {1..1000}); export L="$L $L $L $L"` });
+/** `L` contient mille fois ce mot, `thousands` fois. */
+const manyWords = (word, thousands = 4) => ({ type: "cmd", line: `L=$(printf '${word} %.0s' {1..1000}); export L="${"$L ".repeat(thousands)}"` });
+/** Tombe presque entre deux nombres représentables : tous ses chiffres comptent. */
+const HALFWAY = "1.2345000000000000451097176e-300";
+/** Début de noms qui ne diffèrent qu'après 250 lettres, et mille champs qui le portent. */
+const SAME = { type: "cmd", line: `export P=${"p".repeat(250)}` };
+const FIELDS = { type: "cmd", line: 'F=$(printf "$P%s&" {1..1000}); export F' };
+/** `X` contient 3 600 idéogrammes différents, dans le désordre. */
+const IDEOGRAMS = Array.from({ length: 9 }, (_, part) => {
+  const ideogram = (_, rank) => String.fromCodePoint(0x4e00 + (((part * 400 + rank) * 7_919) % 20_000));
+  return { type: "cmd", line: `X=$X${Array.from({ length: 400 }, ideogram).join("")}; export X` };
+});
+/** Un nom de script de 4 000 caractères, répété à chaque message qu'il cite. */
+const LONG_NAME = { type: "cmd", line: "Z=$(printf '%04000d' 0); export Z" };
+const CITED = `bash -c 'cat "$X"' "$Z" 2> e`;
 const SPACES = { type: "cmd", line: "S=$(printf '%900000s' ''); export S" };
 /** `A` vaut 262 144 fois `a/`. */
 const STAGES = { type: "cmd", line: "A=a/; for i in {1..18}; do A=$A$A; done; export A" };
@@ -186,7 +199,9 @@ for (const [title, actions, line, expected] of [
   ["groupe écrit puis sudo, 6 000 groupes", [...asRoot(...named("/etc/group", 6, "")), alternated("/etc/group", "sudo x")], "bash /home/recrue/scripts/f.sh", WORK],
   ["compte écrit puis ps -u, 3 800 comptes", [...asRoot(...named("/etc/passwd", 10, "1:::")), alternated("/etc/passwd", "ps -u root")], "bash /home/recrue/scripts/f.sh", WORK],
   ["règle écrite puis sudo, 40 000 options", [...asRoot(...listed("Defaults ", "a,", "")), alternated("/etc/sudoers", "sudo x")], "bash /home/recrue/scripts/f.sh", WORK],
-  ["compte écrit puis sudo, deux grands fichiers", [...asRoot(...named("/etc/passwd", 6, "1:::"), ...listed("recrue ALL=", "/,", "/b")), alternated("/etc/passwd", "sudo x")], "bash /home/recrue/scripts/f.sh", WORK],
+  ["compte écrit puis sudo, deux grands fichiers",
+    [...asRoot(...named("/etc/passwd", 6, "1:::"), ...listed("recrue ALL=", "/,", "/b")), alternated("/etc/passwd", "sudo x")],
+    "bash /home/recrue/scripts/f.sh", WORK],
   ["règle écrite puis sudo, fichiers ordinaires", [...asRoot(), alternated("/etc/sudoers", "sudo x")], "bash /home/recrue/scripts/f.sh", COMMANDS],
   ["compte écrit puis sudo, fichiers ordinaires", [...asRoot(), alternated("/etc/passwd", "sudo x")], "bash /home/recrue/scripts/f.sh", COMMANDS],
   ["sudo, règles de 8 Ko de commentaires", [...administered(...small("/etc/sudoers", "#\n", 8000)), quiet("sudo x")], "bash scripts/f.sh", COMMANDS],
@@ -243,7 +258,7 @@ for (const [title, actions, line, expected] of [
   ["lecture, motifs, calculs et accolades", EVERY_LIMIT, "bash scripts/w.sh > /dev/null", WORK],
   ["chiffres de printf %d", [ONES, quiet('printf %d "$X"')], "bash scripts/f.sh", WORK],
   ["0…9 de printf %d", [ONES, quiet('printf %d "0${X}9"')], "bash scripts/f.sh", WORK],
-  ["chiffres de printf %f", [ONES, quiet('printf %f "$X"')], "bash scripts/f.sh", WORK],
+  ["chiffres de printf %f", [ONES, quiet('printf %f "$X"')], "bash scripts/f.sh", COMMANDS],
   ["hexadécimal de printf %f", [ONES, quiet('printf %f "0x$X"')], "bash scripts/f.sh", WORK],
   ["largeur de printf en argument", [ONES, quiet('printf "%*d" "$X"')], "bash scripts/f.sh", WORK],
   ["largeur de printf dans le modèle", [DIGITS, quiet('printf "%${N}d" 1')], "bash scripts/f.sh", WORK],
@@ -271,14 +286,34 @@ for (const [title, actions, line, expected] of [
   ["lettres de cat", [doubled("n", 19), quiet('cat "-$X"')], "bash scripts/f.sh", WORK],
   ["mille en-têtes de curl", [quiet("curl -H{1..1000}:1 10.10.0.10")], "bash scripts/f.sh", WORK],
   ["flag suivi de blancs", [SPACES, quiet('submit "x$S"')], "bash scripts/f.sh", WORK],
+  ["un blanc avant un nombre de printf %d", [DIGITS, quiet('printf %d " 0x$N"')], "bash scripts/f.sh", WORK],
+  ["un blanc avant un nombre de printf %f", [DIGITS, quiet('printf %f " .$N"')], "bash scripts/f.sh", WORK],
+  ["mille nombres entre deux valeurs", [manyWords(HALFWAY, 1), quiet("printf %.0f $L")], "bash scripts/f.sh", WORK],
+  ["chemin aux noms de 16 lettres", [doubled("aaaaaaaaaaaaaaaa/", 14), quiet('[ -f "$X" ]')], "bash scripts/f.sh", WORK],
+  ["séquences après 16 lettres", [doubled("'aaaaaaaaaaaaaaaa\\n'", 15), quiet('echo -e "$X"')], "bash scripts/f.sh", WORK],
+  ["mille en-têtes de même début", [SAME, quiet("curl -H$P{1001..2000}:1 10.10.0.10")], "bash scripts/f.sh", WORK],
+  ["mille en-têtes de même nom", [quiet("curl -HNom:{1..1000} 10.10.0.10")], "bash scripts/f.sh", WORK],
+  ["mille variables de même début", [SAME, quiet("export $P{1001..2000}=1")], "bash scripts/f.sh", WORK],
+  ["mille variables retirées de même début", [SAME, quiet("unset $P{1001..2000}")], "bash scripts/f.sh", WORK],
+  ["mille champs de même début", [SAME, FIELDS, quiet('curl -d "$F" 10.10.0.10')], "bash scripts/f.sh", WORK],
+  ["ensemble de 3 600 idéogrammes", [...IDEOGRAMS, quiet(": [$X]* [$X]*")], "bash scripts/f.sh", WORK],
+  ["900 fichiers, ensemble de 3 600 idéogrammes", [...IDEOGRAMS, MANY_FILES, quiet(": /tmp/[$X]*")], "bash scripts/f.sh", WORK],
+  ["ancre de 900 000 caractères", [DIGITS, quiet('curl "10.10.0.10/#$N"')], "bash scripts/f.sh", WORK],
+  ["protocole de 900 000 caractères", [DIGITS, quiet('curl "a$N://x"')], "bash scripts/f.sh", WORK],
+  ["champs aux « % » suivis d'un é", [doubled("%é", 17), quiet('curl "10.10.0.10/?$X"')], "bash scripts/f.sh", WORK],
+  ["message cité par un script au long nom", [doubled("$'\\nbash: '", 17), LONG_NAME, repeated(CITED)], "bash scripts/f.sh", WORK],
+  ["message court cité par un script au long nom", [doubled("$'\\nbash: '", 8), LONG_NAME, repeated(CITED)], "bash scripts/f.sh", COMMANDS],
+  ["300 fois la même affectation", [quiet(`${"X=1 ".repeat(300)}:`)], "bash scripts/f.sh", READING],
   ["les quatre budgets", EVERY_BUDGET, "bash scripts/w.sh > /dev/null", WORK],
   ["mots denses, 1 000 tours", [file(`for i in {1..1000}; do\n${`: ${"a ".repeat(2000)}\n`.repeat(20)}done`)], "bash scripts/f.sh", READING],
 ]) {
   test(`un long script finit en moins de 3 secondes : ${title}`, () => {
     const session = GameSession.restore("initiation", "2026-12-08T13:32:00.000Z", actions);
-    const start = performance.now();
+    // Le temps du processeur ne dépend pas de ce que l'ordinateur fait d'autre.
+    const start = process.cpuUsage();
     const { stderr } = session.execute(line);
-    const elapsed = performance.now() - start;
+    const { user, system } = process.cpuUsage(start);
+    const elapsed = (user + system) / 1000;
     session.free();
     assert.ok(stderr.includes(expected), stderr.slice(-300));
     assert.ok(elapsed < 3000, `${Math.round(elapsed)} ms`);

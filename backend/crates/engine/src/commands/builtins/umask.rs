@@ -132,51 +132,31 @@ fn new_umask(spec: &str, umask: u32) -> (Result<u32, String>, u64) {
         let value = value.ok_or_else(|| format!("{spec}: octal number out of range"));
         return (value, cost::digits(spec));
     }
-    match allowed_after(spec, !umask & PERMISSIONS) {
-        Ok(allowed) => (Ok(!allowed & PERMISSIONS), cost_of_clauses(spec)),
-        Err(Refused { clauses, unread }) => {
-            let after_classes = split_classes(spec).1;
-            let wrong = after_classes.chars().next().or_else(|| spec.chars().next());
-            let wrong = wrong.map(String::from).unwrap_or_default();
-            let refusal = format!("`{wrong}': invalid symbolic mode operator");
-            let search = 2 * cost::copied(unread);
-            (Err(refusal), search + cost_of_clauses(clauses))
-        }
-    }
+    let mut work = 0;
+    let allowed = allowed_after(spec, !umask & PERMISSIONS, &mut work);
+    let umask = allowed.map(|allowed| !allowed & PERMISSIONS);
+    let refusal = || {
+        let after_classes = split_classes(spec).1;
+        let wrong = after_classes.chars().next().or_else(|| spec.chars().next());
+        let wrong = wrong.map(String::from).unwrap_or_default();
+        format!("`{wrong}': invalid symbolic mode operator")
+    };
+    (umask.ok_or_else(refusal), work)
 }
 
-/// Travail de lire des clauses, en caractères.
-fn cost_of_clauses(clauses: &str) -> u64 {
-    let count = |wanted| cost::count(clauses, wanted);
-    let operators = count(b'+') + count(b'-') + count(b'=');
-    cost::read(clauses.len()) + operators * OPERATOR_COST + count(b',') * CLAUSE_COST
-}
-
-/// Clause invalide.
-struct Refused<'a> {
-    /// Ce qui a été lu, jusqu'à l'erreur.
-    clauses: &'a str,
-    /// Longueur du reste de la clause, où seule sa virgule a été cherchée.
-    unread: usize,
-}
-
-/// Droits laissés après des clauses comme celles de `chmod` (`u+w`, `go-rx`, `g=u`), séparées par des virgules.
-fn allowed_after(spec: &str, mut allowed: u32) -> Result<u32, Refused<'_>> {
-    let mut end = 0;
+/// Droits laissés après des clauses comme celles de `chmod` (`u+w`, `go-rx`, `g=u`), séparées par des virgules ; `None` si
+/// l'une est invalide. Ajoute à `work` le travail de les lire, jusqu'à l'erreur.
+fn allowed_after(spec: &str, mut allowed: u32, work: &mut u64) -> Option<u32> {
+    let mut read = 0;
+    let mut is_valid = true;
     for clause in spec.split(',') {
-        end += clause.len();
-        let refused = |unread: usize| Refused {
-            clauses: &spec[..end - unread],
-            unread,
-        };
         let (classes, mut rest) = split_classes(clause);
         let mask = class_mask(classes);
-        if rest.is_empty() {
-            return Err(refused(0));
-        }
+        is_valid = !rest.is_empty();
         while let Some(operator) = rest.bytes().next() {
-            if !matches!(operator, b'+' | b'-' | b'=') {
-                return Err(refused(rest.len()));
+            is_valid = matches!(operator, b'+' | b'-' | b'=');
+            if !is_valid {
+                break;
             }
             let (bits, after) = permissions(&rest[1..], allowed);
             rest = after;
@@ -186,11 +166,18 @@ fn allowed_after(spec: &str, mut allowed: u32) -> Result<u32, Refused<'_>> {
                 b'-' => allowed & !value,
                 _ => (allowed & !mask) | value,
             };
+            *work += OPERATOR_COST;
         }
-        // La virgule qui suit.
-        end += 1;
+        read += clause.len() - rest.len();
+        *work += CLAUSE_COST;
+        if !is_valid {
+            // Dans ce qui reste, seule la virgule a été cherchée.
+            *work += 2 * cost::copied(rest.len());
+            break;
+        }
     }
-    Ok(allowed)
+    *work += cost::read(read);
+    is_valid.then_some(allowed)
 }
 
 /// Classes qui commencent une clause, et ce qui les suit.

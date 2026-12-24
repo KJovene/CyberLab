@@ -1,6 +1,6 @@
 //! Motifs de chemins : `*.txt`, `logs/[ab]*`.
 
-use super::pattern::Pattern;
+use super::pattern::{Examination, Pattern};
 use super::pattern_text::PatternText;
 use super::scope::ExpansionScope;
 use crate::limits::{LimitExceeded, cost};
@@ -16,8 +16,9 @@ const NAMES_PER_CHECK: usize = 64;
 
 /// Comparaisons d'un caractère au motif, pour une unité de travail.
 const COMPARISONS_PER_UNIT: u64 = 4;
-/// Travail de préparer un motif, en plus de le lire.
+/// Travail de préparer un motif, puis chacun de ses étages, en plus de les lire.
 const PATTERN_COST: u64 = 45;
+const STAGE_COST: u64 = 9;
 /// Travail de chercher un nœud, en plus de lire son chemin.
 const PATH_COST: u64 = 25;
 /// Travail de noter un chemin trouvé au dernier étage : rien n'y est plus cherché.
@@ -43,11 +44,16 @@ impl Work {
         }
     }
 
-    fn add(&mut self, comparisons: u64) {
-        self.comparisons += comparisons;
+    /// En unités de travail, arrondies au-dessus.
+    fn done(&self) -> u64 {
+        self.comparisons.div_ceil(COMPARISONS_PER_UNIT)
     }
+}
 
-    fn compare(&mut self) -> Result<(), Stop> {
+impl Examination for Work {
+    type Error = Stop;
+
+    fn step(&mut self) -> Result<(), Stop> {
         self.comparisons += 1;
         if self.comparisons > self.allowed {
             return Err(Stop::WorkExhausted);
@@ -55,9 +61,8 @@ impl Work {
         Ok(())
     }
 
-    /// En unités de travail, arrondies au-dessus.
-    fn done(&self) -> u64 {
-        self.comparisons.div_ceil(COMPARISONS_PER_UNIT)
+    fn note(&mut self, comparisons: u64) {
+        self.comparisons += comparisons;
     }
 }
 
@@ -74,8 +79,9 @@ pub(super) fn matching_paths(
     pattern: &PatternText,
     scope: &mut dyn ExpansionScope,
 ) -> Result<Vec<String>, Stop> {
-    scope.charge(PATTERN_COST + pattern.cost_of_compiling())?;
+    scope.charge(PATTERN_COST)?;
     let mut stages = pattern.path_components();
+    scope.charge(stages.len() as u64 * STAGE_COST + cost::searched(pattern.size()))?;
     let is_absolute = pattern.first().is_some_and(|(c, _)| c == '/');
     let start = if is_absolute {
         stages.remove(0);
@@ -95,7 +101,10 @@ pub(super) fn matching_paths(
         let is_last = index == last;
         let mut next = Vec::new();
         if stage.has_wildcard() {
-            let stage = WildcardStage::new(stage, is_last);
+            let mut work = Work::new(scope.work_left());
+            let compiled = WildcardStage::new(stage, is_last, &mut work);
+            scope.charge(work.done())?;
+            let stage = compiled?;
             for directory in &found {
                 let mut work = Work::new(scope.work_left());
                 let searched = stage.search(directory, scope, &mut work, &mut next);
@@ -128,12 +137,12 @@ struct WildcardStage {
 }
 
 impl WildcardStage {
-    fn new(text: &PatternText, is_last: bool) -> Self {
-        Self {
-            pattern: Pattern::compile(text),
+    fn new(text: &PatternText, is_last: bool, work: &mut Work) -> Result<Self, Stop> {
+        Ok(Self {
+            pattern: Pattern::compile(text, work)?,
             accepts_hidden: text.first().is_some_and(|(c, _)| c == '.'),
             is_last,
-        }
+        })
     }
 
     /// Ajoute à `matches` ce qui correspond dans un dossier.
@@ -146,7 +155,7 @@ impl WildcardStage {
     ) -> Result<(), Stop> {
         scope.check_budget()?;
         let length = directory.path.len();
-        work.add((PATH_COST + cost::read(length)) * COMPARISONS_PER_UNIT);
+        work.note((PATH_COST + cost::read(length)) * COMPARISONS_PER_UNIT);
         if !is_directory(&directory.path, scope) {
             return Ok(());
         }
@@ -157,18 +166,17 @@ impl WildcardStage {
                 scope.check_budget()?;
             }
             if name.starts_with('.') && !self.accepts_hidden {
-                work.add(HIDDEN_NAME_COST);
+                work.note(HIDDEN_NAME_COST);
                 continue;
             }
             characters.clear();
             characters.extend(name.chars());
-            work.add(NAME_COST + characters.len() as u64);
-            let mut count = || work.compare();
-            if !self.pattern.matches_within(&characters, &mut count)? {
+            work.note(NAME_COST + characters.len() as u64);
+            if !self.pattern.matches(&characters, work)? {
                 continue;
             }
             let cost = if self.is_last { MATCH_COST } else { PATH_COST };
-            work.add((cost + cost::read(length + name.len())) * COMPARISONS_PER_UNIT);
+            work.note((cost + cost::read(length + name.len())) * COMPARISONS_PER_UNIT);
             let path = format!("{}/{name}", directory.path.trim_end_matches('/'));
             if !self.is_last && !is_directory(&path, scope) {
                 continue;

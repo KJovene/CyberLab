@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use crate::name_set::NameSet;
+
 /// En-têtes HTTP, dans leur ordre d'envoi ; la casse des noms ne compte pas.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Headers {
@@ -7,6 +9,15 @@ pub struct Headers {
 }
 
 impl Headers {
+    /// Des en-têtes placés l'un après l'autre : le dernier d'un même nom l'emporte, à sa place.
+    pub fn of(fields: Vec<(String, String)>) -> Self {
+        let mut known = NameSet::default();
+        let is_last = |(name, _): &(String, String)| known.insert(name.to_ascii_lowercase());
+        let mut fields: Vec<_> = fields.into_iter().rev().filter(is_last).collect();
+        fields.reverse();
+        Self { fields }
+    }
+
     pub fn get(&self, name: &str) -> Option<&str> {
         self.iter()
             .find(|(existing, _)| existing.eq_ignore_ascii_case(name))

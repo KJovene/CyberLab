@@ -1,5 +1,7 @@
 //! Lecture d'une expression de `test`, selon le nombre de ses arguments comme le veut POSIX.
 
+use std::cell::Cell;
+
 use super::operand::{is_binary, is_unary};
 use crate::commands::CommandContext;
 
@@ -13,11 +15,25 @@ pub(super) struct TestError(pub(super) String);
 pub(super) struct Evaluation<'e, 'c> {
     pub(super) context: &'e CommandContext<'c>,
     command: &'static str,
+    /// Travail fait : textes comparés, nombres et chemins lus, en caractères.
+    work: Cell<u64>,
 }
 
 impl<'e, 'c> Evaluation<'e, 'c> {
     pub(super) fn new(command: &'static str, context: &'e CommandContext<'c>) -> Self {
-        Self { context, command }
+        Self {
+            context,
+            command,
+            work: Cell::new(0),
+        }
+    }
+
+    pub(super) fn work(&self) -> u64 {
+        self.work.get()
+    }
+
+    pub(super) fn note(&self, work: u64) {
+        self.work.set(self.work.get() + work);
     }
 
     /// Jusqu'à quatre arguments, le sens dépend de leur nombre ; au-delà, l'expression est lue en entier.

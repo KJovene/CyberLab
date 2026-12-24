@@ -1,4 +1,4 @@
-use super::pattern::Pattern;
+use super::pattern::{Examination, Pattern};
 use super::pattern_text::PatternText;
 use crate::limits::{LimitExceeded, cost};
 use crate::shell::SharedText;
@@ -51,15 +51,24 @@ impl PatternWork {
     pub(super) fn steps(&self) -> u64 {
         self.steps
     }
+}
 
-    /// Compte un pas de plus.
-    fn spend<E: From<LimitExceeded>>(&mut self, checkpoint: &Checkpoint<'_, E>) -> Result<(), E> {
-        self.steps += 1;
-        if self.steps > MAX_STEPS {
+/// Pas d'un motif, comptés pour la ligne.
+struct Steps<'w, 'c, E> {
+    work: &'w mut PatternWork,
+    checkpoint: &'c Checkpoint<'c, E>,
+}
+
+impl<E: From<LimitExceeded>> Examination for Steps<'_, '_, E> {
+    type Error = E;
+
+    fn step(&mut self) -> Result<(), E> {
+        self.work.steps += 1;
+        if self.work.steps > MAX_STEPS {
             return Err(STEP_LIMIT.into());
         }
-        if self.steps.is_multiple_of(STEPS_PER_CHECK) {
-            checkpoint()?;
+        if self.work.steps.is_multiple_of(STEPS_PER_CHECK) {
+            (self.checkpoint)()?;
         }
         Ok(())
     }
@@ -91,9 +100,9 @@ impl Removal {
         if is_value_too_long || pattern.is_longer_than(MAX_VALUE_LENGTH) {
             return Err(VALUE_LIMIT.into());
         }
-        let mut count = || work.spend(checkpoint);
-        let compiled = Pattern::compile_within(pattern, &mut count)?;
-        let rest = self.try_each_position(value, &compiled, &mut count)?;
+        let mut steps = Steps { work, checkpoint };
+        let compiled = Pattern::compile(pattern, &mut steps)?;
+        let rest = self.try_each_position(value, &compiled, &mut steps)?;
         Ok(rest.unwrap_or(value))
     }
 
@@ -132,19 +141,18 @@ impl Removal {
         }
     }
 
-    /// Essaie toutes les coupures de `value`, la plus courte ou la plus longue en premier. `count` est appelé pour
-    /// chaque caractère lu et chaque comparaison.
-    fn try_each_position<'v, E>(
+    /// Essaie toutes les coupures de `value`, la plus courte ou la plus longue en premier.
+    fn try_each_position<'v, E: Examination>(
         self,
         value: &'v str,
         pattern: &Pattern,
-        count: &mut impl FnMut() -> Result<(), E>,
-    ) -> Result<Option<&'v str>, E> {
+        steps: &mut E,
+    ) -> Result<Option<&'v str>, E::Error> {
         let mut characters = Vec::new();
         // Chaque coupure, en caractères et en octets.
         let mut cuts = Vec::new();
         for (index, (position, character)) in value.char_indices().enumerate() {
-            count()?;
+            steps.step()?;
             characters.push(character);
             cuts.push((index, position));
         }
@@ -158,7 +166,7 @@ impl Removal {
                 Self::ShortestPrefix | Self::LongestPrefix => (before, &value[position..]),
                 Self::ShortestSuffix | Self::LongestSuffix => (after, &value[..position]),
             };
-            if pattern.matches_within(tried, count)? {
+            if pattern.matches(tried, steps)? {
                 return Ok(Some(rest));
             }
         }

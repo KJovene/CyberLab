@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
+use std::ops::Bound::{Excluded, Unbounded};
 use std::rc::Rc;
 
-use crate::limits::LimitExceeded;
+use crate::limits::{LimitExceeded, cost};
 use crate::shell::SharedText;
+use crate::text::common_length;
 
 /// Place des variables de tous les shells ouverts l'un dans l'autre, en octets.
 const MAX_SIZE: usize = 16 * 1024 * 1024;
@@ -13,6 +15,8 @@ const SIZE_LIMIT: LimitExceeded =
 const ENTRY_SIZE: usize = 128;
 /// Travail de copier une variable pour un sous-shell, en caractères : son texte est partagé.
 const VARIABLE_COST: u64 = 5;
+/// Octets d'un début commun à deux noms qui se comparent d'un trait.
+const SHORT_BEGINNING: usize = 32;
 
 /// Variables d'un shell.
 ///
@@ -24,6 +28,8 @@ pub struct Environment {
     next_rank: u64,
     /// Place de ce shell et de ceux qui attendent sa fin.
     size: usize,
+    /// Plus long début commun à deux noms, en octets : une recherche le relit à chaque comparaison.
+    common: usize,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -96,6 +102,7 @@ impl Clone for Environment {
             variables,
             next_rank: self.next_rank,
             size: self.size + self.variables.len() * ENTRY_SIZE,
+            common: self.common,
         }
     }
 }
@@ -128,6 +135,7 @@ impl Environment {
         Ok(Self {
             size: self.size + variables.len() * ENTRY_SIZE,
             next_rank: self.next_rank,
+            common: self.common,
             variables,
         })
     }
@@ -136,6 +144,14 @@ impl Environment {
     /// [`LineWork::charge_uncounted`](crate::limits::LineWork::charge_uncounted).
     pub(crate) fn cost_of_copy(&self) -> u64 {
         self.variables.len() as u64 * VARIABLE_COST
+    }
+
+    /// Travail de chercher un nom une fois, en caractères.
+    pub(crate) fn cost_of_search(&self, name: &str) -> u64 {
+        let halvings = self.variables.len().checked_ilog2().unwrap_or(0);
+        // Un nœud de l'arbre est parcouru nom par nom : une moitié de comparaisons de plus.
+        let comparisons = u64::from(halvings * 3 / 2);
+        cost::measured(name.len()) + comparisons * cost::searched(self.common.min(name.len()))
     }
 
     /// Vérifie qu'un sous-shell peut recevoir une copie (`clone`).
@@ -312,6 +328,19 @@ impl Environment {
     /// Ajoute une variable dont le nom n'existe pas encore.
     fn insert(&mut self, name: &str, variable: Variable) {
         self.size += variable.size(name);
+        if name.len() > SHORT_BEGINNING {
+            let before = self
+                .variables
+                .range::<str, _>((Unbounded, Excluded(name)))
+                .next_back();
+            let after = self
+                .variables
+                .range::<str, _>((Excluded(name), Unbounded))
+                .next();
+            for (neighbor, _) in before.into_iter().chain(after) {
+                self.common = self.common.max(common_length(neighbor, name));
+            }
+        }
         self.variables.insert(name.into(), variable);
     }
 

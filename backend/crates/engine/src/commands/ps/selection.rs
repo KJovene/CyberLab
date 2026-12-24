@@ -3,9 +3,9 @@ use std::rc::Rc;
 
 use super::super::options::split_known;
 use super::super::{CommandContext, CommandResult};
-use super::name_set::NameSet;
 use super::table::Format;
 use crate::limits::{Interruption, cost};
+use crate::name_set::NameSet;
 use crate::text::{blank_length, is_number, parse_digits};
 use crate::world::{Process, UserDatabase};
 
@@ -34,9 +34,9 @@ pub(super) struct Selection<'a> {
     has_terminals: bool,
     /// `x` : ceux de l'utilisateur, sans terminal compris.
     has_own: bool,
-    users: NameSet<'a>,
+    users: NameSet<&'a str>,
     pids: BTreeSet<u64>,
-    names: NameSet<'a>,
+    names: NameSet<&'a str>,
     /// Comptes de la machine, lus pour le premier utilisateur de `-u`.
     accounts: Option<Rc<UserDatabase>>,
     /// Propriétaires des processus, cherchés pour le premier utilisateur sans compte.
@@ -249,7 +249,7 @@ fn cost_of_split(value: &str, items: usize, separators: usize) -> u64 {
 }
 
 /// Garde les éléments d'une liste, et rend le travail fait : chacun est lu, puis cherché parmi ceux déjà gardés.
-fn keep<'a>(items: &[&'a str], kept: &mut NameSet<'a>) -> u64 {
+fn keep<'a>(items: &[&'a str], kept: &mut NameSet<&'a str>) -> u64 {
     let before = kept.len();
     for item in items {
         kept.insert(item);

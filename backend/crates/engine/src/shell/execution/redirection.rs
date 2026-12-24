@@ -8,7 +8,7 @@ use crate::shell::expansion::expand_words;
 use crate::shell::stop::Stop;
 use crate::shell::syntax::{Descriptor, Redirect, RedirectKind, Word};
 use crate::text::is_number;
-use crate::vfs::{Author, NodeKind, Vfs, VfsError, WriteMode};
+use crate::vfs::{Author, NodeKind, VfsError, WriteMode};
 
 const NULL_DEVICE: &str = "/dev/null";
 /// Droits d'un fichier créé, avant de retirer l'umask.
@@ -152,9 +152,10 @@ impl CommandScope<'_, '_> {
     }
 
     fn resolve(&mut self, name: &str) -> String {
-        let work = &mut self.line.context.work;
-        work.note_uncounted(cost::path(name));
-        Vfs::resolve(self.shell.directory(), name, self.shell.home())
+        let mut work = 0;
+        let path = self.shell.resolve(name, &mut work);
+        self.line.context.work.note_uncounted(work);
+        path
     }
 
     /// Destination d'un `>` ou d'un `>>` : un fichier, ou l'une des sorties déjà ouvertes.
@@ -240,9 +241,8 @@ impl CommandScope<'_, '_> {
             return Err(refused(name, VfsError::NotFound));
         }
         let context = &mut self.line.context;
-        // Le chemin est simplifié une fois de plus.
-        context.work.note_uncounted(FILE_COST + cost::path(name));
-        let text = self.shell.read_file(name, context.world, context.events);
+        context.work.note_uncounted(FILE_COST);
+        let text = (self.shell).read_file(name, path.clone(), context.world, context.events);
         let text = text.map_err(|error| refused(name, error))?;
         context.work.note_uncounted(cost::copied(text.len()));
         // Le moteur TypeScript relit ensuite la fiche du fichier : ce parcours du chemin compte aussi.

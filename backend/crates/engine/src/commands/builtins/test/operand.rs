@@ -1,7 +1,10 @@
 //! Opérateurs de `test` : ce que vérifie chacun.
 
+use std::cmp::Ordering;
+
 use super::expression::{Evaluation, TestError};
-use crate::text::{compare, is_number, trim, without_leading_zeros};
+use crate::limits::cost;
+use crate::text::{common_length, digits_length, trim, without_leading_zeros};
 use crate::vfs::{NodeInfo, NodeKind};
 
 const SETUID: u32 = 0o4000;
@@ -40,7 +43,7 @@ impl Evaluation<'_, '_> {
             _ => {}
         }
         let who = self.context.credentials();
-        let path = self.context.resolve(operand);
+        let path = self.resolve(operand);
         let files = self.context.files();
         let info = files.stat(&path, who);
         if matches!(operator, "-L" | "-h") {
@@ -80,10 +83,10 @@ impl Evaluation<'_, '_> {
     ) -> Result<bool, TestError> {
         let file = |operand: &str| self.file(operand);
         Ok(match operator {
-            "=" | "==" => compare(left, right).is_eq(),
-            "!=" => compare(left, right).is_ne(),
-            "<" => compare(left, right).is_lt(),
-            ">" => compare(left, right).is_gt(),
+            "=" | "==" => self.is_same(left, right),
+            "!=" => !self.is_same(left, right),
+            "<" => self.compare(left, right).is_lt(),
+            ">" => self.compare(left, right).is_gt(),
             // Comme bash : `-nt` est vrai si le second fichier manque, `-ot` si c'est le premier.
             "-nt" => match (file(left), file(right)) {
                 (Some(left), Some(right)) => left.mtime_ms() > right.mtime_ms(),
@@ -112,12 +115,30 @@ impl Evaluation<'_, '_> {
         })
     }
 
+    fn is_same(&self, left: &str, right: &str) -> bool {
+        left.len() == right.len() && self.compare(left, right).is_eq()
+    }
+
+    /// Ordre de deux textes, celui de leurs octets.
+    fn compare(&self, left: &str, right: &str) -> Ordering {
+        let same = common_length(left, right);
+        self.note(cost::scanned(same));
+        left.as_bytes()[same..].cmp(&right.as_bytes()[same..])
+    }
+
+    fn resolve(&self, operand: &str) -> String {
+        let mut work = 0;
+        let path = self.context.resolve_counting(operand, &mut work);
+        self.note(work);
+        path
+    }
+
     /// Fichier désigné par un opérande, liens suivis ; `None` s'il est introuvable ou inaccessible.
     fn file(&self, operand: &str) -> Option<NodeInfo> {
         if operand.is_empty() {
             return None;
         }
-        let path = self.context.resolve(operand);
+        let path = self.resolve(operand);
         self.context
             .files()
             .stat(&path, self.context.credentials())
@@ -128,12 +149,15 @@ impl Evaluation<'_, '_> {
     fn integer(&self, operand: &str) -> Result<i64, TestError> {
         let text = trim(operand);
         let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-        let value = if is_number(digits) {
+        let length = digits_length(digits);
+        self.note(cost::read(operand.len() - text.len()) + cost::scanned(length));
+        let value = if length > 0 && length == digits.len() {
             let sign = &text[..text.len() - digits.len()];
             // Des zéros sans fin ne se calculent pas ; il reste toujours un chiffre à lire.
-            format!("{sign}0{}", without_leading_zeros(digits))
-                .parse()
-                .ok()
+            let significant = without_leading_zeros(digits);
+            self.note(cost::scanned(length - significant.len()));
+            self.note(cost::measured(significant.len()));
+            format!("{sign}0{significant}").parse().ok()
         } else {
             None
         };

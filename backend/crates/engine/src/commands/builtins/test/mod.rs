@@ -6,7 +6,7 @@ mod operand;
 use expression::{Evaluation, TestError};
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::{Interruption, cost};
+use crate::limits::Interruption;
 
 static TEST_MANUAL: Manual = Manual {
     synopsis: &["test expression"],
@@ -144,7 +144,7 @@ impl Command for Test {
         }
     }
 
-    /// Compté selon l'expression : un seul texte n'est pas lu.
+    /// Compté par l'évaluation : un seul texte n'est pas lu.
     fn cost_of_reading(&self, _bytes: usize) -> u64 {
         0
     }
@@ -162,50 +162,17 @@ impl Command for Test {
                 _ => return Ok(CommandResult::failure("bash: [: missing `]'", 2)),
             };
         }
-        context.charge_uncounted(work_of(arguments))?;
-        Ok(
-            match Evaluation::new(self.name(), context).evaluate(arguments) {
-                Ok(is_true) => CommandResult::failure("", u8::from(!is_true)),
-                Err(TestError(message)) => CommandResult::failure(message, 2),
-            },
-        )
+        context.charge_uncounted(arguments.len() as u64 * WORD_COST)?;
+        let evaluation = Evaluation::new(self.name(), context);
+        let result = evaluation.evaluate(arguments);
+        let work = evaluation.work();
+        context.charge_uncounted(work)?;
+        Ok(match result {
+            Ok(is_true) => CommandResult::failure("", u8::from(!is_true)),
+            Err(TestError(message)) => CommandResult::failure(message, 2),
+        })
     }
 }
 
 /// Travail de reconnaître un mot d'une expression.
 const WORD_COST: u64 = 3;
-
-/// Travail d'évaluer une expression, en caractères : un nombre ou un chemin est lu, deux textes sont comparés.
-fn work_of(arguments: &[String]) -> u64 {
-    let is_operator = |word: &str| word.starts_with('-') && word.len() == 3;
-    let compares_numbers = arguments
-        .iter()
-        .any(|word| is_operator(word) && !matches!(word.as_str(), "-nt" | "-ot" | "-ef"));
-    let read = arguments.iter().map(|word| {
-        if compares_numbers {
-            // Les chiffres sont relus pour calculer le nombre.
-            cost::number(word) * 3 / 2
-        } else {
-            0
-        }
-    });
-    // Un chemin qui n'est cité nulle part est recopié une fois de moins ; un chemin relatif l'est à la suite du dossier.
-    let path = |word: &str| {
-        let joined = if word.starts_with('/') { 0 } else { word.len() };
-        cost::path(word) - cost::measured(word.len()) + cost::copied(joined)
-    };
-    let pairs = arguments.windows(2).map(|words| match words[0].as_str() {
-        "-z" | "-n" | "-a" | "-o" => 0,
-        "-nt" | "-ot" | "-ef" => path(&words[1]),
-        operator if operator.starts_with('-') && operator.len() == 2 => path(&words[1]),
-        _ if matches!(words[1].as_str(), "-nt" | "-ot" | "-ef") => path(&words[0]),
-        _ => 0,
-    });
-    let compared = arguments.windows(3).map(|words| match words[1].as_str() {
-        "=" | "==" | "!=" if words[0].len() != words[2].len() => 0,
-        "=" | "==" | "!=" | "<" | ">" => words[0].len().min(words[2].len()),
-        _ => 0,
-    });
-    let words = arguments.len() as u64 * WORD_COST;
-    words + read.chain(pairs).sum::<u64>() + cost::scanned(compared.sum())
-}

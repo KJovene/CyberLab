@@ -24,8 +24,10 @@ pub(super) struct Writer<'v> {
 /// Travail de trouver une séquence ou une directive, en plus du texte qui la précède.
 const SPECIAL_COST: u64 = 5;
 /// Travail d'écrire une directive, en plus de son argument et de son texte ; de décoder un `%b` ; de garder un message.
-const DIRECTIVE_COST: u64 = 3;
-const DECODED_COST: u64 = 6;
+const DIRECTIVE_COST: u64 = 2;
+/// Caractères d'une directive lus chacun à part, sans sa lettre.
+const SIZES_LENGTH: usize = 8;
+const DECODED_COST: u64 = 5;
 const ERROR_COST: u64 = 20;
 
 impl<'v> Writer<'v> {
@@ -92,7 +94,10 @@ impl<'v> Writer<'v> {
             }
             rest = &rest[1..];
             let (directive, after) = Directive::read(rest);
-            self.work += 2 * cost::checked(rest.len() - after.len());
+            // Une option ou une taille précède la lettre ; ses chiffres sont lus d'un trait.
+            let length = rest.len() - after.len();
+            self.work +=
+                length.saturating_sub(1).min(SIZES_LENGTH) as u64 + 2 * cost::checked(length);
             let Some(directive) = directive else {
                 let wrong: String = rest.chars().take(1).collect();
                 let message = format!("bash: printf: `{wrong}': invalid format character");
@@ -149,16 +154,17 @@ impl<'v> Writer<'v> {
             }
             conversion @ ('d' | 'i' | 'o' | 'u' | 'x' | 'X') => {
                 let read = arguments::integer(argument, !matches!(conversion, 'd' | 'i'));
-                self.work += arguments::cost_of_integer(argument);
+                self.work += read.work;
                 self.work += numbers::cost_of_integer(flags, precision);
                 self.refuse(read.error);
                 numbers::integer(conversion, read.value, flags, width, precision).into()
             }
             conversion => {
-                let (number, error) = arguments::float(argument);
-                self.refuse(error);
+                let read = arguments::float(argument);
+                self.work += read.work;
+                self.refuse(read.error);
+                let number = read.value;
                 self.work += numbers::cost_of_float(conversion, number, precision);
-                self.work += arguments::cost_of_float(argument);
                 // Des décimales sans fin sont écrites une par une.
                 self.work += cost::measured(precision.unwrap_or(0) as usize);
                 numbers::float(conversion, number, flags, width, precision).into()
@@ -191,7 +197,7 @@ impl<'v> Writer<'v> {
     fn next_integer(&mut self) -> i128 {
         let argument = self.next().unwrap_or_default();
         let read = arguments::integer(argument, false);
-        self.work += arguments::cost_of_integer(argument);
+        self.work += read.work;
         self.refuse(read.error);
         read.value
     }

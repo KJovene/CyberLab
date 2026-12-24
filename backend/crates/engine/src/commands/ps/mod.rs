@@ -1,6 +1,5 @@
 //! `ps` : les processus de la machine.
 
-mod name_set;
 mod selection;
 mod table;
 #[cfg(test)]

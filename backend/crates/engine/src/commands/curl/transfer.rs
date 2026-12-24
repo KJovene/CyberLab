@@ -7,15 +7,9 @@ use crate::commands::{CommandContext, CommandResult};
 use crate::limits::cost;
 use crate::services::ConnectError;
 use crate::services::http::{BadUrl, Url, response_head, url_scheme};
-use crate::vfs::path_names;
 use crate::world::{Headers, HttpRequest, HttpResponse};
 
 const MAX_REDIRECTS: u32 = 50;
-/// Travail de décoder un champ d'un formulaire ou des paramètres d'une adresse, puis de le ranger.
-const FIELD_COST: u64 = 11;
-const UNNAMED_COST: u64 = 7;
-const SEPARATOR_COST: u64 = 1;
-const DECODED_COST: u64 = 2;
 const USER_AGENT: &str = "curl/7.88.1";
 
 /// Échange avec un serveur, redirections comprises.
@@ -82,9 +76,10 @@ impl<'a> Transfer<'a> {
     fn follow(&mut self, context: &mut CommandContext<'_>) -> Result<(), TransferError> {
         let mut address = Cow::Borrowed(&*self.options.url);
         for _ in 0..=MAX_REDIRECTS {
-            context.note_uncounted(cost::scanned(address.len()));
-            let url = parse_url(&address, context)?;
-            context.note_uncounted(cost_of_form(query_of(&address, &url)));
+            let mut work = 0;
+            let url = parse_url(&address, &mut work);
+            context.note_uncounted(work);
+            let url = url?;
             let response = self.exchange(&url, context)?;
             let redirection = self.redirection(&response);
             self.show(&response, redirection.is_some());
@@ -106,21 +101,16 @@ impl<'a> Transfer<'a> {
             host: url.host().to_owned(),
             port: url.port(),
         };
-        let host = url.host().len();
-        context.note_uncounted(cost::searched(host + host / 2));
+        context.note_uncounted(2 * cost::scanned(url.host().len()));
         let connection = context
             .connect(url.host(), url.port())
             .map_err(|error| match error {
                 ConnectError::Unresolved => TransferError::Unresolved(url.host().to_owned()),
                 ConnectError::Unreachable | ConnectError::Refused => unreachable(),
             })?;
-        // Chaque en-tête posé est cherché parmi les précédents ; le serveur suit le chemin et lit le formulaire, puis la
-        // requête est comparée à la précédente.
-        let headers = self.options.headers.len() as u64;
-        let sent = headers * headers / 8 + 9 * cost::copied(self.method.len());
-        let followed = cost::path(followed_path(url.path()));
-        let path = followed * 7 / 4 + 5 * cost::measured(url.path().len());
-        context.note_uncounted(sent + path + cost_of_form(&self.body));
+        // La requête est recopiée, puis comparée à la précédente ; la réponse cite parfois le chemin.
+        let copied = 9 * cost::copied(self.method.len()) + 5 * cost::measured(url.path().len());
+        context.note_uncounted(copied);
         let request = HttpRequest::new(self.method, url.path())
             .with_query(url.query().clone())
             .with_headers(self.headers(url))
@@ -132,18 +122,18 @@ impl<'a> Transfer<'a> {
     }
 
     fn headers(&self, url: &Url) -> Headers {
-        let mut headers = Headers::default();
-        headers.set("Host", url.authority());
-        headers.set("User-Agent", USER_AGENT);
-        headers.set("Accept", "*/*");
+        let field = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        let mut fields = vec![
+            field("Host", &url.authority()),
+            field("User-Agent", USER_AGENT),
+            field("Accept", "*/*"),
+        ];
         if !self.body.is_empty() {
-            headers.set("Content-Length", self.body.len().to_string());
-            headers.set("Content-Type", "application/x-www-form-urlencoded");
+            fields.push(field("Content-Length", &self.body.len().to_string()));
+            fields.push(field("Content-Type", "application/x-www-form-urlencoded"));
         }
-        for (name, value) in &self.options.headers {
-            headers.set(name, value);
-        }
-        headers
+        fields.extend_from_slice(&self.options.headers);
+        Headers::of(fields)
     }
 
     /// Adresse à suivre, si la réponse est une redirection et que `-L` est donné.
@@ -196,98 +186,16 @@ impl TransferError {
     }
 }
 
-/// Partie d'un chemin que le serveur suit : il refuse de remonter (`..`).
-fn followed_path(path: &str) -> &str {
-    if path_names(path).all(|name| name != "..") {
-        return path;
-    }
-    let is_climb = |start: &usize| matches!(path.as_bytes().get(start + 3), None | Some(b'/'));
-    let mut climbs = path.match_indices("/..").map(|(start, _)| start);
-    climbs.find(is_climb).map_or("", |start| &path[..start])
-}
-
-/// Paramètres écrits dans l'adresse. Le chemin, qui les précède, n'est pas relu.
-fn query_of<'a>(address: &'a str, url: &Url) -> &'a str {
-    let after_path = address.get(url.path().len()..).unwrap_or(address);
-    after_path.split_once('?').map_or("", |(_, query)| query)
-}
-
-/// Travail de lire un formulaire, ou les paramètres d'une adresse.
-fn cost_of_form(text: &str) -> u64 {
-    let count = |wanted| cost::count(text, wanted);
-    let decoded = if count(b'%') > 0 {
-        cost_of_decoding(text)
-    } else {
-        0
-    };
-    9 * cost::scanned(text.len()) / 2 + cost_of_fields(text) + count(b'+') / 4 + decoded
-}
-
-/// Travail de garder les champs d'un formulaire. Rien n'est gardé d'un champ vide, et peu d'un champ sans nom.
-fn cost_of_fields(text: &str) -> u64 {
-    let (mut cost, mut is_start) = (0, true);
-    for byte in text.bytes() {
-        cost += match (byte, is_start) {
-            (b'&', _) => SEPARATOR_COST,
-            (b'=', true) => UNNAMED_COST,
-            (_, true) => FIELD_COST,
-            _ => 0,
-        };
-        is_start = byte == b'&';
-    }
-    cost
-}
-
-/// Travail de décoder les `%XX`, octet par octet : un champ dont la première est fausse n'est pas décodé.
-fn cost_of_decoding(text: &str) -> u64 {
-    let is_decoded = |field: &&str| {
-        field.split_once('%').is_some_and(|(_, after)| {
-            let digits = after.as_bytes().first_chunk::<2>();
-            digits.is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-        })
-    };
-    let (mut fields, mut length) = (0, 0);
-    for field in text.split('&').filter(is_decoded) {
-        fields += 1;
-        length += field.len();
-    }
-    cost::read(length) / 2 + fields * DECODED_COST
-}
-
-fn parse_url(address: &str, context: &mut CommandContext<'_>) -> Result<Url, TransferError> {
-    let url = match url_scheme(address) {
+/// Ajoute à `work` le travail de lire l'adresse, en caractères.
+fn parse_url(address: &str, work: &mut u64) -> Result<Url, TransferError> {
+    let url = match url_scheme(address, work) {
         Some(scheme) if scheme == "https" => return Err(TransferError::Https),
         Some(scheme) if scheme != "http" => {
             return Err(TransferError::UnsupportedProtocol(scheme));
         }
-        Some(_) => Url::parse(address),
+        Some(_) => Url::parse(address, work),
         // Le protocole n'est cherché qu'une fois.
-        None => Url::parse_rest(address),
+        None => Url::parse_rest(address, work),
     };
-    url.map_err(|BadUrl { read }| {
-        // La machine et le port ont été cherchés plusieurs fois.
-        context.note_uncounted(cost::scanned(read));
-        TransferError::BadUrl
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn un_champ_vide_ne_coute_pas_un_champ() {
-        assert_eq!(cost_of_fields(""), 0);
-        assert_eq!(cost_of_fields("a"), FIELD_COST);
-        assert_eq!(cost_of_fields("&&&&"), 4 * SEPARATOR_COST);
-        assert_eq!(
-            cost_of_fields("a=1&=2&&b"),
-            2 * FIELD_COST + UNNAMED_COST + 3 * SEPARATOR_COST
-        );
-        // Seul un champ dont le premier `%` est juste est décodé.
-        let undecoded = cost_of_decoding("a=%zz&b&%4");
-        let decoded = cost_of_decoding("a=%41&b&%4");
-        assert_eq!(undecoded, 0);
-        assert_eq!(decoded, cost::read(5) / 2 + DECODED_COST);
-    }
+    url.map_err(|BadUrl| TransferError::BadUrl)
 }

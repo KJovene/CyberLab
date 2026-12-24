@@ -4,11 +4,14 @@
 pub(super) struct RangeSet<T> {
     /// Dans l'ordre croissant, sans recouvrement.
     ranges: Vec<(T, T)>,
+    /// Intervalles donnés, avant d'être réunis.
+    given: u64,
 }
 
 impl<T: Copy + Ord> RangeSet<T> {
     /// Un intervalle dont les bornes sont inversées est vide.
     pub(super) fn new(mut ranges: Vec<(T, T)>) -> Self {
+        let given = ranges.len() as u64;
         ranges.retain(|(first, last)| first <= last);
         ranges.sort_unstable();
         ranges.dedup_by(|next, previous| {
@@ -18,7 +21,18 @@ impl<T: Copy + Ord> RangeSet<T> {
             }
             overlaps
         });
-        Self { ranges }
+        Self { ranges, given }
+    }
+
+    /// Comparaisons d'une recherche, au plus.
+    pub(super) fn comparisons(&self) -> u64 {
+        let halvings = self.ranges.len().checked_ilog2();
+        halvings.map_or(0, |halvings| u64::from(halvings) + 1)
+    }
+
+    /// Comparaisons faites pour ranger les intervalles donnés, environ.
+    pub(super) fn cost_of_sorting(&self) -> u64 {
+        self.given * u64::from(self.given.checked_ilog2().unwrap_or(0))
     }
 
     pub(super) fn contains(&self, value: T) -> bool {

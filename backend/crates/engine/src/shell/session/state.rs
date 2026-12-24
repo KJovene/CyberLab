@@ -214,14 +214,19 @@ impl ShellState {
         self.last_status = status;
     }
 
-    /// Lit un fichier désigné comme sur la ligne de commande, avec l'identité du shell, et note la lecture.
+    /// Chemin absolu d'un fichier désigné comme sur la ligne de commande. Ajoute à `work` le travail de le lire.
+    pub(crate) fn resolve(&self, name: &str, work: &mut u64) -> String {
+        Vfs::resolve_counting(self.directory(), name, self.home(), work)
+    }
+
+    /// Lit un fichier avec l'identité du shell, et note la lecture. `name` : tel qu'il est écrit ; `path` : son chemin.
     pub(crate) fn read_file(
         &self,
         name: &str,
+        path: String,
         world: &World,
         events: &mut EventLog,
     ) -> Result<String, VfsError> {
-        let path = Vfs::resolve(self.directory(), name, self.home());
         let who = self.credentials();
         let host = world.host(self.host());
         host.files().check_trailing_slash(name, &path, who)?;

@@ -76,9 +76,6 @@ fn is_verbosity(option: &str) -> bool {
 }
 
 fn parse_ports(spec: Option<impl AsRef<str>>, work: &mut u64) -> Result<PortRanges, CommandResult> {
-    let ranges = spec.and_then(|spec| {
-        *work += PortRanges::cost_of_parsing(spec.as_ref());
-        PortRanges::parse(spec.as_ref())
-    });
+    let ranges = spec.and_then(|spec| PortRanges::parse(spec.as_ref(), work));
     ranges.ok_or_else(|| CommandResult::failure(ILLEGAL_PORTS, 1))
 }

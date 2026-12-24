@@ -335,15 +335,23 @@ impl<'a> CommandContext<'a> {
     }
 
     /// Chemin absolu d'un fichier désigné comme sur la ligne de commande.
-    pub fn resolve(&self, name: &str) -> String {
-        Vfs::resolve(self.shell.directory(), name, self.shell.home())
+    pub fn resolve(&mut self, name: &str) -> String {
+        let mut work = 0;
+        let path = self.resolve_counting(name, &mut work);
+        self.note_uncounted(work);
+        path
+    }
+
+    /// Comme `resolve`, en laissant à l'appelant le soin de compter le travail, ajouté à `work`.
+    pub(super) fn resolve_counting(&self, name: &str, work: &mut u64) -> String {
+        self.shell.resolve(name, work)
     }
 
     /// Lit un fichier désigné comme sur la ligne de commande, avec les droits de l'utilisateur.
     pub fn read_file(&mut self, name: &str) -> Result<String, VfsError> {
+        let path = self.resolve(name);
         let line = &mut self.line;
-        line.work.note_uncounted(cost::path(name));
-        let text = self.shell.read_file(name, line.world, line.events)?;
+        let text = (self.shell).read_file(name, path, line.world, line.events)?;
         line.work
             .note_uncounted(cost::copied(text.len()) + cost::measured(text.len()));
         Ok(text)
@@ -360,7 +368,11 @@ impl<'a> CommandContext<'a> {
         connection: &Connection,
         request: &HttpRequest,
     ) -> Option<HttpResponse> {
-        connection.send_http(request, self.line.world, self.line.events)
+        let line = &mut self.line;
+        let mut work = 0;
+        let response = connection.send_http(request, line.world, line.events, &mut work);
+        line.work.note_uncounted(work);
+        response
     }
 
     /// Propose un flag ; vrai s'il est juste.

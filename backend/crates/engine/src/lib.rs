@@ -10,6 +10,7 @@ pub mod events;
 pub mod game;
 pub mod limits;
 pub mod mission;
+mod name_set;
 pub mod services;
 pub mod shell;
 #[cfg(test)]

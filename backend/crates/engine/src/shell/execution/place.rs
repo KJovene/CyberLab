@@ -144,10 +144,10 @@ impl<'p> Place<'p> {
         }
     }
 
-    /// Message du shell, avec le nom et la ligne du script qui l'affiche, et le travail de les placer.
-    pub(super) fn situate(self, message: &str) -> (Cow<'_, str>, u64) {
-        self.script.map_or((Cow::Borrowed(message), 0), |script| {
-            script.situate(message)
+    /// Message du shell, avec le nom et la ligne du script qui l'affiche. Ajoute à `work` le travail de les placer.
+    pub(super) fn situate<'m>(self, message: &'m str, work: &mut u64) -> Cow<'m, str> {
+        self.script.map_or(Cow::Borrowed(message), |script| {
+            script.situate(message, work)
         })
     }
 

@@ -98,12 +98,7 @@ impl<'a> Line<'a> {
     ) -> Result<Launched, Stop> {
         // Le nom est lu pour chercher le programme, puis recopié dans l'événement et dans le message.
         let copied = 3 * cost::measured(name.len());
-        let followed = if name.contains('/') {
-            cost::path(name)
-        } else {
-            0
-        };
-        self.context.work.note_uncounted(copied + followed);
+        self.context.work.note_uncounted(copied);
         let program = self.find_program(name, call.arguments, shell)?;
         let shown = cut(name, MAX_NAME_LENGTH).unwrap_or(name).to_owned();
         self.context
@@ -188,7 +183,7 @@ impl<'a> Line<'a> {
 
     /// Ce que désigne un nom : une commande, ou le chemin d'un programme ou d'un script.
     fn find_program<'c>(
-        &self,
+        &mut self,
         name: &'c str,
         arguments: &'c [String],
         shell: &ShellState,
@@ -203,7 +198,9 @@ impl<'a> Line<'a> {
         if !name.contains('/') {
             return Ok(Program::Missing(not_found(name)));
         }
-        let path = Vfs::resolve(shell.directory(), name, shell.home());
+        let mut work = 0;
+        let path = shell.resolve(name, &mut work);
+        self.context.work.note_uncounted(work);
         let files = self.context.world.host(shell.host()).files();
         if name.ends_with('/') {
             return Ok(Program::Missing(not_a_program(name, &path, files, shell)));

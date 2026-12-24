@@ -86,10 +86,11 @@ impl Options {
     pub(super) fn cost_of_reading(&self) -> u64 {
         let values = self.data.iter().chain([&self.url]).chain(&self.method);
         let copied = values.map(|value| 2 * cost::measured(value.len()));
-        let headers = self
-            .headers
-            .iter()
-            .map(|(name, value)| HEADER_COST + 2 * cost::copied(name.len() + value.len()));
+        let headers = self.headers.iter().map(|(name, value)| {
+            // Le nom est encore lu pour savoir s'il se répète.
+            let read = 3 * cost::searched(name.len()) / 2;
+            HEADER_COST + read + 2 * cost::copied(name.len() + value.len())
+        });
         copied.chain(headers).sum::<u64>() + cost::searched(2 * self.header_blanks)
     }
 

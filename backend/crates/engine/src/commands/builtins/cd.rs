@@ -1,7 +1,7 @@
 //! `cd` : change de dossier courant.
 
 use crate::commands::{Command, CommandContext, CommandResult, Manual};
-use crate::limits::{Interruption, cost};
+use crate::limits::Interruption;
 use crate::vfs::{NodeKind, VfsError};
 
 static MANUAL: Manual = Manual {
@@ -45,8 +45,8 @@ impl Command for Cd {
         if target.is_empty() {
             return Ok(CommandResult::success(""));
         }
-        context.charge_uncounted(cost::path(&target))?;
-        let (directory, ino) = match find_directory(&target, context) {
+        let path = context.resolve(&target);
+        let (directory, ino) = match find_directory(&target, path, context) {
             Ok(found) => found,
             Err(error) => return Ok(refuse(&format!("{target}: {error}"))),
         };
@@ -86,10 +86,13 @@ fn read_target(context: &CommandContext<'_>) -> Result<(String, bool), CommandRe
     }
 }
 
-/// Chemin et numéro du dossier désigné par `target`, si l'utilisateur peut y entrer.
-fn find_directory(target: &str, context: &CommandContext<'_>) -> Result<(String, u64), VfsError> {
+/// Chemin et numéro du dossier désigné par `target`, si l'utilisateur peut y entrer. `path` : son chemin absolu.
+fn find_directory(
+    target: &str,
+    path: String,
+    context: &CommandContext<'_>,
+) -> Result<(String, u64), VfsError> {
     let (files, who) = (context.files(), context.credentials());
-    let path = context.resolve(target);
     let (path, info) = match files.stat(&path, who) {
         Ok(info) => (path, info),
         // `cd .` dans un dossier déplacé : il existe toujours, ailleurs.

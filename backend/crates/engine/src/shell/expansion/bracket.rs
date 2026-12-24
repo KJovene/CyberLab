@@ -1,3 +1,4 @@
+use super::pattern::Examination;
 use super::range_set::RangeSet;
 use crate::text::is_white_space;
 
@@ -24,10 +25,11 @@ pub(super) struct Bracket {
 }
 
 impl Bracket {
-    pub(super) fn contains(&self, character: char) -> bool {
+    pub(super) fn contains(&self, character: char, examination: &mut impl Examination) -> bool {
         let is_member = if character.is_ascii() {
             self.ascii & bit(character) != 0
         } else {
+            examination.note(self.ranges.comparisons());
             self.has_visible
                 || self.ranges.contains(character)
                 || self.has_white_spaces && is_white_space(character)
@@ -61,6 +63,13 @@ fn ascii_between(first: char, last: char) -> u128 {
     until_last & !(bit(first) - 1)
 }
 
+/// Travail de garder un élément d'un ensemble, de lire l'ensemble et une classe, puis de préparer ses intervalles, en
+/// comparaisons d'un caractère.
+const MEMBER_COST: u64 = 2;
+const BRACKET_COST: u64 = 12;
+const CLASS_COST: u64 = 40;
+const RANGES_COST: u64 = 22;
+
 /// Lit les ensembles d'un motif. Chaque caractère n'est examiné que deux fois, même si aucun `[` n'est fermé.
 pub(super) struct BracketReader<'t> {
     text: &'t [PatternCharacter],
@@ -69,16 +78,15 @@ pub(super) struct BracketReader<'t> {
 }
 
 impl<'t> BracketReader<'t> {
-    /// `count` est appelé pour chaque caractère examiné ; son erreur arrête la lecture.
-    pub(super) fn new<E>(
+    pub(super) fn new<E: Examination>(
         text: &'t [PatternCharacter],
-        count: &mut impl FnMut() -> Result<(), E>,
-    ) -> Result<Self, E> {
+        examination: &mut E,
+    ) -> Result<Self, E::Error> {
         let mut closes_from = vec![false; text.len() + 1];
         let opening = text.iter().position(|character| *character == OPENING);
         let first = opening.unwrap_or(text.len());
         for position in (0..text.len()).rev() {
-            count()?;
+            examination.step()?;
             if position <= first {
                 // Aucun ensemble ne se lit d'ici.
                 continue;
@@ -92,11 +100,12 @@ impl<'t> BracketReader<'t> {
 
     /// Ensemble dont le `[` précède `start`, et position qui le suit ; `None` s'il n'est jamais fermé : ce `[` n'est
     /// alors qu'un caractère.
-    pub(super) fn read<E>(
+    pub(super) fn read<E: Examination>(
         &self,
         start: usize,
-        count: &mut impl FnMut() -> Result<(), E>,
-    ) -> Result<Option<(Bracket, usize)>, E> {
+        examination: &mut E,
+    ) -> Result<Option<(Bracket, usize)>, E::Error> {
+        examination.note(BRACKET_COST);
         let is_negated = matches!(self.text.get(start), Some(('!' | '^', false)));
         let mut position = start + usize::from(is_negated);
         let mut ranges = Vec::new();
@@ -109,7 +118,8 @@ impl<'t> BracketReader<'t> {
         };
         // Un `]` en première position fait partie de l'ensemble.
         while let Some((member, length)) = Member::parse(&self.text[position..]) {
-            count()?;
+            examination.step()?;
+            examination.note(MEMBER_COST);
             position += length;
             // Le plus souvent dès le premier élément : rien n'est alors gardé pour rien.
             if !self.closes_from[position] {
@@ -122,10 +132,16 @@ impl<'t> BracketReader<'t> {
                         ranges.push((first, last));
                     }
                 }
-                Member::Class(class) => bracket.add(class),
+                Member::Class(class) => {
+                    examination.note(CLASS_COST);
+                    bracket.add(class);
+                }
             }
             if self.text.get(position) == Some(&CLOSING) {
-                bracket.ranges = RangeSet::new(ranges);
+                if !ranges.is_empty() {
+                    bracket.ranges = RangeSet::new(ranges);
+                    examination.note(RANGES_COST + bracket.ranges.cost_of_sorting());
+                }
                 return Ok(Some((bracket, position + 1)));
             }
         }

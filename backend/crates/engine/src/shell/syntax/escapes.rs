@@ -1,4 +1,5 @@
 use crate::limits::cost;
+use crate::text::byte_position;
 
 /// Écritures où une barre oblique inverse annonce un caractère spécial, chacune avec ses règles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,10 +15,11 @@ pub(crate) enum EscapeStyle {
 /// Travail de décoder une lettre (`\n`), en dixièmes de caractère comme les suivants.
 const LETTER_TENTHS: u64 = 4;
 /// Travail de recopier un `\` qui n'annonce rien.
-const UNKNOWN_TENTHS: u64 = 6;
+const UNKNOWN_TENTHS: u64 = 7;
 /// Travail d'y chercher en vain les chiffres d'un nombre (`\xg`).
 const NO_DIGIT_TENTHS: u64 = 9;
-/// Travail de chercher la fin d'un long texte ordinaire.
+/// Travail de recopier un octet d'un court texte ordinaire, puis un texte plus long.
+const BYTE_TENTHS: u64 = 2;
 const LONG_TENTHS: u64 = 20;
 
 /// Travail de décoder une séquence de `length` octets, `\` compris, qui n'est pas une lettre.
@@ -25,14 +27,8 @@ fn cost_of_escape(length: usize) -> u64 {
     12 + 3 * (length as u64).saturating_sub(2)
 }
 
-/// Travail de recopier `length` octets de texte ordinaire, en plus de leur lecture.
-fn cost_of_plain(length: usize) -> u64 {
-    let long = if length > SHORT { LONG_TENTHS } else { 0 };
-    long + (7 * length.min(SHORT) as u64 + 3) / 5
-}
-
-/// Un texte ordinaire est souvent court : il n'est recopié d'un bloc qu'après ce nombre d'octets.
-const SHORT: usize = 16;
+/// Un texte ordinaire est souvent court : ses premiers octets sont recopiés un à un.
+const SHORT: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Decoded {
@@ -52,8 +48,7 @@ impl EscapeStyle {
         let mut read = 0;
         while let Some(byte) = bytes.get(read) {
             if *byte != b'\\' {
-                let end = decoded.copy_plain(text, read);
-                tenths += cost_of_plain(end - read);
+                let end = decoded.copy_plain(text, read, &mut tenths);
                 read = end;
                 continue;
             }
@@ -64,7 +59,7 @@ impl EscapeStyle {
                 break;
             }
             if let Some(special) = escaped.and_then(letter) {
-                decoded.short.push(special);
+                decoded.push_byte(special);
                 tenths += LETTER_TENTHS;
                 read += 2;
                 continue;
@@ -81,7 +76,7 @@ impl EscapeStyle {
                 tenths += NO_DIGIT_TENTHS;
             }
             // Rien n'est annoncé : ce qui suit est du texte ordinaire.
-            decoded.short.push(b'\\');
+            decoded.push_byte(b'\\');
             tenths += UNKNOWN_TENTHS;
             read += 1;
         }
@@ -138,41 +133,68 @@ struct Decoding {
     /// Suite de `text`, faite de petits morceaux : le module WebAssembly ajoute un octet deux fois plus vite qu'un
     /// caractère. Ils y sont entiers : c'est toujours de l'UTF-8.
     short: Vec<u8>,
+    /// Le dernier texte ordinaire était long : le suivant l'est sans doute aussi.
+    expects_long: bool,
+    /// Rien n'a été ajouté depuis ce long texte.
+    ends_with_long: bool,
 }
 
 impl Decoding {
     fn push(&mut self, character: char) {
         if character.is_ascii() {
-            self.short.push(character as u8);
+            self.push_byte(character as u8);
         } else {
             let mut bytes = [0; 4];
             let encoded = character.encode_utf8(&mut bytes);
             self.short.extend_from_slice(encoded.as_bytes());
+            self.ends_with_long = false;
         }
     }
 
-    /// Recopie le texte ordinaire qui commence à `start`, et rend la position de sa fin.
-    fn copy_plain(&mut self, text: &str, start: usize) -> usize {
+    fn push_byte(&mut self, byte: u8) {
+        if self.ends_with_long {
+            // Seul entre deux longs textes, il ne vaut pas un petit morceau.
+            self.text.push(char::from(byte));
+            self.ends_with_long = false;
+        } else {
+            self.short.push(byte);
+        }
+    }
+
+    /// Recopie le texte ordinaire qui commence à `start`, et rend la position de sa fin. Ajoute à `tenths` le travail de le
+    /// faire, en plus de le lire.
+    fn copy_plain(&mut self, text: &str, start: usize, tenths: &mut u64) -> usize {
+        let bytes = text.as_bytes();
         let written = self.short.len();
-        for end in start..start + SHORT {
-            match text.as_bytes().get(end) {
-                None | Some(b'\\') => return end,
+        let mut read = start;
+        while !self.expects_long && read < start + SHORT {
+            match bytes.get(read) {
+                None | Some(b'\\') => {
+                    *tenths += (read - start) as u64 * BYTE_TENTHS;
+                    self.ends_with_long = false;
+                    return read;
+                }
                 Some(byte) => self.short.push(*byte),
             }
+            read += 1;
         }
         // Long : recopié d'un bloc.
+        let end = read + byte_position(&bytes[read..], b'\\');
         self.short.truncate(written);
         self.join();
-        let rest = &text[start..];
-        let plain = &rest[..rest.find('\\').unwrap_or(rest.len())];
-        self.text.push_str(plain);
-        start + plain.len()
+        self.text.push_str(&text[start..end]);
+        self.expects_long = end - start >= SHORT;
+        self.ends_with_long = self.expects_long;
+        *tenths += LONG_TENTHS;
+        end
     }
 
     /// Passe les petits morceaux dans `text`.
     fn join(&mut self) {
-        self.text += str::from_utf8(&self.short).unwrap_or_default();
-        self.short.clear();
+        if !self.short.is_empty() {
+            self.text += str::from_utf8(&self.short).unwrap_or_default();
+            self.short.clear();
+        }
     }
 
     fn finish(mut self) -> String {

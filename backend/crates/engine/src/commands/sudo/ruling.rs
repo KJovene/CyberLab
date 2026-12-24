@@ -44,9 +44,8 @@ impl Ruling {
         let name = request.command.first().map_or("", String::as_str);
         // Une commande peut être désignée par le chemin de son fichier.
         let is_path = name.contains('/') && !name.ends_with('/');
-        let followed = if is_path { cost::path(name) } else { 0 };
         // Ce nom est encore examiné et recopié à chaque étape de son lancement.
-        context.charge_uncounted(followed + cost::measured(name.len()))?;
+        context.charge_uncounted(cost::measured(name.len()))?;
         let steps = context.files().steps();
         let argv = argv_of(request, is_path, context);
         context.charge_walk(steps)?;
@@ -110,7 +109,7 @@ impl Ruling {
 }
 
 /// `is_path` : la commande est désignée par un chemin.
-fn argv_of(request: &Request<'_>, is_path: bool, context: &CommandContext<'_>) -> Vec<String> {
+fn argv_of(request: &Request<'_>, is_path: bool, context: &mut CommandContext<'_>) -> Vec<String> {
     if request.shell.is_some() {
         return vec!["bash".to_owned()];
     }

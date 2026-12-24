@@ -1,6 +1,7 @@
 //! `printf` : texte mis en forme selon un modèle.
 
 mod arguments;
+mod decimal;
 mod directive;
 mod numbers;
 mod writer;

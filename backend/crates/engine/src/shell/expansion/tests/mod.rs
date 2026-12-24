@@ -292,13 +292,50 @@ fn pattern(text: &str) -> PatternText {
 }
 
 mod patterns {
+    use std::convert::Infallible;
+
     use super::*;
+    use crate::shell::expansion::pattern::Examination;
+
+    /// Travail signalé en plus des étapes.
+    #[derive(Default)]
+    struct Noted(u64);
+
+    impl Examination for Noted {
+        type Error = Infallible;
+
+        fn step(&mut self) -> Result<(), Infallible> {
+            Ok(())
+        }
+
+        fn note(&mut self, work: u64) {
+            self.0 += work;
+        }
+    }
 
     fn matches(text: &str, candidate: &str) -> bool {
         let characters: Vec<char> = candidate.chars().collect();
-        let mut uncounted = || Ok::<(), LimitExceeded>(());
-        let pattern = Pattern::compile(&pattern(text));
-        pattern.matches_within(&characters, &mut uncounted).unwrap()
+        let Ok(pattern) = Pattern::compile(&pattern(text), &mut Noted::default());
+        let Ok(matches) = pattern.matches(&characters, &mut Noted::default());
+        matches
+    }
+
+    /// Chercher un caractère non ASCII demande une comparaison de plus chaque fois que l'ensemble double.
+    #[test]
+    fn un_grand_ensemble_signale_ses_comparaisons() {
+        let comparisons = |count: usize, candidate: char| {
+            let members: String = ('\u{100}'..).step_by(2).take(count).collect();
+            let set = pattern(&format!("[{members}]"));
+            let Ok(set) = Pattern::compile(&set, &mut Noted::default());
+            let mut noted = Noted::default();
+            let Ok(_) = set.matches(&[candidate], &mut noted);
+            noted.0
+        };
+        assert_eq!(
+            [1, 2, 1024].map(|count| comparisons(count, 'é')),
+            [1, 2, 11]
+        );
+        assert_eq!(comparisons(1024, 'e'), 0);
     }
 
     #[test]

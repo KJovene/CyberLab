@@ -347,7 +347,9 @@ pub(super) fn check_stopper(words: &[String], place: Place<'_>) -> Result<(), St
     };
     let message =
         format!("(CyberLab) « {stopper} » n'est pas simulé dans un script : le script s'arrête.");
-    Err(Stop::ScriptStopped(place.situate(&message).0.into_owned()))
+    Err(Stop::ScriptStopped(
+        place.situate(&message, &mut 0).into_owned(),
+    ))
 }
 
 /// Erreur de syntaxe précédée du nom du script et de sa ligne, avec le texte de cette ligne si bash le montre.

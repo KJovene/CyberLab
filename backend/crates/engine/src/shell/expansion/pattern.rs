@@ -1,5 +1,3 @@
-use std::convert::Infallible;
-
 use super::bracket::{Bracket, BracketReader, PatternCharacter};
 use super::pattern_text::PatternText;
 
@@ -19,28 +17,38 @@ enum Element {
     OneOf(Bracket),
 }
 
-impl Pattern {
-    pub(crate) fn compile(text: &PatternText) -> Self {
-        let Ok(pattern) = Self::compile_within(text, &mut uncounted);
-        pattern
-    }
+/// Ce qui compte les examens d'un motif, et peut les arrêter.
+pub(super) trait Examination {
+    type Error;
 
-    /// Comme `compile`, en appelant `count` à chaque caractère examiné ; son erreur arrête tout.
-    pub(super) fn compile_within<E>(
+    /// Appelé à chaque caractère examiné et avant chaque comparaison, comme la référence les compte.
+    fn step(&mut self) -> Result<(), Self::Error>;
+
+    /// Note un travail que la référence ne compte pas, en comparaisons d'un caractère.
+    fn note(&mut self, _comparisons: u64) {}
+}
+
+/// Travail de relire un caractère du motif, puis d'en garder un élément, en comparaisons d'un caractère.
+const READ_COST: u64 = 1;
+const ELEMENT_COST: u64 = 3;
+
+impl Pattern {
+    pub(super) fn compile<E: Examination>(
         text: &PatternText,
-        count: &mut impl FnMut() -> Result<(), E>,
-    ) -> Result<Self, E> {
+        examination: &mut E,
+    ) -> Result<Self, E::Error> {
         let mut characters: Vec<PatternCharacter> = Vec::with_capacity(text.size());
         characters.extend(text.characters());
-        let brackets = BracketReader::new(&characters, count)?;
-        let mut elements = Vec::new();
+        examination.note(characters.len() as u64 * READ_COST);
+        let brackets = BracketReader::new(&characters, examination)?;
+        let mut elements = Vec::with_capacity(characters.len());
         let mut position = 0;
         while let Some(&(character, is_protected)) = characters.get(position) {
             position += 1;
             let element = match character {
                 '*' if !is_protected => Element::AnyText,
                 '?' if !is_protected => Element::AnyCharacter,
-                '[' if !is_protected => match brackets.read(position, count)? {
+                '[' if !is_protected => match brackets.read(position, examination)? {
                     Some((bracket, next)) => {
                         position = next;
                         Element::OneOf(bracket)
@@ -51,32 +59,33 @@ impl Pattern {
             };
             // Plusieurs `*` de suite valent une seule.
             if element != Element::AnyText || elements.last() != Some(&Element::AnyText) {
+                examination.note(ELEMENT_COST);
                 elements.push(element);
             }
         }
         Ok(Self { elements })
     }
 
-    /// Vrai si le motif correspond à tout `text`. `count` est appelé avant chaque comparaison ; son erreur arrête tout.
+    /// Vrai si le motif correspond à tout `text`.
     ///
     /// Après un échec, seule la dernière `*` rencontrée est allongée : aucune explosion possible.
-    pub(super) fn matches_within<E>(
+    pub(super) fn matches<E: Examination>(
         &self,
         text: &[char],
-        count: &mut impl FnMut() -> Result<(), E>,
-    ) -> Result<bool, E> {
+        examination: &mut E,
+    ) -> Result<bool, E::Error> {
         let mut element = 0;
         let mut position = 0;
         // Élément qui suit la dernière `*`, et fin du texte qu'elle couvre.
         let mut retry = None;
         while let Some(&character) = text.get(position) {
-            count()?;
+            examination.step()?;
             match self.elements.get(element) {
                 Some(Element::AnyText) => {
                     element += 1;
                     retry = Some((element, position));
                 }
-                Some(other) if other.accepts(character) => {
+                Some(other) if other.accepts(character, examination) => {
                     element += 1;
                     position += 1;
                 }
@@ -95,17 +104,12 @@ impl Pattern {
     }
 }
 
-/// Compteur d'un motif dont le travail n'est pas limité ici.
-fn uncounted() -> Result<(), Infallible> {
-    Ok(())
-}
-
 impl Element {
-    fn accepts(&self, character: char) -> bool {
+    fn accepts(&self, character: char, examination: &mut impl Examination) -> bool {
         match self {
             Self::AnyText | Self::AnyCharacter => true,
             Self::Character(expected) => *expected == character,
-            Self::OneOf(bracket) => bracket.contains(character),
+            Self::OneOf(bracket) => bracket.contains(character, examination),
         }
     }
 }

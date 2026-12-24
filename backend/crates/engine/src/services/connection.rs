@@ -43,15 +43,19 @@ impl Connection {
         Ok(Self { host, service })
     }
 
-    /// Envoie une requête HTTP et note l'échange ; `None` si le service ne parle pas HTTP.
+    /// Envoie une requête HTTP et note l'échange ; `None` si le service ne parle pas HTTP. Ajoute à `work` le travail du
+    /// service, en caractères.
     pub fn send_http(
         &self,
         request: &HttpRequest,
         world: &mut World,
         events: &mut EventLog,
+        work: &mut u64,
     ) -> Option<HttpResponse> {
         let mut context = ServiceContext::new(world, events, self.host);
-        let response = self.service.handle_http(request, &mut context)?;
+        let response = self.service.handle_http(request, &mut context);
+        *work += context.work();
+        let response = response?;
         let exchange = GameEvent::HttpRequest {
             host: context.host().ip().to_owned(),
             port: self.service.port(),

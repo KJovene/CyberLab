@@ -21,7 +21,6 @@ pub(super) fn find_in_path(
     context: &mut CommandContext<'_>,
 ) -> Result<Option<Vec<String>>, Interruption> {
     if name.contains('/') {
-        context.charge_uncounted(cost::path(name))?;
         let path = context.resolve(name);
         let (directory, base) = path.rsplit_once('/').unwrap_or_default();
         let directory = if directory.is_empty() { "/" } else { directory };
@@ -44,7 +43,8 @@ pub(super) fn find_in_path(
         if !context.spend_work(1) {
             return Ok(None);
         }
-        let work = DIRECTORY_COST + cost::path(written) + 2 * cost::copied(name.len());
+        let copied = 3 * cost::measured(written.len()) + 2 * cost::copied(name.len());
+        let work = DIRECTORY_COST + copied;
         context.charge_uncounted(work)?;
         let directory = match written.trim_end_matches('/') {
             _ if written.is_empty() => ".",

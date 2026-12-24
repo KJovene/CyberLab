@@ -28,10 +28,10 @@ pub(super) struct CommandScope<'c, 'l> {
 }
 
 /// Travail d'affecter une variable, en caractères ; en plus, de l'exporter le temps d'une commande et de la remettre.
-const ASSIGNMENT_COST: u64 = 32;
-const SAVING_COST: u64 = 18;
+const ASSIGNMENT_COST: u64 = 12;
+const SAVING_COST: u64 = 3;
 /// Travail de mettre de côté une variable, puis de la remettre.
-const SAVED_COST: u64 = 60;
+const SAVED_COST: u64 = 94;
 
 /// Variables à remettre après une commande précédée d'affectations.
 #[derive(Default)]

@@ -200,14 +200,9 @@ impl Line<'_> {
         if self.loses(destination) {
             return Ok(());
         }
-        let (situated, work) = place.situate(message);
-        let work = work + cost::measured(message.len());
+        let mut work = cost::measured(message.len());
+        let situated = place.situate(message, &mut work);
         self.context.work.note_uncounted(work);
-        if let Cow::Owned(situated) = &situated {
-            // Chaque début de ligne remplacé coûte plus que sa copie.
-            let added = situated.len().saturating_sub(message.len());
-            self.context.work.note_uncounted(cost::searched(added) * 2);
-        }
         self.write_message(&situated, destination)
     }
 

@@ -73,9 +73,12 @@ impl Command for Export {
                 ));
                 continue;
             }
+            // Une recherche pour l'exporter, une autre pour lui donner sa valeur.
+            let mut work = context.environment().cost_of_search(name);
             if !assignment.is_empty() {
-                context.charge_uncounted(VALUE_COST + cost::measured(assignment.len()))?;
+                work += work + VALUE_COST + cost::measured(assignment.len());
             }
+            context.charge_uncounted(work)?;
             let environment = context.environment_mut()?;
             if let Some(value) = assignment.strip_prefix('=') {
                 environment.set(name, value)?;

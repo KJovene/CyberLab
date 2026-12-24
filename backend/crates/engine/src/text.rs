@@ -115,38 +115,29 @@ pub(crate) fn digits_length(text: &str) -> usize {
     leading(text, are_digits, |byte| byte.is_ascii_digit())
 }
 
-/// Octets du début de `text` qui sont des chiffres, des virgules ou des tirets.
-pub(crate) fn port_list_length(text: &str) -> usize {
-    // De `,` à `9` : ces deux sommes ne passent dans le bit de poids fort qu'à partir de `,` et qu'après `9`. Entre les
-    // deux, seuls `.` et `/` sont à écarter : ils ne diffèrent de `.` que par leur dernier bit.
-    let are_parts = |bytes: u64| {
-        let low = bytes & each(0x7f);
-        let is_between = (low + each(0x80 - b',')) & !(low + each(0x7f - b'9')) & !bytes;
-        let is_other = ((low ^ each(b'.')) & each(0x7e)) + each(0x7f);
-        is_between & is_other & each(0x80) == each(0x80)
-    };
-    let is_part = |byte: u8| byte.is_ascii_digit() || matches!(byte, b',' | b'-');
-    leading(text, are_parts, is_part)
-}
-
 /// Vrai pour un texte fait de chiffres de 0 à 7, vide compris.
 pub(crate) fn is_octal(text: &str) -> bool {
     let are_octal = |bytes: u64| bytes & each(0xf8) == each(b'0');
     leading(text, are_octal, |byte| matches!(byte, b'0'..=b'7')) == text.len()
 }
 
-/// Ordre de deux textes, celui de leurs octets, comparés huit à la fois : un à un, deux textes démesurés demanderaient
-/// cinq fois plus de temps.
+/// Ordre de deux textes, celui de leurs octets.
 pub(crate) fn compare(left: &str, right: &str) -> Ordering {
-    let (left_chunks, _) = left.as_bytes().as_chunks::<8>();
-    let (right_chunks, _) = right.as_bytes().as_chunks::<8>();
-    let mut chunks = left_chunks.iter().zip(right_chunks);
+    let same = common_length(left, right);
+    left.as_bytes()[same..].cmp(&right.as_bytes()[same..])
+}
+
+/// Octets communs au début de deux textes, comparés huit à la fois : un à un, deux textes démesurés demanderaient cinq
+/// fois plus de temps. Les derniers, moins de huit, peuvent être oubliés.
+pub(crate) fn common_length(left: &str, right: &str) -> usize {
+    let (left, _) = left.as_bytes().as_chunks::<8>();
+    let (right, _) = right.as_bytes().as_chunks::<8>();
+    let shortest = left.len().min(right.len());
+    let mut chunks = left.iter().zip(right);
     let is_different = |(left, right): (&[u8; 8], &[u8; 8])| {
         u64::from_ne_bytes(*left) != u64::from_ne_bytes(*right)
     };
-    let shortest = left_chunks.len().min(right_chunks.len());
-    let same = 8 * chunks.position(is_different).unwrap_or(shortest);
-    left.as_bytes()[same..].cmp(&right.as_bytes()[same..])
+    8 * chunks.position(is_different).unwrap_or(shortest)
 }
 
 /// Octets du début de `text` que `is_wanted` accepte, examinés huit à la fois par `are_wanted` : un à un, un nombre
@@ -159,6 +150,43 @@ fn leading(text: &str, are_wanted: impl Fn(u64) -> bool, is_wanted: impl Fn(u8) 
     let rest = &text.as_bytes()[start..];
     let end = rest.iter().position(|byte| !is_wanted(*byte));
     start + end.unwrap_or(rest.len())
+}
+
+/// Position du premier octet ASCII `wanted`, ou la fin, cherché huit octets à la fois : dans de courts morceaux, plus vite
+/// que les recherches de la bibliothèque.
+#[inline]
+pub(crate) fn byte_position(bytes: &[u8], wanted: u8) -> usize {
+    let mut start = 0;
+    while let Some(chunk) = bytes[start..].first_chunk::<8>() {
+        let marks = marks(*chunk, wanted);
+        if marks != 0 {
+            return start + marks.trailing_zeros() as usize / 8;
+        }
+        start += 8;
+    }
+    let last = bytes[start..].iter().position(|byte| *byte == wanted);
+    last.map_or(bytes.len(), |last| start + last)
+}
+
+/// Position du dernier octet ASCII `wanted`, cherché de la même façon.
+pub(crate) fn last_byte_position(bytes: &[u8], wanted: u8) -> Option<usize> {
+    let mut end = bytes.len();
+    while let Some(chunk) = bytes[..end].last_chunk::<8>() {
+        let marks = marks(*chunk, wanted);
+        if marks != 0 {
+            return Some(end - 1 - marks.leading_zeros() as usize / 8);
+        }
+        end -= 8;
+    }
+    bytes[..end].iter().rposition(|byte| *byte == wanted)
+}
+
+/// Le bit de poids fort de chaque octet égal à `wanted`, le premier du texte étant celui de poids faible.
+pub(crate) fn marks(chunk: [u8; 8], wanted: u8) -> u64 {
+    const LOW: u64 = u64::from_le_bytes([0x7f; 8]);
+    // Un octet égal à `wanted` devient nul ; ceux-là seuls gardent leur bit de poids fort à zéro.
+    let different = u64::from_le_bytes(chunk) ^ u64::from_le_bytes([wanted; 8]);
+    !(((different & LOW) + LOW) | different | LOW)
 }
 
 /// Huit fois le même octet.
@@ -217,6 +245,42 @@ pub(crate) fn cut(text: &str, length: u64) -> Option<&str> {
 /// Octets que [`cut`] lit d'un coup.
 const BLOCK: usize = 4096;
 
+/// Arrêts de [`next_line`] pour une unité de travail.
+pub(crate) const STOPS_PER_UNIT: u64 = 5;
+
+/// Début de la ligne qui suit celle où est `start`. U+2028 et U+2029 finissent aussi une ligne. Ajoute à `stops` les arrêts
+/// de la recherche, sur une fin de ligne ou sur un caractère qui y ressemble (`€`).
+pub(crate) fn next_line(text: &str, start: usize, stops: &mut u64) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut start = start;
+    loop {
+        let end = bytes[start..]
+            .iter()
+            .position(|byte| LINE_ENDS[usize::from(*byte)])?;
+        let end = start + end;
+        *stops += 1;
+        if bytes[end] != WIDE {
+            return Some(end + 1);
+        }
+        start = end + 3;
+        if bytes[end + 1] == 0x80 && matches!(bytes[end + 2], 0xa8 | 0xa9) {
+            return Some(start);
+        }
+    }
+}
+
+/// Premier des trois octets de U+2028, de U+2029 et de `€`.
+const WIDE: u8 = 0xe2;
+
+/// Octets qui finissent une ligne, ou commencent un caractère qui peut le faire.
+const LINE_ENDS: [bool; 256] = {
+    let mut ends = [false; 256];
+    ends[b'\n' as usize] = true;
+    ends[b'\r' as usize] = true;
+    ends[WIDE as usize] = true;
+    ends
+};
+
 /// Longueur en unités UTF-16, celle que mesure JavaScript : un emoji en compte deux.
 pub fn utf16_length(text: &str) -> usize {
     text.encode_utf16().count()
@@ -240,16 +304,17 @@ mod tests {
     }
 
     #[test]
-    fn une_liste_de_ports_se_lit_huit_octets_a_la_fois_comme_un_a_un() {
-        for other in (0..=0x7f)
-            .map(char::from)
-            .chain(['é', '\u{ff}', '\u{2f2f}'])
-        {
-            let is_part = other.is_ascii_digit() || ",-".contains(other);
-            for before in 0..10 {
-                let text = format!("{}{other}22,80-90,", &"22,80-90,"[..before.min(9)]);
-                let expected = if is_part { text.len() } else { before.min(9) };
-                assert_eq!(port_list_length(&text), expected, "{text}");
+    fn un_octet_se_trouve_huit_a_la_fois_comme_un_a_un() {
+        let text = "/a//é/.0/\u{80}/\u{af}\u{2f2f}//////////x/abcdefghijklmnopqrstuvwxyz";
+        for start in 0..text.len() {
+            for end in start..=text.len() {
+                let bytes = &text.as_bytes()[start..end];
+                for wanted in *b"/xz\\" {
+                    let first = bytes.iter().position(|byte| *byte == wanted);
+                    let last = bytes.iter().rposition(|byte| *byte == wanted);
+                    assert_eq!(byte_position(bytes, wanted), first.unwrap_or(bytes.len()));
+                    assert_eq!(last_byte_position(bytes, wanted), last);
+                }
             }
         }
     }
@@ -270,6 +335,9 @@ mod tests {
         ];
         for left in texts {
             for right in texts {
+                let pairs = left.bytes().zip(right.bytes());
+                let same = pairs.take_while(|(left, right)| left == right).count();
+                assert_eq!(common_length(left, right), same / 8 * 8, "{left} {right}");
                 assert_eq!(compare(left, right), left.cmp(right), "{left} {right}");
             }
         }

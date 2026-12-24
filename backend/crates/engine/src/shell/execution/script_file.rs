@@ -2,7 +2,7 @@ use std::fmt;
 
 use super::line::Line;
 use crate::events::GameEvent;
-use crate::limits::{CHARACTERS_PER_UNIT, LimitExceeded, cost};
+use crate::limits::{CHARACTERS_PER_UNIT, LimitExceeded};
 use crate::shell::reading_work::{ReadingWork, cost_of_text};
 use crate::shell::session::ShellState;
 use crate::shell::stop::Stop;
@@ -108,8 +108,9 @@ impl Line<'_> {
         is_executed: bool,
         shell: &ShellState,
     ) -> Result<Result<ScriptFile, Unreadable>, Stop> {
-        self.context.work.note_uncounted(cost::path(name));
-        let path = Vfs::resolve(shell.directory(), name, shell.home());
+        let mut work = 0;
+        let path = shell.resolve(name, &mut work);
+        self.context.work.note_uncounted(work);
         let host = self.context.world.host(shell.host());
         let text = match read(host.files(), name, &path, is_executed, shell) {
             Ok(text) => text,

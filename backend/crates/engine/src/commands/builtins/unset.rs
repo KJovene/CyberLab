@@ -46,6 +46,8 @@ impl Command for Unset {
         context.charge_uncounted(work.sum())?;
         for name in names {
             if is_name(name) {
+                let search = context.environment().cost_of_search(name);
+                context.charge_uncounted(search)?;
                 context.environment_mut()?.unset(name);
             } else {
                 errors.push(format!("bash: unset: `{name}': not a valid identifier"));

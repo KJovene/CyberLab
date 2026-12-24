@@ -26,6 +26,7 @@ pub struct ServiceContext<'a> {
     world: &'a mut World,
     events: &'a mut EventLog,
     host: HostId,
+    work: u64,
 }
 
 impl<'a> ServiceContext<'a> {
@@ -35,7 +36,17 @@ impl<'a> ServiceContext<'a> {
             world,
             events,
             host,
+            work: 0,
         }
+    }
+
+    /// Note un travail fait sur un texte choisi par le joueur, en caractères : la ligne le compte ensuite.
+    pub(crate) fn note_work(&mut self, characters: u64) {
+        self.work += characters;
+    }
+
+    pub(crate) fn work(&self) -> u64 {
+        self.work
     }
 
     /// Machine qui héberge le service.

@@ -42,7 +42,12 @@ impl Vfs {
 
     /// Chemin absolu et simplifié (`.`, `..`, `~`) d'un chemin écrit depuis le dossier `cwd`.
     pub fn resolve(cwd: &str, path: &str, home: &str) -> String {
-        path::resolve(cwd, path, home)
+        Self::resolve_counting(cwd, path, home, &mut 0)
+    }
+
+    /// Le même, en ajoutant à `work` le travail de le lire, en caractères.
+    pub(crate) fn resolve_counting(cwd: &str, path: &str, home: &str, work: &mut u64) -> String {
+        path::resolve(cwd, path, home, work)
     }
 
     /// Contenu d'un fichier, liens suivis.
