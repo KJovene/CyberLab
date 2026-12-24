@@ -76,14 +76,13 @@ synchrone.
   un mot de passe : ne l'affiche pas, et envoie-la même vide. `history()` et `transcript()` ne la contiennent jamais ;
   le journal, si.
 - **Ctrl+C** : `interrupt()` renvoie le code 130 s'il a arrêté un programme. Sinon, le code est 0 et rien n'est noté.
-- **Ligne trop longue** : au bout de 3 secondes, `execute` l'annule et la partie est celle d'avant. Il n'y a rien à
-  sauvegarder.
 - **Scripts** : `writeFile` et `scriptFile` visent `~/scripts` du joueur, même depuis un shell root.
 - **Mémoire** : une partie reste dans la mémoire du module jusqu'à `free()`. Appelle-la quand la mission se ferme.
 - **Erreurs** : `create` et `restore` lèvent une `Error` avec un message en français (mission inconnue, date ou journal
   illisible).
 - **Ligne trop longue** : `execute` l'annule au bout de 3 secondes. Sa sortie n'est qu'un message d'erreur, et la partie
-  (`actions()`, `transcript()`, `state()`, `prompt()`) est celle d'avant. `restore` n'a pas cette limite.
+  (`actions()`, `transcript()`, `state()`, `prompt()`) est celle d'avant : il n'y a rien à sauvegarder. `restore` n'a pas
+  cette limite.
 - **Arrêt du moteur** : toute exception d'une autre méthode. Plus aucune partie ne répond : appelle
   `__wbg_reset_state()`, qui repart d'une instance neuve sans rien télécharger, puis `GameSession.restore` avec le
   dernier journal connu. Oublie simplement l'ancienne partie : toutes ses méthodes lèvent une exception, `free()`
@@ -96,7 +95,7 @@ synchrone.
 Tout ce que l'interface échange avec le serveur ou avec le module est typé dans `../frontend/src/domain/generated/`. Un
 type Rust concerné porte `derive(ts_rs::TS)`, derrière la fonctionnalité `typescript`, absente des vraies compilations.
 Un nouveau type qu'aucun autre ne cite s'ajoute dans `crates/api/src/typescript.rs`, qui écrit aussi `constants.ts` :
-les valeurs que l'interface partage avec Rust (longueur d'une ligne, en-tête du joueur).
+les valeurs que l'interface partage avec Rust (longueur d'une ligne, code de Ctrl+C, en-tête du joueur).
 
 ## Où trouver quoi dans le serveur
 

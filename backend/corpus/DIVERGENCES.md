@@ -17,7 +17,7 @@ Aucun scénario de l'étape 1 n'en dépend : tous ses fichiers doivent être rep
 
 | Sujet | Moteur TypeScript | Raison de l'absence |
 |---|---|---|
-| Option courte de `curl` qui est un emoji (`curl -🔑 …`) | le message cite la moitié de l'emoji (substitut UTF-16 isolé) | texte invalide, impossible à représenter dans une chaîne Rust |
+| Message qui cite un seul caractère, quand c'est un emoji : option courte (`curl -🔑`, `ps -🔑`, `sudo -🔑`, `type -🔑`), `printf '%🔑'`, `umask 🔑` | le message cite la moitié de l'emoji (substitut UTF-16 isolé) | texte invalide, impossible à représenter dans une chaîne Rust |
 
 ### Accidents de JavaScript, à ne pas reproduire
 
@@ -52,11 +52,10 @@ Aucune n'apparaît dans le corpus de l'étape 1, reproduit sans exception.
 | Longueur d'un script (100 000) et de ses lignes (4 096), travail de sa lecture et du test des fichiers surveillés, longueur et travail d'un calcul `$((…))` | en unités UTF-16 | en caractères | un emoji est un seul caractère ; sans effet sans emoji |
 | Travail d'un motif `${X#…}` ou `${X%…}` | comparaisons seulement | comparaisons, et caractères lus dans la valeur et le motif | le compte suit le travail réel ; la ligne s'arrête un peu plus tôt, seulement près de la limite de 16 777 216 |
 | Numéro de descripteur démesuré cité dans une erreur (`echo > 99999999999999999999999>`) | `1e+23>` | `18446744073709551615>` | écriture des nombres propre à JavaScript |
-| Classe dont le nom est une méthode de JavaScript (`[[:constructor:]]`) | acceptée, correspond à tout ; erreur interne pour `[[:valueOf:]]` | classe inconnue | défaut du moteur TypeScript |
 | Script : nom de boucle invalide qui contient « near unexpected token » | la ligne fautive est aussi affichée | seul le message est affiché | bash ne montre la ligne que pour un jeton inattendu |
 | Variables qui occupent plus de 16 Mio (noms et valeurs en octets, plus 128 octets par variable ; celles des shells qui attendent la fin d'un sous-shell comptent aussi), surtout par `X+=…` répété : une affectation seule reste bornée à 1 Mio | acceptées, sans limite | la ligne s'arrête : « nombre d'octets occupés par les variables limité à 16777216 » | sans borne, une boucle remplirait la mémoire du navigateur ; `X+=$Y` échappait à la borne de 1 Mio d'un développement |
 | Nom de commande de plus de 4 096 caractères (`$X` d'une variable démesurée) | gardé entier dans l'événement `command_run` | coupé à 4 096 caractères dans l'événement | le journal garde des milliers de noms ; aucun chemin n'est plus long |
-| Script donné par `bash -c` ou lu sur l'entrée standard, de plus de 100 000 caractères | accepté jusqu'à 1 Mio | « bash: -c: (CyberLab) script trop long (100000 caractères au plus) », ou « bash: entrée standard: … », code 126 | même limite que pour un fichier : à 1 Mio, huit niveaux imbriqués occupaient des centaines de mégaoctets et bloquaient la page |
+| Script donné par `bash -c` ou lu sur l'entrée standard, de plus de 100 000 caractères | accepté jusqu'à 1 Mio si aucune ligne ne dépasse 4 096 caractères ; sinon « ligne limitée à 4096 caractères » | « bash: -c: (CyberLab) script trop long (100000 caractères au plus) », ou « bash: entrée standard: … », code 126 | même limite que pour un fichier : à 1 Mio, huit niveaux imbriqués occupaient des centaines de mégaoctets et bloquaient la page |
 | Scripts très denses relus en boucle : jetons, mots et texte parcouru (même refusé, trop long ou binaire), au-delà de 4 194 304 unités pour une ligne tapée | acceptés : jusqu'à 30 secondes | la ligne s'arrête : « travail de lecture des scripts d'une ligne limité à 4194304 » | moins de 3 secondes, au navigateur comme sur le serveur ; un script ordinaire atteint d'abord une limite de la référence |
 | Script nommé d'après un message du jeu (`bash -c 'foo' '(CyberLab) z'`) | le début « nom: line 1: » est écrit deux fois | une fois | seul un message du jeu reçoit ce début à part ; le nom du script n'en est pas un |
 | Nom de script de plus de 4 096 caractères (`bash -c … "$X"`) | gardé entier dans ses messages | coupé à 4 096 caractères | dix mille messages peuvent le répéter |

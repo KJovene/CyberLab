@@ -14,7 +14,8 @@ marge du premier a beaucoup diminué.
 Comme à l'étape 1, le premier point d'arrêt est jugé sur le temps du moteur. Trois réserves :
 
 - **La première commande coûte 33,9 ms au moteur, contre 9,7 ms à l'étape 1** sur la même machine. La même commande refaite prend 1,3 ms :
-  presque tout ce temps est la compilation des fonctions du shell par le navigateur, à leur premier appel.
+  presque tout ce temps est très probablement la compilation des fonctions du shell par le navigateur, à leur premier
+  appel. Vérifié dans Node seulement.
 - **Affichage compris, trois commandes simples dépassent 50 ms** : la première (88,6 ms), le premier `curl` (51,4 ms) et la commande 201 (99,8 ms).
   L'application actuelle met plus longtemps dans les trois cas (99,5, 56,1 et 133 ms).
 - **Le module sera plus lourd que le moteur actuel** : environ 1,15 Mo prévu, contre 0,29 Mo pour tout le moteur TypeScript (gzip).
@@ -28,7 +29,7 @@ n'ont pas changé, sauf un point : l'interface relit maintenant aussi l'historiq
 - **Machine** : PC, Intel Core i7-9700K, Ubuntu 24.04 dans WSL2 sous Windows 11. Chromium 159.0.8154.6 sans fenêtre.
 - **Aucun téléphone** : tout vient de ce PC, fil principal de la page ralenti 6 fois. Rien d'autre ne tournait dans WSL ; les programmes ouverts
   côté Windows n'ont pas été contrôlés.
-- **Ce n'est pas la machine de l'étape 1** (un Mac M1 Pro). Le même module de l'étape 1 est ici 1,3 à 1,8 fois plus lent pour toute mesure de
+- **Ce n'est pas la machine de l'étape 1** (un Mac M1 Pro). Le même module de l'étape 1 est ici 1,2 à 1,8 fois plus lent pour toute mesure de
   plus de 2 ms. Ne pas comparer ces tableaux à ceux du plan 10 : la colonne « étape 1 » ci-dessous sert à cela.
 - **Lignes ajoutées**, dans une partie où le script est déjà écrit et dans cet ordre :
   - tube : `cat /etc/passwd | cat -n | cat -A` ;
