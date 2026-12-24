@@ -182,7 +182,9 @@ test("après un arrêt du moteur, une instance neuve reprend la partie", (t) => 
   const journal = session.actions();
 
   assert.throws(() => session.crash(), WebAssembly.RuntimeError);
-  assert.match(String(logged.mock.calls[0].arguments[0]), /arrêt provoqué par un test/);
+  // L'endroit du code, jamais le message : il peut citer une ligne tapée, donc un mot de passe.
+  const report = logged.mock.calls.flatMap((call) => call.arguments).join("\n");
+  assert.match(report, /^\[cyberlab\] Arrêt interne à \S+test_hooks\.rs:\d+:\d+\.$/);
   assert.throws(() => session.execute("cat mission.txt"), Error, "la partie arrêtée ne répond plus");
 
   reset();

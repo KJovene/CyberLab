@@ -3,6 +3,7 @@
 mod deadline;
 mod error;
 mod json;
+mod panics;
 mod session;
 #[cfg(feature = "test-hooks")]
 mod test_hooks;
@@ -10,9 +11,9 @@ mod test_hooks;
 pub use session::GameSession;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-/// Au chargement du module. Un arrêt du moteur (« panic ») lève une exception sans explication : son message va
+/// Au chargement du module. Un arrêt du moteur (« panic ») lève une exception sans explication : l'endroit du code va
 /// dans la console du navigateur.
 #[wasm_bindgen(start)]
 fn start() {
-    console_error_panic_hook::set_once();
+    panics::hide_messages();
 }

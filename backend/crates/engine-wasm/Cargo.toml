@@ -16,7 +16,6 @@ crate-type = ["cdylib", "rlib"]
 test-hooks = ["cyberlab-missions/testing"]
 
 [dependencies]
-console_error_panic_hook = "0.1.7"
 cyberlab-engine = { path = "../engine" }
 cyberlab-missions = { path = "../missions" }
 js-sys = "0.3"
