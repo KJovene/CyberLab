@@ -1,9 +1,54 @@
 //! Lignes annulées quand leur temps est écoulé.
 
 use super::*;
+use crate::clock::SimClock;
 use crate::commands::CommandContext;
+use crate::mission::{FlagPath, Mission, Objective};
+use crate::testing::{player_machine, web_server};
+use crate::world::{FileWatch, NewProcess, Pid, Respawn, World, WorldError};
 
 const NOTICE: &str = "bash: (CyberLab) ligne annulée";
+
+/// La mission d'essai, sur une machine où cron relance un processus tué et où la mission surveille deux fichiers.
+struct WatchedMission;
+
+impl Mission for WatchedMission {
+    fn id(&self) -> &'static str {
+        TEST_MISSION.id()
+    }
+
+    fn flag(&self) -> &str {
+        TEST_MISSION.flag()
+    }
+
+    fn base_xp(&self) -> u32 {
+        TEST_MISSION.base_xp()
+    }
+
+    fn objectives(&self) -> &[Objective] {
+        TEST_MISSION.objectives()
+    }
+
+    fn paths(&self) -> &[FlagPath] {
+        TEST_MISSION.paths()
+    }
+
+    fn create_world(&self, clock: SimClock) -> Result<World, WorldError> {
+        let task = NewProcess::new("recrue", "/bin/sh /usr/local/bin/sync.sh", START_MS);
+        let task = task.with_respawn(Respawn::WhileCronRuns("sync.sh".into()));
+        // Deux fichiers : une ligne qui écrit dans les deux peut être annulée entre leurs vérifications.
+        let machine = player_machine()
+            .process(Pid::new(4300), task)
+            .crontabs([("recrue", "* * * * * /usr/local/bin/sync.sh\n")])
+            .watch(FileWatch::new("/tmp/f", "premier", |text| {
+                text.contains('b')
+            }))
+            .watch(FileWatch::new("/tmp/g", "second", |text| {
+                text.contains('b')
+            }));
+        World::new(clock, machine, vec![web_server()])
+    }
+}
 
 /// Lignes de toutes sortes. Avant elles : des fichiers, des variables, puis un shell de root ouvert.
 const LINES: &[&str] = &[
@@ -19,6 +64,9 @@ const LINES: &[&str] = &[
     "echo 'lea:x:1002:1002::/home/lea:/bin/bash' >> /etc/passwd; id lea; echo '# fin' >> /etc/sudoers; sudo id; sudo -l; sudo -k",
     // Processus et événements.
     "kill -9 $$; ps aux; nmap 10.10.0.10; curl -s http://10.10.0.10/ -o /dev/null; submit faux",
+    // Une tâche tuée, puis relancée par cron au début de la ligne suivante.
+    "kill -9 4300; echo a | cat",
+    "ps aux | cat",
     // Shells et programmes ouverts, puis fermés.
     "su recrue",
     "sudo -u recrue sudo -s",
@@ -39,7 +87,7 @@ fn open(actions: Vec<SavedAction>) -> MissionRun {
         },
     }));
     let transcript = Transcript::recording();
-    let mut run = MissionRun::open(&TEST_MISSION, START_MS, transcript, registry).unwrap();
+    let mut run = MissionRun::open(&WatchedMission, START_MS, transcript, registry).unwrap();
     run.replay(actions, &Unlimited).unwrap();
     run
 }
@@ -58,11 +106,13 @@ fn started() -> MissionRun {
     run
 }
 
-/// Tout ce qui se voit d'une partie, et ce qui n'en sort jamais : numéros des fichiers, places libres, compteurs.
+/// Tout ce qui se voit d'une partie, et ce qui n'en sort jamais : numéros des fichiers, places libres, compteurs, état vu
+/// des fichiers surveillés, processus qui attendent de revenir.
 fn picture(run: &MissionRun) -> String {
     let hosts = run.world().hosts().map(|(_, host)| {
         let (files, processes, logins) = (host.files(), host.processes(), host.logins());
-        format!("{files:?} {processes:?} {logins:?}")
+        let watched = host.watched_state();
+        format!("{files:?} {processes:?} {logins:?} {watched}")
     });
     let hosts: Vec<String> = hosts.collect();
     let now_ms = run.world().clock().now_ms();

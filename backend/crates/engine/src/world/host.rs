@@ -113,6 +113,12 @@ impl Host {
         &self.watches
     }
 
+    /// Fichiers surveillés et leur dernier état vu, écrits pour être comparés.
+    #[cfg(test)]
+    pub(crate) fn watched_state(&self) -> String {
+        format!("{:?}", self.watches)
+    }
+
     /// Voir [`World::check_watches`](super::World::check_watches).
     pub(super) fn check_watches(
         &mut self,

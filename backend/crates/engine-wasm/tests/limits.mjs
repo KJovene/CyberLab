@@ -127,7 +127,7 @@ const afterReading = (command) => [
   { type: "file-write", path: "v.sh", content: `for i in; do${dense(99_970)}\ndone\n` },
   { type: "file-write", path: "w.sh", content: `for i in {1..24}; do bash scripts/v.sh; done\nfor i in {1..900}; do\n${`${command}\n`.repeat(11)}done\n` },
 ];
-/** Presque toutes les limites d'une ligne l'une après l'autre : lecture, motifs, calculs, puis suites d'accolades. */
+/** Presque toutes les limites d'une ligne l'une après l'autre : lecture, motifs, calculs, puis accolades. */
 const EVERY_LIMIT = [
   { type: "cmd", line: "P=a; for i in {1..11}; do P=$P$P; done; export P" },
   { type: "file-write", path: "v.sh", content: `for i in; do${dense(99_970)}\ndone\n` },
@@ -138,7 +138,7 @@ const EVERY_LIMIT = [
       "for i in {1..5}; do bash scripts/v.sh; done",
       'for i in {1..6}; do : "${P#*[a]*[!b]*c}"; done',
       `for i in {1..380}; do ${`: $((1${"+1".repeat(300)})); `.repeat(4)}done`,
-      `for i in {1..200}; do\n${`echo ${"{1..2} ".repeat(570)}\n`.repeat(20)}done`,
+      `for i in {1..600}; do\n${`: ${"{a,b}".repeat(8)}\n`.repeat(16)}done`,
     ].join("\n"),
   },
 ];
@@ -258,6 +258,7 @@ for (const [title, actions, line, expected] of [
   ["lecture dense, puis accolades", afterReading(`: ${"{a,b}".repeat(8)}`), "bash scripts/w.sh", WORK],
   ["lecture dense, puis règles relues par sudo", [...asRoot(...fill("/etc/sudoers", "#\n", 1)), ...afterReading("echo >> /etc/passwd; sudo x")], "bash scripts/w.sh 2> /dev/null", WORK],
   ["lecture, motifs, calculs et accolades", EVERY_LIMIT, "bash scripts/w.sh > /dev/null", WORK],
+  ["80 courtes suites d'accolades", [repeated(`echo ${"{1..2} ".repeat(80)}`)], "bash scripts/f.sh > /dev/null", COMMANDS],
   ["chiffres de printf %d", [ONES, quiet('printf %d "$X"')], "bash scripts/f.sh", WORK],
   ["0…9 de printf %d", [ONES, quiet('printf %d "0${X}9"')], "bash scripts/f.sh", WORK],
   ["chiffres de printf %f", [ONES, quiet('printf %f "$X"')], "bash scripts/f.sh", COMMANDS],

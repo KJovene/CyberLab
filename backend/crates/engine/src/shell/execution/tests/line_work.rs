@@ -227,6 +227,9 @@ const TEXTS: &[(&str, u64, u64)] = &[
     (": ${IDEO#*[!$IDEO]}", 2_400, 2_800),
     (r#"curl "a$N://x""#, 36_000, 41_000),
     (r#"bash -c 'cat "$M"' "$J" 2> e"#, 28_000, 33_000),
+    (r#"cat "$BARRES""#, 34_000, 39_000),
+    (r#"[ -f "$BARRES" ]"#, 34_000, 38_000),
+    (r#": > "$BARRES"x"#, 38_000, 43_000),
 ];
 
 /// Trois mille variables, copiées ou montrées.
@@ -355,6 +358,7 @@ fn les_longs_textes_comptent_selon_ce_qui_en_est_lu() {
         "N=$(printf '%0400000d' 0); B=$(printf '%400000s' ''); export N B",
         "L=$(echo {1..1000}); export L=\"$L $L $L $L\"; Q=$(printf '%s,' $L); export Q=${Q%,}",
         "Z=$(printf 'd/%.0s' {1..1000}); Y=$(printf '[[:alpha:]]%.0s' {1..300}); export Y Z",
+        "BARRES=/; for i in {1..18}; do BARRES=$BARRES$BARRES; done",
         "echo \"${W%w}\" > grand; echo x > texte; V=${V%v}",
         "for i in {1..500}; do echo > /tmp/.f$i; done; for i in {1..100}; do echo > /tmp/v$i; done",
     ] {
