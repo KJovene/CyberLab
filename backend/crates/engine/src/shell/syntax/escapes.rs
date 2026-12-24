@@ -13,7 +13,7 @@ pub(crate) enum EscapeStyle {
 }
 
 /// Travail de décoder une lettre (`\n`), en dixièmes de caractère comme les suivants.
-const LETTER_TENTHS: u64 = 4;
+const LETTER_TENTHS: u64 = 5;
 /// Travail de recopier un `\` qui n'annonce rien.
 const UNKNOWN_TENTHS: u64 = 7;
 /// Travail d'y chercher en vain les chiffres d'un nombre (`\xg`).
@@ -151,6 +151,8 @@ impl Decoding {
         }
     }
 
+    /// Toujours fondue dans la boucle : le navigateur, lui, ne l'y fond que si elle a servi avant qu'il recompile la boucle.
+    #[inline(always)]
     fn push_byte(&mut self, byte: u8) {
         if self.ends_with_long {
             // Seul entre deux longs textes, il ne vaut pas un petit morceau.
@@ -207,6 +209,7 @@ impl Decoding {
 }
 
 /// Caractère qu'une lettre annonce de la même façon dans toutes les écritures.
+#[inline(always)]
 fn letter(escaped: u8) -> Option<u8> {
     let special = LETTERS[usize::from(escaped)];
     (special != 0).then_some(special)

@@ -104,7 +104,7 @@ environ 2 secondes ou plus avec le moteur d'avant ce compte.
 | `printf %s "$N"` | 619 000 | 900 000 : 6 900 |
 | `printf "$N"` | 199 000 | 900 000 : 2 200 |
 | `echo -e "$N"` | 765 000 | 900 000 : 8 500 |
-| `echo -e "$N"`, un texte fait de `\n` | 61 500 | 250 000 : 2 500 |
+| `echo -e "$N"`, un texte fait de `\n` | 50 000 | 250 000 : 2 000 |
 | `printf %b "$N"` | 392 000 | 900 000 : 4 400 |
 | `submit "x$N"`, un texte fini par des espaces | 52 000 | 250 000 : 2 100 |
 | **Longs arguments** | | |
@@ -145,7 +145,7 @@ environ 2 secondes ou plus avec le moteur d'avant ce compte.
 | chemin d'un programme fait de `a/`, de `../`, de `./`, puis de `/` | 14 500, 38 200, 33 300, puis 83 400 | 200 000 : 910, 1 300, 1 700 et 4 200 |
 | **`curl`** | | |
 | adresse suivie de `$N`, puis de `#$N` | 127 000 caractères, puis 227 000 | 900 000 : 1 400 et 2 500 |
-| machine `http://a$N/`, puis protocole `a$N://x` | 139 000, puis 84 200 | 900 000 : 1 500 et 950 |
+| machine `http://a$N/`, puis protocole `a$N://x` | 139 000 chacun | 900 000 : 1 500 chacun |
 | adresse faite de `a/`, de `./`, de `/`, puis de `../` | 22 200, 22 200, 60 500, puis 152 000 | 200 000 : 1 100, 1 100, 3 000 et 7 600 |
 | paramètres ou `-d` faits de champs `a&` | 1 300 champs | 125 000 champs : 110 |
 | paramètres faits de champs aux noms différents (`x1=1&x2=1`) | 808 champs | 1 000 : 8 100 |

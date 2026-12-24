@@ -6,6 +6,19 @@ use crate::text::{STOPS_PER_UNIT, next_line, parse_digits};
 
 const DEFAULT_PORT: u16 = 80;
 
+/// Octets permis dans un protocole. Lire cette table prend un temps constant ; comparer chaque octet à trois intervalles, du
+/// simple au double selon ce que le navigateur a fait du module.
+const SCHEME_PARTS: [bool; 256] = {
+    let mut parts = [false; 256];
+    let mut byte = 0;
+    while byte < 128 {
+        parts[byte] =
+            (byte as u8).is_ascii_alphanumeric() || matches!(byte as u8, b'+' | b'.' | b'-');
+        byte += 1;
+    }
+    parts
+};
+
 /// Adresse `http` découpée.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Url {
@@ -120,9 +133,10 @@ fn split_scheme<'t>(text: &'t str, work: &mut u64) -> Option<(&'t str, &'t str)>
     *work += cost::scanned(slash.unwrap_or(text.len()));
     let (before, after) = (&text[..slash?], &text[slash? + 1..]);
     let (scheme, rest) = (before.strip_suffix(':')?, after.strip_prefix('/')?);
-    let is_part = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-');
-    let other = scheme.bytes().position(|byte| !is_part(byte));
-    *work += 2 * cost::searched(other.unwrap_or(scheme.len()));
+    let other = scheme
+        .bytes()
+        .position(|byte| !SCHEME_PARTS[usize::from(byte)]);
+    *work += cost::searched(other.unwrap_or(scheme.len()));
     let is_scheme =
         other.is_none() && scheme.starts_with(|first: char| first.is_ascii_alphabetic());
     is_scheme.then_some((scheme, rest))

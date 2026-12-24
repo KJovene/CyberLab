@@ -962,14 +962,14 @@ mod escapes {
     fn chaque_sequence_compte_selon_le_temps_qu_elle_prend() {
         for (unit, work) in [
             ("a", 12 + 2),
-            (r"\n", 25 + 400),
-            (r"a\n", 37 + 600),
+            (r"\n", 25 + 500),
+            (r"a\n", 37 + 700),
             (r"\q", 25 + 900),
             (r"\0", 25 + 1_200),
             (r"\0101", 62 + 2_100),
             (r"\x4", 37 + 1_500),
             (r"\xg", 37 + 2_000),
-            (r"aaaaaaaaaaaaaaaaaaaa\n", 275 + 2_400),
+            (r"aaaaaaaaaaaaaaaaaaaa\n", 275 + 2_500),
         ] {
             let decoded = EscapeStyle::Echo.decode(&unit.repeat(1_000));
             assert_eq!(decoded.work, work, "{unit}");

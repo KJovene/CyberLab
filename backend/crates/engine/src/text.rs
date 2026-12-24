@@ -152,6 +152,21 @@ fn leading(text: &str, are_wanted: impl Fn(u64) -> bool, is_wanted: impl Fn(u8) 
     start + end.unwrap_or(rest.len())
 }
 
+/// Octets après lesquels une recherche passe à de plus grands blocs.
+const FAR: usize = 64;
+
+/// Octets du début de `bytes` faits de blocs entiers sans `wanted`, lus trente-deux à la fois.
+fn far_blocks(bytes: &[u8], wanted: u8) -> usize {
+    let (blocks, _) = bytes.as_chunks::<32>();
+    let has_wanted = |block: &[u8; 32]| {
+        let (words, _) = block.as_chunks::<8>();
+        let found = words.iter().map(|word| marks(*word, wanted));
+        found.fold(0, |all, marks| all | marks) != 0
+    };
+    let clear = blocks.iter().position(has_wanted);
+    32 * clear.unwrap_or(blocks.len())
+}
+
 /// Position du premier octet ASCII `wanted`, ou la fin, cherché huit octets à la fois : dans de courts morceaux, plus vite
 /// que les recherches de la bibliothèque.
 #[inline]
@@ -163,6 +178,9 @@ pub(crate) fn byte_position(bytes: &[u8], wanted: u8) -> usize {
             return start + marks.trailing_zeros() as usize / 8;
         }
         start += 8;
+        if start == FAR {
+            start += far_blocks(&bytes[start..], wanted);
+        }
     }
     let last = bytes[start..].iter().position(|byte| *byte == wanted);
     last.map_or(bytes.len(), |last| start + last)
@@ -315,6 +333,22 @@ mod tests {
                     assert_eq!(byte_position(bytes, wanted), first.unwrap_or(bytes.len()));
                     assert_eq!(last_byte_position(bytes, wanted), last);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn un_octet_eloigne_se_trouve_par_grands_blocs_comme_un_a_un() {
+        for length in [63, 64, 65, 95, 96, 97, 130, 200] {
+            for place in 0..=length {
+                let mut bytes = vec![b'a'; length];
+                // Un second, plus loin, ne doit pas être trouvé à la place du premier.
+                for marked in [place, place + 9, place + 40] {
+                    if let Some(byte) = bytes.get_mut(marked) {
+                        *byte = b'/';
+                    }
+                }
+                assert_eq!(byte_position(&bytes, b'/'), place, "{length}");
             }
         }
     }
