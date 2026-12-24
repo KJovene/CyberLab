@@ -56,6 +56,9 @@ impl Host {
         &self.files
     }
 
+    /// Pour changer les fichiers du disque, jamais pour le remplacer par un autre : ce qui est retenu des comptes et des
+    /// règles de sudo (`UserCache`, `SudoersCache`) est valable tant que leurs fichiers ont le même état ([`WriteState`]),
+    /// et un disque neuf pourrait redonner les mêmes états avec un autre contenu.
     pub fn files_mut(&mut self) -> &mut Vfs {
         &mut self.files
     }

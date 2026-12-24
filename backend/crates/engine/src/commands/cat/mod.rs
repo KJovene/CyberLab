@@ -12,11 +12,10 @@ use format::{Formatter, LineStyle};
 
 use super::options::{Argument, OptionReader, OptionSpec, gnu_missing_value};
 use super::text_output::{TextOutput, work_notice};
-use super::{Command, CommandContext, CommandResult, Manual};
+use super::{Command, CommandContext, CommandResult, MAX_FILE_ARGS, Manual};
 use crate::limits::{Interruption, MAX_OUTPUT_LENGTH, cost};
 
 const NAME: &str = "cat";
-const MAX_FILES: usize = 64;
 const LENGTH_NOTICE: &str = "(CyberLab) entrée limitée à 1 Mio par commande";
 
 /// Changement qu'une option apporte à la présentation.
@@ -137,7 +136,7 @@ fn parse<'a>(
     if files.is_empty() {
         files.push("-");
     }
-    if files.len() > MAX_FILES {
+    if files.len() > MAX_FILE_ARGS {
         return Err(CommandResult::too_many_arguments(NAME));
     }
     Ok((style, files))

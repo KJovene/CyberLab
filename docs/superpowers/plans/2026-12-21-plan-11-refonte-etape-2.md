@@ -4,7 +4,7 @@
 
 **Goal:** Le moteur Rust exécute tout le langage du shell actuel (listes, tubes, redirections, variables, substitutions, boucles, scripts bash, changement d'utilisateur) sur un monde complet (fichiers, droits, comptes, processus), avec les mêmes sorties que le moteur TypeScript.
 
-**Architecture:** `shell/` se sépare en syntaxe, développement, exécution et session ; chacun ne connaît que celui qui le précède. Le monde gagne des fichiers modifiables, des comptes et une table de processus. Le moteur TypeScript reste la référence : corpus enregistré et comparaison aléatoire.
+**Architecture:** `shell/` se sépare en syntaxe, développement, session, exécution et interprète ; chacun ne connaît que ceux qui le précèdent. Le monde gagne des fichiers modifiables, des comptes et une table de processus. Le moteur TypeScript reste la référence : corpus enregistré et comparaison aléatoire.
 
 **Tech Stack:** Rust 1.100 (aucune nouvelle dépendance dans `engine` et `missions`), wasm-bindgen, TypeScript et Vitest pour les outils de corpus et l'interface.
 

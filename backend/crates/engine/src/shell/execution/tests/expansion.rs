@@ -72,6 +72,28 @@ fn un_mot_impossible_a_developper_abandonne_la_ligne() {
 }
 
 #[test]
+fn le_refus_d_un_nom_passe_avant_celui_de_la_forme() {
+    let mut terminal = terminal();
+    for (name, forms) in [
+        ("RANDOM", ["${RANDOM:0:2}", "${RANDOM.}", "${RANDOM/x/y}"]),
+        ("SRANDOM", ["${SRANDOM^^}", "${SRANDOM@Q}", "${SRANDOM x}"]),
+    ] {
+        let refusal = format!("bash: (CyberLab) ${name} n'est pas simulé");
+        for form in forms {
+            let output = terminal.run(&format!("echo {form}"));
+            assert!(output.stderr().starts_with(&refusal), "{form}");
+            assert_eq!(output.exit_code(), 1, "{form}");
+        }
+    }
+    // Un nom simulé, ou une indirection : le refus de la forme.
+    for form in ["${X:0:2}", "${@:1}", "${*:1}", "${!RANDOM}"] {
+        let output = terminal.run(&format!("echo {form}"));
+        let refusal = format!("bash: (CyberLab) la forme « {form} »");
+        assert!(output.stderr().starts_with(&refusal), "{form}");
+    }
+}
+
+#[test]
 fn dans_un_sous_shell_seul_le_sous_shell_s_arrete() {
     let mut terminal = terminal();
     let output = terminal.run("echo a$(echo ${Z:?x}; echo jamais)b");

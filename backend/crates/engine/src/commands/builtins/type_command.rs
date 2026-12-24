@@ -3,11 +3,8 @@
 use crate::commands::options::known_letters;
 use crate::commands::path_search::find_in_path;
 use crate::commands::programs::{is_builtin, is_keyword};
-use crate::commands::{Command, CommandContext, CommandResult, Manual};
+use crate::commands::{Command, CommandContext, CommandResult, MAX_FILE_ARGS, Manual};
 use crate::limits::{Interruption, cost, work_notice};
-
-/// Noms à la fois, au plus.
-const MAX_NAMES: usize = 64;
 
 static MANUAL: Manual = Manual {
     synopsis: &["type [-tapPf] nom..."],
@@ -83,7 +80,7 @@ impl Command for Type {
             Ok(read) => read,
             Err(refusal) => return Ok(refusal),
         };
-        if names.len() > MAX_NAMES {
+        if names.len() > MAX_FILE_ARGS {
             return Ok(CommandResult::too_many_arguments("type"));
         }
         let mut output = String::new();

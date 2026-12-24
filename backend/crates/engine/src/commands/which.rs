@@ -2,11 +2,8 @@
 
 use super::options::known_letters;
 use super::path_search::find_in_path;
-use super::{Command, CommandContext, CommandResult, Manual};
+use super::{Command, CommandContext, CommandResult, MAX_FILE_ARGS, Manual};
 use crate::limits::{Interruption, cost, work_notice};
-
-/// Noms cherchés à la fois, au plus.
-const MAX_NAMES: usize = 64;
 
 static MANUAL: Manual = Manual {
     synopsis: &["which [-a] commande..."],
@@ -69,7 +66,7 @@ impl Command for Which {
         if names.is_empty() {
             return Ok(CommandResult::failure("", 1));
         }
-        if names.len() > MAX_NAMES {
+        if names.len() > MAX_FILE_ARGS {
             return Ok(CommandResult::too_many_arguments("which"));
         }
         let mut output = String::new();

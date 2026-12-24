@@ -8,7 +8,7 @@ import type { LineGenerator } from "./quoting";
 /** Un emoji compte pour deux dans une largeur de `printf` (`DIVERGENCES.md`) : ces mots n'en ont pas. */
 const PLAIN_WORDS = ["a", "b", "x", "été", "é", "1", "2", "007", "-1", "''", "'a b'", '"a  b"', "a\\ b", "0x1F", "a.b.c", "/tmp/x", "=", "abc", "12abc"];
 const WORDS = [...PLAIN_WORDS, "🔑", "'*'", '"$X"', "$'a\\tb'", "$'\\x41\\n'", "a#b", "\\$X", "-n", "-e", "--", "]", "!", "{", "}", "a=b", "'$X'"];
-const NAMES = ["X", "Y", "Z", "HOME", "N", "PWD"];
+const NAMES = ["X", "Y", "Z", "HOME", "N", "PWD", "RANDOM"];
 const FILES = ["f", "g", "/tmp/f", "/dev/null", "absent", "d/x", "'a b'", "~/f", "$X", "/etc/x", ".", "./f", "vide", "mission.txt"];
 const PATTERNS = ["*", "?", "a*", "*b", "[a-c]", "[!a]*", "?*", "*.?", "[é-ü]", "é", "", "/*", "*/", "[[:digit:]]*", '"*"', "$Y"];
 const GLOBS = ["*", "*.txt", "?", "[a-m]*", "[!a-m]*", "/tmp/*", "*/", ".*", "x*y", "/*", "~/*", "m*n.t?t", "[é-ü]*"];

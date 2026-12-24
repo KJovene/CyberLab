@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use super::arithmetic::evaluate;
 use super::fields::{Field, Fields, Separators};
-use super::parameters::{Operation, Parameter, Test, first_separator, joined, value_of};
+use super::parameters::{Operation, Parameter, Test, first_separator, joined, refusal, value_of};
 use super::pattern_text::{Nature, PatternText};
 use super::piece::Piece;
 use super::removal::Removal;
@@ -129,7 +129,7 @@ impl<'s> Expander<'s> {
 
     fn add_operation(&mut self, parameter: Parameter<'_>, is_quoted: bool) -> Result<(), Stop> {
         let Parameter { name, operation } = parameter;
-        if Parameter::is_all(name) && !matches!(operation, Operation::Value | Operation::Length) {
+        if Parameter::is_all(name) && operation.joins_parameters() {
             self.charge_parameters()?;
         }
         match operation {
@@ -174,6 +174,9 @@ impl<'s> Expander<'s> {
                     },
                 );
                 Ok(())
+            }
+            Operation::Refused { text, is_bash_form } => {
+                Err(refusal(name, text, is_bash_form, self.scope))
             }
         }
     }

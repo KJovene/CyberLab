@@ -68,7 +68,7 @@ impl Vfs {
     /// Le numéro dit si deux chemins désignent le même fichier.
     pub fn read_as_root(&self, path: &str) -> Option<(u64, &str)> {
         let node = self.nodes.get(
-            self.find(path, &Credentials::root(), FinalLink::Follow)
+            self.find(path, Credentials::shared_root(), FinalLink::Follow)
                 .ok()?,
         );
         match node.content() {

@@ -229,6 +229,16 @@ fn une_ligne_continue_apres_une_barre_oblique_inverse() {
 }
 
 #[test]
+fn un_fichier_inclus_depuis_la_racine_est_cite_avec_deux_barres() {
+    let world = world(
+        "@include /x\n",
+        &[("/x", "@include y\n"), ("/y", "Z ALL=ALL\n")],
+    );
+    let sudoers = read(&world, &admin());
+    assert_eq!(sudoers.ignored(), ["//y, ligne 1 : alias « Z »"]);
+}
+
+#[test]
 fn les_options_sont_montrees_comme_par_sudo() {
     let text = "Defaults a = \"b:c\", !d, e+=f, g -= \"h, i\", j k=l, =m, n=\"\n";
     let options = ["a=b\\:c", "!d", "e+=f", "g-=h, i", "j k=l", "=m", "n=\""];

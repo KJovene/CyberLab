@@ -73,6 +73,8 @@ pub(super) enum Operation<'t> {
     },
     /// `${X#motif}` et formes voisines.
     Remove { removal: Removal, pattern: &'t str },
+    /// Tout autre : une forme de bash non simulée, ou une erreur. `text` est ce qui est entre les accolades.
+    Refused { text: &'t str, is_bash_form: bool },
 }
 
 /// Ce que fait `${X…mot}` selon que `X` est défini ou non.
@@ -105,13 +107,10 @@ impl<'t> Parameter<'t> {
             return Err(unsupported(text, " (indirection)"));
         }
         let (name, rest) = split_name(text).ok_or_else(|| bad_substitution(text))?;
-        let operation = Operation::read(rest).ok_or_else(|| {
-            if rest.starts_with([':', '/', '^', ',', '@']) {
-                unsupported(text, "")
-            } else {
-                bad_substitution(text)
-            }
-        })?;
+        let operation = Operation::read(rest).unwrap_or(Operation::Refused {
+            text,
+            is_bash_form: rest.starts_with([':', '/', '^', ',', '@']),
+        });
         Ok(Self { name, operation })
     }
 
@@ -122,6 +121,11 @@ impl<'t> Parameter<'t> {
 }
 
 impl<'t> Operation<'t> {
+    /// Vrai si `$@` et `$*` y sont d'abord réunis en un seul texte.
+    pub(super) fn joins_parameters(self) -> bool {
+        matches!(self, Self::Test { .. } | Self::Remove { .. })
+    }
+
     fn read(text: &'t str) -> Option<Self> {
         if text.is_empty() {
             return Some(Self::Value);
@@ -167,6 +171,26 @@ fn split_name(text: &str) -> Option<(&str, &str)> {
     };
     let end = text.find(|character| !belongs(character));
     Some(text.split_at(end.unwrap_or(text.len())))
+}
+
+/// Erreur d'[`Operation::Refused`]. Le refus du nom lui-même (`${RANDOM:0:2}`) passe avant celui de la forme ; `$@` et
+/// `$*` ne sont jamais refusés.
+pub(super) fn refusal(
+    name: &str,
+    text: &str,
+    is_bash_form: bool,
+    scope: &dyn ExpansionScope,
+) -> Stop {
+    if !Parameter::is_all(name)
+        && let Err(refused) = value_of(name, scope)
+    {
+        return refused;
+    }
+    if is_bash_form {
+        unsupported(text, "")
+    } else {
+        bad_substitution(text)
+    }
 }
 
 fn bad_substitution(text: &str) -> Stop {

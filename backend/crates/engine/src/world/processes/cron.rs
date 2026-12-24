@@ -62,7 +62,7 @@ impl<'a> CrontabReader<'a> {
     fn system_paths(&mut self) -> Vec<String> {
         let files = self.files;
         let paths = self.system_paths.get_or_insert_with(|| {
-            let listed = files.list(SYSTEM_CRONTABS_DIRECTORY, &Credentials::root());
+            let listed = files.list(SYSTEM_CRONTABS_DIRECTORY, Credentials::shared_root());
             let names = listed.unwrap_or_default().into_iter();
             let others = names.map(|name| format!("{SYSTEM_CRONTABS_DIRECTORY}/{name}"));
             std::iter::once(SYSTEM_CRONTAB.to_owned())

@@ -1,6 +1,6 @@
 //! `kill` : envoie un signal à des processus de la machine.
 
-use super::{Command, CommandContext, CommandResult, Manual};
+use super::{Command, CommandContext, CommandResult, MAX_FILE_ARGS, Manual};
 use crate::events::GameEvent;
 use crate::limits::{Interruption, cost};
 use crate::text::{is_number, parse_digits, without_leading_zeros};
@@ -35,7 +35,6 @@ static MANUAL: Manual = Manual {
 
 const USAGE: &str =
     "kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]";
-const MAX_TARGETS: usize = 64;
 /// Signaux par ligne de `kill -l`.
 const TABLE_COLUMNS: usize = 5;
 
@@ -161,7 +160,7 @@ fn read_arguments(arguments: &[String]) -> Result<(Signal, &[String]), CommandRe
     if targets.is_empty() {
         return Err(CommandResult::failure(USAGE, 2));
     }
-    if targets.len() > MAX_TARGETS {
+    if targets.len() > MAX_FILE_ARGS {
         return Err(CommandResult::too_many_arguments("kill"));
     }
     Ok((signal, targets))

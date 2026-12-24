@@ -138,6 +138,46 @@
       },
       "prompt": "recrue@kali:~$ ",
       "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${RANDOM:0:2}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) $RANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) $RANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
+    },
+    {
+      "action": {
+        "type": "cmd",
+        "line": "echo ${RANDOM.}"
+      },
+      "output": {
+        "stdout": "",
+        "stderr": "bash: (CyberLab) $RANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)",
+        "exitCode": 1,
+        "clear": false,
+        "chunks": [
+          {
+            "stream": "stderr",
+            "text": "bash: (CyberLab) $RANDOM n'est pas simulé : le simulateur est déterministe (choisis toi-même une valeur)"
+          }
+        ]
+      },
+      "prompt": "recrue@kali:~$ ",
+      "events": []
     }
   ],
   "final": {
@@ -193,6 +233,14 @@
       {
         "type": "cmd",
         "line": "echo ${#}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${RANDOM:0:2}"
+      },
+      {
+        "type": "cmd",
+        "line": "echo ${RANDOM.}"
       }
     ],
     "disks": {

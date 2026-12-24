@@ -61,7 +61,7 @@ impl DiskSetup {
     ) -> Result<(), WorldError> {
         let created_at_ms = self.created_at_ms;
         self.on(path, |files, _| {
-            let current = files.lstat(path, &Credentials::root())?.permissions();
+            let current = files.lstat(path, Credentials::shared_root())?.permissions();
             let permissions = Permissions::new(
                 attributes.owner.unwrap_or(current.owner()),
                 attributes.group.unwrap_or(current.group()),
@@ -191,12 +191,12 @@ impl DiskSetup {
     }
 
     fn is_directory(&self, path: &str) -> bool {
-        let info = self.files.lstat(path, &Credentials::root());
+        let info = self.files.lstat(path, Credentials::shared_root());
         info.is_ok_and(|info| info.kind() == NodeKind::Directory)
     }
 
     fn is_missing(&self, path: &str) -> bool {
-        self.files.lstat(path, &Credentials::root()).is_err()
+        self.files.lstat(path, Credentials::shared_root()).is_err()
     }
 
     /// Applique un changement au disque et note le chemin concerné s'il est refusé.

@@ -40,6 +40,7 @@ const VARIABLES: Scenario[] = [
   ]),
   trial("var-speciales", "$$, $0, $#, $@, $!, $- et $RANDOM à l'invite", [
     "echo $$ $0 $# [$@] [$*] [$!] $-", "echo $(echo $$) | cat", "echo $1 $9 ${10}", "echo $RANDOM; echo jamais", "echo $SRANDOM", "echo ${#}",
+    "echo ${RANDOM:0:2}", "echo ${RANDOM.}",
   ]),
   trial("var-environnement", "variables présentes dès le début", ["echo $HOME $USER $LOGNAME $PWD $SHELL", "echo $HOSTNAME $TERM $LANG", "echo $PATH", "echo [$OLDPWD] [$IFS]"]),
   trial("var-devant-une-commande", "A=1 commande : le temps de la commande seulement", [

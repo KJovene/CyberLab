@@ -44,7 +44,7 @@ impl DirectoryListing<'_> {
     }
 
     fn rows(&self) -> Vec<String> {
-        let root = Credentials::root();
+        let root = Credentials::shared_root();
         let mut rows = Vec::new();
         if let Some((parent, _)) = self.url.rsplit_once('/') {
             let href = escape_html(&format!("{parent}/"));
@@ -52,21 +52,21 @@ impl DirectoryListing<'_> {
                 r#"<tr><td valign="top"><img src="/icons/back.gif" alt="[PARENTDIR]"></td><td><a href="{href}">Parent Directory</a></td><td>&nbsp;</td><td align="right">  - </td><td>&nbsp;</td></tr>"#
             ));
         }
-        let names = self.files.list(self.directory, &root).unwrap_or_default();
+        let names = self.files.list(self.directory, root).unwrap_or_default();
         for name in names {
             if name.starts_with('.') || name.ends_with('~') {
                 continue;
             }
             let path = format!("{}/{name}", self.directory);
             // Un lien cassé n'est pas montré.
-            let Ok(info) = self.files.stat(&path, &root) else {
+            let Ok(info) = self.files.stat(&path, root) else {
                 continue;
             };
             // Comme dans le moteur TypeScript, la taille d'un fichier vient de sa lecture : ce second parcours de son
             // chemin compte.
             let size = match info.kind() {
                 NodeKind::Directory => 0,
-                _ => self.files.read(&path, &root).map_or(0, str::len),
+                _ => self.files.read(&path, root).map_or(0, str::len),
             };
             rows.push(self.row(name, info.kind(), size as u64));
         }

@@ -282,11 +282,13 @@ fn note(messages: &mut Vec<Message>, message: Message) {
     }
 }
 
-/// Chemin d'un fichier inclus ; un chemin relatif part du dossier du fichier qui l'inclut.
+/// Chemin d'un fichier inclus ; un chemin relatif part du dossier du fichier qui l'inclut. Depuis la racine, il commence
+/// par deux barres : les messages le citent ainsi.
 fn absolute(path: &str, included_by: &str) -> String {
-    let directory = included_by
-        .rsplit_once('/')
-        .map_or("", |(before, _)| before);
+    let directory = match included_by.rsplit_once('/') {
+        Some((directory, _)) if !directory.is_empty() => directory,
+        _ => "/",
+    };
     if path.starts_with('/') {
         path.to_owned()
     } else {

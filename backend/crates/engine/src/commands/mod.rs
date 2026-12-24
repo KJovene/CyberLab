@@ -38,6 +38,9 @@ pub use result::CommandResult;
 
 use crate::limits::{Interruption, cost};
 
+/// Fichiers, noms ou processus qu'une commande traite à la fois, au plus.
+const MAX_FILE_ARGS: usize = 64;
+
 /// Commande du terminal.
 pub trait Command {
     fn name(&self) -> &'static str;

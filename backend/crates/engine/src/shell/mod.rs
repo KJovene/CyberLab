@@ -1,6 +1,8 @@
 //! Terminal : lit une ligne, la développe, l'exécute et met sa sortie en forme.
 //!
-//! Chaque couche ne connaît que celle qui la précède : syntaxe, développement, exécution, session.
+//! Chaque couche ne connaît que celles qui la précèdent : syntaxe (`syntax`), développement (`expansion`), session
+//! (`session`), exécution (`execution`), interprète (`interpreter`). `stop`, ce qui arrête une ligne, est partagé, et les
+//! modes de la session emploient `commands`.
 
 mod execution;
 mod expansion;

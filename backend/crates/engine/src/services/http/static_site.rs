@@ -48,7 +48,7 @@ impl StaticSite<'_> {
             return Err(HttpError::NotFound);
         }
         self.check_method(request)?;
-        let text = self.files.read(file, &Credentials::root());
+        let text = self.files.read(file, Credentials::shared_root());
         let text = text.map_err(|_| HttpError::NotFound)?;
         Ok(page(content_type(file), text))
     }
@@ -92,7 +92,7 @@ fn is_file(files: &Vfs, path: &str) -> bool {
 }
 
 fn kind(files: &Vfs, path: &str) -> Option<NodeKind> {
-    let info = files.stat(path, &Credentials::root());
+    let info = files.stat(path, Credentials::shared_root());
     info.ok().map(|info| info.kind())
 }
 
