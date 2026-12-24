@@ -31,7 +31,7 @@ describe("adresses", () => {
     const { address } = open("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Premier contact" })).toBeInTheDocument();
     expect(address()).toBe("/missions/initiation");
-    expect(document.title).toBe("CyberLab");
+    await waitFor(() => expect(document.title).toBe("CyberLab"));
   });
 
   it.each(["/n-importe-quoi", "/missions/inexistante"])("%s : page introuvable", async (path) => {
@@ -45,7 +45,7 @@ describe("adresses", () => {
     const { address } = open("/missions/initiation");
     const email = await screen.findByLabelText("E-mail");
     expect(address()).toBe("/connexion?retour=%2Fmissions%2Finitiation");
-    expect(document.title).toBe("Connexion · CyberLab");
+    await waitFor(() => expect(document.title).toBe("Connexion · CyberLab"));
 
     services.sessions.loginResult = { kind: "signedIn", user: USER };
     const user = userEvent.setup();
