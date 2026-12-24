@@ -143,7 +143,7 @@ async function main() {
     }
   }
   const player = createPlayer();
-  const whole = await player.play([WEIGHT], BURN);
+  const whole = await player.play([], BURN);
   player.close();
   console.log(`${waiting.length} mesures ; tout le travail non compté : ${Math.round(whole.elapsed)} ms, ${whole.turn} tours`);
   await Promise.all([...Array(Number(workers))].map(async () => {
@@ -158,7 +158,7 @@ async function measure(player, { actions, body, target }, wholeTurns) {
   const { elapsed, stop } = await player.play([...actions, script(body, 10, 1000)], `bash scripts/f.sh ${target}`);
   let share = stop === "travail" ? 1 : 0;
   if (!share && elapsed > 300 && elapsed < GIVEN_UP) {
-    const rest = await player.play([...actions, WEIGHT, script(body, 5, 300)], `bash scripts/f.sh ${target}; ${BURN}`);
+    const rest = await player.play([...actions, script(body, 5, 300)], `bash scripts/f.sh ${target}; ${BURN}`);
     share = rest.stop === "travail" ? (1 - rest.turn / wholeTurns) * (10_000 / 1_500) : NaN;
   }
   // Une ligne qui finit de dépenser ce travail à une autre commande durerait ceci.
@@ -169,8 +169,7 @@ async function measure(player, { actions, body, target }, wholeTurns) {
 }
 
 /** Épuise à elle seule le travail d'une ligne. */
-const WEIGHT = cmd("W=$(printf '%0500000d' 0); export W");
-const BURN = `for i in {1..690}; do ${"[ $W = $W ]; ".repeat(7)}done`;
+const BURN = `for i in {1..690}; do ${": {1..1000}; ".repeat(7)}done`;
 
 /** Un moteur dans son propre processus léger : une ligne trop longue s'abandonne. */
 function createPlayer() {

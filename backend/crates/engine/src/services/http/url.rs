@@ -120,8 +120,10 @@ fn split_scheme<'t>(text: &'t str, work: &mut u64) -> Option<(&'t str, &'t str)>
     *work += cost::scanned(slash.unwrap_or(text.len()));
     let (before, after) = (&text[..slash?], &text[slash? + 1..]);
     let (scheme, rest) = (before.strip_suffix(':')?, after.strip_prefix('/')?);
-    *work += 2 * cost::searched(scheme.len());
     let is_part = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-');
-    let is_scheme = scheme.starts_with(|first: char| first.is_ascii_alphabetic());
-    (is_scheme && scheme.bytes().all(is_part)).then_some((scheme, rest))
+    let other = scheme.bytes().position(|byte| !is_part(byte));
+    *work += 2 * cost::searched(other.unwrap_or(scheme.len()));
+    let is_scheme =
+        other.is_none() && scheme.starts_with(|first: char| first.is_ascii_alphabetic());
+    is_scheme.then_some((scheme, rest))
 }
