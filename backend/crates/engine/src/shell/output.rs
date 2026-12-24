@@ -60,6 +60,9 @@ impl ExecOutput {
         }
     }
 
+    /// Code d'un programme arrêté par Ctrl+C.
+    pub const INTERRUPTED: u8 = 130;
+
     /// Ligne annulée avant sa fin, et tout ce qu'elle avait affiché avec elle.
     pub(crate) fn cancelled(message: String) -> Self {
         Self::refusal(message, 1)
@@ -76,7 +79,7 @@ impl ExecOutput {
 
     /// Programme interrompu par Ctrl+C.
     pub(crate) fn interrupted() -> Self {
-        Self::refusal(String::new(), 130)
+        Self::refusal(String::new(), Self::INTERRUPTED)
     }
 
     /// Ajoute, en un morceau à part, ce que le terminal affiche quand le shell du programme est tué.

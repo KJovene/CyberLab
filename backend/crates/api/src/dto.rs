@@ -1,5 +1,7 @@
 //! Formes JSON échangées avec l'interface.
 
+use std::borrow::Cow;
+
 use cyberlab_application::domain::{Rank, RankPosition, StoredRun, User};
 use cyberlab_application::use_cases::{Dashboard, MissionOverview, MissionState, SavedRun};
 use cyberlab_engine::game::SavedAction;
@@ -17,7 +19,7 @@ pub struct HealthResponse {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(optional_fields))]
 pub struct ErrorResponse {
     /// Message à montrer au joueur.
-    pub error: &'static str,
+    pub error: Cow<'static, str>,
     /// Donné quand l'interface doit réagir autrement qu'en montrant le message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<ErrorCode>,

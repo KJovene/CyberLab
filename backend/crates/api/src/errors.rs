@@ -1,8 +1,11 @@
+use std::borrow::Cow;
+
 use axum::Json;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use cyberlab_application::ports::TechnicalError;
 use cyberlab_application::use_cases::{LoginError, RunError, SaveRunError};
+use cyberlab_engine::game::RunAction;
 use cyberlab_infrastructure::LaneError;
 
 use crate::dto::{ErrorCode, ErrorResponse};
@@ -62,8 +65,8 @@ impl ApiError {
         }
     }
 
-    fn message(self) -> &'static str {
-        match self {
+    fn message(self) -> Cow<'static, str> {
+        let message = match self {
             Self::LoginRequired => "Connexion requise.",
             Self::WrongCredentials => "E-mail ou mot de passe incorrect.",
             Self::ForeignOrigin => "Requête refusée : elle vient d'un autre site.",
@@ -78,14 +81,19 @@ impl ApiError {
             Self::ActionsNotAList => "Le champ « actions » doit être une liste.",
             Self::InvalidStartDate => "Le champ « startedAt » doit être une date ISO 8601.",
             Self::TooManyActions => "Trop d'actions (2000 au maximum).",
-            Self::InvalidActions => "Actions invalides (commande de 500 caractères au maximum).",
+            Self::InvalidActions => {
+                let longest = RunAction::MAX_LINE_LENGTH;
+                return format!("Actions invalides (commande de {longest} caractères au maximum).")
+                    .into();
+            }
             Self::AlreadySaving => "Une sauvegarde est déjà en cours.",
             Self::Restarted => "Cette partie a été recommencée entre-temps.",
             Self::OtherPlayer => "Tu es connecté avec un autre compte.",
             Self::TooCostly => "Cette partie est trop lourde à vérifier.",
             Self::Busy => "Le serveur est occupé, réessaie dans un instant.",
             Self::Internal => "Erreur interne, réessaie dans un instant.",
-        }
+        };
+        message.into()
     }
 
     fn code(self) -> Option<ErrorCode> {

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use cyberlab_engine::game::{FileWriteOutcome, RunAction, RunState, TranscriptEntry};
 use cyberlab_engine::mission::Hint;
+use cyberlab_engine::shell::ExecOutput;
 use ts_rs::{Config, TS};
 
 use crate::dto::{
@@ -42,10 +43,13 @@ pub fn generate(folder: &Path) -> Result<(), Box<dyn Error>> {
 
 fn constants() -> String {
     let max_line_length = RunAction::MAX_LINE_LENGTH;
+    let interrupted = ExecOutput::INTERRUPTED;
     format!(
         "{HEADER}\n\n\
          /** Longueur d'une ligne tapée, en unités UTF-16 : `length` d'un texte JavaScript. */\n\
          export const MAX_LINE_LENGTH = {max_line_length};\n\n\
+         /** Code de sortie d'un programme arrêté par Ctrl+C. */\n\
+         export const INTERRUPTED = {interrupted};\n\n\
          /** En-tête HTTP qui dit pour quel joueur la page agit. */\n\
          export const PLAYER_HEADER = {PLAYER_HEADER:?};\n"
     )

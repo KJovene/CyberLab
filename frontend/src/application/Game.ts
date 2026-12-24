@@ -1,4 +1,4 @@
-import type { ExecOutput, Hint, RunState } from "@/domain/generated";
+import { INTERRUPTED, type ExecOutput, type Hint, type RunState } from "@/domain/generated";
 import type { RunRecord } from "@/domain/run";
 import { TerminalScreen } from "@/domain/TerminalScreen";
 import type { GameSessionPort } from "./ports/GameEngine";
@@ -14,9 +14,6 @@ export interface GameView {
   /** Dernier indice, tant que son objectif est l'objectif courant. */
   readonly hint: Hint | null;
 }
-
-/** Code d'un programme arrêté par Ctrl+C. */
-const INTERRUPTED = 130;
 
 const currentObjective = (state: RunState) => state.objectives.find((objective) => objective.current)?.id;
 

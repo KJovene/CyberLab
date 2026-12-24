@@ -1,4 +1,4 @@
-import type { ExecOutput, Hint, RunState, SavedAction, TranscriptEntry } from "@/domain/generated";
+import { INTERRUPTED, type ExecOutput, type Hint, type RunState, type SavedAction, type TranscriptEntry } from "@/domain/generated";
 import type { GameEngine, GameSessionPort } from "../ports/GameEngine";
 
 /** Ligne qui arrête le moteur simulé. */
@@ -99,7 +99,7 @@ class FakeSession implements GameSessionPort {
     const prompt = this.prompt();
     this.#isMasked = false;
     this.#actions.push({ type: "interrupt" });
-    return this.#record(prompt, "^C", this.#output({ exitCode: 130 }));
+    return this.#record(prompt, "^C", this.#output({ exitCode: INTERRUPTED }));
   }
 
   requestHint(): Hint | null {
