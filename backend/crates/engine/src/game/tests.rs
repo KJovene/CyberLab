@@ -6,6 +6,7 @@ use crate::events::GameEvent;
 use crate::limits::{Interruption, Unlimited};
 use crate::testing::{Countdown, FakeCommand, START_MS, TEST_MISSION};
 
+mod cancellation;
 mod files;
 mod programs;
 

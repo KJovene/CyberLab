@@ -21,7 +21,7 @@ pub(super) struct Frame {
 }
 
 /// Shell à ouvrir par-dessus un autre, dans le même terminal.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct NewShell {
     pub(crate) user: Credentials,
     /// Shell de connexion : il oublie les variables du précédent et s'ouvre dans le dossier personnel.

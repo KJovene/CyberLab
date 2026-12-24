@@ -108,6 +108,15 @@ impl ShellState {
         }
     }
 
+    /// Le même shell, avec ses propres variables. Contrairement à un sous-shell, personne ne l'attend : la place des
+    /// variables n'est pas comptée deux fois.
+    pub(super) fn separate(&self) -> Self {
+        Self {
+            environment: Rc::new(self.environment.separate()),
+            ..self.clone()
+        }
+    }
+
     /// Shell d'un script, que celui-ci attend : il hérite du dossier, de l'umask et des seules variables exportées.
     pub(crate) fn child(&self, work: &mut LineWork) -> Result<Self, Interruption> {
         work.charge_uncounted(self.environment.cost_of_copy())?;

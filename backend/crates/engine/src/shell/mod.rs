@@ -20,6 +20,8 @@ pub(crate) use history::History;
 pub(crate) use interpreter::{Input, Shell};
 pub use output::{ExecOutput, OutputChunk, Stream};
 pub use session::Environment;
-pub(crate) use session::{Authentications, Mode, NewShell, Reply, Session, ShellStack, ShellState};
+pub(crate) use session::{
+    Authentications, Mode, NewShell, Reply, Session, SessionStart, ShellStack, ShellState,
+};
 pub(crate) use shared_text::SharedText;
 pub(crate) use syntax::{EscapeStyle, is_name, is_name_start, name_length};

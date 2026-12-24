@@ -11,7 +11,7 @@ pub(super) const MAX_PROCESSES: usize = 1_000;
 /// Processus d'une machine et unités systemd auxquelles ils appartiennent.
 ///
 /// Un numéro n'est jamais réutilisé.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ProcessTable {
     /// Par numéro croissant.
     processes: Vec<Process>,

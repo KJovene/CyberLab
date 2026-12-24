@@ -14,7 +14,7 @@ pub struct LoginRecord {
 }
 
 /// Connexions d'une machine, de la plus ancienne à la plus récente.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct LoginLog(Vec<LoginRecord>);
 
 impl LoginRecord {

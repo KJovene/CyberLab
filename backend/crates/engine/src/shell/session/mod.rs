@@ -3,6 +3,7 @@
 mod authentications;
 mod environment;
 mod frame;
+mod line_start;
 mod modes;
 mod stack;
 mod state;
@@ -13,6 +14,7 @@ pub(crate) use authentications::Authentications;
 pub use environment::Environment;
 pub(crate) use environment::SavedVariable;
 pub(crate) use frame::NewShell;
+pub(crate) use line_start::SessionStart;
 pub(crate) use modes::{Mode, Reply};
 pub(super) use stack::OpenProgram;
 pub(crate) use stack::ShellStack;

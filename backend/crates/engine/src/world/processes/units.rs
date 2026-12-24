@@ -8,10 +8,10 @@ use super::unit_catalog::UnitDefinition;
 use crate::events::ServiceState;
 
 /// Unités d'une machine, dans l'ordre du démarrage.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Units(Vec<Unit>);
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Unit {
     name: String,
     definition: UnitDefinition,

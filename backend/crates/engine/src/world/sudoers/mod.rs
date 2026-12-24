@@ -37,7 +37,7 @@ pub(super) const SUDOERS_PATH: &str = "/etc/sudoers";
 const CHARACTERS_COPIED: u64 = 400;
 
 /// Règles de `sudo` qui concernent un utilisateur sur une machine, au moment où on les lit.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Sudoers {
     user: String,
     /// Nom court.
@@ -53,13 +53,13 @@ pub struct Sudoers {
 }
 
 /// Règle qui concerne l'utilisateur, réduite à ses commandes.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SudoRule {
     grants: Vec<SudoGrant>,
 }
 
 /// Annonce d'une règle écartée. Le nom du fichier est partagé : il peut être long, et ses règles nombreuses.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Message {
     line: u64,
     file: Rc<str>,

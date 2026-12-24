@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use super::Permissions;
 use super::content::{Directory, FileContent};
 use super::node::{Node, NodeContent};
@@ -16,9 +18,10 @@ pub(super) struct NodeId(u32);
 
 /// Tous les nœuds d'une machine, désignés par leur position. La place d'un nœud supprimé resservira ; son numéro,
 /// jamais.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct NodeArena {
-    nodes: Vec<Node>,
+    /// Partagés avec une copie de l'arène : un nœud n'est recopié que si l'une des deux le change.
+    nodes: Vec<Rc<Node>>,
     free: Vec<NodeId>,
     next_ino: u64,
 }
@@ -30,7 +33,7 @@ impl NodeArena {
     pub(super) fn new(root: Permissions, now_ms: i64) -> Self {
         let content = NodeContent::Directory(Directory::default());
         Self {
-            nodes: vec![Node::new(FIRST_INO, root, now_ms, content)],
+            nodes: vec![Rc::new(Node::new(FIRST_INO, root, now_ms, content))],
             free: Vec::new(),
             next_ino: FIRST_INO + 1,
         }
@@ -41,7 +44,7 @@ impl NodeArena {
     }
 
     pub(super) fn get_mut(&mut self, id: NodeId) -> &mut Node {
-        &mut self.nodes[id.0 as usize]
+        Rc::make_mut(&mut self.nodes[id.0 as usize])
     }
 
     /// Nombre de nœuds, racine non comptée.
@@ -124,12 +127,12 @@ impl NodeArena {
 
     fn insert(&mut self, node: Node) -> NodeId {
         if let Some(id) = self.free.pop() {
-            *self.get_mut(id) = node;
+            self.nodes[id.0 as usize] = Rc::new(node);
             return id;
         }
         // Pas de débordement : au plus `MAX_NODES` nœuds.
         let id = NodeId(self.nodes.len() as u32);
-        self.nodes.push(node);
+        self.nodes.push(Rc::new(node));
         id
     }
 

@@ -19,10 +19,20 @@ const ACCOUNT_COST: u64 = 40;
 #[derive(Default)]
 pub(in crate::world) struct UserCache(Cell<Option<CachedUsers>>);
 
+#[derive(Clone)]
 struct CachedUsers {
     /// États de `/etc/passwd` et de `/etc/group`. `None`, pour un fichier absent, vaut toujours un fichier vide.
     states: [Option<WriteState>; 2],
     users: Rc<UserDatabase>,
+}
+
+/// Copie qui garde les mêmes comptes, sans rien apprendre de ceux que l'autre lira ensuite.
+impl Clone for UserCache {
+    fn clone(&self) -> Self {
+        let known = self.0.take();
+        self.0.set(known.clone());
+        Self(Cell::new(known))
+    }
 }
 
 impl UserCache {

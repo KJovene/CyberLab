@@ -6,14 +6,14 @@ use super::table::ProcessTable;
 use crate::vfs::Vfs;
 
 /// Processus qui attendent de revenir, dans l'ordre de leur mort.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct RespawnQueue {
     waiting: Vec<PendingRespawn>,
     /// Heure du dernier examen : il n'a lieu qu'une fois par pas d'horloge.
     last_check_ms: Option<i64>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct PendingRespawn {
     process: NewProcess,
     respawner: Respawner,

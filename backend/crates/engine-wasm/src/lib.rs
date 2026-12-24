@@ -1,5 +1,6 @@
 //! Façade du moteur pour le navigateur : elle convertit les données et délègue au moteur, sans aucune règle de jeu.
 
+mod deadline;
 mod error;
 mod json;
 mod session;

@@ -7,7 +7,7 @@ const ENTRY_COST: u64 = 8;
 const CHARACTERS_SEARCHED: u64 = 4;
 
 /// Commandes permises en tant que les mêmes utilisateurs : `(root) NOPASSWD: /usr/bin/id, /usr/bin/cat /var/log/*`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SudoGrant {
     /// `None` : root seulement.
     pub(super) run_as: Option<RunAs>,
@@ -15,7 +15,7 @@ pub struct SudoGrant {
 }
 
 /// Une commande d'une règle, permise ou interdite.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SudoEntry {
     pub(super) is_passwordless: bool,
     pub(super) is_negated: bool,
@@ -23,7 +23,7 @@ pub struct SudoEntry {
 }
 
 /// Contenu d'une parenthèse : `(utilisateurs : groupes)`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RunAs {
     pub(super) users: Vec<String>,
     pub(super) groups: Vec<String>,

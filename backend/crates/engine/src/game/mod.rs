@@ -4,6 +4,7 @@ mod action_limits;
 mod actions;
 mod journal;
 mod json_shape;
+mod line_start;
 mod net_call;
 mod player_files;
 mod run;

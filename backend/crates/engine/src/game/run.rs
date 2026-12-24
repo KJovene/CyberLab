@@ -3,6 +3,7 @@ use thiserror::Error;
 
 use super::action_limits::MAX_CONTENT_BYTES;
 use super::journal::Journal;
+use super::line_start::LineStart;
 use super::player_files::ScriptFolder;
 use super::{
     CapturedRun, FileWriteOutcome, PathLanguage, RunAction, SavedAction, ScoringRules, Transcript,
@@ -111,12 +112,30 @@ impl MissionRun {
     /// Exécute une ligne tapée. Une ligne blanche ne compte pas comme une action, sauf si un programme l'attend : c'est
     /// alors un mot de passe vide.
     ///
-    /// Le jeu n'a pas de budget : aucune interruption n'y est attendue. S'il en venait une, la ligne n'est pas au
-    /// journal et le monde a pu changer : la partie est à restaurer depuis son dernier journal.
+    /// Sans budget, aucune interruption n'est attendue : voir [`MissionRun::execute_or_cancel`] pour en donner un.
     pub fn execute(&mut self, line: &str) -> Result<ExecOutput, Interruption> {
         self.execute_within(Input::Typed(line), &Unlimited)
     }
 
+    /// Comme [`MissionRun::execute`], mais la ligne est annulée si `budget` s'épuise : la partie est exactement celle
+    /// d'avant, sans cette action ni sa trace à l'écran, et la sortie n'est que le message `notice`.
+    pub fn execute_or_cancel(
+        &mut self,
+        line: &str,
+        budget: &dyn Budget,
+        notice: &str,
+    ) -> Result<ExecOutput, Interruption> {
+        let start = LineStart::of(&self.world, &self.session, &self.events);
+        let executed = self.execute_within(Input::Typed(line), budget);
+        if executed != Err(Interruption::Budget) {
+            return executed;
+        }
+        start.give_back(&mut self.world, &mut self.session, &mut self.events);
+        let output = ExecOutput::cancelled(notice.to_owned());
+        Ok(output.before_masked_input(self.is_input_masked()))
+    }
+
+    /// Une interruption n'écrit rien au journal ni dans la transcription, mais le monde a pu changer.
     fn execute_within(
         &mut self,
         input: Input<'_>,
@@ -291,6 +310,13 @@ impl MissionRun {
 
     pub fn events(&self) -> &[GameEvent] {
         self.events.all()
+    }
+
+    /// Tout ce que la session et le journal des événements gardent sans le montrer, écrit pour être comparé.
+    #[cfg(test)]
+    pub(super) fn hidden_state(&self) -> String {
+        let session = self.session.before_line().picture();
+        format!("{session} {:?}", self.events.mark())
     }
 
     /// Monde de la partie, pour le voir sans le changer.

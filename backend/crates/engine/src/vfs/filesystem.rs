@@ -10,7 +10,7 @@ use super::{Credentials, FinalLink, NodeInfo, NodeKind, Permissions, VfsError, p
 ///
 /// Une lecture se fait sous une identité donnée ; une écriture, au nom d'un [`Author`](super::Author), qui dit
 /// aussi quand. Les chemins attendus sont absolus : voir [`Vfs::resolve`].
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Vfs {
     pub(super) nodes: NodeArena,
     /// Place occupée, en caractères.

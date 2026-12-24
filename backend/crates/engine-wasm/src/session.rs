@@ -4,6 +4,7 @@ use cyberlab_engine::mission::Mission;
 use js_sys::Date;
 use wasm_bindgen::prelude::{JsError, JsValue, wasm_bindgen};
 
+use crate::deadline::{Deadline, NOTICE};
 use crate::error::FacadeError;
 use crate::json::{from_js, to_js};
 
@@ -47,11 +48,13 @@ impl GameSession {
         Ok(Self { run })
     }
 
-    /// Exécute une ligne tapée au terminal. Le jeu n'a pas de budget : une interruption serait un défaut du moteur, et
-    /// lève une exception comme un arrêt.
+    /// Exécute une ligne tapée au terminal. Au bout de 3 secondes, elle est annulée : la partie est exactement celle
+    /// d'avant, son journal et ses lignes affichées aussi, et la sortie le dit dans `stderr`.
     #[wasm_bindgen(unchecked_return_type = "ExecOutput")]
     pub fn execute(&mut self, line: &str) -> Result<JsValue, JsError> {
-        Ok(to_js(&self.run.execute(line)?)?)
+        let deadline = Deadline::of_a_line();
+        let output = self.run.execute_or_cancel(line, &deadline, NOTICE)?;
+        Ok(to_js(&output)?)
     }
 
     /// Indice suivant ; `null` si tous les objectifs sont remplis.

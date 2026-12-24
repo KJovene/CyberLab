@@ -29,6 +29,16 @@ pub(crate) struct LineContext<'a> {
 }
 
 impl LineContext<'_> {
+    /// Compte un travail sur `characters` caractères : voir [`LineWork::charge_uncounted`]. Le budget est vérifié avec lui,
+    /// après quelques millisecondes de ce travail.
+    pub(crate) fn charge_uncounted(&mut self, characters: u64) -> Result<(), Interruption> {
+        self.work.charge_uncounted(characters)?;
+        if self.work.is_check_due() {
+            self.budget.check()?;
+        }
+        Ok(())
+    }
+
     /// Le même contexte, prêté le temps d'une commande.
     pub(crate) fn reborrow(&mut self) -> LineContext<'_> {
         LineContext {
@@ -236,7 +246,7 @@ impl<'a> CommandContext<'a> {
         self.line.registry
     }
 
-    /// À appeler dans toute boucle dont le joueur choisit la longueur. Sans effet en jeu.
+    /// À appeler dans toute boucle dont le joueur choisit la longueur.
     pub fn check_budget(&self) -> Result<(), Interruption> {
         self.line.budget.check()
     }
@@ -257,7 +267,7 @@ impl<'a> CommandContext<'a> {
     /// Compte un travail sur `characters` caractères que le moteur TypeScript fait sans le compter : la ligne s'arrête si
     /// elle le répète trop.
     pub(super) fn charge_uncounted(&mut self, characters: u64) -> Result<(), Interruption> {
-        self.line.work.charge_uncounted(characters)
+        self.line.charge_uncounted(characters)
     }
 
     /// Le même compte, quand la commande ne peut pas s'arrêter là : la ligne s'arrête au travail suivant.

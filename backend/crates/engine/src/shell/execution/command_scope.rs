@@ -186,7 +186,7 @@ impl ExpansionScope for CommandScope<'_, '_> {
     }
 
     fn charge(&mut self, characters: u64) -> Result<(), Stop> {
-        Ok(self.line.context.work.charge_uncounted(characters)?)
+        Ok(self.line.context.charge_uncounted(characters)?)
     }
 
     fn work_left(&self) -> u64 {

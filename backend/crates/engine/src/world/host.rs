@@ -19,6 +19,7 @@ use crate::vfs::{Credentials, Vfs};
 pub struct HostId(pub(super) u32);
 
 /// Machine du monde simulé, prête à jouer.
+#[derive(Clone)]
 pub struct Host {
     ip: String,
     hostname: String,

@@ -59,6 +59,11 @@ impl History {
         self.entries.push(line);
     }
 
+    /// Oublie les lignes ajoutées après les `lines` premières.
+    pub(crate) fn forget_after(&mut self, lines: usize) {
+        self.entries.truncate(lines);
+    }
+
     /// Remplace, dans une ligne tapée à l'invite, `!!` (la précédente), `!n` (numéro de `history`), `!-n`,
     /// `!texte` (la plus récente qui commence ainsi) et `!$` (dernier mot de la précédente).
     ///

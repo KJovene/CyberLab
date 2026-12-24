@@ -113,6 +113,7 @@ fn switch(new: NewShell, context: &mut CommandContext<'_>) -> Result<CommandResu
 }
 
 /// Attend le mot de passe du compte dont le shell doit s'ouvrir.
+#[derive(Clone)]
 struct PasswordPrompt {
     new: NewShell,
 }
@@ -124,6 +125,10 @@ impl Mode for PasswordPrompt {
 
     fn is_masked(&self) -> bool {
         true
+    }
+
+    fn copy(&self) -> Box<dyn Mode> {
+        Box::new(self.clone())
     }
 
     fn handle(

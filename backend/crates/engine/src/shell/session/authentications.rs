@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 const VALIDITY_MS: i64 = 15 * 60 * 1_000;
 
 /// Dernières authentifications de `sudo` dans un shell, par numéro d'utilisateur : chacun a la sienne.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Authentications(BTreeMap<u32, i64>);
 
 impl Authentications {

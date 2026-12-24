@@ -23,6 +23,8 @@ pub(crate) const MAX_COMMAND_TEXT: u64 = 4_096;
 /// [`LineWork::charge_uncounted`]. Environ deux secondes de travail dans un navigateur, et plusieurs fois ce que font les
 /// 10 000 commandes d'un script ordinaire.
 const MAX_UNCOUNTED_WORK: u64 = 128 * 1024 * 1024;
+/// Ce même travail entre deux vérifications du budget qu'il demande : une vingtaine de millisecondes.
+const CHECKED_WORK: u64 = 1024 * 1024;
 /// Limite entière d'un budget, en parts : voir [`share_of`].
 const WHOLE_SHARE: u64 = 1_000;
 /// Parts que la lecture des scripts et le travail non compté d'une ligne peuvent dépenser ensemble. Chacun suffit déjà à
@@ -40,11 +42,11 @@ pub(crate) fn share_of(done: u64, maximum: u64) -> u64 {
     done.saturating_mul(WHOLE_SHARE) / maximum
 }
 
-/// Temps accordé à un rejeu. Le moteur ne lit pas l'heure : celui qui lance le rejeu la mesure.
+/// Temps accordé à une ligne tapée ou à un rejeu. Le moteur ne lit pas l'heure : celui qui les lance la mesure.
 pub trait Budget {
     fn exhausted(&self) -> bool;
 
-    /// Interrompt le rejeu si son temps est écoulé.
+    /// Interrompt la ligne ou le rejeu si son temps est écoulé.
     fn check(&self) -> Result<(), Interruption> {
         if self.exhausted() {
             Err(Interruption::Budget)
@@ -54,7 +56,7 @@ pub trait Budget {
     }
 }
 
-/// Rejeu sans limite, pour le joueur qui rouvre sa partie.
+/// Aucune limite, pour le joueur qui rouvre sa partie.
 #[derive(Debug, Clone, Copy)]
 pub struct Unlimited;
 
@@ -118,6 +120,8 @@ pub(crate) struct LineWork {
     counted_steps: Option<(HostId, u64)>,
     /// Travail que la référence ne compte pas, en caractères.
     uncounted: u64,
+    /// Ce qu'il était à la dernière vérification du budget qu'il a demandée.
+    checked: u64,
     /// Ce qu'il peut atteindre : moins que sa propre limite quand la lecture des scripts a déjà pris sa part.
     allowed: u64,
 }
@@ -130,6 +134,7 @@ impl LineWork {
             counted_events: events.all().len() as u64,
             counted_steps: None,
             uncounted: 0,
+            checked: 0,
             allowed: MAX_UNCOUNTED_WORK,
         }
     }
@@ -155,6 +160,15 @@ impl LineWork {
     /// Compte ce même travail sans rien arrêter : la ligne s'arrêtera entre deux commandes.
     pub(crate) fn note_uncounted(&mut self, characters: u64) {
         self.uncounted = self.uncounted.saturating_add(characters);
+    }
+
+    /// Vrai quand assez de ce travail s'est fait depuis la dernière fois pour vérifier de nouveau le budget.
+    pub(crate) fn is_check_due(&mut self) -> bool {
+        let is_due = self.uncounted - self.checked >= CHECKED_WORK;
+        if is_due {
+            self.checked = self.uncounted;
+        }
+        is_due
     }
 
     /// Note la part `reading` de la lecture des scripts déjà dépensée : elle réduit ce que ce travail peut atteindre, dès

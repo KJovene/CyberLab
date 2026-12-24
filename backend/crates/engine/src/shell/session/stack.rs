@@ -10,7 +10,7 @@ use crate::world::{Pid, Signal, World};
 ///
 /// Une commande garde son shell jusqu'à sa fin. Elle ne fait donc que demander d'en ouvrir ou d'en fermer : la session
 /// change de shell après la ligne.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct ShellStack {
     /// Du terminal du joueur au shell juste en dessous du courant.
     pub(super) waiting: Vec<WaitingShell>,
@@ -23,12 +23,14 @@ pub(crate) struct ShellStack {
 }
 
 /// Shell qui attend la fin de ceux ouverts par-dessus.
+#[derive(Clone)]
 pub(super) struct WaitingShell {
     pub(super) shell: ShellState,
     pub(super) authentications: Authentications,
 }
 
 /// Changement de shell demandé par la ligne en cours.
+#[derive(Clone)]
 pub(super) enum ShellChange {
     Open(ShellState),
     /// Ferme les shells à partir de cette profondeur ; `signal` les a tués, ou aucun après un `exit`.
@@ -39,6 +41,7 @@ pub(super) enum ShellChange {
 }
 
 /// Programme qui lit les lignes, avec l'identité et le niveau d'exécution de la commande qui l'a ouvert.
+#[derive(Clone)]
 pub(in crate::shell) struct OpenProgram {
     pub(in crate::shell) mode: Box<dyn Mode>,
     pub(in crate::shell) credentials: Rc<Credentials>,

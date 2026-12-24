@@ -125,6 +125,7 @@ fn une_partie_rechargee_retrouve_ses_shells_et_sa_saisie() {
 }
 
 /// Répète les lignes, jusqu'à « fin » ; le premier Ctrl+C ne l'arrête pas, il rend la saisie visible.
+#[derive(Clone)]
 struct Echo {
     is_masked: bool,
 }
@@ -136,6 +137,10 @@ impl Mode for Echo {
 
     fn is_masked(&self) -> bool {
         self.is_masked
+    }
+
+    fn copy(&self) -> Box<dyn Mode> {
+        Box::new(self.clone())
     }
 
     fn handle(

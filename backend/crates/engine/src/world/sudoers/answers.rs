@@ -13,10 +13,19 @@ pub(super) const MAX_CHARACTERS: usize = 1024;
 #[derive(Default)]
 pub(super) struct Answers(Cell<Vec<Answer>>);
 
+#[derive(Clone)]
 struct Answer {
     argv: Vec<String>,
     target: String,
     position: Option<Position>,
+}
+
+impl Clone for Answers {
+    fn clone(&self) -> Self {
+        let known = self.0.take();
+        self.0.set(known.clone());
+        Self(Cell::new(known))
+    }
 }
 
 impl Answers {

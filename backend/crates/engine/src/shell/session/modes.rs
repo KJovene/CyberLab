@@ -19,9 +19,18 @@ pub(crate) trait Mode {
         context: &mut CommandContext<'_>,
     ) -> Result<Reply, Interruption>;
 
+    /// Le même programme, au même point : une ligne annulée le rend.
+    fn copy(&self) -> Box<dyn Mode>;
+
     /// Ctrl+C : le programme s'arrête, sauf s'il se rend lui-même.
     fn interrupt(self: Box<Self>) -> Option<Box<dyn Mode>> {
         None
+    }
+}
+
+impl Clone for Box<dyn Mode> {
+    fn clone(&self) -> Self {
+        self.as_ref().copy()
     }
 }
 

@@ -224,7 +224,7 @@ impl Line<'_> {
         let costs = arguments
             .iter()
             .map(|argument| ARGUMENT_COST + cost::measured(argument.len()));
-        self.context.work.charge_uncounted(costs.sum())
+        self.context.charge_uncounted(costs.sum())
     }
 
     /// Note le début et la fin d'un script lu dans un fichier : ce qui se passe entre les deux vient de lui.

@@ -38,7 +38,7 @@ use crate::limits::{Budget, Interruption};
 use crate::vfs::Credentials;
 
 /// Les machines d'une partie et son horloge.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct World {
     clock: SimClock,
     hosts: Vec<Host>,

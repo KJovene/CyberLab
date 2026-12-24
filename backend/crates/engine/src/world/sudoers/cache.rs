@@ -23,6 +23,7 @@ const STEP_COST: u64 = 4;
 #[derive(Default)]
 pub(in crate::world) struct SudoersCache(Cell<Vec<Kept>>);
 
+#[derive(Clone)]
 struct Kept {
     who: Credentials,
     users: Rc<UserDatabase>,
@@ -38,6 +39,16 @@ pub(crate) struct SudoersReading {
     pub(crate) work: u64,
     /// Composants de chemin que le moteur TypeScript parcourt en plus dans les mêmes fichiers.
     pub(crate) repeated_steps: u64,
+}
+
+/// Copie qui garde les mêmes règles, sans rien apprendre des demandes que l'autre recevra ensuite.
+impl Clone for SudoersCache {
+    fn clone(&self) -> Self {
+        let kept = self.0.take();
+        let copy = kept.iter().map(Kept::separate).collect();
+        self.0.set(kept);
+        Self(Cell::new(copy))
+    }
 }
 
 impl SudoersCache {
@@ -69,6 +80,13 @@ impl SudoersCache {
 }
 
 impl Kept {
+    fn separate(&self) -> Self {
+        Self {
+            sudoers: Rc::new(Sudoers::clone(&self.sudoers)),
+            ..self.clone()
+        }
+    }
+
     fn read(
         host: &Host,
         who: &Credentials,

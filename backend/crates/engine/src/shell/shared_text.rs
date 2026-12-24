@@ -101,6 +101,11 @@ impl SharedText {
         })
     }
 
+    /// Oublie la réponse de [`SharedText::marks`], pour tous ceux qui partagent ce texte.
+    pub(crate) fn forget_marks(&self) {
+        self.0.marks.set(None);
+    }
+
     /// Octets que [`SharedText::marks`] parcourrait.
     pub(crate) fn unread(&self) -> usize {
         if self.0.marks.get().is_some() {

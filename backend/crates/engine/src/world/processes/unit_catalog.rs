@@ -16,7 +16,7 @@ pub(super) const SYSTEM_UNITS: [(&str, u32); 5] = [
 ];
 
 /// Ce que systemd lance pour une unité.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct UnitDefinition {
     restart: RestartPolicy,
     /// Un programme de contrôle (`ExecStartPre`) tourne avant le principal : il prend un numéro.
@@ -33,7 +33,7 @@ enum RestartPolicy {
     Always,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Program {
     user: &'static str,
     command: Cow<'static, str>,

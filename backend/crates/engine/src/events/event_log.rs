@@ -24,7 +24,33 @@ pub struct EventLog {
     last_fact: Option<usize>,
 }
 
+/// Repère pris dans le journal des événements.
+#[derive(Debug)]
+pub(crate) struct EventMark {
+    length: usize,
+    ordinary: u32,
+    command_runs: u32,
+    last_fact: Option<usize>,
+}
+
 impl EventLog {
+    pub(crate) fn mark(&self) -> EventMark {
+        EventMark {
+            length: self.events.len(),
+            ordinary: self.ordinary,
+            command_runs: self.command_runs,
+            last_fact: self.last_fact,
+        }
+    }
+
+    /// Oublie tout ce qui a été noté depuis ce repère.
+    pub(crate) fn go_back(&mut self, mark: EventMark) {
+        self.events.truncate(mark.length);
+        self.ordinary = mark.ordinary;
+        self.command_runs = mark.command_runs;
+        self.last_fact = mark.last_fact;
+    }
+
     pub fn emit(&mut self, event: GameEvent) {
         if !is_protected(&event) && !self.admit(&event) {
             return;

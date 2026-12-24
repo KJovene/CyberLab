@@ -60,6 +60,11 @@ impl ExecOutput {
         }
     }
 
+    /// Ligne annulée avant sa fin, et tout ce qu'elle avait affiché avec elle.
+    pub(crate) fn cancelled(message: String) -> Self {
+        Self::refusal(message, 1)
+    }
+
     /// Réponse d'un programme à une ligne : elle est montrée d'un bloc.
     pub(super) fn of_program(result: &CommandResult) -> Self {
         Self {

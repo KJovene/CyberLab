@@ -5,7 +5,7 @@ use super::content::{Directory, FileContent, character_count};
 use super::{Credentials, Device, NodeInfo, NodeKind, Permissions};
 
 /// Fichier, dossier ou lien d'une machine.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Node {
     ino: u64,
     /// Dossier qui le contient, et son nom dans ce dossier. La racine se contient elle-même, sans nom.
@@ -16,7 +16,7 @@ pub(super) struct Node {
     content: NodeContent,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) enum NodeContent {
     File(FileContent),
     /// `/dev/null` : se lit vide, perd ce qu'on y écrit.

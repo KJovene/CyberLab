@@ -125,6 +125,20 @@ impl Environment {
         Ok(self)
     }
 
+    /// Les mêmes variables, à l'identique : `clone` compte la place d'une copie pour un sous-shell.
+    pub(super) fn separate(&self) -> Self {
+        Self {
+            variables: self.variables.clone(),
+            ..*self
+        }
+    }
+
+    /// Valeurs de toutes les variables.
+    pub(super) fn texts(&self) -> impl Iterator<Item = &SharedText> {
+        let values = self.variables.values();
+        values.filter_map(|variable| variable.value.as_ref().map(|value| &value.text))
+    }
+
     /// Copie des variables exportées, pour un programme que ce shell attend.
     pub(super) fn for_child(&self) -> Result<Self, LimitExceeded> {
         self.check_copy()?;

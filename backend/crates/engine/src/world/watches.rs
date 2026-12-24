@@ -1,6 +1,7 @@
 //! Fichiers surveillés par une mission : ce qu'ils contiennent à la fin d'une ligne, et ce qu'un script y a écrit.
 
 use std::fmt;
+use std::rc::Rc;
 
 use super::Host;
 use crate::events::GameEvent;
@@ -66,27 +67,27 @@ impl fmt::Debug for FileWatch {
 }
 
 /// Fichier surveillé et son dernier état vu, `None` s'il était absent.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct WatchedFile {
-    watch: FileWatch,
+    watch: Rc<FileWatch>,
     seen: Option<SeenFile>,
 }
 
 /// État d'un fichier à la fin d'une ligne. La date fait partie de l'état : un fichier réécrit à l'identique par une
 /// action suivante a changé, et la mission peut l'attribuer à son nouvel auteur.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct SeenFile {
     ino: u64,
     mtime_ms: i64,
     state: WriteState,
-    content: String,
+    content: Rc<str>,
 }
 
 impl SeenFile {
     fn is(&self, other: &FoundFile<'_>) -> bool {
         (self.ino, self.mtime_ms) == (other.ino, other.mtime_ms)
             // Deux écritures d'une même action ont la même date : seul le contenu les distingue.
-            && (self.state == other.state || self.content == other.content)
+            && (self.state == other.state || *self.content == *other.content)
     }
 }
 
@@ -115,7 +116,7 @@ impl<'f> FoundFile<'f> {
             ino: self.ino,
             mtime_ms: self.mtime_ms,
             state: self.state,
-            content: self.content.to_owned(),
+            content: self.content.into(),
         }
     }
 }
@@ -126,7 +127,7 @@ impl WatchedFile {
         let seen = FoundFile::at(&watch.path, files);
         Self {
             seen: seen.map(|found| found.to_seen()),
-            watch,
+            watch: Rc::new(watch),
         }
     }
 
@@ -198,7 +199,7 @@ fn script_watches<'h>(
     hosts: impl Iterator<Item = &'h Host>,
 ) -> impl Iterator<Item = (&'h Host, &'h FileWatch, &'h str)> {
     hosts.flat_map(|host| {
-        let watches = host.watches().iter().map(|watched| &watched.watch);
+        let watches = host.watches().iter().map(|watched| &*watched.watch);
         watches.filter_map(move |watch| Some((host, watch, watch.script_check.as_deref()?)))
     })
 }

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::arena::NodeId;
 
 /// Contenu d'un fichier. Il garde son nombre de caractères : un ajout ne recompte pas tout le texte.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct FileContent {
     text: String,
     characters: u64,
@@ -46,7 +46,7 @@ impl FileContent {
 }
 
 /// Contenu d'un dossier. Il garde son nombre de sous-dossiers, d'où vient son nombre de liens.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Directory {
     children: BTreeMap<String, NodeId>,
     subdirectories: u64,

@@ -6,6 +6,7 @@ use crate::shell::{Mode, Reply};
 const TRIES: u32 = 3;
 
 /// Attend le mot de passe de l'utilisateur qui a lancé `sudo`, avant de faire ce que les règles permettent.
+#[derive(Clone)]
 pub(super) struct PasswordPrompt {
     ruling: Ruling,
     user: String,
@@ -29,6 +30,10 @@ impl Mode for PasswordPrompt {
 
     fn is_masked(&self) -> bool {
         true
+    }
+
+    fn copy(&self) -> Box<dyn Mode> {
+        Box::new(self.clone())
     }
 
     fn handle(

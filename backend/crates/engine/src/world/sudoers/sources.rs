@@ -7,7 +7,7 @@ const SLASH_COST: u64 = 2;
 const NAME_COST: u64 = 8;
 
 /// Fichier ou dossier lu pour connaître les règles, tel qu'il a été trouvé.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Source {
     path: String,
     /// Travail à compter pour vérifier que rien n'a changé à ce chemin.
@@ -15,7 +15,7 @@ pub(super) struct Source {
     found: Found,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Found {
     /// Premier fichier lu. Sans état, il est vide ou absent : rien n'y était écrit.
     Main(Option<WriteState>),

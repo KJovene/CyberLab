@@ -10,6 +10,7 @@ use crate::world::Sudoers;
 
 /// Ce que `/etc/sudoers` décide d'une demande. Tout est lu à ce moment-là : le mot de passe, tapé plus tard, n'y change
 /// rien.
+#[derive(Clone)]
 pub(super) struct Ruling {
     action: Action,
     target: Credentials,
@@ -23,6 +24,7 @@ pub(super) struct Ruling {
     pub(super) warning: String,
 }
 
+#[derive(Clone)]
 enum Action {
     Refuse(String),
     ShowRules(String),
