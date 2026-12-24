@@ -39,23 +39,24 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 | `mission` | ce qu'est une mission (`Mission`) et ses règles : objectifs, flag, indices |
 | `shell` | lecture d'une ligne et mise en forme de sa sortie ; `session` : shells ouverts l'un dans l'autre et programmes qui lisent les lignes (`Mode`) |
 | `commands` | une commande par type : un module et une ligne dans `CommandRegistry` ; `CommandContext` est tout ce qu'elle peut lire et changer |
-| `limits` | temps d'un rejeu (`Budget`) et travail d'une ligne ; `Interruption` abandonne la ligne |
+| `limits` | temps d'une ligne ou d'un rejeu (`Budget`) et travail d'une ligne ; `Interruption` abandonne la ligne |
 | `services` | services simulés (`HttpService`…) et connexions vers eux |
 | `world`, `vfs` | machines, comptes et fichiers |
 | `events` | ce qui s'est passé : seule source des objectifs |
 
 Une commande vérifie le budget (`context.check_budget()?`) dans toute boucle dont le joueur choisit la longueur :
-le serveur n'accorde que 3 secondes à un rejeu, et rien d'autre n'arrête une ligne trop longue. En jeu, il n'y a pas de
-budget.
+une ligne tapée au navigateur et un rejeu sur le serveur n'ont que 3 secondes. Ce que le joueur fait lire ou recopier est
+aussi compté (`charge_uncounted`) par le code qui le fait : une ligne trop lourde s'arrête ainsi au même point partout,
+presque toujours avant ces 3 secondes.
 
 Une mission est un module de `missions` et une entrée dans `registry.rs`. Ce que le moteur ne sait pas encore faire
 répond « (CyberLab) pas encore porté : … ».
 
 ## Le moteur dans le navigateur
 
-`crates/engine-wasm` ne fait que convertir des données et appeler `MissionRun`. L'interface y accède par la classe
-`GameSession` (`create`, `restore`, `execute`, `requestHint`, `prompt`, `state`, `actions`, `transcript`, `free`), dont
-chaque appel est synchrone.
+`crates/engine-wasm` ne fait que convertir des données, mesurer la durée des lignes et appeler `MissionRun`. L'interface
+y accède par la classe `GameSession` (`create`, `restore`, `execute`, `requestHint`, `prompt`, `state`, `actions`,
+`transcript`, `free`), dont chaque appel est synchrone.
 
 | Script | Écrit | Dans git |
 |---|---|---|
@@ -72,6 +73,8 @@ chaque appel est synchrone.
 - **Mémoire** : une partie reste dans la mémoire du module jusqu'à `free()`. Appelle-la quand la mission se ferme.
 - **Erreurs** : `create` et `restore` lèvent une `Error` avec un message en français (mission inconnue, date ou journal
   illisible).
+- **Ligne trop longue** : `execute` l'annule au bout de 3 secondes. Sa sortie n'est qu'un message d'erreur, et la partie
+  (`actions()`, `transcript()`, `state()`, `prompt()`) est celle d'avant. `restore` n'a pas cette limite.
 - **Arrêt du moteur** : toute exception d'une autre méthode. Plus aucune partie ne répond : appelle
   `__wbg_reset_state()`, qui repart d'une instance neuve sans rien télécharger, puis `GameSession.restore` avec le
   dernier journal connu. Oublie simplement l'ancienne partie : toutes ses méthodes lèvent une exception, `free()`
@@ -140,5 +143,5 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --check
 scripts/generate-types.sh --check
 scripts/build-wasm.sh && scripts/build-wasm.sh --testing
-node --test crates/engine-wasm/tests/*.mjs   # corpus rejoué par le module, erreurs, reprise après un arrêt
+node --test crates/engine-wasm/tests/*.mjs   # corpus rejoué par le module, erreurs, limites, ligne annulée
 ```
