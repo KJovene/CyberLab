@@ -1,5 +1,5 @@
 /** Changer d'utilisateur : su, sudo, exit, droits de chacun, règles de sudoers. */
-import { interrupt, reload, trial, type Scenario } from "../scenario";
+import { interrupt, reload, repeat, trial, type Scenario } from "../scenario";
 import { passwordOf, TO_ADMIN, TO_ROOT } from "../trial/passwords";
 
 const RECRUE = passwordOf("recrue");
@@ -67,6 +67,12 @@ const SUDO: Scenario[] = [
   ]),
   trial("sudo-authentification", "retenue pour un utilisateur dans un shell, oubliée par -k et -K", [
     "sudo whoami", RECRUE, ...TO_ADMIN, "su recrue", RECRUE, "sudo whoami", RECRUE, "exit", "exit", "sudo whoami", "sudo -K; echo $?", "sudo whoami", interrupt,
+  ]),
+  // Une seconde par action. L'authentification de recrue sert à la seconde 3, celle d'admin date de la seconde 4 ; à 902,
+  // celle de recrue a 899 s et sert encore ; à 904, elle vaut toujours, mais celle d'admin a 900 s.
+  trial("sudo-expiration", "authentification retenue moins de 900 secondes, comptées depuis son dernier usage", [
+    "sudo whoami", RECRUE, "sudo -u admin sudo cat /etc/hosts", ADMIN, ...repeat(897, { type: "cmd", line: ":" }),
+    "sudo whoami", ":", "sudo -u admin sudo cat /etc/hosts", interrupt,
   ]),
   trial("sudo-sans-mot-de-passe", "NOPASSWD : permis partout sur une ligne", [
     "sudo id", "sudo cat /var/log/journal.log | cat -n", "for f in /var/log/journal.log; do sudo cat $f; done; echo ok", "echo $(sudo id -u)",

@@ -294,7 +294,7 @@ for (const [title, actions, line, expected] of [
   ["mille nombres entre deux valeurs", [manyWords(HALFWAY, 1), quiet("printf %.0f $L")], "bash scripts/f.sh", WORK],
   ["chemin aux noms de 16 lettres", [doubled("aaaaaaaaaaaaaaaa/", 14), quiet('[ -f "$X" ]')], "bash scripts/f.sh", WORK],
   ["séquences après 16 lettres", [doubled("'aaaaaaaaaaaaaaaa\\n'", 15), quiet('echo -e "$X"')], "bash scripts/f.sh", WORK],
-  ["mille en-têtes de même début", [SAME, quiet("curl -H$P{1001..2000}:1 10.10.0.10")], "bash scripts/f.sh", WORK],
+  ["500 en-têtes de même début, long de 1 000 lettres", [SAME, quiet("curl -H$P$P$P$P{1001..1500}:1 10.10.0.10")], "bash scripts/f.sh", WORK],
   ["mille en-têtes de même nom", [quiet("curl -HNom:{1..1000} 10.10.0.10")], "bash scripts/f.sh", WORK],
   ["mille variables de même début", [SAME, quiet("export $P{1001..2000}=1")], "bash scripts/f.sh", WORK],
   ["mille variables retirées de même début", [SAME, quiet("unset $P{1001..2000}")], "bash scripts/f.sh", WORK],

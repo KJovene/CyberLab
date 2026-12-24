@@ -112,7 +112,7 @@ describe("enregistrement", () => {
 describe("fichiers de backend/corpus/etape-1", () => {
   it("sont à jour, comme ceux de l'étape 2 (sinon : npm run corpus)", () => {
     expect(checkCorpus()).toEqual([]);
-  });
+  }, 120_000);
 
   it("un fichier par scénario, au format prévu", () => {
     expect(readdirSync(CORPUS_DIR).sort()).toEqual(SCENARIOS.map((s) => `${s.name}.json`).sort());

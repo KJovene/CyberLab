@@ -4,8 +4,8 @@
  *
  *   npm run corpus:fuzz -- [--seed 1] [--runs 5000] [--keep parties.jsonl] [--with essai,fichiers] [--record-only]
  *
- * `--with` ajoute des sortes de parties que le moteur Rust doit savoir lire (`EXTRA_KINDS`). `--record-only` joue les
- * parties sans les comparer.
+ * `--with` choisit les sortes de parties de l'étape 2 (`EXTRA_KINDS`) : toutes par défaut, aucune avec `--with ""`.
+ * `--record-only` joue les parties sans les comparer.
  */
 import { spawnSync } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, rmSync, writeSync } from "node:fs";
@@ -57,7 +57,7 @@ function main(): void {
       seed: { type: "string", default: "1" },
       runs: { type: "string", default: "5000" },
       keep: { type: "string" },
-      with: { type: "string", default: "" },
+      with: { type: "string", default: EXTRA_KINDS.join(",") },
       "record-only": { type: "boolean", default: false },
     },
   });

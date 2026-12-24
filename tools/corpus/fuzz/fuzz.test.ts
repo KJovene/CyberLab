@@ -20,7 +20,7 @@ describe("parties tirées au sort", () => {
     expect(played.some((run) => run.steps.some((step) => !["cmd", "hint"].includes(step.action.type)))).toBe(true);
   });
 
-  it("monde de l'étape 2 et opérations de fichiers : seulement sur demande, car le moteur Rust doit savoir les lire", () => {
+  it("monde de l'étape 2 et opérations de fichiers : une partie sur deux, et aucune si on ne les demande pas", () => {
     expect(runs(2, 200).filter((run) => run !== null && "kind" in run)).toEqual([]);
     const asked = runs(2, 200, ["essai", "fichiers"]).flatMap((run) => (run !== null && "kind" in run ? [run] : []));
     const steps = asked.flatMap((run) => (run.kind === "essai" ? run.steps : []));

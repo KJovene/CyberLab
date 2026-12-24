@@ -1,5 +1,5 @@
 /**
- * Parties tirées au sort dans le monde d'essai de l'étape 2 (`npm run corpus:fuzz -- --with essai`) : lignes de shell,
+ * Parties tirées au sort dans le monde d'essai de l'étape 2 (`npm run corpus:fuzz`) : lignes de shell,
  * scripts de plusieurs lignes, changements d'utilisateur, processus, Ctrl+C et pages rechargées.
  */
 import type { SavedAction } from "@/engine/game/runActions";

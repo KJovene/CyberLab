@@ -1,4 +1,4 @@
-/** Suites d'opérations de fichiers tirées au sort (`npm run corpus:fuzz -- --with fichiers`). */
+/** Suites d'opérations de fichiers tirées au sort (`npm run corpus:fuzz`). */
 import type { Random } from "../fuzz/random";
 import type { VfsErrorCode } from "@/engine/world/vfs";
 import { recordFileSuite, type FileSuiteFile, type OperationCall, type OperationName, type UserName } from "./record";

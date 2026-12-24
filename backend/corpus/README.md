@@ -243,8 +243,8 @@ ligne est vu aussitôt, et `sudo-groupes-du-shell` que les règles gardées pour
 utilisateur, ouvert avec d'autres groupes.
 
 `tools/corpus/stage2/stage2.test.ts` refuse un scénario où le nom d'une autre commande apparaît, même comme simple
-argument, dans une ligne, un script ou une règle de sudo. Deux limites n'ont pas de scénario, faute de place :
-l'expiration de `sudo` (900 actions) et le journal des fichiers plein (1 Mo).
+argument, dans une ligne, un script ou une règle de sudo. `sudo-expiration` attend la fin de l'authentification de `sudo`
+(900 secondes, une par action). Une seule limite n'a pas de scénario, faute de place : le journal des fichiers plein (1 Mo).
 
 ## Comparaison aléatoire
 
@@ -256,7 +256,7 @@ portage ; les suites de tests ne le lancent pas. Il faut environ 30 secondes, pl
 npm run corpus:fuzz                              # graine 1, 5 000 parties
 npm run corpus:fuzz -- --seed 42 --runs 20000
 npm run corpus:fuzz -- --keep parties.jsonl      # garde les parties jouées
-npm run corpus:fuzz -- --with essai,fichiers     # ajoute les parties de l'étape 2 (voir plus bas)
+npm run corpus:fuzz -- --with ""                 # sans les parties de l'étape 2 (voir plus bas)
 npm run corpus:fuzz -- --record-only             # ne lance que le moteur TypeScript
 ```
 
@@ -268,14 +268,13 @@ Pour comparer une nouvelle commande : un fichier dans `tools/corpus/fuzz/lines/`
 fichiers et les services du monde d'essai de l'étape 1 sont décrits dans `tools/corpus/fuzz/world.ts`, pour les deux
 moteurs. Une différence trouvée puis corrigée mérite un scénario du corpus ou un test.
 
-`--with` ajoute deux sortes de parties, une sur deux, que `examples/fuzz.rs` ne sait pas encore lire (il s'arrête à la
-première). Leur ligne a un champ `kind`, absent des autres :
+Une partie sur deux vient de l'étape 2, dans l'une des deux sortes que `--with` choisit (`essai,fichiers` par défaut). Sa
+ligne a un champ `kind`, absent des autres :
 
 - `"essai"` : `name`, `startedAtMs`, `steps` et `final` (avec `disks`), dans le monde de `monde-essai.json` ;
 - `"fichiers"` : une suite au format de `etape-2-fichiers/`.
 
-Leurs textes ne sont jamais en forme courte, sauf ceux des opérations de fichiers. Une fois les deux sortes lues,
-ajoute-les à la valeur par défaut de `--with` dans `tools/corpus/fuzz/main.ts`.
+Leurs textes ne sont jamais en forme courte, sauf ceux des opérations de fichiers.
 
 ## Base d'essai `../fixtures/legacy.db`
 

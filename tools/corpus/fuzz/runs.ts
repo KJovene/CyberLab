@@ -14,8 +14,8 @@ import { trialActions } from "./trial";
 import { trialMission } from "./world";
 
 /**
- * Sortes de parties que `examples/fuzz.rs` ne sait pas encore lire, tirées seulement avec `--with` : `essai`, le monde
- * de `backend/corpus/monde-essai.json` ; `fichiers`, des opérations sur un disque.
+ * Sortes de parties de l'étape 2, choisies par `--with` : `essai`, le monde de `backend/corpus/monde-essai.json` ;
+ * `fichiers`, des opérations sur un disque.
  */
 export const EXTRA_KINDS = ["essai", "fichiers"] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
