@@ -1,5 +1,6 @@
 //! Types TypeScript de tout ce que l'interface échange avec le serveur et avec le module WebAssembly, tirés des types
-//! Rust, et constantes que l'interface partage avec eux. Ce crate voit les deux. Compilé seulement avec la fonctionnalité `typescript`.
+//! Rust, et constantes que l'interface partage avec eux. Ce crate voit les deux. Compilé seulement avec la
+//! fonctionnalité `typescript`.
 
 use std::error::Error;
 use std::fs;

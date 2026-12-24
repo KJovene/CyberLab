@@ -2,7 +2,7 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { chromium, expect, request, test, type Page } from "@playwright/test";
 import { PlayerDatabase, type Player } from "../e2e/players.ts";
-import { APPS, LONG_RUN, SOLUTION, STARTED_AT, type App } from "./apps.ts";
+import { APPS, LONG_RUN, SCRIPT, SHELL, SHELL_RUN, SOLUTION, STARTED_AT, type App } from "./apps.ts";
 import { serveEngines, type EngineModule } from "./engines.ts";
 import { installProbes, timeCommand } from "./probes.ts";
 import { add, toTable, type Series } from "./stats.ts";
@@ -10,6 +10,9 @@ import { add, toTable, type Series } from "./stats.ts";
 const TRIALS = Number(process.env.ESSAIS ?? 20);
 /** Ralentissement du fil principal, comme « 6x slowdown » dans les outils de développement de Chrome. */
 const SLOWDOWN = Number(process.env.RALENTISSEMENT ?? 6);
+
+const SIMPLE_REPLAY = { title: "", actions: LONG_RUN };
+const SHELL_REPLAY = { title: " du shell", actions: SHELL_RUN };
 
 /** Navigateur neuf à chaque essai : ni cache, ni code déjà compilé. */
 async function inFreshBrowser<T>(storageState: string | undefined, measure: (page: Page) => Promise<T>): Promise<T> {
@@ -45,7 +48,7 @@ test("moteurs seuls", async ({}, info) => {
     );
     add(series, "Rust : compilation du module seule", compile);
 
-    for (const [name, file] of [["Rust", "/rust.js"], ["TypeScript", "/typescript.js"]]) {
+    for (const { name, file, hasShell } of engines.scripts) {
       const play = await inEmptyPage((page) =>
         page.evaluate(
           async ({ file, lines, startedAt }) => {
@@ -61,7 +64,7 @@ test("moteurs seuls", async ({}, info) => {
             });
             return { load: loaded - loadStart, create: created - loaded, commands };
           },
-          { file, lines: SOLUTION.map(({ line }) => line), startedAt: STARTED_AT },
+          { file, lines: [...SOLUTION, SOLUTION[0]].map(({ line }) => line), startedAt: STARTED_AT },
         ),
       );
       add(series, `${name} : chargement (fichier local, compilation, démarrage)`, play.load);
@@ -70,23 +73,49 @@ test("moteurs seuls", async ({}, info) => {
         expect(play.commands[i].stdout).toContain(output);
         add(series, `${name} : ${line.split(" ")[0]}${line.includes("-d") ? " -d" : ""} (commande ${i + 1})`, play.commands[i].duration);
       });
+      // La même commande que la première, une fois ses fonctions compilées.
+      add(series, `${name} : cat, refaite (commande ${play.commands.length})`, play.commands[SOLUTION.length].duration);
 
-      const resume = await inEmptyPage((page) =>
-        page.evaluate(
-          async ({ file, actions, startedAt }) => {
-            const engine = (await import(file)) as EngineModule;
-            const start = performance.now();
-            const run = engine.restore(startedAt, actions);
-            const restored = performance.now();
-            const { actions: played } = engine.play(run, "cat fichier-absent");
-            return { duration: restored - start, command: performance.now() - restored, count: played.length };
-          },
-          { file, actions: LONG_RUN, startedAt: STARTED_AT },
-        ),
-      );
-      expect(resume.count).toBe(LONG_RUN.length + 1);
-      add(series, `${name} : reprise de ${LONG_RUN.length} actions`, resume.duration);
-      add(series, `${name} : cat fichier-absent (commande ${LONG_RUN.length + 1})`, resume.command);
+      if (hasShell) {
+        const durations = await inEmptyPage((page) =>
+          page.evaluate(
+            async ({ file, script, lines, startedAt }) => {
+              const engine = (await import(file)) as EngineModule;
+              const run = engine.create(startedAt);
+              engine.write(run, script.path, script.content);
+              return lines.map((line) => {
+                const start = performance.now();
+                const { stdout } = engine.play(run, line);
+                return { duration: performance.now() - start, stdout };
+              });
+            },
+            { file, script: SCRIPT, lines: SHELL.map(({ line }) => line), startedAt: STARTED_AT },
+          ),
+        );
+        SHELL.forEach((command, i) => {
+          expect(durations[i].stdout).toContain(command.output);
+          add(series, `${name} : ${command.name}`, durations[i].duration);
+        });
+      }
+
+      for (const { title, actions } of hasShell ? [SIMPLE_REPLAY, SHELL_REPLAY] : [SIMPLE_REPLAY]) {
+        const resume = await inEmptyPage((page) =>
+          page.evaluate(
+            async ({ file, actions, startedAt }) => {
+              const engine = (await import(file)) as EngineModule;
+              const start = performance.now();
+              const run = engine.restore(startedAt, actions);
+              const restored = performance.now();
+              const { actions: played } = engine.play(run, "cat fichier-absent");
+              return { duration: restored - start, command: performance.now() - restored, count: played.length };
+            },
+            { file, actions, startedAt: STARTED_AT },
+          ),
+        );
+        expect(resume.count).toBe(actions.length + 1);
+        add(series, `${name} : reprise de ${actions.length} actions${title}`, resume.duration);
+        add(series, `${name} : cat fichier-absent après ${actions.length} actions${title}`, resume.command);
+      }
     }
   }
   engines.close();
@@ -111,9 +140,9 @@ async function signIn(app: App, storageFile: string): Promise<{ database: Player
   return { database, player };
 }
 
-async function saveLongRun(app: App, storageState: string): Promise<void> {
+async function saveRun(app: App, storageState: string, actions: readonly unknown[]): Promise<void> {
   const api = await request.newContext({ baseURL: app.url, extraHTTPHeaders: { origin: app.url }, storageState });
-  const response = await api.put("/api/missions/initiation/run", { data: { startedAt: STARTED_AT, actions: LONG_RUN } });
+  const response = await api.put("/api/missions/initiation/run", { data: { startedAt: STARTED_AT, actions } });
   expect(response.status(), await response.text()).toBe(200);
   await api.dispose();
 }
@@ -158,12 +187,23 @@ test("applications entières", async ({}, info) => {
       });
 
       database.deleteRun(player);
-      await saveLongRun(app, storage);
+      await saveRun(app, storage, LONG_RUN);
       await inFreshBrowser(storage, async (page) => {
         add(series, `${app.name} : partie de ${LONG_RUN.length} actions jouable`, await openMission(page, app));
         const { updated, painted } = await timeCommand(page, "cat fichier-absent", "fichier-absent: ");
         add(series, `${app.name} : commande 201, page à jour`, updated);
         add(series, `${app.name} : commande 201, sortie peinte`, painted);
+      });
+
+      database.deleteRun(player);
+      await saveRun(app, storage, [SCRIPT]);
+      await inFreshBrowser(storage, async (page) => {
+        await openMission(page, app);
+        for (const { name, line, output } of SHELL) {
+          const { updated, painted } = await timeCommand(page, line, output);
+          add(series, `${app.name} : ${name}, page à jour`, updated);
+          add(series, `${app.name} : ${name}, sortie peinte`, painted);
+        }
       });
     }
   }

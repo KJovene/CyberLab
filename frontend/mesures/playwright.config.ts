@@ -1,6 +1,7 @@
 /**
- * Mesures de la refonte, comparées à l'application actuelle : `npm run mesures` (environ trois minutes une fois tout
- * compilé), sans rien d'autre en cours sur la machine. Résultats : docs/superpowers/plans/2026-12-21-plan-10-mesures.md.
+ * Mesures de la refonte, comparées à l'application actuelle : `npm run mesures` (environ un quart d'heure une fois tout
+ * compilé), sans rien d'autre en cours sur la machine. Résultats : docs/superpowers/plans/2026-12-21-plan-10-mesures.md
+ * (étape 1) et docs/superpowers/plans/2026-12-21-plan-11-mesures.md (étape 2).
  */
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "@playwright/test";

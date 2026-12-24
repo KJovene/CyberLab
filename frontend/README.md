@@ -37,12 +37,12 @@ lance l'API avec `PUBLIC_URL=http://localhost:5280` et l'interface avec `npm run
 | `npm run typecheck`, `npm run lint` | types ; règles de code et de couches |
 | `npm run build`, puis `npm run preview` | version de production dans `dist/`, servie sur le même port |
 | `npm run e2e` | tests de bout en bout (ordinateur, iPhone, iPad) ; Node 24, et `npx playwright install` une fois |
-| `npm run mesures` | durées et poids, comparés à l'application actuelle : [résultats](../docs/superpowers/plans/2026-12-21-plan-10-mesures.md) |
+| `npm run mesures` | durées et poids, comparés à l'application actuelle : résultats de l'[étape 1](../docs/superpowers/plans/2026-12-21-plan-10-mesures.md) et de l'[étape 2](../docs/superpowers/plans/2026-12-21-plan-11-mesures.md) |
 
 `e2e` et `mesures` compilent et lancent eux-mêmes leurs serveurs, sur d'autres ports et avec leur propre copie de la base
 d'essai. `mesures` demande aussi `npm install` à la racine ; l'application actuelle y est construite dans une copie temporaire
 de la dernière version commitée, supprimée à la fin : un serveur lancé depuis ce dossier n'est pas touché.
-Si `mesures` est tué de force, cette copie reste : supprime le dossier `cyberlab-actuelle-*` du dossier temporaire du système, puis lance
+`MODULE_ETAPE_1=dossier` mesure aussi le module de l'étape 1, construit à part. Si `mesures` est tué de force, cette copie reste : supprime le dossier `cyberlab-actuelle-*` du dossier temporaire du système, puis lance
 `git worktree prune`.
 
 ## Couches
@@ -65,12 +65,13 @@ requête, ni accès au moteur ou au stockage : elle reçoit ses services par `us
 | Fichier | Rôle |
 |---|---|
 | `application/MissionPlayer.ts` | déroulé d'une mission : ouvrir, jouer, recommencer, repartir après un arrêt du moteur |
-| `application/Game.ts` | partie ouverte dans le moteur : journal et affichage |
+| `application/Game.ts` | partie ouverte dans le moteur : journal et affichage, sans aucun mot de passe tapé |
 | `application/RunSynchronizer.ts` | sauvegarde automatique d'une mission : une requête à la fois, nouveaux essais, refus du serveur |
 | `application/TrackedRun.ts` | la partie suivie : ce que le joueur a, ce que le serveur a |
 | `application/RunSynchronizers.ts` | un synchroniseur par joueur et par mission ; il continue quand on quitte la mission |
 | `application/LoadMission.ts`, `SignIn.ts` | ouverture d'une mission, connexion |
 | `infrastructure/engine/WasmGameEngine.ts` | chargement et redémarrage du module Rust |
+| `presentation/terminal/useCommandLine.ts` | ligne en cours de saisie et historique ; un mot de passe ne quitte pas le champ |
 | `presentation/App.tsx` | adresses des pages |
 | `presentation/theme/` | couleurs des 13 thèmes ; `public/theme-init.js` pose le thème avant le premier affichage |
 
