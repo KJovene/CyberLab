@@ -3,7 +3,7 @@ import type { SavedAction } from "@/domain/generated";
 import { ServiceUnavailableError } from "./errors";
 import { MissionPlayer } from "./MissionPlayer";
 import { RunSynchronizer } from "./RunSynchronizer";
-import { CRASHING_LINE, FakeEngine } from "./testing/FakeEngine";
+import { CANCELLED_LINE, CRASHING_LINE, FakeEngine, PASSWORD_LINE } from "./testing/FakeEngine";
 import { FakeTimer, settle } from "./testing/FakeTimer";
 import { ScriptedRunGateway } from "./testing/ScriptedRunGateway";
 
@@ -125,7 +125,7 @@ describe("jeu", () => {
 
   it("ligne vide, Ctrl+C et Ctrl+L ne changent que l'écran", async () => {
     player.execute("  ");
-    player.abandon("un brouillon");
+    player.interrupt("un brouillon");
     expect(shown()).toEqual(["$   ", "$ un brouillon^C"]);
     player.clearScreen();
     expect(shown()).toEqual([]);
@@ -225,6 +225,105 @@ describe("jeu", () => {
     sync.schedule({ startedAt: NOW, actions: [cmd("un"), cmd("deux")] });
     await settle();
     expect(seen).toEqual([]);
+  });
+});
+
+describe("mot de passe demandé", () => {
+  const SECRET = "Secret-du-test";
+  const REFUSED = "su: Authentication failure";
+
+  beforeEach(async () => {
+    await player.open(null);
+    player.execute(PASSWORD_LINE);
+  });
+
+  it("la saisie est masquée ; tapée, elle n'est ni affichée, ni rappelée par les flèches", async () => {
+    expect(playing().game).toMatchObject({ isInputMasked: true, prompt: "Password: " });
+    player.execute(SECRET);
+    expect(playing().game).toMatchObject({ isInputMasked: false, prompt: "$ ", history: [PASSWORD_LINE] });
+    expect(shown()).toEqual(["$ su", "Password: ", REFUSED]);
+    expect(JSON.stringify(player.getSnapshot())).not.toContain(SECRET);
+    // Le journal la garde : sans elle, la partie ne se rejouerait pas.
+    await settle();
+    expect(gateway.saves.at(-1)?.lines).toEqual([PASSWORD_LINE, SECRET]);
+  });
+
+  it("une ligne vide est un mot de passe vide : elle est jouée et enregistrée", async () => {
+    player.execute("");
+    expect(shown()).toEqual(["$ su", "Password: ", REFUSED]);
+    await settle();
+    expect(gateway.saves.at(-1)?.lines).toEqual([PASSWORD_LINE, ""]);
+  });
+
+  it("partie rechargée à ce moment-là : la saisie est encore masquée", async () => {
+    player.close();
+    await player.open(saved(PASSWORD_LINE));
+    expect(playing().game.isInputMasked).toBe(true);
+    player.requestHint();
+    expect(playing().game.isInputMasked).toBe(true);
+  });
+
+  it("Ctrl+C arrête le programme, sans montrer ce qui était tapé, et s'enregistre", async () => {
+    player.interrupt(SECRET);
+    expect(playing().game.isInputMasked).toBe(false);
+    expect(shown()).toEqual(["$ su", "Password: ^C"]);
+    await settle();
+    expect(gateway.saves.at(-1)?.lines).toEqual([PASSWORD_LINE, "interrupt"]);
+  });
+
+  it("arrêt du moteur sur le mot de passe : il n'est pas affiché", async () => {
+    engine.stopOnNextCall = true;
+    player.execute(SECRET);
+    await settle();
+    expect(playing()).toMatchObject({ engineStopped: true, game: { isInputMasked: true } });
+    expect(shown()).toEqual(["$ su", "Password: "]);
+  });
+});
+
+describe("ligne annulée par le moteur", () => {
+  beforeEach(async () => {
+    await player.open(null);
+    player.execute("un");
+  });
+
+  it("affichée avec son message, elle ne s'enregistre pas ; la partie continue et l'enregistrement reste juste", async () => {
+    await settle();
+    player.execute(CANCELLED_LINE);
+    await settle();
+    expect(shown()).toEqual(["$ un", `un à ${NOW}`, `$ ${CANCELLED_LINE}`, "ligne annulée"]);
+    expect(playing()).toMatchObject({ engineStopped: false, sync: { status: "saved" }, game: { history: ["un"] } });
+    expect(gateway.saves).toHaveLength(1);
+
+    player.execute("deux");
+    await settle();
+    expect(gateway.saves.map((save) => save.lines)).toEqual([["un"], ["un", "deux"]]);
+  });
+
+  it("après un rechargement, elle a disparu", async () => {
+    player.execute(CANCELLED_LINE);
+    await settle();
+    player.close();
+    await player.open(saved(...(gateway.saves.at(-1)?.lines as string[])));
+    expect(shown()).toEqual(["$ un", `un à ${SERVER_START}`]);
+  });
+
+  it("pendant une panne, elle n'avance pas le nouvel essai", async () => {
+    await settle();
+    gateway.answer({ kind: "unavailable", retryAfterMs: 0 });
+    player.execute("deux");
+    await settle();
+    player.execute(CANCELLED_LINE);
+    player.interrupt("brouillon");
+    await settle();
+    expect(gateway.saves).toHaveLength(2);
+    expect(playing().sync).toEqual({ status: "error", reason: "unavailable" });
+  });
+
+  it("sur un mot de passe demandé : la saisie reste masquée et n'est pas affichée", () => {
+    player.execute(PASSWORD_LINE);
+    player.execute(CANCELLED_LINE);
+    expect(playing().game).toMatchObject({ isInputMasked: true, prompt: "Password: " });
+    expect(shown().slice(2)).toEqual(["$ su", "Password: ", "ligne annulée"]);
   });
 });
 

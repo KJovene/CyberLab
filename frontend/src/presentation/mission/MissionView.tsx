@@ -67,9 +67,10 @@ export function MissionView({ mission, player, snapshot: { game, sync, engineSto
               <TerminalView
                 lines={game.screen.lines}
                 prompt={game.prompt}
+                isMasked={game.isInputMasked}
                 history={game.history}
                 onSubmit={(line) => player.execute(line)}
-                onAbandon={(line) => player.abandon(line)}
+                onInterrupt={(line) => player.interrupt(line)}
                 onClear={() => player.clearScreen()}
                 className="min-h-0 flex-1"
               />

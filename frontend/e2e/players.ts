@@ -27,7 +27,8 @@ export class PlayerDatabase {
   readonly #db: DatabaseSync;
 
   constructor(file: string) {
-    this.#db = new DatabaseSync(file, { timeout: 5_000 });
+    // Juste après les compilations, une écriture sur le disque peut bloquer la base plusieurs secondes.
+    this.#db = new DatabaseSync(file, { timeout: 15_000 });
   }
 
   /** Copie du compte `model`, au mot de passe identique. */

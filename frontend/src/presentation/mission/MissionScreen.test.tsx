@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OtherPlayerError, ServiceUnavailableError } from "@/application/errors";
-import { CRASHING_LINE } from "@/application/testing/FakeEngine";
+import { CANCELLED_LINE, CRASHING_LINE, PASSWORD_LINE } from "@/application/testing/FakeEngine";
 import type { SavedRun } from "@/domain/run";
 import { MISSION, TestServices, withServices } from "../testing";
 import { STORAGE_PREFIX } from "../ui/panelLayout";
@@ -103,7 +103,48 @@ describe("écran de mission", () => {
   });
 });
 
+describe("mot de passe demandé", () => {
+  const LABEL = "Mot de passe demandé : Password:";
+  const SECRET = "Secret-du-test";
+
+  it("ni l'écran, ni la page, ni les flèches ne le montrent", async () => {
+    const { user, type } = await show();
+    await type(PASSWORD_LINE);
+    await user.keyboard(SECRET);
+    expect(screen.getByLabelText(LABEL)).toHaveValue(SECRET);
+    expect(document.documentElement.outerHTML).not.toContain(SECRET);
+    await user.keyboard("{Enter}");
+    expect(log()).toHaveTextContent(/Password:\s*su: Authentication failure/);
+    expect(document.documentElement.outerHTML).not.toContain(SECRET);
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getByLabelText("Commande")).toHaveValue(PASSWORD_LINE);
+    await waitFor(() => expect(services.runs.saves.at(-1)?.lines).toEqual([PASSWORD_LINE, SECRET]));
+  });
+
+  it("partie reprise à ce moment-là : la saisie est masquée d'emblée ; Ctrl+C la quitte", async () => {
+    const { user } = await show(savedRun(PASSWORD_LINE));
+    const input = screen.getByLabelText(LABEL);
+    expect(input).toHaveAttribute("type", "password");
+    input.focus();
+    await user.keyboard(`${SECRET}{Control>}c{/Control}`);
+    expect(log()).toHaveTextContent("Password: ^C");
+    expect(document.documentElement.outerHTML).not.toContain(SECRET);
+    expect(screen.getByLabelText("Commande")).toHaveFocus();
+    await waitFor(() => expect(services.runs.saves.at(-1)?.lines).toEqual([PASSWORD_LINE, "interrupt"]));
+  });
+});
+
 describe("sauvegarde", () => {
+  it("ligne annulée par le moteur : son message est affiché, rien n'est envoyé", async () => {
+    const { type } = await show(savedRun("un"));
+    await type(CANCELLED_LINE);
+    expect(log()).toHaveTextContent(`${CANCELLED_LINE}ligne annulée`);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await type("deux");
+    await waitFor(() => expect(saveStatus()).toHaveTextContent("Sauvegardé"));
+    expect(services.runs.saves.map((save) => save.lines)).toEqual([["un", "deux"]]);
+  });
+
   it("enregistre après chaque commande", async () => {
     const { type } = await show(savedRun("un"));
     await type("deux");

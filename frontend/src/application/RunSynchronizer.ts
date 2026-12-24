@@ -62,10 +62,9 @@ export class RunSynchronizer extends Observable {
     this.#setState({ status: "idle" });
   }
 
-  /** Nouvel état de la partie, à enregistrer. */
+  /** Partie après une action, à enregistrer si elle a changé : une ligne annulée par le moteur ne provoque aucun envoi. */
   schedule(record: RunRecord): void {
-    this.#run?.update(record);
-    this.retry();
+    if (this.#run?.update(record)) this.retry();
   }
 
   /** Envoie ce qui reste à enregistrer, sans attendre l'essai prévu. */

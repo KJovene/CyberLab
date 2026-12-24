@@ -1,4 +1,4 @@
-import type { RunAction, SavedAction, StoredRunResponse } from "./generated";
+import type { SavedAction, StoredRunResponse } from "./generated";
 
 /** Partie gardée par le serveur ; `readable: false` : son journal n'a pas pu être relu. */
 export type SavedRun = StoredRunResponse;
@@ -13,14 +13,4 @@ export interface RunRecord {
 export interface RunKey {
   readonly playerId: string;
   readonly missionId: string;
-}
-
-type Command = Extract<RunAction, { type: "cmd" }>;
-
-const isCommand = (action: SavedAction): action is Command =>
-  action.type === "cmd" && "line" in action && typeof action.line === "string";
-
-/** Lignes tapées, de la plus ancienne à la plus récente : l'historique du terminal. */
-export function commandHistory(actions: readonly SavedAction[]): string[] {
-  return actions.filter(isCommand).map((action) => action.line);
 }

@@ -53,7 +53,8 @@ export async function type(page: Page, line: string) {
   const input = page.getByLabel("Commande", { exact: true });
   await input.fill(line);
   await input.press("Enter");
-  await expect(input).toHaveValue("");
+  // Le même champ, qui a un autre nom si la ligne demande un mot de passe.
+  await expect(terminal(page).locator("..").locator("input")).toHaveValue("");
 }
 
 /** Confirme « Recommencer », sans attendre la suite. */

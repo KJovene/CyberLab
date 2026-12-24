@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, type ChangeEvent, type KeyboardEvent } from "react";
 import type { TerminalLine } from "@/domain/TerminalScreen";
 import { keyboardBand, subscribeKeyboardBand } from "../input/keyboard";
 import { SHELL_SYMBOLS, SymbolBar, type SymbolKey } from "../input/SymbolBar";
@@ -7,23 +7,24 @@ import { useCommandLine } from "./useCommandLine";
 type Props = {
   lines: readonly TerminalLine[];
   prompt: string;
+  /** La prochaine ligne est un mot de passe : le champ le cache, et les flèches ne rappellent rien. */
+  isMasked: boolean;
   /** Lignes déjà tapées, parcourues par les flèches. */
   history: readonly string[];
   onSubmit: (line: string) => void;
   /** Ctrl+C : `line` est la saisie abandonnée. */
-  onAbandon: (line: string) => void;
+  onInterrupt: (line: string) => void;
   /** Ctrl+L. */
   onClear: () => void;
   className?: string;
 };
 
 /** Terminal : sortie des commandes, ligne de saisie et, sur écran tactile, barre de touches. */
-export function TerminalView({ lines, prompt, history, onSubmit, onAbandon, onClear, className = "" }: Props) {
-  const { input, edit, take, previous, next } = useCommandLine(history);
+export function TerminalView({ lines, prompt, isMasked, history, onSubmit, onInterrupt, onClear, className = "" }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const { edit, insert, take, previous, next } = useCommandLine(history, inputRef);
   const logRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLLabelElement>(null);
-  const caret = useRef<number | null>(null);
 
   // Suit le bas du journal : à chaque nouvelle ligne, et quand la zone se redimensionne (barre de touches, clavier)
   // — seulement si l'utilisateur y était déjà.
@@ -85,44 +86,27 @@ export function TerminalView({ lines, prompt, history, onSubmit, onAbandon, onCl
     };
   }, []);
 
-  // Remet le curseur à sa place après une insertion par la barre de touches.
-  useLayoutEffect(() => {
-    if (caret.current !== null && inputRef.current) {
-      inputRef.current.setSelectionRange(caret.current, caret.current);
-      caret.current = null;
-    }
-  }, [input]);
-
-  const change = (event: ChangeEvent<HTMLInputElement>) => {
-    const field = event.target;
-    const limited = edit(field.value, field.selectionStart ?? field.value.length);
-    if (limited.text === field.value) return;
-    // Saisie raccourcie : corrigée tout de suite, sinon React remettrait le curseur en fin de ligne.
-    field.value = limited.text;
-    field.setSelectionRange(limited.caret, limited.caret);
-  };
-  /** Insère au curseur (remplace la sélection), comme une frappe ; le champ garde (ou prend) le focus. */
-  const insert = (text: string) => {
-    const start = inputRef.current?.selectionStart ?? input.length;
-    const end = inputRef.current?.selectionEnd ?? input.length;
-    const limited = edit(input.slice(0, start) + text + input.slice(end), start + text.length);
-    if (limited.text !== input) caret.current = limited.caret;
-    inputRef.current?.focus();
-  };
+  const change = ({ target }: ChangeEvent<HTMLInputElement>) => edit(target.value, target.selectionStart ?? target.value.length);
   const submit = () => onSubmit(take());
-  const abandon = () => onAbandon(take());
+  const interrupt = () => onInterrupt(take());
+  const recall = (move: () => void) => () => {
+    if (!isMasked) move();
+  };
 
   const andFocus = (action: () => void) => () => {
     action();
     inputRef.current?.focus();
   };
-  const keys: readonly SymbolKey[] = [
-    { label: "↑", aria: "Historique précédent", action: andFocus(previous) },
-    { label: "↓", aria: "Historique suivant", action: andFocus(next) },
-    // « ^C », la notation du terminal : un libellé court, pour que les touches tiennent en deux rangées sur un téléphone.
-    { label: "^C", aria: "Interrompre (Ctrl+C)", action: andFocus(abandon) },
-    ...SHELL_SYMBOLS,
-  ];
+  // « ^C », la notation du terminal : un libellé court, pour que les touches tiennent en deux rangées sur un téléphone.
+  const interruptKey: SymbolKey = { label: "^C", aria: "Interrompre (Ctrl+C)", action: andFocus(interrupt) };
+  const keys: readonly SymbolKey[] = isMasked
+    ? [interruptKey]
+    : [
+        { label: "↑", aria: "Historique précédent", action: andFocus(previous) },
+        { label: "↓", aria: "Historique suivant", action: andFocus(next) },
+        interruptKey,
+        ...SHELL_SYMBOLS,
+      ];
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Le Entrée qui valide une composition IME (clavier mobile) ne doit pas envoyer la commande.
@@ -131,10 +115,10 @@ export function TerminalView({ lines, prompt, history, onSubmit, onAbandon, onCl
     const key = e.ctrlKey && e.key.length === 1 ? `Ctrl+${e.key.toUpperCase()}` : e.key;
     const actions: Record<string, (() => void) | undefined> = {
       Enter: submit,
-      ArrowUp: previous,
-      ArrowDown: next,
+      ArrowUp: recall(previous),
+      ArrowDown: recall(next),
       // Avec une sélection : copie native.
-      "Ctrl+C": hasSelection ? undefined : abandon,
+      "Ctrl+C": hasSelection ? undefined : interrupt,
       "Ctrl+L": onClear,
     };
     const action = actions[key];
@@ -177,20 +161,19 @@ export function TerminalView({ lines, prompt, history, onSubmit, onAbandon, onCl
         </span>
         <input
           ref={inputRef}
-          aria-label="Commande"
-          type="text"
-          value={input}
+          aria-label={isMasked ? `Mot de passe demandé : ${prompt.trimEnd()}` : "Commande"}
+          type={isMasked ? "password" : "text"}
           onChange={change}
           onKeyDown={onKeyDown}
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          autoComplete="off"
+          autoComplete={isMasked ? "new-password" : "off"}
           enterKeyHint="send"
           className="min-w-[10ch] flex-1 bg-transparent font-mono text-base text-papier caret-sodium outline-none focus-visible:outline-none"
         />
       </label>
-      <SymbolBar keys={keys} label="Touches du terminal" onInsert={insert} focusTarget={inputRef} />
+      <SymbolBar keys={keys} label="Touches du terminal" onInsert={(text) => andFocus(() => insert(text))()} focusTarget={inputRef} />
     </div>
   );
 }

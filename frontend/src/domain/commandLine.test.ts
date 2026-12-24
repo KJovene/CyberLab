@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { limitCommandLine, MAX_COMMAND_LENGTH } from "./commandLine";
+import { limitCommandLine } from "./commandLine";
+import { MAX_LINE_LENGTH } from "./generated";
 
 describe("limitCommandLine", () => {
   it("laisse une ligne de 500 unités, coupe la 501e", () => {
-    expect(limitCommandLine("a".repeat(500)).text).toHaveLength(MAX_COMMAND_LENGTH);
+    expect(limitCommandLine("a".repeat(500)).text).toHaveLength(MAX_LINE_LENGTH);
     expect(limitCommandLine("a".repeat(501)).text).toBe("a".repeat(500));
   });
 

@@ -3,6 +3,11 @@ import type { GameEngine, GameSessionPort } from "../ports/GameEngine";
 
 /** Ligne qui arrête le moteur simulé. */
 export const CRASHING_LINE = "plante";
+/** Ligne que le moteur simulé annule : la partie ne change pas. */
+export const CANCELLED_LINE = "trop longue";
+/** Ligne qui attend un mot de passe ; la suivante est ce mot de passe, refusé quel qu'il soit. */
+export const PASSWORD_LINE = "su";
+const PASSWORD_PROMPT = "Password: ";
 
 /**
  * Moteur simulé, avec les mêmes contraintes que le vrai : après un arrêt, plus aucune partie ne répond, `free`
@@ -65,20 +70,36 @@ class FakeSession implements GameSessionPort {
   readonly #engine: FakeEngine;
   readonly #generation: number;
   readonly #startedAt: string;
-  readonly #actions: SavedAction[];
+  readonly #actions: SavedAction[] = [];
+  readonly #transcript: TranscriptEntry[] = [];
+  readonly #history: string[] = [];
+  #isMasked = false;
 
   constructor(engine: FakeEngine, generation: number, startedAt: string, actions: readonly SavedAction[]) {
     this.#engine = engine;
     this.#generation = generation;
     this.#startedAt = startedAt;
-    this.#actions = [...actions];
+    for (const action of actions) {
+      if ("line" in action) this.#run(String(action.line));
+      else if (action.type === "interrupt") this.interrupt();
+      else this.#actions.push(action);
+    }
   }
 
   execute(line: string): ExecOutput {
     this.#alive();
     if (line === CRASHING_LINE) this.#engine.crash();
-    this.#actions.push({ type: "cmd", line });
-    return this.#output(line);
+    if (line === CANCELLED_LINE) return this.#output({ stderr: "ligne annulée", exitCode: 1 });
+    return this.#run(line);
+  }
+
+  interrupt(): ExecOutput {
+    this.#alive();
+    if (!this.#isMasked) return this.#output({});
+    const prompt = this.prompt();
+    this.#isMasked = false;
+    this.#actions.push({ type: "interrupt" });
+    return this.#record(prompt, "^C", this.#output({ exitCode: 130 }));
   }
 
   requestHint(): Hint | null {
@@ -89,14 +110,23 @@ class FakeSession implements GameSessionPort {
 
   prompt(): string {
     this.#alive();
-    return "$ ";
+    return this.#isMasked ? PASSWORD_PROMPT : "$ ";
+  }
+
+  isInputMasked(): boolean {
+    this.#alive();
+    return this.#isMasked;
+  }
+
+  history(): string[] {
+    this.#alive();
+    return [...this.#history];
   }
 
   /** Deux objectifs, remplis par les lignes « un » et « deux ». */
   state(): RunState {
     this.#alive();
-    const lines = this.#lines();
-    const done = ["un", "deux"].map((line) => lines.includes(line));
+    const done = ["un", "deux"].map((line) => this.#history.includes(line));
     const objectives = done.map((isDone, i) => ({ id: `o${i + 1}`, label: `Objectif ${i + 1}`, done: isDone, current: done.indexOf(false) === i }));
     return {
       phase: done.includes(false) ? "attack" : "captured",
@@ -116,7 +146,7 @@ class FakeSession implements GameSessionPort {
 
   transcript(): TranscriptEntry[] {
     this.#alive();
-    return this.#lines().map((line) => ({ prompt: "$ ", line, output: this.#output(line) }));
+    return [...this.#transcript];
   }
 
   free(): void {
@@ -124,12 +154,25 @@ class FakeSession implements GameSessionPort {
     this.#engine.freed++;
   }
 
-  #lines(): string[] {
-    return this.#actions.flatMap((action) => ("line" in action ? [String(action.line)] : []));
+  #run(line: string): ExecOutput {
+    const prompt = this.prompt();
+    this.#actions.push({ type: "cmd", line });
+    if (this.#isMasked) {
+      this.#isMasked = false;
+      return this.#record(prompt, "", this.#output({ stderr: "su: Authentication failure", exitCode: 1 }));
+    }
+    this.#history.push(line);
+    this.#isMasked = line === PASSWORD_LINE;
+    return this.#record(prompt, line, this.#output(this.#isMasked ? {} : { stdout: `${line} à ${this.#startedAt}\n` }));
   }
 
-  #output(line: string): ExecOutput {
-    return { stdout: `${line} à ${this.#startedAt}\n`, stderr: "", exitCode: 0, clear: false };
+  #record(prompt: string, line: string, output: ExecOutput): ExecOutput {
+    this.#transcript.push({ prompt, line, output });
+    return output;
+  }
+
+  #output(fields: Partial<ExecOutput>): ExecOutput {
+    return { stdout: "", stderr: "", exitCode: 0, clear: false, ...(this.#isMasked && { masked: true }), ...fields };
   }
 
   #alive(): void {

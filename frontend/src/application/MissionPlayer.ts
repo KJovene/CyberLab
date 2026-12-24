@@ -76,18 +76,18 @@ export class MissionPlayer extends Observable {
   }
 
   execute(line: string): void {
-    // Le moteur ignore une ligne vide ; le terminal la montre.
-    if (line.trim() === "") this.#changeScreen((game) => game.showLine(line));
-    else this.#play((game) => game.execute(line), line);
+    // Le shell ignore une ligne vide, que le terminal montre ; à l'invite d'un mot de passe, c'est un mot de passe vide.
+    if (line.trim() === "" && !this.#game?.view.isInputMasked) this.#changeScreen((game) => game.showLine(line));
+    else this.#play((game) => game.execute(line), (game) => game.echo(line));
   }
 
   requestHint(): void {
     this.#play((game) => game.requestHint());
   }
 
-  /** Ctrl+C : la ligne en cours de saisie est affichée, pas exécutée. */
-  abandon(line: string): void {
-    this.#changeScreen((game) => game.showLine(`${line}^C`));
+  /** Ctrl+C ; `typed` : la saisie en cours, abandonnée. */
+  interrupt(typed: string): void {
+    this.#play((game) => game.interrupt(typed), (game) => `${game.echo(typed)}^C`);
   }
 
   clearScreen(): void {
@@ -138,14 +138,14 @@ export class MissionPlayer extends Observable {
     this.#showGame(game);
   }
 
-  /** Action jouée par le moteur. `line` : ce que le joueur a tapé, à remontrer si le moteur s'arrête dessus. */
-  #play(action: (game: Game) => void, line?: string): void {
+  /** Action jouée par le moteur. `shown` : la ligne à montrer si le moteur s'arrête dessus. */
+  #play(action: (game: Game) => void, shown?: (game: Game) => string): void {
     const game = this.#game;
     if (!game) return;
     try {
       action(game);
     } catch (error) {
-      void this.#recover(game.record, error, line);
+      void this.#recover(game.record, error, shown?.(game));
       return;
     }
     this.#sync.schedule(game.record);

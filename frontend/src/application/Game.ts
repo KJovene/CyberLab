@@ -1,5 +1,5 @@
-import type { Hint, RunState } from "@/domain/generated";
-import { commandHistory, type RunRecord } from "@/domain/run";
+import type { ExecOutput, Hint, RunState } from "@/domain/generated";
+import type { RunRecord } from "@/domain/run";
 import { TerminalScreen } from "@/domain/TerminalScreen";
 import type { GameSessionPort } from "./ports/GameEngine";
 
@@ -7,11 +7,16 @@ import type { GameSessionPort } from "./ports/GameEngine";
 export interface GameView {
   readonly screen: TerminalScreen;
   readonly prompt: string;
+  /** La prochaine ligne est un mot de passe : la saisie ne se montre pas. */
+  readonly isInputMasked: boolean;
   readonly state: RunState;
   readonly history: readonly string[];
   /** Dernier indice, tant que son objectif est l'objectif courant. */
   readonly hint: Hint | null;
 }
+
+/** Code d'un programme arrêté par Ctrl+C. */
+const INTERRUPTED = 130;
 
 const currentObjective = (state: RunState) => state.objectives.find((objective) => objective.current)?.id;
 
@@ -26,13 +31,13 @@ export class Game {
 
   constructor(session: GameSessionPort, startedAt: string) {
     this.#session = session;
-    const actions = session.actions();
-    this.#record = { startedAt, actions };
+    this.#record = { startedAt, actions: session.actions() };
     this.#view = {
       screen: TerminalScreen.fromTranscript(session.transcript()),
       prompt: session.prompt(),
+      isInputMasked: session.isInputMasked(),
       state: session.state(),
-      history: commandHistory(actions),
+      history: session.history(),
       hint: null,
     };
   }
@@ -45,10 +50,21 @@ export class Game {
     return this.#view;
   }
 
+  /** Ce que l'écran montre d'une saisie : rien si c'est un mot de passe. */
+  echo(typed: string): string {
+    return this.#view.isInputMasked ? "" : typed;
+  }
+
   execute(line: string): void {
-    const output = this.#session.execute(line);
-    const { prompt, screen, hint } = this.#view;
-    this.#refresh(screen.withEntry({ prompt, line, output }), hint);
+    this.#showOutput(this.echo(line), this.#session.execute(line));
+  }
+
+  /** Ctrl+C : arrête le programme qui attend une ligne ; sans lui, `typed`, la saisie abandonnée, est seulement affichée. */
+  interrupt(typed: string): void {
+    const output = this.#session.interrupt();
+    const line = `${this.echo(typed)}^C`;
+    if (output.exitCode === INTERRUPTED) this.#showOutput(line, output);
+    else this.showLine(line);
   }
 
   requestHint(): void {
@@ -69,12 +85,19 @@ export class Game {
     this.#session.free();
   }
 
+  #showOutput(line: string, output: ExecOutput): void {
+    const { prompt, screen, hint } = this.#view;
+    this.#refresh(screen.withEntry({ prompt, line, output }), hint);
+  }
+
   #refresh(screen: TerminalScreen, hint: Hint | null): void {
     const actions = this.#session.actions();
     const prompt = this.#session.prompt();
+    const isInputMasked = this.#session.isInputMasked();
     const state = this.#session.state();
+    const history = this.#session.history();
     const isSameObjective = currentObjective(state) === currentObjective(this.#view.state);
     this.#record = { ...this.#record, actions };
-    this.#view = { screen, prompt, state, history: commandHistory(actions), hint: isSameObjective ? hint : null };
+    this.#view = { screen, prompt, isInputMasked, state, history, hint: isSameObjective ? hint : null };
   }
 }

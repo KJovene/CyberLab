@@ -38,6 +38,16 @@ describe("sauvegarde automatique", () => {
     expect(states).toEqual([]);
   });
 
+  it("une partie qui n'a pas changé n'est pas renvoyée, même refusée", async () => {
+    gateway.answer({ kind: "tooLong" });
+    sync.schedule(run("a", "b"));
+    await settle();
+    sync.schedule(run("a", "b"));
+    await settle();
+    expect(sentLines()).toEqual([["a", "b"]]);
+    expect(sync.state).toEqual({ status: "error", reason: "tooLong" });
+  });
+
   it("envoie toute la partie, avec son début", async () => {
     sync.schedule(run("a", "b"));
     await settle();

@@ -1,6 +1,6 @@
 import { OtherPlayerError, ServiceUnavailableError, UnknownMissionError } from "@/application/errors";
 import type { RunGateway, SaveResult } from "@/application/ports/RunGateway";
-import type { ErrorResponse, SavedRunResponse, SaveRunRequest } from "@/domain/generated";
+import { PLAYER_HEADER, type ErrorResponse, type SavedRunResponse, type SaveRunRequest } from "@/domain/generated";
 import type { RunKey, RunRecord, SavedRun } from "@/domain/run";
 import { readBody, readJson, requireSuccess, type HttpClient } from "./HttpClient";
 
@@ -25,7 +25,7 @@ const isOtherPlayer = async (response: Response): Promise<boolean> =>
   response.status === 409 && (await readBody<ErrorResponse>(response)).code === "other-player";
 
 /** Dit au serveur à qui est la partie : il refuse si un autre joueur s'est connecté entre-temps. */
-const playerHeader = ({ playerId }: RunKey) => ({ "X-CyberLab-Player": playerId });
+const playerHeader = ({ playerId }: RunKey) => ({ [PLAYER_HEADER]: playerId });
 
 async function toSaveResult(response: Response): Promise<SaveResult> {
   if (response.status === 503) return { kind: "unavailable", retryAfterMs: retryAfterMs(response) };

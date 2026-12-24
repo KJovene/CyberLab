@@ -18,13 +18,14 @@ function Terminal({ typed = [] }: { typed?: readonly string[] }) {
     <TerminalView
       lines={screenState.lines}
       prompt={PROMPT}
+      isMasked={false}
       history={history}
       onSubmit={(line) => {
         submitted(line);
         setHistory([...history, line]);
         setScreen(screenState.withEntry({ prompt: PROMPT, line, output: { stdout: "recrue\n", stderr: "", exitCode: 0, clear: false } }));
       }}
-      onAbandon={(line) => setScreen(screenState.withPrompt(PROMPT, `${line}^C`))}
+      onInterrupt={(line) => setScreen(screenState.withPrompt(PROMPT, `${line}^C`))}
       onClear={() => setScreen(screenState.cleared())}
     />
   );
@@ -268,6 +269,95 @@ describe("Terminal", () => {
     const p = screen.getByRole("log").querySelector(".text-sodium");
     expect(p).not.toBeNull();
     expect(p).not.toHaveTextContent("whoami");
+  });
+});
+
+describe("Terminal : mot de passe demandé", () => {
+  const SECRET = "Secret-du-test";
+  const LABEL = "Mot de passe demandé : Password:";
+  const interrupted = vi.fn();
+  beforeEach(() => interrupted.mockReset());
+
+  /** La première ligne ouvre un programme qui demande un mot de passe ; la suivante, ou Ctrl+C, le ferme. */
+  function PasswordTerminal() {
+    const [isMasked, setMasked] = useState(false);
+    const leave = (line: string) => {
+      submitted(line);
+      setMasked(!isMasked);
+    };
+    const interrupt = (line: string) => {
+      interrupted(line);
+      setMasked(false);
+    };
+    const prompt = isMasked ? "Password: " : PROMPT;
+    return (
+      <TerminalView lines={[]} prompt={prompt} isMasked={isMasked} history={["whoami"]} onSubmit={leave} onInterrupt={interrupt} onClear={() => {}} />
+    );
+  }
+
+  async function askPassword() {
+    const user = userEvent.setup();
+    const { container } = render(<PasswordTerminal />);
+    const input = screen.getByLabelText<HTMLInputElement>("Commande");
+    await user.type(input, "su{Enter}");
+    submitted.mockReset();
+    return { user, input, container };
+  }
+
+  it("le champ devient un champ de mot de passe, sans perdre le focus, puis redevient la ligne de commande", async () => {
+    const { user, input } = await askPassword();
+    expect(screen.getByLabelText(LABEL)).toBe(input);
+    expect(input).toHaveFocus();
+    expect(input).toHaveAttribute("type", "password");
+    expect(input).toHaveAttribute("autocomplete", "new-password");
+    await user.keyboard(`${SECRET}{Enter}`);
+    expect(submitted).toHaveBeenCalledExactlyOnceWith(SECRET);
+    expect(screen.getByLabelText("Commande")).toBe(input);
+    expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+  });
+
+  it("la saisie n'est écrite nulle part dans la page", async () => {
+    const { user, input } = await askPassword();
+    await user.keyboard(SECRET);
+    expect(input).toHaveValue(SECRET);
+    expect(document.documentElement.outerHTML).not.toContain(SECRET);
+    await user.keyboard("{Enter}");
+    expect(document.documentElement.outerHTML).not.toContain(SECRET);
+  });
+
+  it("une ligne vide est transmise", async () => {
+    const { user } = await askPassword();
+    await user.keyboard("{Enter}");
+    expect(submitted).toHaveBeenCalledExactlyOnceWith("");
+  });
+
+  it("les flèches ne rappellent rien, ni pendant la saisie, ni la saisie ensuite", async () => {
+    const { user, input } = await askPassword();
+    await user.keyboard(`${SECRET}{ArrowUp}`);
+    expect(input).toHaveValue(SECRET);
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveValue(SECRET);
+    await user.keyboard("{Enter}{ArrowUp}");
+    expect(input).toHaveValue("whoami");
+    await user.keyboard("{ArrowDown}");
+    expect(input).toHaveValue("");
+  });
+
+  it("Ctrl+C au clavier et la touche ^C, seule de la barre, abandonnent la saisie", async () => {
+    const { user, input } = await askPassword();
+    await user.keyboard("abc{Control>}c{/Control}");
+    expect(interrupted).toHaveBeenLastCalledWith("abc");
+    expect(input).toHaveValue("");
+
+    await user.keyboard("su{Enter}");
+    const keys = within(screen.getByRole("toolbar", { name: "Touches du terminal" })).getAllByRole("button");
+    expect(keys.map((key) => key.textContent)).toEqual(["^C"]);
+    await user.click(keys[0]);
+    expect(interrupted).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Commande")).toHaveFocus();
+    expect(within(screen.getByRole("toolbar")).getAllByRole("button")).toHaveLength(13);
   });
 });
 

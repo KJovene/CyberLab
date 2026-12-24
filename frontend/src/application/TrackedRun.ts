@@ -47,8 +47,12 @@ export class TrackedRun {
     return this.isUnsaved && this.#latest !== this.#refused;
   }
 
-  update(record: RunRecord): void {
-    this.#latest = versionOf(record);
+  /** Renvoie `false` si la partie est la même. */
+  update(record: RunRecord): boolean {
+    const version = versionOf(record);
+    if (version.json === this.#latest.json && record.startedAt === this.#latest.record.startedAt) return false;
+    this.#latest = version;
+    return true;
   }
 
   /** Début retenu par le serveur. */
