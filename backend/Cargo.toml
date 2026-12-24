@@ -41,8 +41,10 @@ unimplemented = "deny"
 unreachable = "deny"
 unwrap_used = "deny"
 
-# Calculs trop lents sans optimisation, même pour les tests : empreintes des mots de passe et des jetons.
+# Calculs trop lents sans optimisation, même pour les tests : empreintes des mots de passe et des jetons, et le moteur,
+# dont les lignes les plus lourdes doivent tenir dans les 3 secondes d'un rejeu (`crates/api/tests/replay_cost.rs`).
 [profile.dev.package]
+cyberlab-engine.opt-level = 2
 pbkdf2.opt-level = 3
 salsa20.opt-level = 3
 scrypt.opt-level = 3

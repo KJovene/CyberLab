@@ -11,8 +11,6 @@ use cyberlab_missions::MissionRegistry;
 
 use crate::blocking::{BlockingLane, LaneError};
 
-/// Temps accordé au rejeu d'une partie.
-const TIME_LIMIT: Duration = Duration::from_secs(3);
 const MAX_CONCURRENT: usize = 2;
 const MAX_QUEUED: usize = 16;
 /// Attente d'une place avant de répondre que le serveur est occupé.
@@ -27,11 +25,14 @@ pub struct ThreadReplays {
 }
 
 impl ThreadReplays {
+    /// Temps accordé au rejeu d'une partie.
+    pub const TIME_LIMIT: Duration = Duration::from_secs(3);
+
     pub fn new(missions: &'static MissionRegistry) -> Self {
         Self {
             missions,
             lane: BlockingLane::new(MAX_CONCURRENT, MAX_QUEUED, MAX_WAIT),
-            time_limit: TIME_LIMIT,
+            time_limit: Self::TIME_LIMIT,
         }
     }
 
@@ -55,8 +56,9 @@ impl ReplayRunner for ThreadReplays {
     }
 }
 
-fn replay(
-    missions: &'static MissionRegistry,
+/// Rejoue une partie dans le fil courant, tant que `budget` n'est pas épuisé.
+pub fn replay(
+    missions: &MissionRegistry,
     input: ReplayInput,
     budget: &dyn Budget,
 ) -> Result<ReplayOutcome, ReplayFailure> {
@@ -180,8 +182,8 @@ mod tests {
     #[test]
     fn les_limites_sont_celles_de_l_application_actuelle() {
         assert_eq!((MAX_CONCURRENT, MAX_QUEUED), (2, 16));
-        assert_eq!((TIME_LIMIT.as_secs(), MAX_WAIT.as_secs()), (3, 15));
-        assert_eq!(ThreadReplays::new(registry()).time_limit, TIME_LIMIT);
+        let time_limit = ThreadReplays::new(registry()).time_limit;
+        assert_eq!((time_limit.as_secs(), MAX_WAIT.as_secs()), (3, 15));
     }
 
     #[tokio::test]

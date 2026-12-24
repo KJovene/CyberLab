@@ -116,6 +116,7 @@ Une requête traverse les couches dans cet ordre : route (`api`), cas d'usage (`
 | `api/dto.rs` | formes JSON des requêtes et des réponses |
 | `api/typescript.rs` | types TypeScript de l'interface (`scripts/generate-types.sh`) |
 | `api/errors.rs` | statut et message de chaque refus |
+| `api/allocator.rs` | allocateur de mémoire du programme (mimalloc) : sans lui, certaines lignes lourdes dépassent le temps d'un rejeu |
 | `api/composition.rs` | choix de l'implémentation de chaque port |
 
 Une sauvegarde ou un effacement peut porter l'en-tête `X-CyberLab-Player: <identifiant du joueur>`. S'il ne désigne pas

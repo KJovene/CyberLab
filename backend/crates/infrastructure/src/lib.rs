@@ -10,5 +10,5 @@ mod tokens;
 pub use blocking::{BlockingLane, LaneError};
 pub use clock::SystemClock;
 pub use password::ScryptPasswords;
-pub use replay::ThreadReplays;
+pub use replay::{ThreadReplays, replay};
 pub use tokens::RandomTokens;

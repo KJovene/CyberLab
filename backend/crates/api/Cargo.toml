@@ -18,6 +18,8 @@ cyberlab-engine = { path = "../engine" }
 cyberlab-infrastructure = { path = "../infrastructure" }
 cyberlab-missions = { path = "../missions" }
 http-body-util = "0.1"
+# Allocateur du programme : voir `src/allocator.rs`.
+mimalloc = { version = "0.1.52", default-features = false, features = ["no_thp"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
@@ -31,6 +33,8 @@ async-trait.workspace = true
 cyberlab-application = { path = "../application", features = ["testing"] }
 futures-util = { version = "0.3", default-features = false }
 sqlx.workspace = true
+# Temps de processeur, déjà employé par `tempfile`.
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
 tempfile = "3"
 tokio = { workspace = true, features = ["io-util"] }
 tower = { version = "0.5", default-features = false, features = ["util"] }

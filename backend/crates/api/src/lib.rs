@@ -1,5 +1,6 @@
 //! Serveur HTTP de CyberLab : routes, en-têtes et assemblage des couches.
 
+mod allocator;
 mod body;
 pub mod composition;
 pub mod config;
