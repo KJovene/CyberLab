@@ -1,8 +1,11 @@
 //! Mission « essai » et son monde, lus dans `backend/corpus/monde-essai.json` : ils servent au corpus, à la
 //! comparaison aléatoire et au module de test du navigateur, jamais au jeu.
 
+pub mod disks;
+pub mod nodes;
 mod ordered;
 mod services;
+pub mod short_form;
 mod spec;
 
 pub use services::ServiceSpec;

@@ -29,7 +29,8 @@ Un crate par couche, dans `crates/`. Il ne peut dépendre, dans le projet, que d
 - `HashMap` et `HashSet` sont refusés par clippy : leur ordre de parcours change. Utiliser `BTreeMap` et `BTreeSet`.
 - Ni `unwrap`, ni `expect`, ni `panic!` hors des tests, ni `todo!`, `unimplemented!` ou `unreachable!` ; pas de code `unsafe`.
 - `corpus/` contient les parties de référence que le moteur doit reproduire (voir son
-  [README](corpus/README.md)) ; `crates/missions/tests/corpus.rs` les rejoue.
+  [README](corpus/README.md)) ; `crates/missions/tests/corpus.rs` les rejoue, et `crates/engine-wasm/tests/parity.mjs`
+  dans le module du navigateur.
 
 ## Où trouver quoi dans `engine`
 
@@ -55,14 +56,15 @@ répond « (CyberLab) pas encore porté : … ».
 ## Le moteur dans le navigateur
 
 `crates/engine-wasm` ne fait que convertir des données, mesurer la durée des lignes et appeler `MissionRun`. L'interface
-y accède par la classe `GameSession` (`create`, `restore`, `execute`, `requestHint`, `prompt`, `state`, `actions`,
-`transcript`, `free`), dont chaque appel est synchrone.
+y accède par la classe `GameSession` (`create`, `restore`, `execute`, `interrupt`, `requestHint`, `writeFile`,
+`scriptFile`, `prompt`, `isInputMasked`, `history`, `state`, `actions`, `transcript`, `free`), dont chaque appel est
+synchrone.
 
 | Script | Écrit | Dans git |
 |---|---|---|
 | `scripts/build-wasm.sh` | le module livré, dans `../frontend/src/infrastructure/wasm/` | non |
-| `scripts/build-wasm.sh --testing` | le même, plus `events()` et `crash()`, dans `../frontend/src/infrastructure/wasm-testing/` | non |
-| `scripts/generate-types.sh` | les types TypeScript, tirés des types Rust, dans `../frontend/src/domain/generated/` | oui |
+| `scripts/build-wasm.sh --testing` | le même, plus `events()`, `disks()`, `crash()` et la mission « essai » du corpus, dans `../frontend/src/infrastructure/wasm-testing/` | non |
+| `scripts/generate-types.sh` | les types TypeScript et les constantes partagées, tirés du code Rust, dans `../frontend/src/domain/generated/` | oui |
 
 - **Charger** : `import init, { GameSession } from ".../wasm/engine"`, puis `await init()` une fois.
 - **Données** : elles passent par du texte JSON, le format des sauvegardes. Une action inconnue revient donc identique.
@@ -70,6 +72,13 @@ y accède par la classe `GameSession` (`create`, `restore`, `execute`, `requestH
   renvoie. Toute autre est refusée.
 - **Terminal** : `transcript()` renvoie toutes les lignes de la partie. Appelle-la une fois, à l'ouverture ou à la
   reprise ; ensuite, `execute` donne la sortie de chaque ligne.
+- **Mot de passe** : lis `isInputMasked()` après chaque action et après une reprise. S'il est vrai, la ligne suivante est
+  un mot de passe : ne l'affiche pas, et envoie-la même vide. `history()` et `transcript()` ne la contiennent jamais ;
+  le journal, si.
+- **Ctrl+C** : `interrupt()` renvoie le code 130 s'il a arrêté un programme. Sinon, le code est 0 et rien n'est noté.
+- **Ligne trop longue** : au bout de 3 secondes, `execute` l'annule et la partie est celle d'avant. Il n'y a rien à
+  sauvegarder.
+- **Scripts** : `writeFile` et `scriptFile` visent `~/scripts` du joueur, même depuis un shell root.
 - **Mémoire** : une partie reste dans la mémoire du module jusqu'à `free()`. Appelle-la quand la mission se ferme.
 - **Erreurs** : `create` et `restore` lèvent une `Error` avec un message en français (mission inconnue, date ou journal
   illisible).
@@ -86,7 +95,8 @@ y accède par la classe `GameSession` (`create`, `restore`, `execute`, `requestH
 
 Tout ce que l'interface échange avec le serveur ou avec le module est typé dans `../frontend/src/domain/generated/`. Un
 type Rust concerné porte `derive(ts_rs::TS)`, derrière la fonctionnalité `typescript`, absente des vraies compilations.
-Un nouveau type qu'aucun autre ne cite s'ajoute dans `crates/api/src/typescript.rs`.
+Un nouveau type qu'aucun autre ne cite s'ajoute dans `crates/api/src/typescript.rs`, qui écrit aussi `constants.ts` :
+les valeurs que l'interface partage avec Rust (longueur d'une ligne, en-tête du joueur).
 
 ## Où trouver quoi dans le serveur
 

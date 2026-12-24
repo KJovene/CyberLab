@@ -11,8 +11,9 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [features]
-# Module de test : montre les événements et sait provoquer un arrêt du moteur. Jamais dans le module livré.
-test-hooks = []
+# Module de test : montre les événements et les disques, joue la mission d'essai du corpus et sait provoquer un arrêt du
+# moteur. Jamais dans le module livré.
+test-hooks = ["cyberlab-missions/testing"]
 
 [dependencies]
 console_error_panic_hook = "0.1.7"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Écrit les types TypeScript partagés avec l'interface dans frontend/src/domain/generated/.
+# Écrit les types TypeScript et les constantes partagés avec l'interface dans frontend/src/domain/generated/.
 # Avec --check : échoue s'ils ne sont pas à jour, sans rien modifier.
 set -euo pipefail
 

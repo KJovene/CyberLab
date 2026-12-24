@@ -24,6 +24,8 @@ const picture = (session) => ({
   transcript: session.transcript(),
   state: session.state(),
   prompt: session.prompt(),
+  history: session.history(),
+  isInputMasked: session.isInputMasked(),
 });
 
 const LINE = "cd /tmp; for i in {1..5}; do echo $i >> f; done; nmap 10.10.0.10; cat f; export X=1; su";

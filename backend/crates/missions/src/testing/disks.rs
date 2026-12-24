@@ -4,8 +4,8 @@ use cyberlab_engine::vfs::{Credentials, NodeKind, Vfs};
 use cyberlab_engine::world::World;
 use serde_json::{Map, Value, json};
 
-use crate::nodes::{all_nodes, node_fields};
-use crate::short_form::fnv1a32;
+use super::nodes::{all_nodes, node_fields};
+use super::short_form::fnv1a32;
 
 /// Chaque nœud du disque, un dossier avant son contenu, en JSON.
 pub fn disk_nodes(files: &Vfs) -> Vec<Value> {

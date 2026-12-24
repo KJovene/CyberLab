@@ -7,18 +7,12 @@
 // Outil de vérification : lit un fichier et s'arrête à la première erreur de lecture.
 #![allow(clippy::disallowed_methods, clippy::expect_used)]
 
-#[path = "../tests/disks/mod.rs"]
-mod disks;
 #[path = "../tests/file_suites/mod.rs"]
 mod file_suites;
 #[path = "../tests/json_difference/mod.rs"]
 mod json_difference;
-#[path = "../tests/nodes/mod.rs"]
-mod nodes;
 #[path = "../tests/replay/mod.rs"]
 mod replay;
-#[path = "../tests/short_form/mod.rs"]
-mod short_form;
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;

@@ -6,7 +6,7 @@ const INFRASTRUCTURE = new URL("../../../../../frontend/src/infrastructure/", im
 /** Module livré. */
 export const loadEngine = () => load("wasm", "backend/scripts/build-wasm.sh");
 
-/** Même module, plus ce que seuls les tests utilisent : `events()` et `crash()`. */
+/** Même module, plus ce que seuls les tests utilisent : `events()`, `disks()`, `crash()` et la mission « essai ». */
 export const loadTestingEngine = () => load("wasm-testing", "backend/scripts/build-wasm.sh --testing");
 
 async function load(folder, command) {

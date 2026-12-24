@@ -4,19 +4,16 @@
 // Lit les fichiers du corpus, et s'arrête à la première erreur de lecture.
 #![allow(clippy::disallowed_methods, clippy::expect_used, clippy::panic)]
 
-mod disks;
 mod json_difference;
-mod nodes;
 mod replay;
-mod short_form;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use cyberlab_engine::game::MissionRun;
 use cyberlab_engine::mission::Mission;
+use cyberlab_missions::testing::disks::disk_nodes;
 use cyberlab_missions::testing::trial_mission;
-use disks::disk_nodes;
 use json_difference::difference;
 use replay::{Recording, Verdict, compare};
 use serde::Deserialize;

@@ -19,7 +19,7 @@ const COOKIE_NAME: &str = "cyberlab.session_token";
 /// Jetons essayés par requête : chacun coûte une lecture de la base.
 const MAX_TOKENS: usize = 4;
 /// Joueur à qui appartient la partie envoyée.
-const PLAYER_HEADER: &str = "X-CyberLab-Player";
+pub(crate) const PLAYER_HEADER: &str = "X-CyberLab-Player";
 
 /// Cookie qui porte le jeton de session, sous le même nom que dans l'application précédente.
 #[derive(Debug, Clone)]

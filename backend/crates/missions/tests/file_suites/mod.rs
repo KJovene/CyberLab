@@ -8,12 +8,12 @@ use std::collections::BTreeMap;
 use cyberlab_engine::vfs::{Credentials, NodeInfo, Vfs, VfsError};
 use operation::{Operation, emojis, texts};
 
-use crate::nodes::{all_nodes, node_fields};
+use cyberlab_missions::testing::nodes::{all_nodes, node_fields};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::json_difference::difference;
-use crate::short_form::short_list;
+use cyberlab_missions::testing::short_form::short_list;
 
 /// Liens suivis au plus pour écrire à travers eux.
 const MAX_LINKS: usize = 40;

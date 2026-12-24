@@ -6,8 +6,6 @@
 
 mod file_suites;
 mod json_difference;
-mod nodes;
-mod short_form;
 
 use std::fs;
 use std::path::{Path, PathBuf};

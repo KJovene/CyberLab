@@ -7,8 +7,8 @@ use cyberlab_engine::vfs::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::nodes::{all_nodes, node_fields};
-use crate::short_form::short_text;
+use cyberlab_missions::testing::nodes::{all_nodes, node_fields};
+use cyberlab_missions::testing::short_form::short_text;
 
 #[derive(Deserialize)]
 #[serde(tag = "name", content = "arguments", rename_all = "camelCase")]

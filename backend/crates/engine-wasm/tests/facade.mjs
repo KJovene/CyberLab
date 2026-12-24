@@ -87,9 +87,90 @@ test("le terminal affiché est restauré avec la partie", () => {
   session.free();
 });
 
+/** Partie où ces lignes viennent d'être tapées. */
+function played(...lines) {
+  const session = GameSession.create("initiation", STARTED_AT);
+  for (const line of lines) session.execute(line);
+  return session;
+}
+
+test("un mot de passe attendu se lit après chaque action et après une reprise", () => {
+  const session = played();
+  assert.equal(session.isInputMasked(), false);
+  assert.equal(session.execute("su").masked, true);
+  assert.equal(session.isInputMasked(), true);
+  // La sortie d'un indice ne dit rien de la saisie.
+  session.requestHint();
+  assert.equal(session.isInputMasked(), true);
+  const restored = GameSession.restore("initiation", STARTED_AT, session.actions());
+  assert.equal(restored.isInputMasked(), true);
+  assert.equal(restored.prompt(), "Password: ");
+  // Une ligne vide est un mot de passe vide.
+  assert.match(restored.execute("").stderr, /^su: /);
+  assert.equal(restored.isInputMasked(), false);
+  assert.deepEqual(restored.actions().at(-1), { type: "cmd", line: "" });
+  restored.free();
+  session.free();
+});
+
+test("Ctrl+C arrête le programme qui attend, et rien d'autre", () => {
+  const session = played("echo a");
+  assert.deepEqual(session.interrupt(), { stdout: "", stderr: "", exitCode: 0, clear: false });
+  assert.equal(session.actions().length, 1);
+  assert.equal(session.transcript().length, 1);
+  session.execute("su");
+  assert.equal(session.interrupt().exitCode, 130);
+  assert.equal(session.isInputMasked(), false);
+  assert.deepEqual(session.actions().slice(1), [{ type: "cmd", line: "su" }, { type: "interrupt" }]);
+  assert.equal(session.transcript().at(-1).line, "^C");
+  assert.equal(session.execute("echo a").stdout, "a\n");
+  session.free();
+});
+
+test("les flèches rappellent les lignes exécutées, jamais une saisie", () => {
+  const session = played("echo a", "su", "mauvais-secret", "echo b", "!!");
+  const lines = ["echo a", "su", "echo b", "echo b"];
+  assert.deepEqual(session.history(), lines);
+  assert.ok(!JSON.stringify(session.transcript()).includes("mauvais-secret"));
+  const restored = GameSession.restore("initiation", STARTED_AT, session.actions());
+  assert.deepEqual(restored.history(), lines);
+  restored.free();
+  session.free();
+});
+
+test("un script s'écrit chez le joueur, même depuis un shell root", () => {
+  const session = played();
+  assert.equal(session.scriptFile("essai.sh"), undefined);
+  assert.deepEqual(session.writeFile("essai.sh", "echo é\n"), { ok: true, changed: true });
+  assert.deepEqual(session.writeFile("essai.sh", "echo é\n"), { ok: true, changed: false });
+  assert.equal(session.scriptFile("essai.sh"), "echo é\n");
+  assert.equal(session.execute("bash scripts/essai.sh").stdout, "é\n");
+  assert.deepEqual(session.writeFile("../essai.sh", ""), {
+    ok: false,
+    message: "(CyberLab) nom de script invalide : un fichier .sh de ~/scripts (lettres, chiffres, _ . / -).",
+  });
+
+  session.execute("sudo -i");
+  session.execute("recrue");
+  assert.equal(session.execute("whoami").stdout, "root\n");
+  assert.deepEqual(session.writeFile("outils/root.sh", "id\n"), { ok: true, changed: true });
+  assert.equal(session.scriptFile("outils/root.sh"), "id\n");
+  assert.equal(session.execute("cat /home/recrue/scripts/outils/root.sh").stdout, "id\n");
+  assert.equal(session.execute("cat /root/scripts/outils/root.sh").exitCode, 1);
+  const { stdout } = session.execute("ls -l /home/recrue/scripts/outils/root.sh");
+  assert.doesNotMatch(stdout, /root root/);
+
+  const restored = GameSession.restore("initiation", STARTED_AT, session.actions());
+  assert.equal(restored.scriptFile("outils/root.sh"), "id\n");
+  restored.free();
+  session.free();
+});
+
 test("le module livré n'a pas les fonctions de test", () => {
   assert.equal(GameSession.prototype.crash, undefined);
   assert.equal(GameSession.prototype.events, undefined);
+  assert.equal(GameSession.prototype.disks, undefined);
+  assert.throws(() => GameSession.create("essai", STARTED_AT), readableError("Mission inconnue : essai"));
   assert.equal(typeof livre.__wbg_reset_state, "function");
 });
 

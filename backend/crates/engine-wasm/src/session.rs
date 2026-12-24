@@ -10,7 +10,7 @@ use crate::json::{from_js, to_js};
 
 /// Types écrits par `scripts/generate-types.sh`, vus depuis le dossier où `scripts/build-wasm.sh` met le module.
 #[wasm_bindgen(typescript_custom_section)]
-const TYPES: &str = r#"import type { ExecOutput, Hint, RunState, SavedAction, TranscriptEntry } from "../../domain/generated";"#;
+const TYPES: &str = r#"import type { ExecOutput, FileWriteOutcome, Hint, RunState, SavedAction, TranscriptEntry } from "../../domain/generated";"#;
 
 /// Partie en cours.
 ///
@@ -57,6 +57,13 @@ impl GameSession {
         Ok(to_js(&output)?)
     }
 
+    /// Ctrl+C : arrête le programme qui lit les lignes, code 130. Sans programme, la sortie est vide, son code est 0 et
+    /// rien n'est noté.
+    #[wasm_bindgen(unchecked_return_type = "ExecOutput")]
+    pub fn interrupt(&mut self) -> Result<JsValue, JsError> {
+        Ok(to_js(&self.run.interrupt())?)
+    }
+
     /// Indice suivant ; `null` si tous les objectifs sont remplis.
     #[wasm_bindgen(js_name = "requestHint", unchecked_return_type = "Hint | null")]
     pub fn request_hint(&mut self) -> Result<JsValue, JsError> {
@@ -66,6 +73,30 @@ impl GameSession {
     /// Invite du terminal.
     pub fn prompt(&self) -> String {
         self.run.prompt()
+    }
+
+    /// La prochaine ligne est un mot de passe, à ne pas afficher. À relire après chaque action et après une reprise :
+    /// `masked` n'est que dans la sortie d'une ligne.
+    #[wasm_bindgen(js_name = "isInputMasked")]
+    pub fn is_input_masked(&self) -> bool {
+        self.run.is_input_masked()
+    }
+
+    /// Lignes que rappelle la flèche du haut, la plus récente en dernier. Un mot de passe tapé n'y est jamais.
+    pub fn history(&self) -> Vec<String> {
+        self.run.history().to_vec()
+    }
+
+    /// Écrit un script bash dans `~/scripts` du joueur, même depuis le shell d'un autre utilisateur.
+    #[wasm_bindgen(js_name = "writeFile", unchecked_return_type = "FileWriteOutcome")]
+    pub fn write_file(&mut self, path: &str, content: &str) -> Result<JsValue, JsError> {
+        Ok(to_js(&self.run.write_file(path, content))?)
+    }
+
+    /// Contenu d'un script de `~/scripts` du joueur ; `undefined` s'il est absent ou illisible.
+    #[wasm_bindgen(js_name = "scriptFile")]
+    pub fn script_file(&self, path: &str) -> Option<String> {
+        self.run.script_file(path).map(str::to_owned)
     }
 
     /// Avancement de la partie.
@@ -96,6 +127,8 @@ impl GameSession {
 
 fn mission(id: &str) -> Result<&'static dyn Mission, FacadeError> {
     let mission = cyberlab_missions::registry().get(id);
+    #[cfg(feature = "test-hooks")]
+    let mission = mission.or_else(|| crate::test_hooks::test_mission(id));
     mission.ok_or_else(|| FacadeError::UnknownMission(id.to_owned()))
 }
 

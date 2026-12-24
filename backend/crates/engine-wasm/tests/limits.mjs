@@ -331,3 +331,27 @@ test("des substitutions imbriquées s'arrêtent, sous 64 niveaux de boucles auss
   assert.deepEqual([play([], heaviest).stderr, play([], heaviest).exitCode], ["", 0]);
   assert.ok(play([], loops(32, `echo $(${loops(32, "echo fond")})`)).stderr.includes(LEVELS));
 });
+
+const NESTING = "niveau d'imbrication des scripts (bash, ./script, source) limité à 8";
+/** Le message de la limite, sans arrêt du moteur : la partie répond encore. */
+for (const [title, script, line, expected] of [
+  ["un script qui se relance", "bash scripts/f.sh", "bash scripts/f.sh", NESTING],
+  ["un script qui se relance deux fois", "bash scripts/f.sh; bash scripts/f.sh", "bash scripts/f.sh", NESTING],
+  ["un script qui se relance dans une substitution", "echo $(bash scripts/f.sh)", "bash scripts/f.sh", NESTING],
+  ["un script qui se relance par un tube", "cat scripts/f.sh | bash", "bash scripts/f.sh", NESTING],
+  ["bash -c qui se relance", "", `X='bash -c "$X"'; export X; bash -c "$X"`, NESTING],
+  ["une variable qui double", "", "X=a; for i in {1..900}; do X=$X$X; done", "développement d'une commande limité à 1048576"],
+]) {
+  test(`rien ne tourne sans fin : ${title}`, () => {
+    const session = GameSession.create("initiation", "2026-12-08T13:32:00.000Z");
+    session.writeFile("f.sh", script);
+    const start = process.cpuUsage();
+    const { stderr } = session.execute(line);
+    const { user, system } = process.cpuUsage(start);
+    assert.ok(stderr.includes(expected), stderr.slice(-300));
+    const elapsed = (user + system) / 1000;
+    assert.ok(elapsed < 3000, `${Math.round(elapsed)} ms`);
+    assert.equal(session.execute("echo a").stdout, "a\n");
+    session.free();
+  });
+}

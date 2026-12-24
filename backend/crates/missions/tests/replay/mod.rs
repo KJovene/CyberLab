@@ -4,12 +4,12 @@
 use cyberlab_engine::game::{MissionRun, RunAction, SavedAction, Transcript};
 use cyberlab_engine::limits::Unlimited;
 use cyberlab_engine::mission::Mission;
+use cyberlab_missions::testing::disks::disk_hashes;
+use cyberlab_missions::testing::short_form::{short_list, short_text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::disks::disk_hashes;
 use crate::json_difference::difference;
-use crate::short_form::{short_list, short_text};
 
 const UNPORTED: &str = "(CyberLab) pas encore porté";
 

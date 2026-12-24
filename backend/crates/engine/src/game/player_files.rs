@@ -10,6 +10,11 @@ use crate::vfs::{
 
 /// Résultat d'une écriture demandée par le joueur.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(ts_rs::TS),
+    ts(type = "{ ok: true, changed: boolean, } | { ok: false, message: string, }")
+)]
 pub enum FileWriteOutcome {
     /// Le fichier avait déjà ce contenu : rien n'est noté.
     Unchanged,
@@ -40,7 +45,7 @@ impl FileWriteOutcome {
     }
 }
 
-/// `{ "ok": true, "changed": … }` ou `{ "ok": false, "message": … }`.
+/// `{ "ok": true, "changed": … }` ou `{ "ok": false, "message": … }`, comme le dit son type TypeScript.
 impl Serialize for FileWriteOutcome {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut fields = serializer.serialize_map(Some(2))?;
