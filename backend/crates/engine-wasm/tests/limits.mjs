@@ -4,6 +4,8 @@ import test from "node:test";
 import { loadEngine } from "./support/engine.mjs";
 
 const { GameSession } = await loadEngine();
+// L'horloge du module est arrêtée : une ligne doit finir d'elle-même, sans être annulée au bout de 3 secondes.
+performance.now = () => 0;
 const SCRIPTS = "niveau d'imbrication des scripts (bash, ./script, source) limité à 8";
 const LEVELS = "niveau d'imbrication (scripts, bash -c, source, $(…), for, xargs, find -exec) limité à 64";
 const SUBSTITUTIONS = "niveau d'imbrication des substitutions limité à 8";

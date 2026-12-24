@@ -7,10 +7,10 @@ use crate::world::HttpRequest;
 const FORM_TYPE: &str = "application/x-www-form-urlencoded";
 
 /// Travail de ranger un champ, puis un champ sans nom ; de passer un séparateur ; de décoder un nom ou une valeur.
-const FIELD_COST: u64 = 11;
+const FIELD_COST: u64 = 9;
 const UNNAMED_COST: u64 = 7;
 const SEPARATOR_COST: u64 = 1;
-const DECODED_COST: u64 = 2;
+const DECODED_COST: u64 = 1;
 
 /// Champs du corps d'une requête, s'il est annoncé comme un formulaire. Ajoute à `work` le travail de les lire.
 pub(super) fn submitted_form(request: &HttpRequest, work: &mut u64) -> BTreeMap<String, String> {

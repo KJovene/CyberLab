@@ -197,12 +197,15 @@ function createPlayer() {
 if (!isMainThread) {
   const engine = await import(new URL("engine.js", workerData));
   engine.initSync({ module: readFileSync(new URL("engine_bg.wasm", workerData)) });
+  // L'horloge du module est arrêtée : une ligne n'est pas annulée au bout de 3 secondes, sa durée entière est mesurée.
+  const now = performance.now.bind(performance);
+  performance.now = () => 0;
   parentPort.on("message", ({ actions, line }) => {
     const session = engine.GameSession.restore("initiation", "2026-12-08T13:32:00.000Z", actions);
     parentPort.postMessage("prêt");
-    const start = performance.now();
+    const start = now();
     const { stderr } = session.execute(line);
-    const elapsed = performance.now() - start;
+    const elapsed = now() - start;
     const turn = Number(session.execute("echo $i").stdout);
     session.free();
     parentPort.postMessage({ elapsed, turn, stop: stderr.includes(WORK) ? "travail" : /\(CyberLab\)[^\n]*/.exec(stderr.slice(-300))?.[0].slice(11, 60) ?? "" });

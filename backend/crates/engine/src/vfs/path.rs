@@ -10,6 +10,7 @@ const NAME_MAX: usize = 255;
 /// Travail de garder un nom, puis de passer `.` ou `..`, en dixièmes de caractère comme les suivants.
 const NAME_TENTHS: u64 = 14;
 const DOTS_TENTHS: u64 = 7;
+
 /// Composants d'un chemin, sans les `/` répétés.
 pub(super) fn components(path: &str) -> impl DoubleEndedIterator<Item = &str> {
     path.split('/').filter(|name| !name.is_empty())
@@ -31,15 +32,16 @@ pub(super) fn resolve(cwd: &str, path: &str, home: &str, work: &mut u64) -> Stri
     for part in [start, home, rest] {
         let mut names = Names::of(part);
         for name in &mut names {
-            match name {
-                "." => tenths += DOTS_TENTHS,
-                ".." if last.take().is_none() => {
-                    let end = last_byte_position(resolved.as_bytes(), b'/').unwrap_or(0);
-                    removed += resolved.len() - end;
-                    resolved.truncate(end);
+            match name.as_bytes() {
+                b"." => tenths += DOTS_TENTHS,
+                b".." => {
                     tenths += DOTS_TENTHS;
+                    if last.take().is_none() && !resolved.is_empty() {
+                        let end = last_byte_position(resolved.as_bytes(), b'/').unwrap_or(0);
+                        removed += resolved.len() - end;
+                        resolved.truncate(end);
+                    }
                 }
-                ".." => tenths += DOTS_TENTHS,
                 _ => {
                     push_name(&mut resolved, last.replace(name));
                     tenths += NAME_TENTHS;
@@ -84,7 +86,7 @@ impl<'p> Names<'p> {
     /// Travail d'avoir cherché les noms déjà donnés, en caractères.
     pub(crate) fn work(&self) -> u64 {
         let read = self.position.min(self.path.len());
-        cost::scanned(read) + self.repeated as u64 / 8
+        cost::measured(read) + self.repeated as u64 / 8
     }
 }
 

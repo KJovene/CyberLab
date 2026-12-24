@@ -10,6 +10,8 @@ use crate::services::http::{BadUrl, Url, response_head, url_scheme};
 use crate::world::{Headers, HttpRequest, HttpResponse};
 
 const MAX_REDIRECTS: u32 = 50;
+/// Travail de recopier un paramètre de l'adresse dans la requête, en plus de l'avoir lu.
+const PARAMETER_COST: u64 = 6;
 const USER_AGENT: &str = "curl/7.88.1";
 
 /// Échange avec un serveur, redirections comprises.
@@ -109,8 +111,8 @@ impl<'a> Transfer<'a> {
                 ConnectError::Unreachable | ConnectError::Refused => unreachable(),
             })?;
         // La requête est recopiée, puis comparée à la précédente ; la réponse cite parfois le chemin.
-        let copied = 9 * cost::copied(self.method.len()) + 5 * cost::measured(url.path().len());
-        context.note_uncounted(copied);
+        let copied = 3 * cost::copied(self.method.len()) + 5 * cost::measured(url.path().len());
+        context.note_uncounted(copied + url.query().len() as u64 * PARAMETER_COST);
         let request = HttpRequest::new(self.method, url.path())
             .with_query(url.query().clone())
             .with_headers(self.headers(url))
